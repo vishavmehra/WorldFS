@@ -371,8 +371,8 @@ def test_nothing_is_sent_for_a_bad_request(net):
 
 # ---- everything a model says is untrusted -----------------------------------------------------
 
-def parse(text):
-    return hosted.parse_label("gemini", text, CLASSES)
+def parse(text, shape="box", sizes=SIZES):
+    return hosted.parse_label("gemini", text, CLASSES, shape, sizes, 50.0)
 
 
 def invalid_label(text):
@@ -382,8 +382,8 @@ def invalid_label(text):
 
 
 def test_a_good_label_reply_is_cut_to_the_cache_shape():
-    out = parse(label_json("Ball Bearing", 1, True, 0.0456, colour="magenta", material="steel"))
-    assert out == {"label": "ball-bearing", "conf": 1.0, "fragile": True, "mass_kg": 0.046}
+    out = parse(label_json("Ball Bearing", 1, True, 0.4561, colour="magenta", material="steel"))
+    assert out == {"label": "ball-bearing", "conf": 1.0, "fragile": True, "mass_kg": 0.456}
     assert set(out) == {"label", "conf", "fragile", "mass_kg"}      # colour and material stay out
 
 
@@ -501,12 +501,22 @@ def test_a_recording_run_waits_for_the_limit_instead(net):
     assert len(net.seen) == 2 and len(slept) == 1 and 59.0 < slept[0] <= 60.0
 
 
+HEAD = "class,density_kg_m3,fill_factor,fragile,notes\n"
+
+
 def test_load_classes(tmp_path):
     f = tmp_path / "c.csv"
-    f.write_text("class,density_kg_m3\n# note\ngear,7800\nball-bearing,7800\nunknown,1000\n\n"
-                 "Bad Name,1\n", encoding="utf-8")
-    assert hosted.load_classes(f) == {"gear", "ball-bearing", "unknown"}
-    for text in ("", "name,x\ngear,1\n", "class,x\ngear,1\n"):
+    f.write_text(HEAD + "# note\ngear,7800,0.70,0,steel\nvial,2500,0.24,1,glass\n"
+                 "ball-bearing,7800,1.00,0,x\nunknown,1000,0.50,1,x\n\nBad Name,1,1,0,x\n",
+                 encoding="utf-8")
+    rows = hosted.load_classes(f)
+    assert set(rows) == {"gear", "vial", "ball-bearing", "unknown"}
+    assert rows["vial"] == hosted.ClassRow(2500.0, 0.24, True) and rows["gear"].fragile is False
+    for text in ("", "name,x\ngear,1\n", "class,x\ngear,1\n",              # no unknown row
+                 "class,density_kg_m3\ngear,7800\nunknown,1000\n",         # no mass columns
+                 HEAD + "gear,heavy,0.7,0,x\nunknown,1000,0.5,1,x\n",      # bad numbers
+                 HEAD + "gear,7800,1.5,0,x\nunknown,1000,0.5,1,x\n",
+                 HEAD + "gear,7800,0.7,0,x\n"):                            # no unknown row
         f.write_text(text, encoding="utf-8")
         with pytest.raises(hosted.ConfigError):
             hosted.load_classes(f)

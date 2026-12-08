@@ -93,12 +93,20 @@ def listing_of(payload):
     return "\n".join(lines[:-1]).strip()
 
 
-def label_reply(cache, ident, shape, color, png, extra=None):
+def mass_text(mass, mass_max):
+    """The mass field: "-" unless MASS_MIN_KG <= mass <= mass_max, so a rounded "0.000" or a mass
+    the C reader would refuse is never sent, whatever the source (SEC-21)."""
+    if mass is None or not hosted.MASS_MIN_KG <= mass <= mass_max:
+        return "-"
+    return f"{mass:.3f}"
+
+
+def label_reply(cache, ident, shape, color, png, extra=None, mass_max=None):
     """extra: keyword arguments only a hosted source takes (the measured sizes)."""
     e = cache.label(png, shape, color, **(extra or {}))
     if e is None:
         return f"NONE {ident}"
-    mass = "-" if e["mass_kg"] is None else f"{e['mass_kg']:.3f}"
+    mass = mass_text(e["mass_kg"], hosted.mass_max_kg() if mass_max is None else mass_max)
     return f"OK {ident} {e['label']} {e['conf']:.2f} {1 if e['fragile'] else 0} {mass}"
 
 
@@ -188,6 +196,14 @@ class Handler(socketserver.StreamRequestHandler):
                     pass
         except OSError:
             pass   # reset: just drop this connection
+        except Exception as e:
+            # SEC-19: a bug must not look like a dropped connection. The client is told, and the
+            # log names the exception type only (its text could hold anything).
+            sys.stderr.write(f"coproc: internal error {type(e).__name__}\n")
+            try:
+                self.send("ERR internal error")
+            except OSError:
+                pass
 
     def one_request(self):
         """Serves one request. Returns False when the connection should close."""
@@ -226,7 +242,7 @@ class Handler(socketserver.StreamRequestHandler):
         if png is None:
             return False
         extra = {"sizes": parts[3:6]} if self.server.live else None
-        self.send(label_reply(cache, ident, shape, color, png, extra))
+        self.send(label_reply(cache, ident, shape, color, png, extra, self.server.mass_max))
         return True
 
     def do_ask(self, cache, parts):
@@ -259,6 +275,7 @@ class Server(socketserver.ThreadingTCPServer):
         self.answers = answers or cache
         self.live = answers is not None
         self.mode = mode
+        self.mass_max = hosted.mass_max_kg()
 
     def server_bind(self):
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):

@@ -175,7 +175,8 @@ def run(argv, monkeypatch, tmp_path=None):
 
 def classes_file(tmp_path, monkeypatch):
     f = tmp_path / "class_properties.csv"
-    f.write_text("class,density_kg_m3\ngear,7800\nunknown,1000\n", encoding="utf-8")
+    f.write_text("class,density_kg_m3,fill_factor,fragile\ngear,7800,0.7,0\nunknown,1000,0.5,1\n",
+                 encoding="utf-8")
     monkeypatch.setattr(hosted, "CLASS_TABLE", f)
 
 
@@ -204,7 +205,7 @@ def test_hosted_starts_with_keys_from_the_environment(env, monkeypatch, tmp_path
     assert run(["--mode", "hosted"], monkeypatch) == 0
     (addr, mode, answers), = FakeServer.seen
     assert addr[0] == "127.0.0.1" and mode == "hosted"
-    assert isinstance(answers, hosted.HostedAnswers) and answers.hosted.classes == {
+    assert isinstance(answers, hosted.HostedAnswers) and set(answers.hosted.classes) == {
         "gear", "unknown"}
     out, err = capsys.readouterr()
     assert "mode=hosted" in out

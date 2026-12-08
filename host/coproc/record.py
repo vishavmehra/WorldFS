@@ -48,10 +48,23 @@ class ManifestError(Exception):
     pass
 
 
+def _inside(base, rel, what):
+    """base / rel, which must stay inside the manifest's folder once links and .. are resolved
+    (SEC-30): a manifest must not make the recorder read some other file and send it to a model."""
+    path = base / rel
+    try:
+        ok = path.resolve().is_relative_to(base.resolve())
+    except (OSError, ValueError):
+        ok = False
+    if not ok:
+        raise ManifestError(f"{what} must stay inside the manifest folder")
+    return path
+
+
 def _listing(doc, base):
     if "listing_file" in doc:
         try:
-            return (base / doc["listing_file"]).read_text(encoding="utf-8")
+            return _inside(base, doc["listing_file"], "listing_file").read_text(encoding="utf-8")
         except (OSError, ValueError, TypeError):
             raise ManifestError("listing_file cannot be read") from None
     listing = doc.get("listing", "")
@@ -90,8 +103,8 @@ def _object(f, o):
             or not isinstance(size, list) or len(size) != 3
             or not isinstance(o.get("color"), str)):
         raise ManifestError(f"{f.name}: an object needs png, class, size[3] and color")
-    return {"png": f.parent / o["png"], "class": o["class"], "size": [str(v) for v in size],
-            "color": o["color"].lower()}
+    return {"png": _inside(f.parent, o["png"], "png"), "class": o["class"],
+            "size": [str(v) for v in size], "color": o["color"].lower()}
 
 
 def _ask(f, a, listing):

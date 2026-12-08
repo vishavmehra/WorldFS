@@ -18,7 +18,10 @@ import hosted  # noqa: E402
 REAL_OPEN = urllib.request.OpenerDirector.open
 VLM_KEY = "gem-SECRET-key-0123456789"
 LLM_KEY = "sk-ant-SECRET-key-0123456789"
-CLASSES = frozenset({"gear", "bracket", "ball-bearing", "vial", "unknown"})
+# The same rows as data/class_properties.csv (density kg/m3, fill factor, fragile) for these classes.
+CLASSES = {"gear": hosted.ClassRow(7800, 0.70, False), "bracket": hosted.ClassRow(2700, 0.30, False),
+           "ball-bearing": hosted.ClassRow(7800, 1.0, False), "vial": hosted.ClassRow(2500, 0.24, True),
+           "unknown": hosted.ClassRow(1000, 0.50, True)}
 PNG = hosted.PNG_MAGIC + b"fake crop bytes"
 SIZES = ("0.060", "0.060", "0.020")
 
@@ -43,7 +46,7 @@ class Seen:
 
 class FakeResp:
     def __init__(self, raw):
-        self.raw = raw
+        self.raw, self.pos = raw, 0
 
     def __enter__(self):
         return self
@@ -52,7 +55,11 @@ class FakeResp:
         return False
 
     def read(self, n=-1):
-        return self.raw if n < 0 else self.raw[:n]
+        end = len(self.raw) if n < 0 else self.pos + n
+        data, self.pos = self.raw[self.pos:end], min(end, len(self.raw))
+        return data
+
+    read1 = read
 
 
 class Net:

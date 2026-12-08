@@ -31,6 +31,7 @@ cached or put in an error; only "key: loaded from file" or "key: missing" is eve
 """
 import base64
 import csv
+import http.client
 import json
 import math
 import os
@@ -52,6 +53,7 @@ from prompts import RP1_SYSTEM, RP1_USER, RP3_SYSTEM, RP3_USER
 from replay import LABEL_RE, ROOT, config_int, valid_command
 
 CLASS_TABLE = ROOT / "data" / "class_properties.csv"
+PROTO_H = ROOT / "qnx" / "eyes" / "coproc_proto.h"       # holds WFS_COPROC_MASS_MAX_KG
 GEMINI_BASE = "https://generativelanguage.googleapis.com"
 ANTHROPIC_BASE = "https://api.anthropic.com"
 ANTHROPIC_VERSION = "2026-10-21"
@@ -77,6 +79,8 @@ SHAPES = ("box", "cylinder", "sphere", "other")
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 MAX_PNG = 1 << 20                  # the server's payload cap, repeated so this file stands alone
 MAX_RESPONSE = 1 << 20
+READ_CHUNK = 16384                 # reply bytes taken per read, so the deadline is checked often
+DEADLINE_FACTOR = 2                # SEC-20: a whole reply may take 2 x WFS_MODEL_TIMEOUT_S
 MAX_KEY_FILE = 1 << 16             # bytes read from a key file
 MAX_LABEL_REPLY = 300              # bytes; docs/prompts.md 1.2 "under 300 bytes"
 MAX_ASK_REPLY = 4096
@@ -84,7 +88,14 @@ MAX_CMD_CHARS = 256
 MAX_REASON_CHARS = 100
 MAX_SENTENCE = 300
 MAX_LISTING = 1 << 16
-MAX_MASS_KG = 1000.0
+# A mass goes on the wire as "%.3f", and the C reader refuses 0.000 (coproc_proto.c: mass > 0). So a
+# mass under half a gram is sent as "-", and so is one over the C side's own limit, which is read
+# from coproc_proto.h the way config_int reads config.h (SEC-21).
+MASS_MIN_KG = 0.0005
+MASS_MAX_FALLBACK_KG = 50.0        # used only when coproc_proto.h is absent (a branch without L4's
+                                   # header); test_coproc_hosted_probes checks it equals the header
+# A model's mass is believed only within this factor of the class-table prior, either way (SEC-22).
+MASS_PRIOR_FACTOR = 3.0
 MODEL_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}\Z")
 KEY_RE = re.compile(r"^[\x21-\x7e]{8,512}\Z")
 TOKEN_RE = re.compile(r"^[A-Za-z0-9._~+/=-]{8,4096}\Z")
@@ -247,8 +258,30 @@ class Config:
         return {"gemini": gem, "anthropic": cla}
 
 
+@dataclass(frozen=True)
+class ClassRow:
+    """What data/class_properties.csv says about one class: the prior a model answer is held to."""
+    density: float      # kg/m3
+    fill: float         # fraction of the bounding volume that is solid
+    fragile: bool
+
+
+def mass_max_kg(path=None):
+    """WFS_COPROC_MASS_MAX_KG, read from qnx/eyes/coproc_proto.h so Python never copies it."""
+    path = Path(path or PROTO_H)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return MASS_MAX_FALLBACK_KG
+    m = re.search(r"^#define\s+WFS_COPROC_MASS_MAX_KG\s+([0-9]+(?:\.[0-9]+)?)", text, re.M)
+    if not m:
+        raise ConfigError("WFS_COPROC_MASS_MAX_KG not found in coproc_proto.h")
+    return float(m.group(1))
+
+
 def load_classes(path=None):
-    """The class names of data/class_properties.csv: the only labels a model may give."""
+    """{class name: ClassRow} from data/class_properties.csv. The names are the only labels a
+    model may give; the rows are what its fragile flag and mass are checked against."""
     path = Path(path or CLASS_TABLE)
     try:
         with open(path, newline="", encoding="utf-8") as f:
@@ -257,10 +290,27 @@ def load_classes(path=None):
         raise ConfigError(f"cannot read {path.name}: {type(e).__name__}") from None
     if not rows or rows[0][:1] != ["class"]:
         raise ConfigError(f"{path.name}: header must start with class")
-    classes = {r[0].strip() for r in rows[1:] if r and LABEL_RE.match(r[0].strip())}
+    head = [h.strip() for h in rows[0]]
+    need = ("density_kg_m3", "fill_factor", "fragile")
+    if any(h not in head for h in need):
+        raise ConfigError(f"{path.name}: columns {', '.join(need)} are required")
+    col = {h: head.index(h) for h in need}
+    classes = {}
+    for r in rows[1:]:
+        name = r[0].strip() if r else ""
+        if not LABEL_RE.match(name):
+            continue
+        try:
+            row = ClassRow(float(r[col["density_kg_m3"]]), float(r[col["fill_factor"]]),
+                           r[col["fragile"]].strip() == "1")
+        except (ValueError, IndexError):
+            raise ConfigError(f"{path.name}: bad row for {name}") from None
+        if not (math.isfinite(row.density) and row.density > 0 and 0 < row.fill <= 1):
+            raise ConfigError(f"{path.name}: bad row for {name}")
+        classes[name] = row
     if "unknown" not in classes:
         raise ConfigError(f"{path.name}: no unknown row")
-    return frozenset(classes)
+    return classes
 
 
 # ---- rate limit and transport -------------------------------------------------------------------
@@ -304,15 +354,35 @@ def _get_opener():
     return _opener
 
 
-def post_json(provider, url, headers, body, timeout):
-    """POSTs body as JSON. Returns the parsed reply (a dict) or raises ModelError. No error
-    text from urllib is kept: it could name the URL, and the only thing worth knowing is the
-    HTTP status."""
+def _read_body(provider, r, deadline, clock):
+    """The reply body in chunks, so a drip of bytes is stopped at the deadline (SEC-20): the
+    socket timeout restarts on every byte and would never fire."""
+    read = getattr(r, "read1", r.read)       # read1: whatever has arrived, not "wait for n bytes"
+    chunks, size = [], 0
+    while True:
+        chunk = read(READ_CHUNK)
+        if not chunk:
+            return b"".join(chunks)
+        chunks.append(chunk)
+        size += len(chunk)
+        if size > MAX_RESPONSE:
+            raise ModelError(provider, "invalid")
+        if clock() > deadline:
+            raise ModelError(provider, "timeout")
+
+
+def post_json(provider, url, headers, body, timeout, clock=None):
+    """POSTs body as JSON. Returns the parsed reply (a dict) or raises ModelError, whatever the
+    peer does: nothing but ModelError leaves this function (SEC-19). No error text from urllib is
+    kept: it could name the URL, and the only thing worth knowing is the HTTP status."""
+    clock = clock or time.monotonic                        # looked up late: tests patch it
+    deadline = clock() + DEADLINE_FACTOR * timeout
     req = urllib.request.Request(url, data=json.dumps(body).encode("ascii"), headers=headers,
                                  method="POST")
     try:
         with _get_opener().open(req, timeout=timeout) as r:
-            raw = r.read(MAX_RESPONSE + 1)
+            raw = _read_body(provider, r, deadline, clock)
+        doc = json.loads(raw)
     except urllib.error.HTTPError as e:
         status = e.code
         e.close()
@@ -324,10 +394,9 @@ def post_json(provider, url, headers, body, timeout):
         raise ModelError(provider, "timeout" if slow else "network") from None
     except OSError:
         raise ModelError(provider, "network") from None
-    try:
-        doc = json.loads(raw) if len(raw) <= MAX_RESPONSE else None
-    except ValueError:
-        doc = None
+    except (http.client.HTTPException, ValueError, RecursionError):
+        # a bad status line, a cut-off or oversize header, a bad JSON text, JSON nested too deep
+        raise ModelError(provider, "invalid") from None
     if not isinstance(doc, dict):
         raise ModelError(provider, "invalid")
     return doc
@@ -429,10 +498,21 @@ def _is_number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
-def parse_label(provider, text, classes):
+def mass_prior_kg(row, shape, sizes):
+    """docs/decisions.md D-59: volume x density x fill factor. sizes are the LABEL line's full
+    bounding extents (D-88), so a cylinder is pi/4 sx sy sz and a sphere pi/6 sx sy sz; the box
+    volume stands in for "other". 0.0 when the extents give no volume."""
+    sx, sy, sz = (float(v) for v in sizes)
+    volume = sx * sy * sz * {"cylinder": math.pi / 4, "sphere": math.pi / 6}.get(shape, 1.0)
+    return volume * row.density * row.fill
+
+
+def parse_label(provider, text, classes, shape="box", sizes=("0", "0", "0"), mass_max=None):
     """RP-1 reply text -> {"label", "conf", "fragile", "mass_kg"} or ModelError("invalid").
     The label is always a class of the table, else "unknown". Other keys, material and any colour
-    the model adds, are not forwarded."""
+    the model adds, are not forwarded. classes is load_classes(); shape and sizes are the request's.
+    The table has the last word on safety (SEC-22): the object is fragile if the model OR the
+    table says so, and a mass more than 3x off the table's prior either way is dropped."""
     bad = ModelError(provider, "invalid")
     if len(text.encode("utf-8", "replace")) > MAX_LABEL_REPLY:
         raise bad
@@ -449,9 +529,14 @@ def parse_label(provider, text, classes):
     label = re.sub(r"[ _]+", "-", doc["label"].strip().lower())
     known = len(label) <= config_int("WFS_LABEL_MAX") and LABEL_RE.match(label) and label in classes
     if not known or label == "unknown":
-        label, fragile = "unknown", True        # the table's own unknown row is fragile too
-    if not _is_number(mass) or not 0 < mass <= MAX_MASS_KG:
-        mass = None                              # a guess nobody can use is dropped, not fatal
+        label = "unknown"
+    row = classes[label]
+    fragile = fragile or row.fragile             # the model can add fragility, never remove it
+    mass_max = mass_max_kg() if mass_max is None else mass_max
+    prior = mass_prior_kg(row, shape, sizes)
+    if (not _is_number(mass) or not MASS_MIN_KG <= mass <= mass_max or prior <= 0
+            or not prior / MASS_PRIOR_FACTOR <= mass <= prior * MASS_PRIOR_FACTOR):
+        mass = None                              # a guess nobody can trust is dropped, not fatal
     return {"label": label, "conf": float(conf), "fragile": fragile,
             "mass_kg": None if mass is None else round(float(mass), 3)}
 
@@ -503,7 +588,8 @@ class Hosted:
     """Raw hosted answers: every method returns a cache-format entry or raises ModelError."""
 
     def __init__(self, cfg, classes, clock=time.monotonic, wait_on_rate=False, sleep=time.sleep):
-        self.cfg, self.classes = cfg, classes
+        self.cfg, self.classes, self.clock = cfg, classes, clock
+        self.mass_max = mass_max_kg()
         self.buckets = {p: TokenBucket(cfg.max_per_min, clock) for p in ("gemini", "anthropic")}
         self.wait_on_rate, self.sleep = wait_on_rate, sleep
 
@@ -514,7 +600,7 @@ class Hosted:
             if not self.wait_on_rate:       # a live server never queues behind the limit
                 raise ModelError(provider, "rate limit")
             self.sleep(bucket.wait_s())
-        return post_json(provider, url, headers, body, self.cfg.timeout_s)
+        return post_json(provider, url, headers, body, self.cfg.timeout_s, self.clock)
 
     def label(self, png, shape, color, sizes):
         if not self.cfg.vlm_key:
@@ -523,7 +609,8 @@ class Hosted:
             raise ModelError("gemini", "invalid")
         sizes = [_size_text(s) for s in sizes]
         resp = self._call("gemini", gemini_request(self.cfg, png, shape, sizes, color))
-        return parse_label("gemini", gemini_text("gemini", resp), self.classes)
+        return parse_label("gemini", gemini_text("gemini", resp), self.classes, shape, sizes,
+                           self.mass_max)
 
     def ask(self, sentence, user="alex", groups="mover", listing=""):
         sentence, listing = _ascii(sentence).strip(), _ascii(listing).strip()
@@ -549,6 +636,8 @@ class HostedAnswers:
             return self.hosted.label(png, shape, color, sizes)
         except ModelError as e:
             self.log(e)
+        except Exception:      # SEC-19: whatever else goes wrong still ends in the cache answer
+            self.log(ModelError("gemini", "error"))
         return self.cache.label(png, shape, color)
 
     def ask(self, sentence, user="alex", groups="mover", listing=""):
@@ -558,4 +647,6 @@ class HostedAnswers:
             self.log(e)
             if e.kind == "refusal":
                 return self.cache.ask(sentence) or {"cannot": DECLINED}
+        except Exception:
+            self.log(ModelError("anthropic", "error"))
         return self.cache.ask(sentence)
