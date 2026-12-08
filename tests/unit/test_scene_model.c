@@ -173,7 +173,7 @@ int main(void) {
         CHECK_NEAR(held->pose.p[2], 0.115, 1e-9);   /* lifted with the tool */
     }
 
-    /* Lost objects leave the scene; no table means built-in unknown row, no names means defaults. */
+    /* Lost objects leave the scene. No table: built-in unknown row; no names: the defaults. */
     frames(1, d, 0, NULL);                         /* nothing seen for one frame: all OCCLUDED */
     g_t_ns += (uint64_t)((WFS_TRACK_LOST_S + 1.0) * 1e9);
     wfs_tracker_frame_t f = { g_t_ns, d, 2, NULL, NULL, NULL };
