@@ -1,0 +1,185 @@
+/* qnx/eyes/geom.h -- perception geometry, the whole pure API (D-32).
+ *
+ * Pipeline, each step a separate pure function over caller-provided buffers:
+ *   backproject_depth_image  depth image -> points in the bench frame        (backproject.c)
+ *   armmask_remove_points    drop points inside the arm's capsules           (armmask.c)
+ *   plane_find_supports      RANSAC support planes, removes their points     (plane.c)
+ *   cluster_find_objects     voxel grid + 26-neighbour clusters above planes (cluster.c)
+ *   fit_cluster_shape        box / cylinder / sphere from one cluster        (fit.c)
+ * No QNX header, no allocation, no globals, no printf. Everything is deterministic.
+ *
+ * Frames and conventions (lane L7's plant must render the same way):
+ *   - Camera frame (_c) is the OpenCV one: x right, y down, z forward (along the optical axis).
+ *   - A depth pixel holds the z coordinate in the camera frame (planar depth, NOT ray length),
+ *     as uint16 millimetres; 0 means no reading. Byte order is the caller's business.
+ *   - Pixel (u, v) is a centre sample: u = 0 is the middle of the first column.
+ *   - cam_to_bench is the wfs_frame_hdr_t.cam_pose: it maps camera-frame points to the bench
+ *     frame (X forward, Y left, Z up, origin at the arm base). Every point output is bench.
+ *   - Supports are horizontal: a plane normal points up (n[2] > 0).
+ */
+#ifndef WFS_GEOM_H
+#define WFS_GEOM_H
+
+#include <math.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "config.h"
+#include "shm.h"
+
+/* ---- Algorithm constants not in config.h -------------------------------------------------- */
+/* These are internal knobs of the algorithms, not operator tunables. Lane report lists them. */
+#define WFS_PLANE_REFINE_PASSES  3     /* CONFIG-REQUEST: move to config.h */
+#define WFS_FIT_RIM_BINS         72    /* CONFIG-REQUEST: move to config.h */
+#define WFS_FIT_YAW_STEP_DEG     1.0   /* CONFIG-REQUEST: move to config.h */
+#define WFS_PLANE_CELL_M         0.05  /* CONFIG-REQUEST: move to config.h */
+#define WFS_PLANE_FILL           0.8   /* CONFIG-REQUEST: move to config.h */
+#define WFS_PLANE_SCORE_PTS      16384 /* CONFIG-REQUEST: move to config.h */
+
+#define WFS_GEOM_PI 3.14159265358979323846   /* c11 has no M_PI */
+
+/* ---- Types -------------------------------------------------------------------------------- */
+
+typedef struct { float x, y, z; } wfs_pt_t;               /* one point, metres */
+
+typedef struct { double fx, fy, cx, cy; } wfs_intrinsics_t;   /* pixels */
+
+/* A capsule: segment a-b swollen by r. Bench frame, metres. */
+typedef struct { double a[3]; double b[3]; double r; } wfs_capsule_t;
+
+/* A support plane: n . p = d, |n| = 1, n[2] > 0. Height of p above it is n . p - d. */
+typedef struct { double n[3]; double d; uint32_t inliers; } wfs_plane_t;
+
+/* One cluster of the output point array: out[first .. first + count). lo/hi: bounding box. */
+typedef struct { uint32_t first; uint32_t count; float lo[3]; float hi[3]; } wfs_cluster_t;
+
+/* One occupied voxel of the hash table. key is 3 x 21 bits of integer grid coordinates. */
+typedef struct { uint64_t key; int32_t cluster; uint32_t count; } wfs_voxel_t;
+
+/* Caller-owned scratch for cluster_find_objects. vox_cap is a power of two and should be at
+ * least twice the number of occupied voxels expected; queue has vox_cap entries. */
+typedef struct {
+    wfs_voxel_t *vox;
+    uint32_t    *queue;
+    uint32_t     vox_cap;
+    uint32_t     nvox;       /* out: occupied voxels, i.e. the downsampled point count */
+} wfs_cluster_ws_t;
+
+/* Result of fitting one cluster. shape is a wfs_shape_e. size follows shm.h: box w,d,h with
+ * w >= d and w along the yaw axis; cylinder r,r,h; sphere r,r,r. pose is the FULL object
+ * centre and orientation in the bench frame. residual_m is the mean point-to-surface distance
+ * of the chosen shape; the other two are kept for diagnosis. */
+typedef struct {
+    uint32_t   shape;
+    uint32_t   npts;
+    double     size[3];
+    wfs_pose_t pose;
+    double     residual_m;
+    double     res_box_m, res_cyl_m, res_sph_m;   /* INFINITY when that shape could not be fit */
+    int32_t    support;                            /* index of the plane the cluster stands on */
+} wfs_fit_t;
+
+/* ---- backproject.c ------------------------------------------------------------------------ */
+
+/* Pixels with depth 0 or outside WFS_DEPTH_MIN_M..WFS_DEPTH_MAX_M are dropped. Only every
+ * stride-th pixel in u and v is used (stride < 1 means 1). Order is row by row. Returns the
+ * number of points written; it stops at cap, so a return of cap may mean truncation. */
+size_t backproject_depth_image(const uint16_t *depth_mm, int w, int h,
+                               const wfs_intrinsics_t *k, const wfs_pose_t *cam_to_bench,
+                               int stride, wfs_pt_t *out, size_t cap);
+
+/* The inverse: bench point -> pixel (u, v) and camera depth z_m. Returns -1 when the point is
+ * behind the camera. Used by the tests; the pipeline does not need it. */
+int backproject_project_point(const wfs_intrinsics_t *k, const wfs_pose_t *cam_to_bench,
+                              const double p_bench[3], double *u, double *v, double *z_m);
+
+/* ---- armmask.c ---------------------------------------------------------------------------- */
+
+/* Removes, in place and keeping order, every point within r + WFS_ARMMASK_PAD_M of any
+ * capsule's segment. Returns the new point count. */
+size_t armmask_remove_points(wfs_pt_t *pts, size_t n, const wfs_capsule_t *caps, size_t ncaps);
+
+/* ---- plane.c ------------------------------------------------------------------------------ */
+
+/* RANSAC for up to min(max_planes, WFS_PLANE_MAX) support planes. A plane needs
+ * WFS_PLANE_MIN_PTS inliers, a normal within WFS_PLANE_NORMAL_DEG of +Z, and a solid area
+ * wider than any object (a window of cells, WFS_PLANE_FILL covered, a little wider than
+ * WFS_OBJ_MAX_M: about 35 cm). Otherwise it is the top of one or more objects, not a support,
+ * and its points stay in the cloud. Each plane
+ * is refined by least squares on its inliers; its inliers are then removed from pts in place
+ * and *n is updated. seed makes the run repeatable. Returns the number of planes found. */
+int plane_find_supports(wfs_pt_t *pts, size_t *n, uint64_t seed,
+                        wfs_plane_t *planes, int max_planes);
+
+/* Signed height of p above the plane, metres. */
+static inline double plane_get_height(const wfs_plane_t *pl, const wfs_pt_t *p) {
+    return pl->n[0] * p->x + pl->n[1] * p->y + pl->n[2] * p->z - pl->d;
+}
+
+/* ---- cluster.c ---------------------------------------------------------------------------- */
+
+/* Takes the points left after plane_find_supports. Keeps those more than WFS_PLANE_TOL_M above
+ * at least one plane, snaps them to a WFS_VOXEL_M grid, joins voxels that touch (26
+ * neighbours) and returns the clusters with WFS_CLUSTER_MIN_PTS..WFS_CLUSTER_MAX_PTS points
+ * and a longest bounding-box side within WFS_OBJ_MIN_M..WFS_OBJ_MAX_M. Two things closer than
+ * WFS_VOXEL_M merge into one cluster: a documented limit. Points of kept clusters are copied,
+ * grouped by cluster, into out (room for n points). Clusters beyond max_clusters are dropped.
+ * Returns the number of clusters, 0 when nplanes is 0, -1 when the voxel table is full and
+ * -2 on a bad argument. */
+int cluster_find_objects(const wfs_pt_t *pts, size_t n, const wfs_plane_t *planes, int nplanes,
+                         wfs_cluster_ws_t *ws, wfs_pt_t *out, wfs_cluster_t *clusters,
+                         int max_clusters);
+
+/* ---- fit.c -------------------------------------------------------------------------------- */
+
+/* Fits a box, an upright cylinder and a sphere to one cluster (its n points) and keeps the
+ * one with the lowest mean residual; a cylinder or sphere must beat the box by
+ * WFS_FIT_BOX_BIAS. The support plane is the one the cluster stands on: of the planes whose
+ * height is under the cluster's lowest point, the closest. Returns 0, or -1 when the cluster
+ * has under WFS_CLUSTER_MIN_PTS points, stands on no plane, or no shape is plausible. */
+int fit_cluster_shape(const wfs_pt_t *pts, uint32_t n, const wfs_plane_t *planes, int nplanes,
+                      wfs_fit_t *out);
+
+/* ---- Small helper used by fit.c ------------------------------------------------------------ */
+
+/* Solves the n x n system whose augmented rows are a[i][0..n-1 | n], n <= 4, by Gauss-Jordan
+ * with partial pivoting. Returns -1 if the matrix is singular relative to its own scale. */
+static inline int geom_solve_lin(int n, double a[4][5], double x[4]) {
+    double scale = 0.0;
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) {
+            if (fabs(a[i][j]) > scale) {
+                scale = fabs(a[i][j]);
+            }
+        }
+    }
+    for (int c = 0; c < n; c++) {
+        int piv = c;
+        for (int r = c + 1; r < n; r++) {
+            if (fabs(a[r][c]) > fabs(a[piv][c])) {
+                piv = r;
+            }
+        }
+        if (!(fabs(a[piv][c]) > 1e-12 * scale)) {
+            return -1;
+        }
+        for (int j = 0; j <= n; j++) {
+            double t = a[c][j]; a[c][j] = a[piv][j]; a[piv][j] = t;
+        }
+        for (int r = 0; r < n; r++) {
+            if (r == c) {
+                continue;
+            }
+            double f = a[r][c] / a[c][c];
+            for (int j = c; j <= n; j++) {
+                a[r][j] -= f * a[c][j];
+            }
+        }
+    }
+    for (int i = 0; i < n; i++) {
+        x[i] = a[i][n] / a[i][i];
+    }
+    return 0;
+}
+
+#endif /* WFS_GEOM_H */
