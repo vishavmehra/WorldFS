@@ -150,3 +150,10 @@ wsl-check:
 	sh tools/setup_wsl.sh
 
 .PHONY: wsl-check
+
+# What a judge does on a fresh machine: clone main, make models, test-host, py-test, demo-host
+# smoke. Writes results/host/clean_clone.txt and deletes the clone. Needs the network.
+check-clone:
+	sh tools/clean_clone_check.sh
+
+.PHONY: check-clone
