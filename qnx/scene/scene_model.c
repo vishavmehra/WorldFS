@@ -52,6 +52,7 @@ static void fill_object(wfs_object_t *o, const wfs_track_t *t, const wfs_scene_n
     memcpy(o->cls, t->cls, sizeof o->cls);
     o->shape = t->shape;
     memcpy(o->size, t->size, sizeof o->size);
+    o->height_unknown = t->height_unknown != 0;
     o->pose = t->pose;
     o->pos_var = tracker_pos_var(t);
     if (t->mass_set) {

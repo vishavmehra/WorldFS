@@ -7,6 +7,10 @@
  *   "on": the object's bottom is within WFS_ON_TOL_M of a support's top, and the object's
  *         footprint overlaps the support's by at least WFS_ON_OVERLAP_FRAC of its own area.
  *
+ * An object whose height is unknown (shm.h) has a known bottom and nothing else: it can be "on"
+ * and "in" by its bottom (a thing on a container's floor has its bottom at the floor), but it
+ * is no support and no container for anything else, since its top and opening are not known.
+ *
  * "in" wins over "on". A place's pose is the centre of its top surface (shm.h); for a container
  * place that is the rim plane, so the opening volume runs from the rim down by opening[2].
  * A container object (the container flag) has no opening fields: its opening is its own

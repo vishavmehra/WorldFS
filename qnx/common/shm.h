@@ -16,7 +16,7 @@
 
 /* ---- Scene block (technical-doc 3.1 to 3.3) --------------------------------------------- */
 
-#define WFS_SCENE_VERSION   1
+#define WFS_SCENE_VERSION   2   /* 2: wfs_object_t.height_unknown (was _pad1[0]) */
 #define WFS_MAX_OBJECTS     64
 #define WFS_MAX_PLACES      32
 #define WFS_NAME_LEN        48
@@ -24,6 +24,9 @@
 
 // VERIFY IN QNX 8.0: shm_open() name rules and read-only mapping by non-owner processes.
 #define WFS_SCENE_SHM_NAME  "/wfs_scene"
+
+// VERIFY IN QNX 8.0: same shm_open() rules as above. The ring itself is qnx/ctrl/timing.h.
+#define WFS_TIMING_SHM_NAME "/wfs_timing"
 
 typedef enum { SHAPE_BOX, SHAPE_CYLINDER, SHAPE_SPHERE } wfs_shape_e;
 typedef enum { ST_RESTING, ST_HELD, ST_MOVING, ST_OCCLUDED, ST_LOST } wfs_state_e;
@@ -34,6 +37,18 @@ typedef struct {
     double q[4];          /* orientation quaternion (w, x, y, z)     */
 } wfs_pose_t;
 
+/* height_unknown (set by a camera without depth, which sees where an object stands and how wide
+ * it is, not how tall). When it is 1:
+ *   - size[2] is the largest height the system recognises (WFS_OBJ_MAX_M), so every check that
+ *     only needs "no taller than" (collision, stability, fit, mass prior) is conservative on
+ *     its own. A sphere never has the flag: its height is its width.
+ *   - pose.p[2] is the bottom of the object plus size[2] / 2: the bottom, i.e. where it stands,
+ *     is as good as for any other object; the centre and the top are not.
+ *   - the top of the object is unknown: it is no support surface for another object, and
+ *     mass_kg (MASS_PRIOR) is a ceiling taken from the bound, not an estimate.
+ * A check that would approve something because the object is short must refuse instead (a
+ * grasp height chosen from size[2], a stack onto it, a fit under a lid). A reader that does not
+ * know this field must not map the block: that is why WFS_SCENE_VERSION was bumped. */
 typedef struct {
     uint32_t  id;             /* permanent; also the inode number   */
     uint32_t  parent_id;      /* place or object that supports it   */
@@ -50,7 +65,8 @@ typedef struct {
     uint8_t   color_rgb[3];
     uint8_t   fragile;
     uint8_t   container;
-    uint8_t   _pad1[3];
+    uint8_t   height_unknown; /* 1: size[2] is NOT a measurement, see above. 0 or 1 only       */
+    uint8_t   _pad1[2];
     uint32_t  state;          /* wfs_state_e                        */
     uint32_t  uid, gid, mode; /* POSIX ownership and mode           */
     uint64_t  t_first_ns;     /* first seen                         */

@@ -18,7 +18,15 @@
 
 #include "shm.h"
 
-/* One blob from the vision pipeline. `label` is "" when no model named it. */
+/* One blob from the vision pipeline. `label` is "" when no model named it.
+ *
+ * height_unknown is for a camera without depth: it sees where the object stands and how wide it
+ * is, not how tall. Then centre[2] is the height of the object's BOTTOM (the surface it stands
+ * on), and size[2] is not read (it may be anything, even NaN). The tracker takes the object to be
+ * WFS_OBJ_MAX_M tall, the largest height the system recognises, with its centre half of that above
+ * the bottom, and marks the track and the published object height_unknown (shm.h says what every
+ * reader must then do). Any non-zero value counts as 1. A sphere's height is its width, so for
+ * SHAPE_SPHERE the flag only changes how centre[2] is read: bottom + size[0]. */
 typedef struct {
     double   centre[3];             /* base frame, metres                     */
     double   size[3];               /* as wfs_object_t.size                   */
@@ -26,6 +34,7 @@ typedef struct {
     uint8_t  color_rgb[3];
     char     label[WFS_CLASS_LEN];
     float    confidence;            /* label confidence, 0..1                 */
+    uint8_t  height_unknown;        /* see above                              */
 } wfs_detection_t;
 
 typedef struct {
@@ -41,7 +50,8 @@ typedef struct {
     uint8_t    mass_set;            /* mass_kg / mass_src are given, not a prior */
     uint8_t    pinned;              /* released at a known pose; matching favours it until
                                        pin_until_ns (tracker_detach) */
-    uint8_t    _pad[1];
+    uint8_t    height_unknown;      /* size[2] is the bound WFS_OBJ_MAX_M, not a measurement; the
+                                       newest detection decides (0 or 1) */
     wfs_pose_t pose;                /* Kalman state (centre) and orientation */
     double     var[3];              /* Kalman variance per axis, m^2 */
     double     anchor[3];           /* position when the object last moved */
