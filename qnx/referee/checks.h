@@ -26,14 +26,6 @@
 #include "rules.h"
 #include "shm.h"
 
-/* CONFIG-REQUEST: move to config.h. Reach of the arm from its base, metres; content.md 4.3
- * says "The arm reaches 0.85 m". PLACEHOLDER until the arm model gives the real number. */
-#define WFS_REFEREE_REACH_M          0.85
-/* CONFIG-REQUEST: move to config.h. Fraction of the rated payload lost at full reach; the
- * limit falls linearly with the horizontal distance from the base. PLACEHOLDER: replace by the
- * joint-torque model of technical-doc 5.10 once kin.c exists. */
-#define WFS_REFEREE_PAYLOAD_DERATE   0.5
-
 typedef enum { REFEREE_MODE_OBSERVE = 0, REFEREE_MODE_SIMULATE, REFEREE_MODE_ACT } referee_mode_e;
 
 /* What the referee must be told about the world that is not in the scene block. A zeroed
@@ -71,9 +63,6 @@ typedef struct {
  * is a verdict to fill. */
 int referee_judge(const wfs_scene_t *scene, const referee_request_t *request, uint64_t now_ns,
                   const wfs_rules_t *rules, placement_grid_t *grid, referee_verdict_t *v);
-
-/* Payload the arm may carry at a horizontal distance from its base (kg). */
-double referee_payload_limit_kg(double reach_m);
 
 /* Tree path of an object or place without /world/, e.g. "shelf/upper/gear". */
 void referee_path_of(const wfs_scene_t *scene, uint32_t id, char *out, size_t len);

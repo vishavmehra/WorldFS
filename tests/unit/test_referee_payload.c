@@ -1,18 +1,22 @@
 // SOURCES: qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c
 // SOURCES: qnx/referee/rules.c qnx/referee/why.c
-/* tests/unit/test_referee_payload.c -- check 7, the arm's payload at the reach of the move.
+// SOURCES: qnx/referee/payload.c qnx/plan/kin.c qnx/plan/ik.c
+// SOURCES: qnx/common/math3d.c qnx/common/matn.c
+/* tests/unit/test_referee_payload.c -- check 7 through referee_judge(): the flat limit and the
+ * sentence, then what a reachable move needs from the joints (technical-doc 5.9, 5.10).
  *
- * PLACEHOLDER model (checks.h): limit(r) = WFS_ARM_PAYLOAD_KG * (1 - WFS_REFEREE_PAYLOAD_DERATE
- * * min(r / WFS_REFEREE_REACH_M, 1)) = 3.0 * (1 - 0.5 * min(r / 0.85, 1)) kg, falling linearly
- * from 3.0 kg at the base to 1.5 kg at 0.85 m. r is the larger of the object's horizontal
- * distance from the base and the destination's. A mass is multiplied by 1.2 when measured and
- * 1.5 when estimated (config.h), and the contents of a container count with it.
- * Hand-worked values: r = 0 -> 3.0;  r = 0.425 -> 3.0 * 0.75 = 2.25;  r >= 0.85 -> 1.5. */
+ * The treated mass is the mass times WFS_MASS_MARGIN_MEASURED (1.2) if weighed, else times
+ * WFS_MASS_MARGIN_ESTIMATED (1.5), summed over a container and what it carries. It may not
+ * exceed WFS_ARM_PAYLOAD_KG (3.0). The torque test at the object and at the surface it goes to
+ * follows; with this arm's torque limits it never allows less than 3.0 kg at a point the arm
+ * can reach top-down (test_referee_torque.c shows the bound itself), so what these cases pin is
+ * the flat limit, the sentence, and that unreachable points are left to the planner. */
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "../../qnx/referee/checks.h"
+#include "../../qnx/referee/payload.h"
 #include "config.h"
 #include "ut.h"
 
@@ -102,97 +106,85 @@ static int go(uint32_t obj, uint32_t dst) {
     CHECK_EQ_INT(g_v.check_id, WFS_CHECK_PAYLOAD); CHECK_STR_EQ(g_v.check, "payload"); \
     CHECK_STR_EQ(g_v.why, (text)); } while (0)
 
-static void test_limit_curve(void) {
-    CHECK_NEAR(referee_payload_limit_kg(0.0), 3.0, 1e-12);
-    CHECK_NEAR(referee_payload_limit_kg(0.425), 2.25, 1e-12);
-    CHECK_NEAR(referee_payload_limit_kg(0.85), 1.5, 1e-12);
-    CHECK_NEAR(referee_payload_limit_kg(5.0), 1.5, 1e-12);        /* beyond reach: no lower */
-    CHECK_NEAR(referee_payload_limit_kg(-1.0), 3.0, 1e-12);       /* a negative distance clamps */
-    CHECK(referee_payload_limit_kg(0.1) > referee_payload_limit_kg(0.2));
-    CHECK(referee_payload_limit_kg(0.6) > referee_payload_limit_kg(0.7));
-    CHECK_NEAR(WFS_REFEREE_REACH_M, 0.85, 0.0);
+static void test_demo_sentence(void) {
+    /* The demo: a motor estimated at 3.1 kg is treated as 3.1 * 1.5 = 4.65, shown 4.7 kg. */
+    world(0.40, 0.40, 3.1, MASS_PRIOR);
+    snprintf(O_gear->name, sizeof O_gear->name, "motor");
+    go(GEAR, TOTE);
+    TOO_HEAVY("motor is about 3.1 kg (estimated, treated as 4.7 kg). The arm's limit is 3.0 kg.\n");
 }
 
-static void test_near_the_base(void) {
-    /* r = 0: limit 3.0 kg. A 2.5 kg measured part is treated as 3.0 kg: at the limit, allowed. */
-    world(0.0, 0.0, 2.5, MASS_MEASURED);
+static void test_flat_limit(void) {
+    /* Weighed: 2.5 kg * 1.2 = 3.0 kg is exactly the limit and goes; 2.6 kg -> 3.12 does not. */
+    world(0.40, 0.40, 2.5, MASS_MEASURED);
     CHECK_EQ_INT(go(GEAR, TOTE), 0);
-    world(0.0, 0.0, 2.6, MASS_MEASURED);          /* 2.6 * 1.2 = 3.12 kg */
+    world(0.40, 0.40, 2.6, MASS_MEASURED);
     go(GEAR, TOTE);
     TOO_HEAVY("gear is 2.6 kg (measured, treated as 3.1 kg). The arm's limit is 3.0 kg.\n");
-    world(0.0, 0.0, 0.0, MASS_MEASURED);          /* a part with no weight is not an issue */
+    /* Estimated: 2.0 kg * 1.5 = 3.0 goes; 2.2 kg -> 3.3 does not, whoever guessed the mass. */
+    world(0.40, 0.40, 2.0, MASS_PRIOR);
+    CHECK_EQ_INT(go(GEAR, TOTE), 0);
+    world(0.40, 0.40, 2.2, MASS_PRIOR);
+    go(GEAR, TOTE);
+    TOO_HEAVY("gear is about 2.2 kg (estimated, treated as 3.3 kg). The arm's limit is 3.0 kg.\n");
+    world(0.40, 0.40, 2.2, MASS_VLM);
+    go(GEAR, TOTE);
+    TOO_HEAVY("gear is about 2.2 kg (estimated, treated as 3.3 kg). The arm's limit is 3.0 kg.\n");
+    world(0.40, 0.40, 0.0, MASS_MEASURED);          /* a part with no weight is no issue */
     CHECK_EQ_INT(go(GEAR, TOTE), 0);
 }
 
-static void test_at_full_reach(void) {
-    /* r = 0.85: limit 1.5 kg. Measured 1.25 * 1.2 = 1.5: allowed; 1.3 * 1.2 = 1.56: refused. */
-    world(0.85, 0.85, 1.25, MASS_MEASURED);
+static void test_a_reachable_two_kilogram_part_goes(void) {
+    /* 2.0 kg weighed is 2.4 kg treated, 2.0 kg estimated is 3.0: both fit under 3.0 kg, and
+     * both ends of the move are within reach, so the joint test really ran (two points). */
+    world(0.40, 0.40, 2.0, MASS_MEASURED);
+    payload_result_t r;
+    CHECK_EQ_INT(payload_judge(2.4, O_gear->pose.p, P_tote->pose.p, &r), 0);
+    CHECK_EQ_INT(r.points, 2);
+    CHECK_NEAR(r.limit_kg, 3.0, 0.0);
     CHECK_EQ_INT(go(GEAR, TOTE), 0);
-    world(0.85, 0.85, 1.3, MASS_MEASURED);
-    go(GEAR, TOTE);
-    TOO_HEAVY("gear is 1.3 kg (measured, treated as 1.6 kg). The arm's limit is 1.5 kg.\n");
-    /* Estimated masses carry the larger margin 1.5: 1.0 kg -> 1.5 allowed, 1.2 kg -> 1.8. */
-    world(0.85, 0.85, 1.0, MASS_PRIOR);
+    CHECK_EQ_INT(g_v.check_id, WFS_CHECK_NONE);
+    world(0.30, 0.20, 2.0, MASS_PRIOR);
     CHECK_EQ_INT(go(GEAR, TOTE), 0);
-    world(0.85, 0.85, 1.2, MASS_PRIOR);
-    go(GEAR, TOTE);
-    TOO_HEAVY("gear is about 1.2 kg (estimated, treated as 1.8 kg). The arm's limit is 1.5 kg.\n");
-    world(0.85, 0.85, 1.2, MASS_VLM);             /* a vision-model estimate is an estimate */
-    go(GEAR, TOTE);
-    TOO_HEAVY("gear is about 1.2 kg (estimated, treated as 1.8 kg). The arm's limit is 1.5 kg.\n");
-    world(0.85, 0.85, 1.2, MASS_MEASURED);        /* the same 1.2 kg, weighed: 1.44, allowed */
-    CHECK_EQ_INT(go(GEAR, TOTE), 0);
-    /* Further out than the arm reaches the limit stays at 1.5 kg. */
-    world(2.0, 2.0, 1.2, MASS_MEASURED);
-    CHECK_EQ_INT(go(GEAR, TOTE), 0);
-    world(2.0, 2.0, 1.3, MASS_MEASURED);
-    CHECK_EQ_INT(go(GEAR, TOTE), EFBIG);
 }
 
-static void test_mid_reach(void) {
-    /* r = 0.425: limit 2.25 kg. Measured 1.8 * 1.2 = 2.16 passes, 1.9 * 1.2 = 2.28 does not.
-     * (The sentence is not pinned here: 2.25 sits on a rounding tie.) */
-    world(0.425, 0.425, 1.8, MASS_MEASURED);
+static void test_unreachable_points_are_the_planners(void) {
+    /* 0.85 m out and 2 m out are beyond the top-down reach: no pose, so no torque test, and
+     * check 7 lets it through for the planner (check 14) to refuse. The flat limit still holds. */
+    world(0.85, 2.0, 2.0, MASS_MEASURED);
+    payload_result_t r;
+    CHECK_EQ_INT(payload_judge(2.4, O_gear->pose.p, P_tote->pose.p, &r), 0);
+    CHECK_EQ_INT(r.points, 0);
     CHECK_EQ_INT(go(GEAR, TOTE), 0);
-    world(0.425, 0.425, 1.9, MASS_MEASURED);
+    world(0.85, 2.0, 2.6, MASS_MEASURED);
     CHECK_EQ_INT(go(GEAR, TOTE), EFBIG);
-    CHECK_EQ_INT(g_v.check_id, WFS_CHECK_PAYLOAD);
-}
-
-static void test_farther_end_decides(void) {
-    /* 1.3 kg measured is 1.56 kg treated: over 1.5 at 0.85 m, under 3.0 at the base. The
-     * move is judged at the farther of its two ends. */
-    world(0.85, 0.0, 1.3, MASS_MEASURED);                 /* picked up far, put down near */
-    CHECK_EQ_INT(go(GEAR, TOTE), EFBIG);
-    world(0.0, 0.85, 1.3, MASS_MEASURED);                 /* picked up near, put down far */
-    CHECK_EQ_INT(go(GEAR, TOTE), EFBIG);
-    world(0.0, 0.0, 1.3, MASS_MEASURED);
-    CHECK_EQ_INT(go(GEAR, TOTE), 0);
 }
 
 static void test_contents_count(void) {
-    /* A 0.5 kg measured crate carrying a 0.5 kg bolt weighs 1.0 kg; at the full reach that is
-     * treated as 1.2 kg (limit 1.5): allowed. With a 0.8 kg bolt it is 1.3 kg raw, 1.56
-     * treated, and the sentence names the crate with the total. */
-    world(0.85, 0.85, 0.2, MASS_MEASURED);
-    wfs_object_t *c = add_box(CRATE, SHELF, "crate", 0.20, 0.15, 0.08, 0.85, 0.0, 0.44, 0.5);
+    /* A 1.5 kg crate carrying a 1.0 kg bolt, both weighed: 2.5 kg, treated 3.0: goes. A 1.1 kg
+     * bolt makes it 2.6 kg, treated 3.12. An estimated 1.0 kg bolt counts 1.5 on its own:
+     * 1.8 + 1.5 = 3.3. The sentence names the crate with the total. */
+    world(0.40, 0.40, 0.2, MASS_MEASURED);
+    wfs_object_t *c = add_box(CRATE, SHELF, "crate", 0.20, 0.15, 0.07, 0.40, 0.0, 0.435, 1.5);
     c->container = 1;
-    add_box(BOLT, CRATE, "bolt", 0.04, 0.04, 0.03, 0.85, 0.0, 0.415, 0.5);
+    wfs_object_t *b = add_box(BOLT, CRATE, "bolt", 0.04, 0.04, 0.03, 0.40, 0.0, 0.415, 1.0);
     CHECK_EQ_INT(go(CRATE, TOTE), 0);
-    g_sc.objects[2].mass_kg = 0.8;
+    b->mass_kg = 1.1;
     go(CRATE, TOTE);
-    TOO_HEAVY("crate is 1.3 kg (measured, treated as 1.6 kg). The arm's limit is 1.5 kg.\n");
-    /* A lost object inside no longer counts. */
-    g_sc.objects[2].state = ST_LOST;
+    TOO_HEAVY("crate is 2.6 kg (measured, treated as 3.1 kg). The arm's limit is 3.0 kg.\n");
+    b->mass_kg = 1.0;
+    b->mass_src = MASS_PRIOR;
+    go(CRATE, TOTE);
+    TOO_HEAVY("crate is 2.5 kg (measured, treated as 3.3 kg). The arm's limit is 3.0 kg.\n");
+    b->state = ST_LOST;                             /* a lost object inside no longer counts */
     CHECK_EQ_INT(go(CRATE, TOTE), 0);
 }
 
 int main(void) {
-    test_limit_curve();
-    test_near_the_base();
-    test_at_full_reach();
-    test_mid_reach();
-    test_farther_end_decides();
+    test_demo_sentence();
+    test_flat_limit();
+    test_a_reachable_two_kilogram_part_goes();
+    test_unreachable_points_are_the_planners();
     test_contents_count();
     return UT_DONE();
 }

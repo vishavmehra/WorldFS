@@ -1,5 +1,7 @@
 // SOURCES: qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c
 // SOURCES: qnx/referee/rules.c qnx/referee/why.c
+// SOURCES: qnx/referee/payload.c qnx/plan/kin.c qnx/plan/ik.c
+// SOURCES: qnx/common/math3d.c qnx/common/matn.c
 /* tests/unit/test_referee_refusals.c -- one constructed scene per refusal row of content.md 4.2
  * that referee_judge() can give (checks 1, 2, 4 to 13): the errno symbol, the check name, the
  * rule line and the exact sentence. Every number in a sentence was worked out by hand; the
@@ -295,14 +297,14 @@ static void test_rules(void) {
 /* ---- 7 payload, 8 graspable, 9 clear ---------------------------------------------------- */
 
 static void test_object_checks(void) {
-    /* Reach 0.3606 m: limit 3.0 * (1 - 0.5 * 0.3606 / 0.85) = 2.36 kg. A 2.5 kg estimate is
-     * treated as 2.5 * 1.5 = 3.75 kg (shown 3.8). */
+    /* A 2.5 kg estimate is treated as 2.5 * 1.5 = 3.75 kg (shown 3.8), over the flat 3.0 kg
+     * (technical-doc 5.9; the torque test of 5.10 is in test_referee_payload.c). */
     world();
     O_gear->mass_kg = 2.5;
     O_gear->mass_src = MASS_PRIOR;
     go(GEAR, TOTE);
     REFUSED(EFBIG, WFS_CHECK_PAYLOAD, 0,
-            "gear is about 2.5 kg (estimated, treated as 3.8 kg). The arm's limit is 2.4 kg.\n");
+            "gear is about 2.5 kg (estimated, treated as 3.8 kg). The arm's limit is 3.0 kg.\n");
     /* A box 10 x 10 x 12 cm: narrowest way across is min(100, 120) = 100 mm; gripper 80 mm. */
     world();
     O_gear->size[0] = O_gear->size[1] = 0.10;

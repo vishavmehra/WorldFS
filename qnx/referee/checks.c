@@ -8,6 +8,7 @@
 
 #include "config.h"
 #include "math3d.h"
+#include "payload.h"
 #include "stability.h"
 #include "why.h"
 
@@ -107,12 +108,6 @@ static void mass_sum(const wfs_scene_t *sc, const wfs_object_t *o, int depth,
             mass_sum(sc, &sc->objects[i], depth + 1, raw, treated);
         }
     }
-}
-
-double referee_payload_limit_kg(double reach_m) {
-    double f = reach_m / WFS_REFEREE_REACH_M;
-    f = f < 0.0 ? 0.0 : (f > 1.0 ? 1.0 : f);
-    return WFS_ARM_PAYLOAD_KG * (1.0 - WFS_REFEREE_PAYLOAD_DERATE * f);
 }
 
 static int resolve_dest(judge_t *j, uint32_t id) {
@@ -271,16 +266,15 @@ static int chk_rules(judge_t *j, referee_verdict_t *v) {
 
 static int chk_payload(judge_t *j, referee_verdict_t *v) {
     double raw = 0.0, treated = 0.0;
+    payload_result_t lim;
     mass_sum(j->sc, j->obj, 0, &raw, &treated);
-    /* The farthest end of the move sets the limit: either where it is or where it goes. */
-    double reach = fmax(hypot(j->obj->pose.p[0], j->obj->pose.p[1]),
-                        hypot(j->d.surf.p[0], j->d.surf.p[1]));
-    double limit = referee_payload_limit_kg(reach);
-    if (treated <= limit + EPS) {
+    /* Flat limit, then joint torques with the tool pointing down at two points: the centre of
+     * the object where it is now, and the centre of the surface it goes to (payload.h). */
+    if (!payload_judge(treated, j->obj->pose.p, j->d.surf.p, &lim)) {
         return 0;
     }
     return FAIL(v, WFS_CHECK_PAYLOAD, wfs_check_errno(WFS_CHECK_PAYLOAD), 0, why_format_too_heavy,
-                j->obj->name, raw, j->obj->mass_src != MASS_MEASURED, treated, limit);
+                j->obj->name, raw, j->obj->mass_src != MASS_MEASURED, treated, lim.limit_kg);
 }
 
 static int chk_grasp(judge_t *j, referee_verdict_t *v) {
