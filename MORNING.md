@@ -5,6 +5,8 @@ Status: in progress. Opus completes this file at the end of the run.
 ## VERIFIED tonight
 - Main 62b6d19 (Phase 0): host-test 4 passed. Main 4fe0f74 (L1): 12 passed. Main 6440676 (L6): 24 passed. Main a935ef1 (L3): 31 passed. Main ab133c0 (L4): 39 passed, 0 failed; py-test 51 passed. Logs: `results/host/`.
 
+- Machine facts (measured): Ubuntu-24.04 installed in WSL2, 1.3 GB used; /dev/kvm present inside it after the kvm_intel module loaded (CPU i7-10875H, vmx); `.wslconfig` memory=10GB.
+
 ## WRITTEN BUT NOT VERIFIED
 - Headers, interfaces and lane code compile on the host only. No QNX build (no `qcc`, SDP 8.0 not installed). L11 scripts have never run.
 
@@ -26,6 +28,11 @@ D-32 to D-85, see docs/decisions.md
 - (d) FS-6 allows 48 characters; the name buffer holds 47.
 - (e) content.md example "gear-2" (should be gear.2, D-73) and its EFBIG for graspable (D-74).
 - (f) Missing content.md sentences: "would tip" (now reported as overhang), locked, vanished object, fragile support.
+
+## User to-do
+- (1) QNX non-commercial licence at qnx.com/getqnx, then QNX Software Center for Linux into Windows Downloads.
+- (2) Gemini key from Google AI Studio and the Claude key (or `ant auth login`), into `.env` as WFS_VLM_* and WFS_LLM_*.
+- (3) Answer the open question: real-camera segment, real arm, or neither.
 
 ## BUGS open
 - BUG-001 IK near-singular misses (S2). BUG-002 plant realtime stall, measured on Windows (S1, fix in progress). BUG-003 RRT budget: 11 µs per check on host, QNX open (S2). BUG-004 fragile detour overflows the trajectory buffer (S2). BUG-005 ESTALE fallback values differ (S3).
