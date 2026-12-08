@@ -133,6 +133,13 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_LOADED_SPEED_FRAC       0.5
 #define WFS_LOADED_TILT_MAX_RAD     0.087
 #define WFS_FRAGILE_SPEED_FRAC      0.25
+#define WFS_FRAGILE_MASS_MAX_KG     0.5      /* heaviest fragile object the referee lets move. The
+                                              * gentle grip is WFS_ARM_GRIP_FORCE_FRAGILE_N per
+                                              * finger and stays low on purpose, so the mass is
+                                              * capped instead: at 8 N the host plant holds 1.10 kg
+                                              * at the acceleration of a fragile move
+                                              * (tests/py/grip_margin.py), and 0.5 kg leaves 2.2x.
+                                              * D-119. Measured in simulation only */
 #define WFS_REFEREE_BUDGET_MS       50
 #define WFS_VERIFY_TOL_M            0.02
 #define WFS_VERIFY_FRAMES           1
