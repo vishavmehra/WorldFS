@@ -11,9 +11,9 @@ two files in host/coproc/golden/, raw bytes, never converted (the folder's .gita
 
 The questions are DEMO_ASKS, the `wfs ask "..."` lines of docs/demo.md (the test fails if the
 script says otherwise), plus EXTRA_ASKS, which are not demo questions: they give the other reply
-shape. The listing is the demo's starting state
-(record_demo_listing.txt). The exchange pins the wire, not the world: the replay cache keys on the
-sentence and ignores the listing.
+shape. The listing (golden/listing-after-scene-5.txt) is the world as D-121 leaves it after Scene 5,
+which is what wfs-ask sees at Scene 7. The exchange pins the wire, not the world: the replay cache
+keys on the sentence and ignores the listing.
 
   python host/coproc/golden.py            check the files against the replay cache (exit 1 if not)
   python host/coproc/golden.py --write    rewrite them, after data/cache/agent.json changed
@@ -31,7 +31,7 @@ from replay import ROOT, Cache
 HERE = Path(__file__).resolve().parent
 GOLDEN = HERE / "golden"
 DEMO_MD = ROOT / "docs" / "demo.md"
-LISTING = HERE / "record_demo_listing.txt"
+LISTING = GOLDEN / "listing-after-scene-5.txt"
 CACHE_DIR = ROOT / "data" / "cache"
 USER, GROUPS = "alex", "mover"          # docs/demo.md 1.3: most commands
 DEMO_ASKS = ("pack order 1044",)        # D-120: Scene 7 of docs/demo.md

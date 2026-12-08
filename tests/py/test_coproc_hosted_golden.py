@@ -51,7 +51,7 @@ def test_there_is_no_golden_pair_for_a_question_the_demo_does_not_ask():
 def test_every_request_has_a_reply_and_the_files_are_never_converted():
     for f in FILES:
         assert f.with_suffix(".rep").is_file()
-    for f in golden.GOLDEN.glob("ask-*.*"):
+    for f in golden.GOLDEN.iterdir():
         assert b"\r" not in f.read_bytes(), f.name
     attrs = (golden.GOLDEN / ".gitattributes").read_text(encoding="ascii")
     assert re.search(r"^\* -text$", attrs, re.M)
