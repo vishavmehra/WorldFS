@@ -35,7 +35,7 @@ find_test  = $(firstword $(wildcard tests/unit/$(1).c tests/contracts/$(1).c))
 
 .SECONDEXPANSION:
 $(BUILD_HOST)/%$(EXE): $$(call find_test,$$*) $$(call sources_of,$$(call find_test,$$*)) \
-                       tests/unit/ut.h $(HEADERS)
+                       $(wildcard tests/unit/*.h) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(HOST_CC) $(HOST_CFLAGS) -o $@ $(filter %.c,$^) $(HOST_LDLIBS)
 
