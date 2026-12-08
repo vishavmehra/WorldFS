@@ -39,7 +39,9 @@ typedef struct {
     uint8_t    held_init;           /* held_rel captured on the first frame with a tool pose */
     uint8_t    just_released;       /* t_moved_ns is stamped by the next frame */
     uint8_t    mass_set;            /* mass_kg / mass_src are given, not a prior */
-    uint8_t    _pad[2];
+    uint8_t    pinned;              /* released at a known pose; matching favours it until
+                                       pin_until_ns (tracker_detach) */
+    uint8_t    _pad[1];
     wfs_pose_t pose;                /* Kalman state (centre) and orientation */
     double     var[3];              /* Kalman variance per axis, m^2 */
     double     anchor[3];           /* position when the object last moved */
@@ -51,6 +53,7 @@ typedef struct {
     double     mass_kg;
     uint32_t   mass_src;            /* wfs_mass_src_e */
     uint64_t   t_first_ns, t_seen_ns, t_moved_ns;
+    uint64_t   pin_until_ns;        /* end of the verification window, while pinned */
 } wfs_track_t;
 
 typedef struct {
@@ -82,10 +85,42 @@ void tracker_init(wfs_tracker_t *tr, uint32_t first_id);
  * index, then the lower detection index). */
 void tracker_update_frame(wfs_tracker_t *tr, const wfs_tracker_frame_t *frame);
 
+/* CONFIG-REQUEST: move to config.h. After tracker_detach(), a detection within this distance of
+ * the pinned pose gets its matching cost multiplied by WFS_TRACK_PIN_PRIORITY (below 1), so the
+ * released object wins a close contest against another track of the same class. It must not
+ * exceed WFS_TRACK_GATE_M: the normal gate still applies. 0.05 m is a little over twice
+ * WFS_VERIFY_TOL_M, room for the object to settle after release. */
+#ifndef WFS_TRACK_PIN_GATE_M
+#define WFS_TRACK_PIN_GATE_M     0.05
+#endif
+/* CONFIG-REQUEST: move to config.h. Cost multiplier inside the pin gate. 0.5 lets the released
+ * object beat a rival that is up to twice as far from the detection, never one that is already
+ * sitting on it (a settled neighbour has cost near zero). */
+#ifndef WFS_TRACK_PIN_PRIORITY
+#define WFS_TRACK_PIN_PRIORITY   0.5
+#endif
+
 /* Mirrors the HOLD pulse from wfs-ctrl. While held the object's pose follows the tool pose given
  * with each frame. On release it continues from the release pose with the same id. Returns 0, or
  * -1 if id is not a live confirmed track. */
 int tracker_set_held(wfs_tracker_t *tr, uint32_t id, int held);
+
+/* Grasp, with the poses given instead of waited for. tool is the gripper pose at the grasp and
+ * object the pose the object has then, both base frame. The object's pose in the tool frame is
+ * fixed now; from here on, each frame's tool pose gives the object pose (tool composed with that
+ * grasp offset), whatever the camera sees. State HELD. Returns 0, or -1 if id is not a live
+ * confirmed track or a pose is NULL. Calling it again re-grasps with the new offset. */
+int tracker_attach(wfs_tracker_t *tr, uint32_t id, const wfs_pose_t *tool,
+                   const wfs_pose_t *object);
+
+/* Release. The track stops following the tool and is pinned to the expected release pose (the
+ * placement pose the planner used; NULL keeps the carried pose): its position is set there with
+ * one measurement's worth of doubt, its state is OCCLUDED until the camera matches it, and for
+ * WFS_VERIFY_TIMEOUT_MS from now_ns matching gives it priority inside WFS_TRACK_PIN_GATE_M. The
+ * first match re-acquires it with the same id and ends the pin. Returns 0, or -1 if id is not a
+ * confirmed track that is held. */
+int tracker_detach(wfs_tracker_t *tr, uint32_t id, const wfs_pose_t *expected_release,
+                   uint64_t now_ns);
 
 /* Records a mass that is not the table prior (MASS_VLM or MASS_MEASURED). 0 or -1 as above. */
 int tracker_set_mass(wfs_tracker_t *tr, uint32_t id, double kg, uint32_t mass_src);
