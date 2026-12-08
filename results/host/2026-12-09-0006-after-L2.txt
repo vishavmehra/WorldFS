@@ -1,0 +1,155 @@
+# mingw32-make host-test on main d14b70c (after merge of lane/L2 planner)
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_collide_arm.exe tests/unit/test_collide_arm.c qnx/plan/collide.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_collide_dist.exe tests/unit/test_collide_dist.c qnx/plan/collide.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_collide_held.exe tests/unit/test_collide_held.c qnx/plan/collide.c qnx/plan/kin.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_collide_self.exe tests/unit/test_collide_self.c qnx/plan/collide.c qnx/plan/kin.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_color_mean.exe tests/unit/test_color_mean.c qnx/eyes/color.c qnx/eyes/backproject.c qnx/eyes/plane.c qnx/eyes/cluster.c tests/synth/synth.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_color_name.exe tests/unit/test_color_name.c qnx/eyes/color.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_common_layout.exe tests/unit/test_common_layout.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_conf_buffer.exe tests/unit/test_conf_buffer.c qnx/common/conf.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_coproc_hostile.exe tests/unit/test_coproc_hostile.c qnx/eyes/coproc_proto.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_coproc_proto.exe tests/unit/test_coproc_proto.c qnx/eyes/coproc_proto.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_crop_png.exe tests/unit/test_crop_png.c qnx/eyes/crop.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_geom_armmask.exe tests/unit/test_geom_armmask.c qnx/eyes/armmask.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_geom_backproject.exe tests/unit/test_geom_backproject.c qnx/eyes/backproject.c tests/synth/synth.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_geom_cluster.exe tests/unit/test_geom_cluster.c qnx/eyes/cluster.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_geom_fit.exe tests/unit/test_geom_fit.c qnx/eyes/fit.c qnx/eyes/backproject.c tests/synth/synth.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_geom_merge.exe tests/unit/test_geom_merge.c qnx/eyes/backproject.c qnx/eyes/plane.c qnx/eyes/cluster.c qnx/eyes/fit.c tests/synth/synth.c tests/synth/pipeline.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_geom_plane.exe tests/unit/test_geom_plane.c qnx/eyes/plane.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_geom_scenes.exe tests/unit/test_geom_scenes.c qnx/eyes/backproject.c qnx/eyes/plane.c qnx/eyes/cluster.c qnx/eyes/fit.c tests/synth/synth.c tests/synth/pipeline.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_grasp_cand.exe tests/unit/test_grasp_cand.c qnx/plan/grasp.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_grasp_frame.exe tests/unit/test_grasp_frame.c qnx/plan/grasp.c qnx/plan/kin.c qnx/plan/ik.c qnx/common/matn.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_ik_edge.exe tests/unit/test_ik_edge.c qnx/plan/kin.c qnx/plan/ik.c qnx/common/matn.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_ik_regress.exe tests/unit/test_ik_regress.c qnx/plan/kin.c qnx/plan/ik.c qnx/common/matn.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_ik_roundtrip.exe tests/unit/test_ik_roundtrip.c qnx/plan/kin.c qnx/plan/ik.c qnx/common/matn.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_kin_fk.exe tests/unit/test_kin_fk.c qnx/plan/kin.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_kin_jacobian.exe tests/unit/test_kin_jacobian.c qnx/plan/kin.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_logring_ring.exe tests/unit/test_logring_ring.c qnx/common/logring.c qnx/tree/events.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_mass_prior.exe tests/unit/test_mass_prior.c qnx/scene/mass.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_math3d_basic.exe tests/unit/test_math3d_basic.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_math3d_conv.exe tests/unit/test_math3d_conv.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_math3d_eig.exe tests/unit/test_math3d_eig.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_matn_basic.exe tests/unit/test_matn_basic.c qnx/common/matn.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_names_table.exe tests/unit/test_names_table.c qnx/scene/names.c qnx/eyes/sanitize.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_path_segment.exe tests/unit/test_path_segment.c qnx/plan/path.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_placement_grid.exe tests/unit/test_placement_grid.c qnx/referee/placement.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_referee_allow.exe tests/unit/test_referee_allow.c qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c qnx/referee/rules.c qnx/referee/why.c qnx/referee/payload.c qnx/plan/kin.c qnx/plan/ik.c qnx/common/math3d.c qnx/common/matn.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_referee_errmap.exe tests/unit/test_referee_errmap.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_referee_payload.exe tests/unit/test_referee_payload.c qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c qnx/referee/rules.c qnx/referee/why.c qnx/referee/payload.c qnx/plan/kin.c qnx/plan/ik.c qnx/common/math3d.c qnx/common/matn.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_referee_refusals.exe tests/unit/test_referee_refusals.c qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c qnx/referee/rules.c qnx/referee/why.c qnx/referee/payload.c qnx/plan/kin.c qnx/plan/ik.c qnx/common/math3d.c qnx/common/matn.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_referee_torque.exe tests/unit/test_referee_torque.c qnx/referee/payload.c qnx/plan/kin.c qnx/plan/ik.c qnx/common/math3d.c qnx/common/matn.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_relations_support.exe tests/unit/test_relations_support.c qnx/scene/relations.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_rrt_toy.exe tests/unit/test_rrt_toy.c qnx/plan/path.c qnx/plan/rrt.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_rules_match.exe tests/unit/test_rules_match.c qnx/referee/rules.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_rules_parse.exe tests/unit/test_rules_parse.c qnx/referee/rules.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_sanitize_names.exe tests/unit/test_sanitize_names.c qnx/eyes/sanitize.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_scene_model.exe tests/unit/test_scene_model.c qnx/scene/scene_model.c qnx/scene/tracker.c qnx/scene/relations.c qnx/scene/mass.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_segments_move.exe tests/unit/test_segments_move.c qnx/plan/segments.c qnx/plan/grasp.c qnx/plan/kin.c qnx/plan/ik.c qnx/plan/collide.c qnx/plan/path.c qnx/plan/rrt.c qnx/plan/traj.c qnx/common/matn.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_seqlock_basic.exe tests/unit/test_seqlock_basic.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_seqlock_gate.exe tests/unit/test_seqlock_gate.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_seqlock_stress.exe tests/unit/test_seqlock_stress.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_stability_support.exe tests/unit/test_stability_support.c qnx/referee/stability.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_tracker_sequences.exe tests/unit/test_tracker_sequences.c qnx/scene/tracker.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_traj_limits.exe tests/unit/test_traj_limits.c qnx/plan/traj.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_traj_ticks.exe tests/unit/test_traj_ticks.c qnx/plan/traj.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_tree_audit.exe tests/unit/test_tree_audit.c qnx/tree/audit.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_tree_events.exe tests/unit/test_tree_events.c qnx/tree/events.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_tree_perm.exe tests/unit/test_tree_perm.c qnx/tree/perm_logic.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_tree_props.exe tests/unit/test_tree_props.c qnx/tree/props.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_tree_queue.exe tests/unit/test_tree_queue.c qnx/tree/queue_logic.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_tree_resolve.exe tests/unit/test_tree_resolve.c qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_why_sentences.exe tests/unit/test_why_sentences.c qnx/referee/why.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/c_errno_map.exe tests/contracts/c_errno_map.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/c_reply_once.exe tests/contracts/c_reply_once.c qnx/tree/queue_logic.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/c_sanitize.exe tests/contracts/c_sanitize.c qnx/eyes/sanitize.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/c_version_reject.exe tests/contracts/c_version_reject.c -lm -pthread
+tests/unit/test_collide_arm.c: 58 checks, 0 failed
+tests/unit/test_collide_dist.c: 50 checks, 0 failed
+tests/unit/test_collide_held.c: 62 checks, 0 failed
+tests/unit/test_collide_self.c: 227 checks, 0 failed
+tests/unit/test_color_mean.c: 61 checks, 0 failed
+tests/unit/test_color_name.c: 303 checks, 0 failed
+tests/unit/test_common_layout.c: 113 checks, 0 failed
+tests/unit/test_conf_buffer.c: 196 checks, 0 failed
+tests/unit/test_coproc_hostile.c: 151 checks, 0 failed
+tests/unit/test_coproc_proto.c: 231 checks, 0 failed
+tests/unit/test_crop_png.c: 120 checks, 0 failed
+tests/unit/test_geom_armmask.c: 12 checks, 0 failed
+tests/unit/test_geom_backproject.c: 825 checks, 0 failed
+tests/unit/test_geom_cluster.c: 17996 checks, 0 failed
+tests/unit/test_geom_fit.c: 1257 checks, 0 failed
+tests/unit/test_geom_merge.c: 432 checks, 0 failed
+tests/unit/test_geom_plane.c: 2465 checks, 0 failed
+test_geom_scenes: 105 objects (35 box, 35 cylinder, 35 sphere), centre error mean 0.07 mm, worst 0.36 mm
+tests/unit/test_geom_scenes.c: 741 checks, 0 failed
+tests/unit/test_grasp_cand.c: 196 checks, 0 failed
+grasp reach: 30 of 30 candidate poses solved
+tests/unit/test_grasp_frame.c: 212 checks, 0 failed
+tests/unit/test_ik_edge.c: 39 checks, 0 failed
+ik regress: 18 of 18 formerly missed targets reached
+tests/unit/test_ik_regress.c: 72 checks, 0 failed
+ik roundtrip: 1000 of 1000 reached the target; 828 on the first attempt
+ik roundtrip: iterations mean 43.6 max 881; most attempts 13; worst error 0.0005 m, 0.00475 rad
+tests/unit/test_ik_roundtrip.c: 4000 checks, 0 failed
+tests/unit/test_kin_fk.c: 9410 checks, 0 failed
+tests/unit/test_kin_jacobian.c: 4204 checks, 0 failed
+tests/unit/test_logring_ring.c: 1628 checks, 0 failed
+tests/unit/test_mass_prior.c: 52 checks, 0 failed
+tests/unit/test_math3d_basic.c: 5449 checks, 0 failed
+tests/unit/test_math3d_conv.c: 28089 checks, 0 failed
+  generic           400 cases, 0 failed
+  diagonal           80 cases, 0 failed
+  repeated-pair     100 cases, 0 failed
+  triple             40 cases, 0 failed
+  near-degenerate    80 cases, 0 failed
+  rank-deficient     60 cases, 0 failed
+  scaled-1e-6       120 cases, 0 failed
+  scaled-1e3        120 cases, 0 failed
+tests/unit/test_math3d_eig.c: 18012 checks, 0 failed
+tests/unit/test_matn_basic.c: 6389 checks, 0 failed
+tests/unit/test_names_table.c: 400 checks, 0 failed
+tests/unit/test_path_segment.c: 29 checks, 0 failed
+tests/unit/test_placement_grid.c: 82 checks, 0 failed
+tests/unit/test_referee_allow.c: 116 checks, 0 failed
+tests/unit/test_referee_errmap.c: 213 checks, 0 failed
+tests/unit/test_referee_payload.c: 45 checks, 0 failed
+tests/unit/test_referee_refusals.c: 241 checks, 0 failed
+tests/unit/test_referee_torque.c: 495 checks, 0 failed
+tests/unit/test_relations_support.c: 39 checks, 0 failed
+note: box path has 4 waypoints, 5.365 rad, 4822 collision checks
+tests/unit/test_rrt_toy.c: 43 checks, 0 failed
+tests/unit/test_rules_match.c: 46 checks, 0 failed
+tests/unit/test_rules_parse.c: 167 checks, 0 failed
+tests/unit/test_sanitize_names.c: 34 checks, 0 failed
+tests/unit/test_scene_model.c: 57 checks, 0 failed
+gear move: 5755 samples (5.75 s), 11 waypoints, carry 3, grasp 0
+column move: 7095 samples (7.09 s), carry 4 waypoints (3 without the column)
+fragile move: 14310 samples of 20000 allowed
+neighbours: grasp 3 of the ranking used
+tests/unit/test_segments_move.c: 5708 checks, 0 failed
+tests/unit/test_seqlock_basic.c: 16 checks, 0 failed
+seqlock gate flip: 200000 calls, 9767 ok, 190233 wrong version, 0 torn
+tests/unit/test_seqlock_gate.c: 27 checks, 0 failed
+seqlock stress: 300000 consistent, 0 torn, 59 gave up; writer published 4638 frames
+tests/unit/test_seqlock_stress.c: 13 checks, 0 failed
+tests/unit/test_stability_support.c: 37 checks, 0 failed
+tests/unit/test_tracker_sequences.c: 285 checks, 0 failed
+tests/unit/test_traj_limits.c: 5 checks, 0 failed
+tests/unit/test_traj_ticks.c: 33 checks, 0 failed
+tests/unit/test_tree_audit.c: 52 checks, 0 failed
+tests/unit/test_tree_events.c: 64 checks, 0 failed
+tests/unit/test_tree_perm.c: 60 checks, 0 failed
+tests/unit/test_tree_props.c: 134 checks, 0 failed
+tests/unit/test_tree_queue.c: 73 checks, 0 failed
+tests/unit/test_tree_resolve.c: 524 checks, 0 failed
+tests/unit/test_why_sentences.c: 50 checks, 0 failed
+tests/contracts/c_errno_map.c: 223 checks, 0 failed
+tests/contracts/c_reply_once.c: 815627 checks, 0 failed
+tests/contracts/c_sanitize.c: 127267 checks, 0 failed
+tests/contracts/c_version_reject.c: 30 checks, 0 failed
+c_no_linux_calls: PASS
+c_rt_forbidden_calls: qnx/ctrl/loop.c absent on this branch
+c_rt_forbidden_calls: qnx/safety/monitor.c absent on this branch
+c_rt_forbidden_calls: qnx/armdrv/limits.c absent on this branch
+c_rt_forbidden_calls: PASS
+host-test: 67 passed, 0 failed
