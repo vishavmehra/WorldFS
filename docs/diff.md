@@ -295,6 +295,40 @@ Section 6 (summary by day) gives the build story.
 
 *(Append new entries here.)*
 
+
+## 2026-12-08 22:31 IST — Overnight records: decisions, Phase 0 status, morning summary (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | Overnight, lane L10 |
+| Models | Opus: brief · Haiku: all entries in this change |
+| Milestone | Phase 0 (records only) |
+| Commits | fa1ca95..de48c07 (5), on `lane/L10` |
+| Tests | host-test re-run on lane/L10: 4 passed, 0 failed |
+
+**Goal.** Record the overnight decisions D-32 to D-56, the Phase 0 attribution and status, and the morning summary.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/decisions.md` | edit | D-32 to D-56 appended under section 7 | Overnight decisions by Opus |
+| `docs/models.md` | edit | Five Phase 0 rows in section 5 | Attribution |
+| `docs/handover.md` | edit | Status cells only, four rows | Phase 0 state |
+| `MORNING.md` | add | Morning summary, 77 lines | For Opus to complete |
+| `results/host/2026-12-08-phase0.txt` | add | Phase 0 host-test lines | Evidence |
+
+**Protected files touched.** None.
+
+**Verified.** `mingw32-make host-test` on lane/L10: `test_common_layout.c: 113 checks, 0 failed`; `c_no_linux_calls: PASS`; `c_rt_forbidden_calls: PASS`; `host-test: 4 passed, 0 failed`.
+
+**Not verified.** The Opus results lines were taken from the brief, not re-run on main. The counts match this lane's run. The claimed "duplicate D-31" is not a log entry: both D-31 headings sit in the section 8 worked example.
+
+**Left open.** Opus merges lane/L10, completes MORNING.md and clears the doc nits. The local clock reads 22:31 while a time-zone conversion gives 17:01 IST; this entry uses the local reading, and Opus should confirm the time.
+
+**Docs updated.** decisions, models, handover, MORNING. **Docs that now need updating.** `datasets.md` (arm licence), `glossary.md` section 12 (enum names), `technical-doc.md` 4.2 (HOLD_NOTIFY), 6.4 (header size), and the trapezoid/quintic wording.
+
+**Bugs.** None · **Decisions.** D-32 to D-56.
+
 ---
 
 # 6. Summary by day
