@@ -668,7 +668,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 
 **Actual.** On Windows, `allow_reuse_address` lets a second process bind the same loopback port. This affects the coprocessor and the dashboard.
 
-**Fix.** Assigned to L17 (coprocessor) and L15 (dashboard); each lane chooses the fix.
+**Fix.** Assigned to L17 (coprocessor) and L15 (dashboard); each lane chooses the fix. Coprocessor half: candidate commit 4e6fb84 on lane/L17 ("coprocessor refuses a second bind"), not yet reviewed or merged.
 
 **Guard.** none yet
 
@@ -690,7 +690,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 
 **Actual.** The coprocessor server has no cap on connections or threads and no per-request deadline.
 
-**Fix.** Assigned to L17, who chooses the fix.
+**Fix.** Assigned to L17, who chooses the fix. Candidate commit 4e6fb84 on lane/L17 ("caps connections and request time", with SEC-10), not yet reviewed or merged.
 
 **Guard.** none yet
 
@@ -712,7 +712,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 
 **Actual.** `valid_command` ends its pattern with `$`, so a trailing newline passes.
 
-**Fix.** Assigned to L17, who chooses the fix.
+**Fix.** Assigned to L17, who chooses the fix. Candidate commit 50a4365 on lane/L17 ("patterns end with \Z, not $"), not yet reviewed or merged.
 
 **Guard.** none yet
 
@@ -856,7 +856,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 | --- | --- |
 | Found | 2026-12-09 by Opus (orchestrator), after the merge of lane L7's render process |
 | Severity | S2 |
-| Status | open, fix assigned to L7 |
+| Status | fix-pending-review (fix merged as 871197f; no py-test result recorded on main since) |
 | Area | plant |
 | Commit seen on | 4d46d80 (merge: lane L7 render process out of the physics loop) |
 | Test | `tests/py/test_plant_realtime.py::test_frame_client_cannot_stall_the_state_replies[read]` |
@@ -874,15 +874,15 @@ Happens: 3 of 3 runs
 **Attempts.**
 | # | Date | By | Hypothesis | Change | Result |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-12-09 | L7 | The test starts measuring before the frame server accepts connections (guess from the commit title) | Candidate commit 2d0dc52 on lane/L7, "tests: wait for the frame client to connect before measuring" | Not yet reviewed or merged. It changes the test's set-up, so Opus must check that it does not loosen the test |
+| 1 | 2026-12-09 | L7 | The frame client imports numpy and pytest first, which took 6.7, 4.9 and 6.9 s on a loaded host (L7's measurement). The test slept 1 s, measured for 4 s and killed the plant, so the client connected after the plant was gone | 2d0dc52: the client prints "connected" and the harness waits for that line. The assertions are unchanged | Merged to main as 871197f. No py-test run on main after it is recorded yet |
 
-**Cause.** unknown. The render process is now separate, so the frame port may open later than the test expects. This is a guess.
+**Cause.** The test, not the plant: its fixed 1 s wait was shorter than the client's start-up time (per L7's commit message). Why it passed before the render merge is not recorded. Not confirmed by a second run.
 
-**Fix.** Assigned to L7. Not fixed on main.
+**Fix.** 2d0dc52 (lane L7), merged as 871197f. Close this entry when a py-test run on main is green and recorded in `results/host/`.
 
-**Guard.** The failing test itself. It must not be loosened or skipped.
+**Guard.** The test itself, which now waits for the client's "connected" line instead of a sleep. It must not be loosened or skipped.
 
-**Lesson.** A merge that moves a server into another process needs the clients' start-up order checked.
+**Lesson.** A fixed sleep before measuring is a race on a loaded host. Wait for a real signal.
 
 ---
 
@@ -944,7 +944,7 @@ Keep this table in step with section 6.
 | BUG-021 | SEC-16: int overflow at absurd image widths | S4 | open, fix assigned | eyes | 2026-12-09 | — |
 | BUG-022 | SEC-17: Coprocessor labels are untrusted | S4 | open, fix assigned | coproc | 2026-12-09 | — |
 | BUG-023 | SEC-18: The dashboard keeps bidi and zero-width characters; fake mode raises; no CORP header | S4 | open, fix assigned | dashboard | 2026-12-09 | — |
-| BUG-024 | main py-test is red: the frame client gets 0 frames after the render-process merge | S2 | open, fix assigned | plant | 2026-12-09 | — |
+| BUG-024 | main py-test is red: the frame client gets 0 frames after the render-process merge | S2 | fix-pending-review | plant | 2026-12-09 | 871197f (unconfirmed) |
 | BUG-025 | The session crashed when VS Code closed, and every lane had to be resumed | S4 | fixed | build | 2026-12-09 | — |
 
 ---
