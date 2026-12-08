@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/bugs.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active log. As of 2026-12-09: BUG-001 to BUG-005 and BUG-024 come from tests and lane reports; BUG-006 to BUG-023 are the security findings of lane L13 (tag `security`); BUG-025 is a tooling incident; BUG-026 is the demo move failing in physics; BUG-027 is a tooling incident (a lane killed every host-test); BUG-028 is a missing event kind. Section 4 holds **anticipated** problems, clearly marked as predictions |
+| Status | Active log. As of 2026-12-09: BUG-001 to BUG-005 and BUG-024 come from tests and lane reports; BUG-006 to BUG-023 are the security findings of lane L13 (tag `security`); BUG-025 is a tooling incident; BUG-026 is the demo move failing in physics; BUG-027 is a tooling incident (a lane killed every host-test); BUG-028 is a missing event kind; BUG-029 is `.class` serving the shape word. Section 4 holds **anticipated** problems, clearly marked as predictions |
 | Owner / authority | Whoever finds a bug logs it. The user sets severity when in doubt |
 | Edit policy | Append-only for entries. Never delete an entry; change its status. Fix the cause, then record what the cause was |
 | Related | `testing.md`, `checklist.md`, `diff.md`, `git-recovery.md`, `handover.md`, `CLAUDE.md` section 5.1 (when to escalate to Opus) |
@@ -986,7 +986,7 @@ Happens: 3 of 3 runs
 | --- | --- |
 | Found | 2026-12-09 by lane L10 while reconciling the spec with content.md (D-115), after lane L11's script comment |
 | Severity | S2 (a required event is never written; nothing else breaks) |
-| Status | open, not yet assigned (suggested owner: L6, which owns `qnx/tree`) |
+| Status | open, routed to L6 (owner of `qnx/tree`) |
 | Area | tree |
 | Commit seen on | c4b5db0 (main) |
 | Test | `tests/fs/fs_errors.sh`, FS-111 (not run: no QNX yet) |
@@ -1002,6 +1002,32 @@ Happens: 3 of 3 runs
 **Fix.** Add the kind and its word to `events.h` and `events.c`, with a host test. The line format is already fixed.
 
 **Guard.** none yet. FS-111 in `fs_errors.sh` will fail on QNX until the kind exists.
+
+---
+
+## BUG-029 — `.class` serves the shape word, not the object's class
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 by lane L10, after the coordinator's ruling that content.md shows `.class` as `gear` |
+| Severity | S2 (a wrong value in a property file; nothing else breaks) |
+| Status | open, routed to L6 (owner of `qnx/tree`) |
+| Area | tree |
+| Commit seen on | d4726df (main), c3429b3 (the commit that wrote it) |
+| Test | `tests/unit/test_tree_props.c` pins the shape word (`expect(PROP_CLASS, &o, 0, "cylinder
+")`) |
+
+**Expected.** `/world/shelf/upper/gear/.class` reads `gear`: the object's class, as in filesystem-spec 5.2 and content.md 5 (D-115). The object record has a `cls` field (`qnx/common/shm.h`).
+
+**Actual.** In `qnx/tree/props.c`, `PROP_CLASS` shares a case with `PROP_SHAPE` and prints `props_shape_word(o->shape)`, so `.class` reads `cylinder`, `box`, `sphere` or `other`. The unit test expects exactly that, because content.md's earlier example was `cylinder`.
+
+**Reproduce.** `grep -n -A3 "case PROP_CLASS" qnx/tree/props.c`. Happens: always.
+
+**Evidence.** The grep above and `test_tree_props.c` lines 48 to 84.
+
+**Fix.** Print `cls` for `PROP_CLASS` and change the test to match. This is a change to the test's expected text, made because the wrong text was the cause; the test is not loosened.
+
+**Guard.** The updated `test_tree_props.c`.
 
 ---
 
@@ -1038,7 +1064,8 @@ Keep this table in step with section 6.
 | BUG-025 | The session crashed when VS Code closed, and every lane had to be resumed | S4 | fixed | build | 2026-12-09 | — |
 | BUG-026 | The demo move fails in physics: the planner refuses it | S1 | open, fixes in flight | plan | 2026-12-09 | — |
 | BUG-027 | A lane killed every host-test on the machine and broke the merge gate on main | S2 | fixed | build | 2026-12-09 | the no-kill rule in BRIEF-COMMON.md |
-| BUG-028 | The events code has no refused kind, so FS-111 is not met | S2 | open | tree | 2026-12-09 | — |
+| BUG-028 | The events code has no refused kind, so FS-111 is not met | S2 | open, routed to L6 | tree | 2026-12-09 | — |
+| BUG-029 | `.class` serves the shape word, not the object's class | S2 | open, routed to L6 | tree | 2026-12-09 | — |
 
 ---
 
