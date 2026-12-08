@@ -128,6 +128,65 @@ static double hit_sphere(const synth_prim_t *p, const double o[3], const double 
     return t1 > EPS_T ? t1 : (t2 > EPS_T ? t2 : -1.0);
 }
 
+/* Capsule: the finite cylinder round the segment, then the two end spheres. */
+static double hit_capsule(const synth_prim_t *p, const double o[3], const double d[3]) {
+    double ba[3], oa[3];
+    math3d_sub_v3(p->size, p->c, ba);             /* a capsule keeps its far end in size */
+    math3d_sub_v3(o, p->c, oa);
+    double baba = math3d_dot_v3(ba, ba), bard = math3d_dot_v3(ba, d);
+    double baoa = math3d_dot_v3(ba, oa), rdoa = math3d_dot_v3(d, oa);
+    double oaoa = math3d_dot_v3(oa, oa), r2 = p->yaw * p->yaw;   /* and its radius in yaw */
+    double best = -1.0;
+    double a = baba * math3d_dot_v3(d, d) - bard * bard;      /* d is not a unit vector */
+    double b = baba * rdoa - baoa * bard;
+    double c = baba * oaoa - baoa * baoa - r2 * baba;
+    double h = b * b - a * c;
+    if (a > 1e-14 && h >= 0.0) {
+        double t = (-b - sqrt(h)) / a, y = baoa + t * bard;
+        if (t > EPS_T && y > 0.0 && y < baba) {
+            best = t;
+        }
+    }
+    for (int e = 0; e < 2; e++) {
+        synth_prim_t s = { SHAPE_SPHERE, { p->yaw, 0, 0 }, { 0, 0, 0 }, 0.0 };
+        math3d_copy_v3(e == 0 ? p->c : p->size, s.c);
+        double t = hit_sphere(&s, o, d);
+        if (t > EPS_T && (best < 0.0 || t < best)) {
+            best = t;
+        }
+    }
+    return best;
+}
+
+static double hit_prim(const synth_prim_t *p, const double o[3], const double d[3]) {
+    switch (p->shape) {
+    case SHAPE_BOX:      return hit_box(p, o, d);
+    case SHAPE_CYLINDER: return hit_cyl(p, o, d);
+    case SHAPE_SPHERE:   return hit_sphere(p, o, d);
+    default:             return hit_capsule(p, o, d);
+    }
+}
+
+void synth_paint_rgb(uint8_t *rgb, const uint8_t *ids, int w, int h,
+                     const uint8_t (*colors)[3], int ncolors, const uint8_t stray[3]) {
+    for (int v = 0; v < h; v++) {
+        for (int u = 0; u < w; u++) {
+            const int id = ids[v * w + u];
+            const uint8_t *c = colors[id > 0 && id <= ncolors ? id - 1 : 0];
+            int mixed = 0;
+            for (int dv = -1; dv <= 1 && stray != NULL; dv++) {
+                for (int du = -1; du <= 1; du++) {
+                    const int uu = u + du, vv = v + dv;
+                    mixed |= uu >= 0 && uu < w && vv >= 0 && vv < h && ids[vv * w + uu] != id;
+                }
+            }
+            for (int k = 0; k < 3; k++) {
+                rgb[(v * w + u) * 3 + k] = mixed ? (uint8_t)((c[k] + stray[k]) / 2) : c[k];
+            }
+        }
+    }
+}
+
 void synth_render_depth(uint16_t *depth_mm, uint8_t *ids, int w, int h,
                         const wfs_intrinsics_t *k, const wfs_pose_t *cam,
                         const synth_prim_t *prims, int n, double noise_sigma_m, uint64_t seed) {
@@ -142,9 +201,7 @@ void synth_render_depth(uint16_t *depth_mm, uint8_t *ids, int w, int h,
             double best = -1.0;
             int id = 0;
             for (int i = 0; i < n; i++) {
-                double t = prims[i].shape == SHAPE_BOX ? hit_box(&prims[i], cam->p, d)
-                         : prims[i].shape == SHAPE_CYLINDER ? hit_cyl(&prims[i], cam->p, d)
-                         : hit_sphere(&prims[i], cam->p, d);
+                double t = hit_prim(&prims[i], cam->p, d);
                 if (t > 0.0 && (best < 0.0 || t < best)) {
                     best = t;
                     id = i + 1;

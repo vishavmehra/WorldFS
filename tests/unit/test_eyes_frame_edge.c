@@ -1,0 +1,249 @@
+// SOURCES: qnx/eyes/frame.c qnx/eyes/backproject.c qnx/eyes/armmask.c qnx/eyes/plane.c qnx/eyes/cluster.c qnx/eyes/fit.c qnx/eyes/color.c qnx/eyes/crop.c qnx/plan/kin.c tests/synth/synth.c tests/synth/scene.c
+/* tests/unit/test_eyes_frame_edge.c -- frame_find_objects on the awkward frames: an empty scene,
+ * all-hole depth, no colour image, objects that touch, objects at the frame edge, bad arguments,
+ * a padded colour stride, the arm mask's control run, and repeatability. */
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "../../qnx/eyes/crop.h"
+#include "../../qnx/eyes/frame.h"
+#include "../../qnx/plan/kin.h"
+#include "../synth/scene.h"
+#include "math3d.h"
+#include "ut.h"
+
+#define W WFS_CAM_W
+#define H WFS_CAM_H
+
+static uint16_t g_depth[W * H];
+static uint8_t  g_ids[W * H];
+static uint8_t  g_rgb[W * H * 3];
+static uint8_t  g_pad[(W * 3 + 13) * H];
+static wfs_frame_scratch_t g_scr;
+static wfs_frame_out_t     g_out, g_out2;
+static synth_scene_t       g_scene;
+
+static wfs_frame_in_t input_of(const wfs_pose_t *cam, const uint8_t *rgb, uint64_t seed) {
+    wfs_frame_in_t in;
+    memset(&in, 0, sizeof in);
+    in.depth_mm = g_depth;
+    in.rgb = rgb;
+    in.w = W;
+    in.h = H;
+    in.k = SYNTH_K;
+    in.cam_to_bench = *cam;
+    in.seed = seed;
+    return in;
+}
+
+static void render(const synth_prim_t *prims, int n, const wfs_pose_t *cam) {
+    static uint8_t colors[16][3];
+    for (int i = 0; i < 16; i++) {
+        memcpy(colors[i], SYNTH_PALETTE[(i * 3 + 1) % 11], 3);
+    }
+    synth_render_depth(g_depth, g_ids, W, H, &SYNTH_K, cam, prims, n, 0.0, 1);
+    synth_paint_rgb(g_rgb, g_ids, W, H, (const uint8_t (*)[3])colors, 16,
+                    (const uint8_t[3]){ 255, 0, 255 });
+}
+
+/* A hand-made scene on the bench: ground plus the given boxes and cylinders. */
+static wfs_pose_t bench_camera(void) {
+    const double eye[3] = { 0.05, 0.0, 1.2 }, tgt[3] = { 0.5, 0.0, 0.0 };
+    wfs_pose_t cam;
+    synth_look_at(eye, tgt, &cam);
+    return cam;
+}
+
+static const synth_prim_t GROUND = { SHAPE_BOX, { 10.0, 10.0, 0.1 }, { 0.5, 0.0, -0.05 }, 0.0 };
+
+static synth_prim_t box(double w, double d, double h, double x, double y) {
+    return (synth_prim_t){ SHAPE_BOX, { w, d, h }, { x, y, 0.5 * h }, 0.0 };
+}
+
+static void test_empty_and_holes(void) {
+    const wfs_pose_t cam = bench_camera();
+    render(&GROUND, 1, &cam);
+    wfs_frame_in_t in = input_of(&cam, g_rgb, 1);
+    CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out), WFS_FRAME_OK);
+    CHECK_EQ_INT(g_out.nplanes, 1);                    /* the bench alone */
+    CHECK_NEAR(g_out.planes[0].d, 0.0, 0.001);
+    CHECK_EQ_INT(g_out.ndets, 0);
+    CHECK_EQ_INT(g_out.n_clusters, 0);
+    CHECK(g_out.npoints > 200000);
+    memset(g_depth, 0, sizeof g_depth);                /* every pixel a hole */
+    CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out), WFS_FRAME_OK);
+    CHECK_EQ_INT(g_out.npoints, 0);
+    CHECK_EQ_INT(g_out.nplanes, 0);
+    CHECK_EQ_INT(g_out.ndets, 0);
+    for (int i = 0; i < W * H; i++) {                  /* only the far wall, past the depth range */
+        g_depth[i] = 5000;
+    }
+    CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out), WFS_FRAME_OK);
+    CHECK_EQ_INT(g_out.npoints, 0);
+    CHECK_EQ_INT(g_out.ndets, 0);
+}
+
+/* The same scene with and without colour: geometry identical, colour fields empty. Also a
+ * padded colour stride gives the same colours as packed rows, and a rerun is identical. */
+static void test_rgb_variants(void) {
+    synth_scene_spec_t sp = { 1, 8, 3, 0.08, 0.0, NULL, 0, 0.0 };
+    CHECK_EQ_INT(synth_scene_build(&sp, &g_scene), 0);
+    synth_render_depth(g_depth, g_ids, W, H, &SYNTH_K, &g_scene.cam, g_scene.prims,
+                       g_scene.nprims, 0.0, 1);
+    synth_paint_rgb(g_rgb, g_ids, W, H, g_scene.color, g_scene.nprims,
+                    (const uint8_t[3]){ 255, 0, 255 });
+    wfs_frame_in_t in = input_of(&g_scene.cam, g_rgb, 7);
+    CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out), WFS_FRAME_OK);
+    CHECK_EQ_INT(g_out.ndets, 8);
+
+    in.rgb = NULL;                                      /* no colour image */
+    CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out2), WFS_FRAME_OK);
+    CHECK_EQ_INT(g_out2.ndets, 8);
+    for (int i = 0; i < g_out2.ndets; i++) {
+        const wfs_detection_t *a = &g_out.dets[i], *b = &g_out2.dets[i];
+        CHECK_EQ_INT(b->has_color, 0);
+        CHECK_EQ_INT(b->color[0], 0);                   /* content.md has no word: left empty */
+        CHECK(b->rgb[0] == 0 && b->rgb[1] == 0 && b->rgb[2] == 0);
+        CHECK(a->has_color && a->color[0] != '\0');
+        CHECK(memcmp(a->fit.size, b->fit.size, sizeof a->fit.size) == 0);
+        CHECK(memcmp(a->fit.pose.p, b->fit.pose.p, sizeof a->fit.pose.p) == 0);
+        CHECK(memcmp(a->bbox, b->bbox, sizeof a->bbox) == 0);
+        CHECK(memcmp(a->crop, b->crop, sizeof a->crop) == 0);
+        CHECK_EQ_INT(frame_crop_png(b, NULL, W, H, 0, g_pad, sizeof g_pad), 0);   /* no picture */
+    }
+
+    for (int v = 0; v < H; v++) {                       /* the same image on rows of 3 W + 13 */
+        memcpy(&g_pad[(size_t)v * (3 * W + 13)], &g_rgb[(size_t)v * 3 * W], 3 * W);
+        memset(&g_pad[(size_t)v * (3 * W + 13) + 3 * W], 0x5A, 13);
+    }
+    in.rgb = g_pad;
+    in.rgb_stride = 3 * W + 13;
+    CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out2), WFS_FRAME_OK);
+    CHECK_EQ_INT(g_out2.ndets, 8);
+    for (int i = 0; i < 8; i++) {
+        CHECK_STR_EQ(g_out2.dets[i].color, g_out.dets[i].color);
+        CHECK(memcmp(g_out2.dets[i].rgb, g_out.dets[i].rgb, 3) == 0);
+    }
+    in.rgb = g_rgb;
+    in.rgb_stride = 0;                                  /* and a plain rerun is bit-identical */
+    CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out2), WFS_FRAME_OK);
+    CHECK_EQ_INT(g_out2.ndets, g_out.ndets);
+    for (int i = 0; i < g_out.ndets; i++) {
+        CHECK(memcmp(&g_out.dets[i].fit.pose, &g_out2.dets[i].fit.pose, sizeof(wfs_pose_t)) == 0);
+        CHECK(memcmp(g_out.dets[i].fit.size, g_out2.dets[i].fit.size, 24) == 0);
+        CHECK(memcmp(g_out.dets[i].rgb, g_out2.dets[i].rgb, 3) == 0);
+    }
+}
+
+/* Two boxes that touch cannot be told apart (the documented voxel limit): one detection, a box
+ * as long as both. Three centimetres apart they are two. */
+static void test_touching(void) {
+    const wfs_pose_t cam = bench_camera();
+    for (int gap_mm = 0; gap_mm <= 30; gap_mm += 30) {
+        const synth_prim_t prims[4] = {
+            GROUND, box(0.06, 0.06, 0.05, 0.40, -0.05), box(0.06, 0.06, 0.05, 0.46 + gap_mm * 1e-3, -0.05),
+            box(0.06, 0.06, 0.05, 0.45, 0.15) };
+        render(prims, 4, &cam);
+        const wfs_frame_in_t in = input_of(&cam, g_rgb, 1);
+        CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out), WFS_FRAME_OK);
+        CHECK_EQ_INT(g_out.ndets, gap_mm == 0 ? 2 : 3);
+        int pair = 0;
+        for (int i = 0; i < g_out.ndets; i++) {
+            const wfs_detection_t *d = &g_out.dets[i];
+            if (d->fit.pose.p[1] < 0.0) {              /* the pair is at y = -0.05 */
+                pair++;
+                if (gap_mm == 0) {
+                    CHECK_EQ_INT(d->fit.shape, SHAPE_BOX);
+                    CHECK_NEAR(d->fit.size[0], 0.12, 0.008);
+                    CHECK_NEAR(d->fit.pose.p[0], 0.43, 0.005);
+                }
+            }
+        }
+        CHECK_EQ_INT(pair, gap_mm == 0 ? 1 : 2);
+    }
+}
+
+/* An object at either side of the picture: the crop is clipped to the frame, not refused. */
+static void test_frame_edge(void) {
+    const wfs_pose_t cam = bench_camera();
+    for (int side = -1; side <= 1; side += 2) {
+        const synth_prim_t prims[2] = { GROUND,
+            { SHAPE_CYLINDER, { 0.03, 0.03, 0.06 }, { 0.50, side * 0.585, 0.03 }, 0.0 } };
+        render(prims, 2, &cam);
+        const wfs_frame_in_t in = input_of(&cam, g_rgb, 1);
+        CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out), WFS_FRAME_OK);
+        CHECK_EQ_INT(g_out.ndets, 1);
+        if (g_out.ndets != 1) {
+            continue;
+        }
+        const wfs_detection_t *d = &g_out.dets[0];
+        CHECK(d->crop[0] >= 0 && d->crop[1] >= 0 && d->crop[0] + d->crop[2] <= W &&
+              d->crop[1] + d->crop[3] <= H);
+        if (side > 0) {                                 /* y > 0 is the left of the picture */
+            CHECK(d->bbox[0] < WFS_COPROC_CROP_PAD_PX);
+            CHECK_EQ_INT(d->crop[0], 0);
+        } else {
+            CHECK(d->bbox[2] > W - 1 - WFS_COPROC_CROP_PAD_PX);
+            CHECK_EQ_INT(d->crop[0] + d->crop[2], W);
+        }
+        static uint8_t png[1u << 20];
+        CHECK_EQ_INT(frame_crop_png(d, g_rgb, W, H, 0, png, sizeof png),
+                     crop_png_size(d->crop[2], d->crop[3]));
+        CHECK_EQ_INT(frame_crop_png(d, g_rgb, W, H, 0, png, 100), 0);       /* too small */
+    }
+}
+
+static void test_bad_arguments(void) {
+    const wfs_pose_t cam = bench_camera();
+    render(&GROUND, 1, &cam);
+    wfs_frame_in_t in = input_of(&cam, g_rgb, 1);
+    CHECK_EQ_INT(frame_find_objects(&in, &g_scr, NULL), WFS_FRAME_ERR_ARGS);
+    CHECK_EQ_INT(frame_find_objects(NULL, &g_scr, &g_out), WFS_FRAME_ERR_ARGS);
+    CHECK_EQ_INT(g_out.ndets, 0);
+    CHECK_EQ_INT(frame_find_objects(&in, NULL, &g_out), WFS_FRAME_ERR_ARGS);
+    wfs_frame_in_t bad = in;
+    bad.depth_mm = NULL;
+    CHECK_EQ_INT(frame_find_objects(&bad, &g_scr, &g_out), WFS_FRAME_ERR_ARGS);
+    bad = in; bad.w = W + 1;
+    CHECK_EQ_INT(frame_find_objects(&bad, &g_scr, &g_out), WFS_FRAME_ERR_ARGS);
+    bad = in; bad.h = 0;
+    CHECK_EQ_INT(frame_find_objects(&bad, &g_scr, &g_out), WFS_FRAME_ERR_ARGS);
+    bad = in; bad.rgb_stride = 3 * W - 1;
+    CHECK_EQ_INT(frame_find_objects(&bad, &g_scr, &g_out), WFS_FRAME_ERR_ARGS);
+    bad = in; bad.rgb_stride = -4;
+    CHECK_EQ_INT(frame_find_objects(&bad, &g_scr, &g_out), WFS_FRAME_ERR_ARGS);
+    CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out), WFS_FRAME_OK);   /* and still fine */
+    CHECK_EQ_INT(frame_crop_png(NULL, g_rgb, W, H, 0, g_pad, sizeof g_pad), 0);
+}
+
+static void test_arm_capsules(void) {
+    const double q[WFS_ARM_NJOINTS] = { 0.3, -0.5, 0.2, -1.6, 0.1, 1.4, 0.5 };
+    wfs_capsule_t caps[WFS_ARM_NJOINTS + 1];
+    CHECK_EQ_INT(frame_arm_capsules(q, caps, WFS_ARM_NJOINTS + 1), WFS_ARM_NJOINTS + 1);
+    CHECK_EQ_INT(frame_arm_capsules(q, caps, WFS_ARM_NJOINTS), 0);          /* room for 8 needed */
+    CHECK_EQ_INT(frame_arm_capsules(NULL, caps, WFS_ARM_NJOINTS + 1), 0);
+    CHECK_EQ_INT(frame_arm_capsules(q, NULL, WFS_ARM_NJOINTS + 1), 0);
+    wfs_pose_t tool;
+    kin_compute_tool(q, &tool);
+    for (int i = 0; i < 3; i++) {
+        CHECK_NEAR(caps[0].a[i], 0.0, 1e-12);                               /* starts at the base */
+        CHECK_NEAR(caps[WFS_ARM_NJOINTS].b[i], tool.p[i], 1e-9);            /* ends at the tool */
+    }
+    for (int i = 0; i + 1 < WFS_ARM_NJOINTS + 1; i++) {                     /* a chain */
+        for (int k = 0; k < 3; k++) {
+            CHECK_NEAR(caps[i].b[k], caps[i + 1].a[k], 1e-12);
+        }
+        CHECK_NEAR(caps[i].r, WFS_FRAME_ARM_R_M, 1e-12);
+    }
+}
+
+int main(void) {
+    test_empty_and_holes();
+    test_rgb_variants();
+    test_touching();
+    test_frame_edge();
+    test_bad_arguments();
+    test_arm_capsules();
+    return UT_DONE();
+}

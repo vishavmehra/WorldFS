@@ -12,8 +12,13 @@
 
 #include "../../qnx/eyes/geom.h"
 
+/* Beyond wfs_shape_e: a capsule, the segment c -> size swollen by yaw (an arm link: size holds
+ * the far end of the segment and yaw the radius, to keep this struct small and its initialisers
+ * short). */
+#define SYNTH_CAPSULE 3u
+
 typedef struct {
-    uint32_t shape;       /* wfs_shape_e */
+    uint32_t shape;       /* wfs_shape_e, or SYNTH_CAPSULE */
     double   size[3];
     double   c[3];
     double   yaw;         /* radians, boxes only */
@@ -29,6 +34,12 @@ void synth_look_at(const double eye[3], const double target[3], wfs_pose_t *cam_
 void synth_render_depth(uint16_t *depth_mm, uint8_t *ids, int w, int h,
                         const wfs_intrinsics_t *k, const wfs_pose_t *cam_to_bench,
                         const synth_prim_t *prims, int n, double noise_sigma_m, uint64_t seed);
+
+/* Paints an RGB24 image from an id image (synth_render_depth's ids): pixel = colors[id - 1],
+ * or colors[0] where id is 0. With stray != NULL, a pixel with a different id among its 8
+ * neighbours is mixed half and half with stray, as a real sensor mixes at an edge. */
+void synth_paint_rgb(uint8_t *rgb, const uint8_t *ids, int w, int h,
+                     const uint8_t (*colors)[3], int ncolors, const uint8_t stray[3]);
 
 /* Small deterministic PRNG for test scenes: uniform in [0, 1). */
 double synth_rand(uint64_t *state);
