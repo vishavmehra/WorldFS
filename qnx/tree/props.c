@@ -145,6 +145,14 @@ static int class_text(const wfs_object_t *o, char *buf, size_t n) {
     return snprintf(buf, n, "%s\n", k == 0 ? "unknown" : w);
 }
 
+/* height_unknown (FS-124, D-117): the camera did not measure the height. size[2] then holds the
+ * largest height the system knows and pose.p[2] is the bottom plus half of it; neither may be
+ * shown as a measurement, so .size, .pos and .pose print the word "unknown" for that value. Any
+ * non-zero flag counts: the field is 0 or 1, and anything else is a damaged block. */
+static int z_unknown(const wfs_object_t *o) {
+    return o->height_unknown != 0;
+}
+
 static int done(int len, size_t n) {
     return (len < 0 || (size_t)len >= n) ? -1 : len;
 }
@@ -158,19 +166,33 @@ int props_format(prop_id_e id, const wfs_object_t *o, uint64_t now_ns, char *buf
     }
     switch (id) {
     case PROP_POS:
-        len = snprintf(buf, n, "%.3f %.3f %.3f\n", mm(o->pose.p[0]), mm(o->pose.p[1]),
-                       mm(o->pose.p[2]));
+        if (z_unknown(o)) {
+            len = snprintf(buf, n, "%.3f %.3f unknown\n", mm(o->pose.p[0]), mm(o->pose.p[1]));
+        } else {
+            len = snprintf(buf, n, "%.3f %.3f %.3f\n", mm(o->pose.p[0]), mm(o->pose.p[1]),
+                           mm(o->pose.p[2]));
+        }
         break;
     case PROP_POSE: {
         int a[3];
         rpy_deg(o->pose.q, a);
-        len = snprintf(buf, n, "x=%.3f y=%.3f z=%.3f roll=%d pitch=%d yaw=%d\n",
-                       mm(o->pose.p[0]), mm(o->pose.p[1]), mm(o->pose.p[2]), a[0], a[1], a[2]);
+        if (z_unknown(o)) {
+            len = snprintf(buf, n, "x=%.3f y=%.3f z=unknown roll=%d pitch=%d yaw=%d\n",
+                           mm(o->pose.p[0]), mm(o->pose.p[1]), a[0], a[1], a[2]);
+        } else {
+            len = snprintf(buf, n, "x=%.3f y=%.3f z=%.3f roll=%d pitch=%d yaw=%d\n",
+                           mm(o->pose.p[0]), mm(o->pose.p[1]), mm(o->pose.p[2]),
+                           a[0], a[1], a[2]);
+        }
         break;
     }
     case PROP_SIZE:
         bounds(o, d);
-        len = snprintf(buf, n, "%.3f %.3f %.3f\n", mm(d[0]), mm(d[1]), mm(d[2]));
+        if (z_unknown(o)) {
+            len = snprintf(buf, n, "%.3f %.3f unknown\n", mm(d[0]), mm(d[1]));
+        } else {
+            len = snprintf(buf, n, "%.3f %.3f %.3f\n", mm(d[0]), mm(d[1]), mm(d[2]));
+        }
         break;
     case PROP_MASS:
         len = snprintf(buf, n, "%.3f kg (%s)\n", mm(o->mass_kg),

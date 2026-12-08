@@ -158,6 +158,50 @@ static void test_pose_spec_format(void) {
     expect(PROP_POSE, &o, 0, "x=0.412 y=-0.087 z=0.031 roll=90 pitch=0 yaw=0\n");
 }
 
+/* FS-124, D-117: a camera without depth gave where the object stands and how wide it is, not how
+ * tall. The scene block then holds the largest height the system knows in size[2] and the bottom
+ * plus half of it in pose.p[2]; .size, .pos and .pose print the word instead of those numbers. */
+static void test_height_unknown(void) {
+    wfs_object_t o = gear();
+    char buf[64];
+    double yaw = 37.0 * PI / 180.0;
+
+    o.height_unknown = 1;
+    o.size[2] = 0.80;                                         /* the placeholder bound */
+    o.pose.p[2] = 0.40;                                       /* bottom plus half of it */
+    expect(PROP_SIZE, &o, 0, "0.060 0.060 unknown\n");         /* a cylinder: diameters */
+    expect(PROP_POS, &o, 0, "0.412 -0.180 unknown\n");
+    expect(PROP_POSE, &o, 0, "x=0.412 y=-0.180 z=unknown roll=0 pitch=0 yaw=0\n");
+    o.pose.q[0] = cos(yaw / 2);                               /* the orientation is unchanged */
+    o.pose.q[3] = sin(yaw / 2);
+    expect(PROP_POSE, &o, 0, "x=0.412 y=-0.180 z=unknown roll=0 pitch=0 yaw=37\n");
+    o.shape = SHAPE_BOX;                                      /* a box keeps its w and d */
+    o.size[0] = 0.06;
+    o.size[1] = 0.04;
+    expect(PROP_SIZE, &o, 0, "0.060 0.040 unknown\n");
+    o.height_unknown = 7;                                     /* a damaged flag is not a 0 */
+    expect(PROP_SIZE, &o, 0, "0.060 0.040 unknown\n");
+    /* nothing else changes, and no file shows the placeholder */
+    o.height_unknown = 1;
+    expect(PROP_MASS, &o, 0, "0.310 kg (estimated)\n");
+    expect(PROP_CLASS, &o, 0, "gear\n");
+    expect(PROP_SHAPE, &o, 0, "box\n");
+    expect(PROP_CONF, &o, 0, "0.91\n");
+    static const prop_id_e shows_z[] = { PROP_POS, PROP_POSE, PROP_SIZE };
+    for (size_t i = 0; i < sizeof shows_z / sizeof shows_z[0]; i++) {
+        CHECK(props_format(shows_z[i], &o, 0, buf, sizeof buf) > 0);
+        CHECK(strstr(buf, "0.800") == NULL && strstr(buf, "0.400") == NULL);
+    }
+    /* the flag off: the numbers are back, the height included */
+    o.height_unknown = 0;
+    expect(PROP_SIZE, &o, 0, "0.060 0.040 0.800\n");
+    expect(PROP_POS, &o, 0, "0.412 -0.180 0.400\n");
+    /* the shorter line needs its own room: 21 bytes and a NUL */
+    o.height_unknown = 1;
+    CHECK_EQ_INT(props_format(PROP_POS, &o, 0, buf, 21), -1);
+    CHECK_EQ_INT(props_format(PROP_POS, &o, 0, buf, 22), 21);
+}
+
 /* .color is color_name_rgb of the stored colour (one source, D-72); the rule itself is tested in
  * test_color_name.c. These swatches pin that props reaches it and ends the line. */
 static void test_colour_names(void) {
@@ -222,6 +266,7 @@ int main(void) {
     test_numbers_never_print_negative_zero();
     test_seen();
     test_pose_spec_format();
+    test_height_unknown();
     test_colour_names();
     test_table();
     test_unformatted_and_small_buffers();
