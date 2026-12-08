@@ -70,6 +70,44 @@ int names_parse(wfs_name_table_t *t, const char *text, size_t len, int *err_line
 int names_make_name(const wfs_name_table_t *t, uint32_t id, const char *label, size_t label_len,
                     const char *cls, char *out);
 
+/* ---- deterministic names at boot --------------------------------------------------------
+ *
+ * Every track confirmed within WFS_NAMES_SETTLE_MS of the scene's start is named as ONE batch,
+ * when the window closes, in the order of the demo layout: its place's index in the places
+ * list (the shelf before the orders), then its row (y, in bands of WFS_NAMES_ROW_M, so sensor
+ * noise cannot swap two objects of one row), then x, then id. The first gear on the upper shelf
+ * is then "gear" on every boot. A track confirmed after the window is named at once, in the
+ * order it was confirmed, as before. The 3 s window is 9 times the 0.33 s a track needs to
+ * confirm (WFS_TRACK_CONFIRM_HITS at WFS_CAM_FPS), enough for dropped frames and for a replayed
+ * or local model to label every object; a live hosted model, which may take up to
+ * WFS_COPROC_TIMEOUT_MS (5 s), would need the window raised to 5000. */
+#define WFS_NAMES_SETTLE_MS  3000      /* CONFIG-REQUEST: move to config.h */
+#define WFS_NAMES_ROW_M      0.02      /* CONFIG-REQUEST: move to config.h */
+#define NAMES_NO_PLACE       UINT32_MAX
+
+/* One confirmed track that has no name yet. */
+typedef struct {
+    uint32_t    id;             /* the track's permanent id */
+    const char *cls;            /* what the model called it; NULL or "" when it said nothing */
+    uint32_t    place_rank;     /* index of its place in the places list, NAMES_NO_PLACE if none */
+    double      x, y;           /* where it stands, metres, world frame (NaN sorts last) */
+    uint64_t    confirmed_ns;   /* when its track was confirmed */
+} names_cand_t;
+
+/* Index in places[0..n) of the place with this id (an object's parent_id), or NAMES_NO_PLACE
+ * for 0, an unknown id and a NULL list. */
+uint32_t names_place_rank(const wfs_place_t *places, uint32_t n, uint32_t parent_id);
+
+/* Names the candidates that are due at now_ns, into t, owned by uid, gid and mode. A candidate
+ * the table already names is skipped, and so is one confirmed after now_ns. Those confirmed
+ * before start_ns + WFS_NAMES_SETTLE_MS wait
+ * for the window to close; then they are named together in the batch order above. The rest are
+ * named at once in the order (confirmed_ns, id). Returns how many were named, or NAMES_E_ARG
+ * (NULL table, more than WFS_MAX_OBJECTS candidates), or the error names_set gave: the ones
+ * named before it stay. A name is never reused (names_make_name). */
+int names_assign(wfs_name_table_t *t, const names_cand_t *c, size_t n, uint64_t start_ns,
+                 uint64_t now_ns, uint32_t uid, uint32_t gid, uint32_t mode);
+
 /* Writes the text form, header line first. Returns its length, or -1 if buf is too small. */
 int names_format(const wfs_name_table_t *t, char *buf, size_t n);
 

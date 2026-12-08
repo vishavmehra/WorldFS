@@ -204,6 +204,116 @@ int names_make_name(const wfs_name_table_t *t, uint32_t id, const char *label, s
     return sanitize_make_name(label, label_len, cls, held, n, out) == 0 ? NAMES_OK : NAMES_E_ARG;
 }
 
+/* ---- deterministic names at boot --------------------------------------------------------- */
+
+uint32_t names_place_rank(const wfs_place_t *places, uint32_t n, uint32_t parent_id) {
+    for (uint32_t i = 0; places != NULL && parent_id != 0 && i < n; i++) {
+        if (places[i].id == parent_id) {
+            return i;
+        }
+    }
+    return NAMES_NO_PLACE;
+}
+
+/* The row of a y: floor(y / WFS_NAMES_ROW_M), clamped, NaN last. No libm. */
+static int64_t row_of(double y) {
+    if (y != y) {
+        return INT64_MAX;
+    }
+    y = y > 1e6 ? 1e6 : (y < -1e6 ? -1e6 : y);
+    double q = y / WFS_NAMES_ROW_M;
+    int64_t r = (int64_t)q;
+    return (double)r > q ? r - 1 : r;
+}
+
+static double x_key(double x) {
+    return x != x ? 1e300 : x;
+}
+
+/* a comes before b in the boot batch: place, row, x, id. */
+static int batch_before(const names_cand_t *a, const names_cand_t *b) {
+    int64_t ra = row_of(a->y), rb = row_of(b->y);
+
+    if (a->place_rank != b->place_rank) {
+        return a->place_rank < b->place_rank;
+    }
+    if (ra != rb) {
+        return ra < rb;
+    }
+    if (x_key(a->x) != x_key(b->x)) {
+        return x_key(a->x) < x_key(b->x);
+    }
+    return a->id < b->id;
+}
+
+/* a comes before b among the late ones: confirmation order, then id. */
+static int late_before(const names_cand_t *a, const names_cand_t *b) {
+    return a->confirmed_ns != b->confirmed_ns ? a->confirmed_ns < b->confirmed_ns : a->id < b->id;
+}
+
+static int name_one(wfs_name_table_t *t, const names_cand_t *c, uint32_t uid, uint32_t gid,
+                    uint32_t mode) {
+    wfs_name_entry_t e;
+    const char *cls = c->cls != NULL ? c->cls : "";
+
+    memset(&e, 0, sizeof e);
+    e.id = c->id;
+    e.uid = uid;
+    e.gid = gid;
+    e.mode = mode;
+    if (names_make_name(t, c->id, cls, strlen(cls), NULL, e.name) != NAMES_OK) {
+        return NAMES_E_ARG;
+    }
+    if (sanitize_label(cls, strlen(cls), e.cls, sizeof e.cls) == 0) {
+        snprintf(e.cls, sizeof e.cls, "unknown");
+    }
+    return names_set(t, &e);
+}
+
+int names_assign(wfs_name_table_t *t, const names_cand_t *c, size_t n, uint64_t start_ns,
+                 uint64_t now_ns, uint32_t uid, uint32_t gid, uint32_t mode) {
+    uint8_t done[WFS_MAX_OBJECTS];
+    uint64_t span = (uint64_t)WFS_NAMES_SETTLE_MS * 1000000ULL;
+    uint64_t end = start_ns > UINT64_MAX - span ? UINT64_MAX : start_ns + span;
+    int named = 0;
+
+    if (t == NULL || (c == NULL && n > 0) || n > WFS_MAX_OBJECTS) {
+        return NAMES_E_ARG;
+    }
+    for (size_t i = 0; i < n; i++) {
+        done[i] = names_find(t, c[i].id) != NULL;
+    }
+    for (int late = 0; late < 2; late++) {
+        if (!late && now_ns < end) {
+            continue;                           /* the boot batch waits for its window */
+        }
+        for (;;) {
+            size_t best = n;
+
+            for (size_t i = 0; i < n; i++) {
+                if (done[i] || c[i].confirmed_ns > now_ns ||
+                    (c[i].confirmed_ns >= end) != (late != 0)) {
+                    continue;
+                }
+                if (best == n || (late ? late_before(&c[i], &c[best])
+                                       : batch_before(&c[i], &c[best]))) {
+                    best = i;
+                }
+            }
+            if (best == n) {
+                break;
+            }
+            done[best] = 1;
+            int rc = name_one(t, &c[best], uid, gid, mode);
+            if (rc != NAMES_OK) {
+                return rc;
+            }
+            named++;
+        }
+    }
+    return named;
+}
+
 /* ---- format, save, load ------------------------------------------------------------------ */
 
 int names_format(const wfs_name_table_t *t, char *buf, size_t n) {
