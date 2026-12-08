@@ -134,7 +134,7 @@ static void test_destination_in_the_floor_is_refused(void) {
 
 /* Flat objects. 5 mm and 12 mm tall boxes leave less than WFS_GRASP_MIN_DEPTH_M between the
  * fingers (see test_grasp_flat.c) and are refused; a 15 mm one is held with the tool point
- * 0.010073 m over the shelf, and the whole move keeps its fingertips off both surfaces. */
+ * 0.010 m over the shelf, and the whole move keeps its fingertips off both surfaces. */
 static void test_flat_objects(void) {
     scene_t sc;
     wfs_move_plan_t pl;
@@ -148,7 +148,8 @@ static void test_flat_objects(void) {
     build_scene(&sc, SHAPE_BOX, 0.015);
     int n = segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl);
     CHECK(n > 1000);
-    CHECK_NEAR(pl.tool_pick.p[2], 0.12 + 0.005877435 + 0.003 + 0.0005 + 0.08 * 0.0087, 1e-9);
+    CHECK_NEAR(pl.tool_pick.p[2], 0.12 + 0.005877435 + 0.003 + 0.0005 + 0.07137362388 * 0.0087,
+               1e-9);
     const int dwell = WFS_TRAJ_GRIP_DWELL_MS * 1000 / WFS_CTRL_PERIOD_US;
     double low_pick = 1.0e9, low_place = 1.0e9;
     for (int k = 0; k <= pl.idx_grasped + 300 && k < n; k++) {

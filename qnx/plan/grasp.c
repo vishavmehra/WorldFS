@@ -9,9 +9,6 @@
 #define PI        3.14159265358979323846
 /* Margins closer than this are a tie (1 nm: rounding, not a tolerance on the grasp). */
 #define TIE_M     1.0e-9
-/* The farthest a fingertip is from the tool point sideways, for the slack below. */
-#define FINGER_LEVER_M  0.08
-
 /* How far the lowest point of the fingers is below the tool point when tool z points down:
  * the far end of each finger capsule, plus its radius, minus the tool point's height on link 7. */
 static double finger_below_tool_m(void) {
@@ -21,6 +18,21 @@ static double finger_below_tool_m(void) {
         below = fmax(below, fmax(c->a[2], c->b[2]) + c->r - WFS_ARM_TOOL_POS[2]);
     }
     return below;
+}
+
+/* The farthest a fingertip is from the tool point: a turn of the tool about its own point moves
+ * the tip by at most this times the angle. The tip is the capsule end lower down the tool z
+ * axis (larger z on link 7); the radius covers the round end. */
+static double finger_lever_m(void) {
+    double lever = 0.0;
+    for (int i = WFS_ARM_FIRST_FINGER_CAPSULE; i < WFS_ARM_NCAPSULES; i++) {
+        const wfs_arm_capsule_def_t *c = &WFS_ARM_CAPSULES[i];
+        const double *tip = c->a[2] > c->b[2] ? c->a : c->b;
+        double d[3] = {tip[0] - WFS_ARM_TOOL_POS[0], tip[1] - WFS_ARM_TOOL_POS[1],
+                       tip[2] - WFS_ARM_TOOL_POS[2]};
+        lever = fmax(lever, math3d_norm_v3(d) + c->r);
+    }
+    return lever;
 }
 
 /* Length of a cylinder (axis a, radius r, height h) along the unit vector u:
@@ -103,7 +115,7 @@ int grasp_list_candidates_on(const wfs_object_t *o, double wrist_yaw_rad, double
     if (isfinite(support_top_z)) {
         /* Low enough to hold the object, not so low that the fingertips touch the surface it
          * stands on. The tool is only reached to the IK tolerance, so that much more room. */
-        double slack = WFS_IK_POS_TOL_M + FINGER_LEVER_M * WFS_IK_ROT_TOL_RAD;
+        double slack = WFS_IK_POS_TOL_M + finger_lever_m() * WFS_IK_ROT_TOL_RAD;
         tool_z = fmax(tool_z, support_top_z + finger_below_tool_m() +
                               WFS_GRASP_FINGER_CLEAR_M + slack);
     }

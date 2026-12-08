@@ -420,7 +420,7 @@ static void test_blocked_curve_falls_back(void) {
 
     /* narrower tubes: the via velocity is halved, again and again, until the curve fits; the
      * more it is cut the nearer the duration comes to rest-to-rest, and the velocity is the
-     * full one over a power of two */
+     * full one times the scale to a whole power (these tubes take 1, 2 and 3 steps) */
     static const double tols[] = {0.1, 0.05, 0.02};
     int n_prev = n_wide;
     for (int c = 0; c < 3; c++) {
@@ -434,7 +434,7 @@ static void test_blocked_curve_falls_back(void) {
         CHECK_EQ_INT(hit_misses(wp, 3, &w, g_out, n_b), 0);
         CHECK_EQ_INT(t.bad_seg, 0);
         for (int j = 1; j < NJ; j += 2) {
-            CHECK_NEAR(w.vel[1][j] * (1 << (c + 1)), full[j], 1e-12);
+            CHECK_NEAR(w.vel[1][j], full[j] * pow(WFS_TRAJ_VIA_VEL_SCALE, c + 1), 1e-12);
         }
     }
 }

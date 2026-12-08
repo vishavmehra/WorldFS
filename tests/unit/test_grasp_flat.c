@@ -2,14 +2,16 @@
 /* Grasp height for objects that stand on a surface. The lowest fingertip hangs 0.005877435 m
  * below the tool point (far end of a finger capsule 0.206633963 on link 7, radius 0.018501472,
  * tool point 0.219258000 from link 7). The tool point must be that far above the surface plus
- * WFS_GRASP_FINGER_CLEAR_M (0.003) plus the IK tolerance's room, 0.0005 + 0.08 * 0.0087 =
- * 0.001196 m: 0.010073435 m over the surface. */
+ * WFS_GRASP_FINGER_CLEAR_M (0.003) plus the IK tolerance's room, 0.0005 + 0.071373624 * 0.0087
+ * = 0.001120951 m (0.071373624 m: the fingertip's farthest point from the tool point, the tip
+ * (0.036426581, 0.036182901, 0.206633963) at 0.052872 m plus the radius): 0.010 m over the
+ * surface. */
 #include "ut.h"
 #include "../../qnx/plan/grasp.h"
 #include "math3d.h"
 
 #define BELOW_M   0.005877435
-#define SLACK_M   (0.0005 + 0.08 * 0.0087)
+#define SLACK_M   (0.0005 + 0.07137362388 * 0.0087)
 #define LIFT_M    (BELOW_M + 0.003 + SLACK_M)
 
 static wfs_object_t box_on(double top_of_support, double h) {
@@ -72,16 +74,16 @@ static void test_tall_object_unchanged(void) {
 }
 
 /* A 60 mm object sunk 5 mm into its support (support top 0.125, object bottom 0.12): the middle
- * (0.15) is above the fingertip limit (0.125 + 0.010073 = 0.135073), so it stays at the middle;
- * sunk 20 mm (support top 0.14): the limit 0.150073 wins, 0.000073 above the middle. */
+ * (0.15) is above the fingertip limit (0.125 + 0.010 = 0.135), so it stays at the middle;
+ * sunk 21 mm (support top 0.141): the limit 0.151 wins, 1 mm above the middle. */
 static void test_sunk_object(void) {
     wfs_object_t o = box_on(0.12, 0.06);
     wfs_grasp_t g[WFS_GRASP_CANDIDATES];
     CHECK(grasp_list_candidates_on(&o, 0.0, 0.125, g) > 0);
     CHECK_NEAR(g[0].tool.p[2], 0.15, 1e-12);
-    CHECK(grasp_list_candidates_on(&o, 0.0, 0.14, g) > 0);
-    CHECK_NEAR(g[0].tool.p[2], 0.14 + LIFT_M, 1e-9);
-    CHECK_NEAR(g[0].depth_m, 0.18 - (0.14 + LIFT_M), 1e-9);
+    CHECK(grasp_list_candidates_on(&o, 0.0, 0.141, g) > 0);
+    CHECK_NEAR(g[0].tool.p[2], 0.141 + LIFT_M, 1e-9);
+    CHECK_NEAR(g[0].depth_m, 0.18 - (0.141 + LIFT_M), 1e-9);
 }
 
 int main(void) {

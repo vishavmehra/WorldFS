@@ -273,21 +273,19 @@ static int fit_segment(const wfs_traj_wp_t *wp, int k, const double *v0, const d
     return blend_free(q0, v0, q1, v1, hi, k, bl) ? hi : -1;
 }
 
-/* A via velocity of this fraction of the speed limit or less is dropped to zero. */
-#define VIA_ZERO_FRAC 0.1
-
 /* Failed fits per waypoint after which every via is dropped. Each via takes at most 5 failures
  * to reach zero, so this is never reached; it keeps a mistake from becoming a hang. */
 #define BLEND_MAX_FAILS_PER_WP 24
 
-/* Halves a via velocity, or zeroes it when it is small already. */
+/* Scales a via velocity down by WFS_TRAJ_VIA_VEL_SCALE, or zeroes it when it is at most
+ * WFS_TRAJ_VIA_ZERO_FRAC of the speed limit already. */
 static void via_reduce(double *v, double speed_frac) {
     double ratio = 0.0;
     for (int j = 0; j < WFS_ARM_NJOINTS; j++) {
         ratio = fmax(ratio, fabs(v[j]) / (speed_frac * WFS_TRAJ_SPEED_FRAC * WFS_ARM_QD_MAX[j]));
     }
     for (int j = 0; j < WFS_ARM_NJOINTS; j++) {
-        v[j] = ratio <= VIA_ZERO_FRAC ? 0.0 : 0.5 * v[j];
+        v[j] = ratio <= WFS_TRAJ_VIA_ZERO_FRAC ? 0.0 : WFS_TRAJ_VIA_VEL_SCALE * v[j];
     }
 }
 
