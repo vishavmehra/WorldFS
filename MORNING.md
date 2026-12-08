@@ -1,9 +1,10 @@
 # MORNING: WorldFS overnight build, 2026-12-08 to 09
 
-Status: 2026-12-09 02:35 IST. Main c4b5db0. Lanes L1 to L19 running. Cloud mirror, real-camera segment and UI gate are in progress. Opus completes this file at the end.
+Status: 2026-12-09 03:12 IST. Main 3f7fe51 or later. Lanes L1 to L19 running. Cloud mirror, real-camera segment and UI gate are in progress. Opus completes this file at the end.
 
 ## VERIFIED tonight
-- Host-test on main (`results/host/`): c5298da 69 passed, 0 failed; py-test 115 passed. Not re-recorded for the merges since. py-test was red from 4d46d80 (BUG-024); the fix is merged (871197f) but no green run is recorded yet.
+- py-test is green: 324 passed, 6 skipped, after the L14, L11 and L19 merges, measured on host (reported by the coordinator; no file for it in `results/host/` yet). It was red from 4d46d80 (BUG-024); the fix is 2d0dc52.
+- Host-test on main (`results/host/`): c5298da 69 passed, 0 failed. Not re-recorded for the merges since.
 - Machine facts (measured): Ubuntu-24.04 installed in WSL2, 1.3 GB used; /dev/kvm present after the kvm_intel module loaded (CPU i7-10875H, vmx); `.wslconfig` memory=10GB.
 - Live calls on 2026-12-09: Gemini direct HTTP 200 (about 10 s for one frame, measured once); Firebase AI Logic HTTP 401 (App Check); Claude model confirmed. See D-102.
 
@@ -40,7 +41,7 @@ D-32 to D-115, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 - (g) Features C7 and AT-C7 (`echo cog > gear/.class`) must now run as operator (D-105).
 
 ## BUGS open
-- BUG-001 IK near-singular (mitigated, D-93). BUG-002 plant realtime stall (S1, render now in its own process). BUG-003 RRT budget (host only). BUG-004 fragile detour overflows the trajectory buffer. BUG-005 ESTALE fallback values differ. BUG-024 py-test red (fix merged, unconfirmed). BUG-026 the demo move fails in physics (S1). BUG-028 no refused event kind in `events.h`.
+- BUG-001 IK near-singular (mitigated, D-93). BUG-002 plant realtime stall (S1, render now in its own process). BUG-003 RRT budget (host only). BUG-004 fragile detour overflows the trajectory buffer. BUG-005 ESTALE fallback values differ. BUG-024 py-test was red (fix merged; the green run above is not yet recorded). BUG-026 the demo move fails in physics (S1). BUG-028 no refused event kind in `events.h`.
 - BUG-006 to BUG-023: 18 security findings SEC-01 to SEC-18 from L13, each with an owner lane. An L6 commit cites SEC-29, so the L13 report may hold more than the 18 recorded here.
 
 ## VERIFY IN QNX 8.0 checklist
@@ -49,7 +50,7 @@ D-32 to D-115, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 ## Lanes and tasks finished
 | lane | task | state |
 | --- | --- | --- |
-| L1 | Kinematics, IK, gravity torque, dashboard v1 | merged; ctrl and armdrv pure core next |
+| L1 | Kinematics, IK, gravity torque, dashboard v1, config batch (44 defines, d4726df) | merged; ctrl law and armdrv limits in |
 | L2 | Planner: collision, RRT-Connect, quintic, grasp | merged (d14b70c); contact stages, flat grasp, via blending in review |
 | L3 | Perception, colour names, frame pipeline | merged (a104d27) |
 | L4 | Tracking, scene model, coprocessor protocol, held objects | merged (2ee5d66) |
@@ -61,7 +62,7 @@ D-32 to D-115, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 | L10 | Records | batch 4 here |
 | L11, L12, L13 | Filesystem scripts (merged c4b5db0, NOT RUN), host chain tests, security review | L12 running; L13 reported |
 | L14, L15, L16 | JPEG decoder and camera frames (merged 37947d4); dashboard remake (judge gate); dry move in physics (fails today) | L15, L16 running |
-| L17, L18, L19 | Hosted coprocessor; cloud mirror (phase gate); real camera (observe only) | running |
+| L17, L18, L19 | Hosted coprocessor; cloud mirror (phase gate); real camera, host side (merged 3f7fe51) | L17, L18 running |
 
 ## First commands in the morning
 `git -C "D:/Development/AI ML/WorldFS" log --oneline -10`, then `mingw32-make host-test` there, then `cat results/host/*.txt`.
@@ -74,4 +75,4 @@ D-32 to D-115, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 - 2026-12-08 22:30 IST: Phase 0 done (62b6d19, e643432; tag phase0). Ten lanes dispatched.
 - 23:20 IST. main ab133c0, tag night1-cp1. Merged L6, L3, L4.
 - 23:50 IST. Merged L1 dashboard, L10, L3 colour+crop, then L5 (night1-cp2), L4 proto, L1 IK, L2 planner, L7 plant, L9 tools (night1-cp3). 16 lanes running. User saw the fake dashboard and wants a demo-grade look.
-- 2026-12-09 02:35 IST. Session crashed about 00:42 when VS Code closed; all lanes resumed (BUG-025). User directed: Firebase mirror, Gemini direct, Claude for text, real-camera segment (option A), dashboard gate of three judges at 8/10, Sonnet implements and Opus reviews. New lanes L17 hosted coprocessor, L18 cloud mirror, L19 camera. L13 reported 18 findings. Demo script rehearsed on paper (D-114); the dry run in physics fails (BUG-026). Cloud mirror has no Storage bucket (D-112). Main now c4b5db0.
+- 2026-12-09 03:12 IST. Session crashed about 00:42 when VS Code closed; all lanes resumed (BUG-025). User directed: Firebase mirror, Gemini direct, Claude for text, real-camera segment (option A), dashboard gate of three judges at 8/10, Sonnet implements and Opus reviews. New lanes L17 hosted coprocessor, L18 cloud mirror, L19 camera. L13 reported 18 findings. Demo script rehearsed on paper (D-114); the dry run in physics fails (BUG-026). Cloud mirror has no Storage bucket (D-112). Main 3f7fe51 or later.
