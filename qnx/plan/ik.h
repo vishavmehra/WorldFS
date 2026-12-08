@@ -13,7 +13,7 @@
  *
  * Most attempts per call: one from the seed, then one from mid-range, then fixed
  * pseudo-random configurations inside the joint limits. */
-#define WFS_IK_RESTARTS      32    /* CONFIG-REQUEST: move to config.h */
+#define WFS_IK_RESTARTS      64    /* CONFIG-REQUEST: move to config.h (was 32) */
 /* Largest change of any one joint in one iteration. The whole step is scaled down to fit, so
  * its direction is kept. */
 #define WFS_IK_STEP_MAX_RAD  0.3   /* CONFIG-REQUEST: move to config.h */
@@ -23,6 +23,12 @@
  * smaller than WFS_IK_LAMBDA on purpose: with the full damping the projector leaks a part of
  * the pull into the tool motion and the solver settles millimetres short of the target. */
 #define WFS_IK_DAMP_MIN      0.001 /* CONFIG-REQUEST: move to config.h */
+/* Step acceptance (BUG-001). A trial step that does not shrink the error is thrown away and the
+ * extra damping mu is multiplied by WFS_IK_MU_UP; a kept step multiplies it by WFS_IK_MU_DOWN
+ * (mu never goes below 1). Above WFS_IK_MU_MAX the attempt gives up: it is at a local minimum. */
+#define WFS_IK_MU_UP         4.0     /* CONFIG-REQUEST: move to config.h */
+#define WFS_IK_MU_DOWN       0.5     /* CONFIG-REQUEST: move to config.h */
+#define WFS_IK_MU_MAX        1.0e4   /* CONFIG-REQUEST: move to config.h */
 
 typedef struct {
     int    iters;         /* iterations used, over all attempts      */
