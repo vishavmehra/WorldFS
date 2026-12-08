@@ -69,8 +69,8 @@ This file lists everything WorldFS depends on, why, under what licence, and what
 | DEP-18 | A C compiler on the host (for host-built unit tests) | Dev | Unit tests off-target | Dev only | Tool |
 | DEP-19 | An NFS or similar client on the host | Host | The file-manager scene | Optional | Part of the host OS |
 | DEP-20 | Node.js 20 or newer, runtime only: built-in modules, no npm packages | Host, `host/cloud/` only | The cloud mirror writer (D-101) | Optional | MIT. VERIFY. Approved by user directive 2026-12-09 |
-| DEP-21 | Firebase JavaScript SDK, loaded from Google's gstatic CDN | The hosted dashboard page only, never the local dashboard | Sign-in and reading the mirror in the browser (D-101) | Optional | Apache-2.0. VERIFY. Approved by user directive 2026-12-09 |
-| DEP-22 | ffmpeg, an external program | Host, `host/camera/` only | The optional real-camera source (D-104) | Optional | LGPL-2.1+ or GPL-2.0+ depending on the build; a tool we run, not linked or shipped. VERIFY. Approved by the user's yes to the camera segment |
+| DEP-21 | Firebase JavaScript SDK 13.4.0, loaded from Google's gstatic CDN, pinned | The hosted dashboard page only, never the local dashboard | Sign-in and reading the mirror in the browser (D-101) | Optional | Apache-2.0. VERIFY. Approved by user directive 2026-12-09 |
+| DEP-22 | ffmpeg, an external program | Host, `host/camera/` only | The optional real-camera source (D-104) | Optional | The installed build is GPL-3.0 (VERIFY); a tool we run, never linked or shipped. Approved by the user's yes to the camera segment |
 
 "Tool" licences (GPL for QEMU, make, git) do not affect our code's licence: we run them; we do not link or ship them.
 
@@ -200,7 +200,7 @@ Note (D-98): the standard library was chosen for both hosted providers: the Gemi
 | --- | --- |
 | Why this one | Sign-in and the read-only view of the mirror in the hosted page (D-101) |
 | Where | One `import` from the gstatic CDN in the hosted page. Never in `host/dashboard/`: the local dashboard stays plain HTML, CSS and JavaScript |
-| Pin | The import URL names an exact version, chosen and recorded in section 10 before the freeze days (section 9) |
+| Pin | Version 13.4.0. The import URL in `host/cloud/web/cloud.js` on lane/L18 names it exactly (`https://www.gstatic.com/firebasejs/13.4.0/`). Change it on purpose, and record the change in section 10 |
 | Network | The hosted page needs the network by design. The local dashboard and `make demo` do not |
 | Conflict | constraints.md section 2 says "No framework or build step for the dashboard". The user must amend that row (D-101) |
 | Risk | A CDN script runs with the page's rights. Keep the hosted page display-only, and put no secret in it. The Firebase web configuration is public by design; access is enforced by sign-in and security rules |
@@ -212,7 +212,7 @@ Note (D-98): the standard library was chosen for both hosted providers: the Gemi
 | Why this one | It captures from a webcam and writes JPEG, which is all the observe-only camera segment needs (D-104) |
 | Rule | An external program on the user's PATH, started by `host/camera/` only when the real camera is chosen. Not linked, not shipped, not required |
 | Not needed by | The plant, replay mode, the tests, or `make demo` |
-| Licence | Depends on how the installed build was made. Read it on the project's page and record it in section 10 |
+| Licence | The installed build is GPL-3.0 (VERIFY: read it on the project's page and record it in section 10). We run it as a separate program and never link or ship it. VERIFY that this keeps its licence out of this repository (Apache-2.0) |
 | Privacy | Frames show a real desk. In hosted mode they go to a cloud model (D-104) |
 | Fallback | Recorded frames from an earlier run, or another capture tool that writes JPEG |
 
@@ -352,7 +352,7 @@ Add a row whenever something is installed, upgraded or removed.
 | Date | Dependency | Version | Action | Approved by | Why | Licence checked |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-09 | Node.js (DEP-20) | not yet recorded | Approved; not installed by this change | The user, by directive 2026-12-09 | Cloud mirror writer (D-101) | Not yet |
-| 2026-12-09 | Firebase JavaScript SDK (DEP-21) | not yet pinned | Approved; not added by this change | The user, by directive 2026-12-09 | Hosted dashboard sign-in and read (D-101) | Not yet |
+| 2026-12-09 | Firebase JavaScript SDK (DEP-21) | 13.4.0 (pinned in the L18 hosted page) | Approved; not added by this change | The user, by directive 2026-12-09 | Hosted dashboard sign-in and read (D-101) | Not yet |
 | 2026-12-09 | ffmpeg (DEP-22) | not yet recorded | Approved; not installed by this change | The user, by the yes to the camera segment (D-104) | Optional real-camera source | Not yet |
 | | | | | | | |
 
