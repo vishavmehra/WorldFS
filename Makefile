@@ -130,3 +130,10 @@ demo-host:
 	PYTHON="$(PYTHON)" sh tools/demo_host.sh start
 
 .PHONY: demo-host
+
+# Lists CONFIG-REQUEST defines and flags conflicts. Give DIRS="dir1 dir2" to scan several trees.
+DIRS ?= .
+config-requests:
+	sh tools/config_requests.sh $(DIRS)
+
+.PHONY: config-requests
