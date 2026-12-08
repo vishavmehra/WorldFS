@@ -43,7 +43,8 @@ def test_demo_scene_loads_and_names_objects():
 
 def test_demo_scene_xml_is_generated_from_the_yaml():
     rel = scene.arm_ref(XML.parent)
-    want = scene.build_mjcf(scene.load_yaml(YAML), rel, name=XML.stem)
+    want = scene.build_mjcf(scene.load_yaml(YAML), rel, name=XML.stem,
+                            asset_dir=scene.asset_ref(XML.parent))
     assert XML.read_text() == want, "run: python host/plant/scene.py tests/scenes/demo.yaml " \
                                     "data/demo_scene.xml"
 

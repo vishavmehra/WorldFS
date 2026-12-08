@@ -9,6 +9,12 @@ Object classes are the CLASSES table below: primitives only, true masses set in 
 <model>/<attach> so its own meshdir keeps working. If it is missing, loading fails with a
 message naming `make models`.
 
+Looks (the visual layer): a scene with `look: realistic` also gets meshes, materials, lights,
+shadows and a sky. Meshes (host/plant/assets, made by assets/make_assets.py) are visual only:
+no collision, no mass, group 2. The collision primitives stay exactly as they are and move to
+group 3, which no camera draws. A scene without `look` is byte for byte what it always was, which
+is why the fifty generated test scenes do not change.
+
 CLI: python host/plant/scene.py <scene.yaml> <out.xml>
 """
 import math
@@ -61,6 +67,58 @@ CLASSES = {
     "apple": dict(shape="sphere", size=(0.0375,), mass=0.180, rgba=(0.80, 0.10, 0.10, 1)),
 }
 
+ASSET_DIR = cfg.REPO / "host" / "plant" / "assets"
+COLLISION_GROUP = 3     # hidden from every camera when a scene has a look
+VISUAL_GROUP = 2        # what the arm model's own visual meshes use
+
+# name: rgba, specular, shininess, texture file (in ASSET_DIR). Plastic is broad and soft, metal
+# is tight and bright, glass is see-through.
+MATERIALS = {
+    "steel": dict(rgba=(0.60, 0.62, 0.65, 1), specular=0.9, shininess=0.7),
+    "steel_dark": dict(rgba=(0.20, 0.21, 0.23, 1), specular=0.6, shininess=0.5),
+    "zinc": dict(rgba=(0.76, 0.78, 0.80, 1), specular=0.7, shininess=0.55),
+    "chrome": dict(rgba=(0.80, 0.81, 0.83, 1), specular=1.0, shininess=1.0),
+    "aluminium": dict(rgba=(0.56, 0.57, 0.60, 1), specular=0.7, shininess=0.55),
+    "motor_paint": dict(rgba=(0.12, 0.13, 0.15, 1), specular=0.35, shininess=0.35),
+    "plastic_green": dict(rgba=(0.12, 0.50, 0.32, 1), specular=0.4, shininess=0.4),
+    "plastic_charcoal": dict(rgba=(0.10, 0.11, 0.12, 1), specular=0.4, shininess=0.4),
+    "plastic_yellow": dict(rgba=(0.92, 0.76, 0.16, 1), specular=0.5, shininess=0.55),
+    "plastic_black": dict(rgba=(0.05, 0.05, 0.055, 1), specular=0.3, shininess=0.3),
+    "label": dict(rgba=(0.90, 0.89, 0.84, 1), specular=0.1, shininess=0.1),
+    "can_orange": dict(rgba=(0.88, 0.45, 0.07, 1), specular=0.6, shininess=0.5),
+    "glass": dict(rgba=(0.80, 0.90, 0.95, 0.30), specular=0.9, shininess=0.9),
+    "liquid_blue": dict(rgba=(0.20, 0.50, 0.90, 0.85), specular=0.5, shininess=0.7),
+    "cap_blue": dict(rgba=(0.18, 0.40, 0.80, 1), specular=0.7, shininess=0.6),
+    "stem": dict(rgba=(0.30, 0.20, 0.10, 1), specular=0.1, shininess=0.1),
+    "apple": dict(rgba=(1, 1, 1, 1), specular=0.45, shininess=0.55, texture="apple.png"),
+    "wood": dict(rgba=(1, 1, 1, 1), specular=0.15, shininess=0.25, texture="wood.png"),
+}
+# class -> [(mesh file stem in ASSET_DIR, material)]; the mesh frame is the class's body frame
+VISUALS = {
+    "gear": [("gear", "steel")],
+    "bracket": [("bracket", "zinc")],
+    "sensor-box": [("sensor_base", "plastic_green"), ("sensor_lid", "plastic_charcoal")],
+    "oil-bottle": [("oil_body", "plastic_yellow"), ("oil_label", "label"),
+                   ("oil_cap", "plastic_black")],
+    "vial": [("vial_glass", "glass"), ("vial_liquid", "liquid_blue"), ("vial_cap", "cap_blue")],
+    "solvent": [("solvent_body", "can_orange"), ("solvent_label", "label"),
+                ("solvent_cap", "plastic_black")],
+    "motor": [("motor_body", "motor_paint"), ("motor_flange", "aluminium"),
+              ("motor_shaft", "steel")],
+    "ball-bearing": [("bearing", "chrome")],
+    "apple": [("apple", "apple"), ("apple_stem", "stem")],
+}
+# place `visual:` family -> [(file stem suffix, material)]; None means the place's own colour
+FAMILIES = {"tote": [("", None)], "shelf": [("_top", "wood"), ("_frame", "steel_dark")],
+            "bench": [("_top", "wood"), ("_frame", "steel_dark")]}
+TEXTURES = {"floor": "floor.png"}
+# Free cameras for stills and the viewer: mujoco.MjvCamera fields.
+PRESETS = {
+    "wide": dict(lookat=(0.34, 0.0, 0.10), distance=1.75, azimuth=62.0, elevation=-30.0),
+    "shoulder": dict(lookat=(0.42, 0.0, 0.10), distance=1.00, azimuth=14.0, elevation=-24.0),
+    "top": dict(lookat=(0.36, 0.0, 0.0), distance=1.80, azimuth=0.0, elevation=-89.0),
+}
+
 PLACE_RGBA = {"surface": (0.62, 0.62, 0.60, 1), "container": (0.20, 0.35, 0.75, 1)}
 BENCH_RGBA = (0.80, 0.78, 0.72, 1)
 
@@ -97,6 +155,11 @@ def arm_ref(xml_dir):
     return os.path.relpath(cfg.REPO / ARM_XML, xml_dir).replace("\\", "/")
 
 
+def asset_ref(xml_dir):
+    """The asset folder as an xml in xml_dir should state it: relative, forward slashes."""
+    return os.path.relpath(ASSET_DIR, xml_dir).replace("\\", "/")
+
+
 def shm_size(model):
     """Bounding size in the convention of wfs_object_t.size: box w,d,h; cylinder r,r,h;
     sphere r,r,r."""
@@ -105,6 +168,67 @@ def shm_size(model):
     if cls["shape"] == "box":
         return list(s)
     return [s[0], s[0], s[1]] if cls["shape"] == "cylinder" else [s[0]] * 3
+
+
+def _rot_xyz(e):
+    """Rotation matrix for MuJoCo's default intrinsic xyz euler angles, radians."""
+    import numpy as np
+    (cx, cy, cz), (sx, sy, sz) = np.cos(e), np.sin(e)
+    rx = np.array([[1, 0, 0], [0, cx, -sx], [0, sx, cx]])
+    ry = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
+    rz = np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]])
+    return rx @ ry @ rz
+
+
+def class_aabb(model):
+    """(lo, hi) of what a class collides with, in its body frame. A visual mesh for the class is
+    modelled to this envelope, so depth seen by a camera matches what the physics sees."""
+    import numpy as np
+    cls = CLASSES[model]
+    parts = cls.get("parts") or [(cls["shape"], _half_sizes(cls), (0, 0, 0), None, 0, None, True)]
+    lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
+    for kind, half, pos, euler, _mass, _rgba, collide in parts:
+        if not collide:
+            continue
+        rot = _rot_xyz(np.asarray(euler, float)) if euler else np.eye(3)
+        if kind == "box":
+            ext = np.abs(rot) @ np.asarray(half)
+        elif kind == "sphere":
+            ext = np.full(3, half[0])
+        else:   # a cylinder runs along its own z axis
+            axis = rot[:, 2]
+            ext = half[0] * np.sqrt(1 - axis ** 2) + half[1] * np.abs(axis)
+        lo, hi = np.minimum(lo, np.asarray(pos) - ext), np.maximum(hi, np.asarray(pos) + ext)
+    return lo.tolist(), hi.tolist()
+
+
+def fixture_stem(place):
+    """Mesh file stem for a place that names a visual family, from the sizes the plant uses."""
+    cm = lambda v: f"{v * 100:g}"   # noqa: E731
+    fam, size = place["visual"], place["size"]
+    if fam == "tote":
+        return f"tote_{cm(size[0])}x{cm(size[1])}x{cm(size[2])}"
+    if fam == "shelf":
+        return f"shelf_{cm(size[0])}x{cm(size[1])}x{cm(place['origin'][2])}"
+    return f"bench_{cm(size[0])}x{cm(size[1])}"
+
+
+def asset_spec(scene):
+    """What Blender must model for a scene: the class envelopes and one entry per fixture."""
+    classes = {}
+    for o in scene["objects"]:
+        if o["model"] in VISUALS and o["model"] not in classes:
+            lo, hi = class_aabb(o["model"])
+            classes[o["model"]] = {"shape": CLASSES[o["model"]]["shape"],
+                                   "size": list(CLASSES[o["model"]]["size"]), "lo": lo, "hi": hi}
+    fixtures = {}
+    for p in scene["places"]:
+        if p.get("visual"):
+            stem = fixture_stem(p)
+            size = p["size"]
+            fixtures[stem] = {"family": p["visual"], "stem": stem, "dx": size[0], "dy": size[1],
+                              "h": size[2] if len(size) > 2 else p["origin"][2]}
+    return {"classes": classes, "fixtures": list(fixtures.values())}
 
 
 def _half_sizes(cls):
@@ -131,7 +255,7 @@ def resolve_objects(scene):
     return out
 
 
-def _geom(name, kind, half, pos, rgba, mass=None, euler=None, collide=True):
+def _geom(name, kind, half, pos, rgba, mass=None, euler=None, collide=True, hide=False):
     attrs = [f'name="{name}"', f'type="{kind}"', f'size="{_fmt(*half)}"', f'pos="{_fmt(*pos)}"',
              f'rgba="{_fmt(*rgba)}"']
     if euler:
@@ -139,10 +263,18 @@ def _geom(name, kind, half, pos, rgba, mass=None, euler=None, collide=True):
     if mass is not None:
         attrs.append(f'mass="{mass:.6g}"')
     attrs.append(f'friction="{FRICTION}"' if collide else 'contype="0" conaffinity="0"')
+    if hide:
+        attrs.append(f'group="{COLLISION_GROUP}"')
     return "<geom " + " ".join(attrs) + "/>"
 
 
-def _object_xml(o):
+def _mesh_geom(name, mesh, material, pos=(0, 0, 0)):
+    """A visual-only mesh: no contacts, no mass, drawn, never collided with."""
+    return (f'<geom name="{name}" type="mesh" mesh="{mesh}" material="{material}" '
+            f'pos="{_fmt(*pos)}" mass="0" contype="0" conaffinity="0" group="{VISUAL_GROUP}"/>')
+
+
+def _object_xml(o, look=False):
     cls = CLASSES[o["cls"]]
     name = o["name"]
     parts = cls.get("parts") or [
@@ -152,12 +284,20 @@ def _object_xml(o):
     lines = [f'<body name="{name}" pos="{_fmt(*o["pos"])}" quat="{quat}">',
              f'  <freejoint name="{name}_free"/>']
     for i, (kind, h, pos, euler, mass, rgba, collide) in enumerate(parts):
-        lines.append("  " + _geom(f"{name}_g{i}", kind, h, pos, rgba, mass, euler, collide))
+        lines.append("  " + _geom(f"{name}_g{i}", kind, h, pos, rgba, mass, euler, collide, look))
+    if look:
+        for i, (mesh, mat) in enumerate(VISUALS[o["cls"]]):
+            lines.append("  " + _mesh_geom(f"{name}_v{i}", mesh, mat))
     lines.append("</body>")
     return "\n".join(lines)
 
 
-def _place_xml(p):
+def place_material(p):
+    """Material name for a place whose visual takes the place's own colour."""
+    return "place_" + p["name"].replace("/", "_")
+
+
+def _place_xml(p, look=False):
     kind, name = p["kind"], p["name"]
     if kind == "zone":
         return ""   # a rule region, no geometry
@@ -179,19 +319,94 @@ def _place_xml(p):
                   ("wall_xm", (t / 2, dy / 2, wall_h), (ox - dx / 2 + t / 2, oy, zc)),
                   ("wall_yp", (dx / 2 - t, t / 2, wall_h), (ox, oy + dy / 2 - t / 2, zc)),
                   ("wall_ym", (dx / 2 - t, t / 2, wall_h), (ox, oy - dy / 2 + t / 2, zc))]
-    geoms = [_geom(f"{tag}_{n}", "box", h, c, rgba) for n, h, c in boxes]
+    geoms = [_geom(f"{tag}_{n}", "box", h, c, rgba, hide=look) for n, h, c in boxes]
+    if look and p.get("visual"):
+        stem = fixture_stem(p)
+        for i, (suffix, mat) in enumerate(FAMILIES[p["visual"]]):
+            geoms.append(_mesh_geom(f"{tag}_v{i}", stem + suffix, mat or place_material(p),
+                                    (ox, oy, oz)))
     return f'<body name="{tag}">\n  ' + "\n  ".join(geoms) + "\n</body>"
 
 
-def build_mjcf(scene, arm_file, name="worldfs"):
-    """MJCF text for a scene dict. arm_file is written into the <model> asset verbatim."""
+def is_look(scene):
+    return scene.get("look") == "realistic"
+
+
+def _look_fragments(scene, asset_dir):
+    """The parts of the MJCF a realistic look adds: visual settings, assets, lights, floor.
+    Meshes and materials are listed only for what the scene uses."""
+    places = [p for p in scene["places"] if p["kind"] != "zone"]
+    meshes, mats = [], {"floor": None}
+    for o in scene["objects"]:
+        for mesh, mat in VISUALS[o["model"]]:
+            meshes.append(mesh)
+            mats[mat] = None
+    for p in places:
+        if p.get("visual"):
+            for suffix, mat in FAMILIES[p["visual"]]:
+                meshes.append(fixture_stem(p) + suffix)
+                mats[mat or place_material(p)] = p
+    texs = {}
+    lines = ['<texture name="sky" type="skybox" builtin="gradient" rgb1="0.60 0.70 0.82" '
+             'rgb2="0.10 0.12 0.16" width="512" height="512"/>']
+    for mat, place in mats.items():
+        if mat == "floor":
+            props = dict(rgba=(1, 1, 1, 1), specular=0.12, shininess=0.15, reflectance=0.06,
+                         texture="floor.png", repeat=3)
+        elif place is not None and mat.startswith("place_"):
+            rgba = tuple(place.get("rgba", BENCH_RGBA if place["name"] == "bench"
+                                   else PLACE_RGBA[place["kind"]]))
+            props = dict(rgba=rgba, specular=0.45, shininess=0.4)
+        else:
+            props = dict(MATERIALS[mat])
+        tex = props.pop("texture", None)
+        repeat = props.pop("repeat", None)
+        attrs = [f'name="{mat}"', f'rgba="{_fmt(*props.pop("rgba"))}"']
+        attrs += [f'{k}="{v:g}"' for k, v in props.items()]
+        if tex:
+            texs[tex] = None
+            attrs.append(f'texture="{tex.split(".")[0]}_tex"')
+            if repeat:
+                attrs.append(f'texrepeat="{repeat} {repeat}" texuniform="true"')
+        lines.append("<material " + " ".join(attrs) + "/>")
+    for tex in texs:
+        lines.insert(1, f'<texture name="{tex.split(".")[0]}_tex" type="2d" '
+                        f'file="{asset_dir}/{tex}"/>')
+    for mesh in dict.fromkeys(meshes):
+        lines.append(f'<mesh name="{mesh}" file="{asset_dir}/{mesh}.obj"/>')
+    return {"assets": "\n".join("    " + ln for ln in lines) + "\n"}
+
+
+_LOOK_VISUAL = """    <quality shadowsize="4096" offsamples="4"/>
+    <headlight ambient="0.40 0.40 0.42" diffuse="0.10 0.10 0.10" specular="0 0 0"/>
+    <map znear="0.02" shadowscale="0.6"/>
+"""
+_LOOK_LIGHTS = """    <light name="key" pos="-0.45 0.95 2.1" dir="0.55 -0.65 -1.4" directional="true"
+           diffuse="0.72 0.69 0.64" specular="0.30 0.30 0.30" castshadow="true"/>
+    <light name="fill" pos="1.6 -1.4 1.2" dir="-1.0 0.9 -0.7" directional="true"
+           diffuse="0.22 0.25 0.30" specular="0 0 0" castshadow="false"/>
+"""
+_PLAIN_VISUAL = """    <headlight ambient="0.3 0.3 0.3" diffuse="0.2 0.2 0.2" specular="0 0 0"/>
+"""
+_PLAIN_LIGHTS = """    <light pos="0.32 0 2.5" dir="0 0 -1" directional="true" castshadow="false"
+           diffuse="0.4 0.4 0.4" specular="0 0 0"/>
+"""
+_PLAIN_FLOOR = 'rgba="0.35 0.35 0.38 1"'
+_LOOK_FLOOR = 'material="floor"'
+
+
+def build_mjcf(scene, arm_file, name="worldfs", asset_dir="ASSETS"):
+    """MJCF text for a scene dict. arm_file is written into the <model> asset verbatim; asset_dir
+    is the folder of meshes and textures, written verbatim, used only when the scene has a look."""
+    look = is_look(scene)
+    lf = _look_fragments(scene, asset_dir) if look else {"assets": ""}
     dt = cfg.get("WFS_CTRL_PERIOD_US") * 1e-6   # one mj_step per control tick
     w, h = cfg.get("WFS_CAM_W"), cfg.get("WFS_CAM_H")
     cam = {**CAM, **scene.get("camera", {})}
     cx, cy, cz = cam["pos"]
     places = [p for p in scene["places"] if p["kind"] != "zone"]
-    body = "\n".join(s for s in (_place_xml(p) for p in places) if s)
-    objs = "\n".join(_object_xml(o) for o in resolve_objects(scene))
+    body = "\n".join(s for s in (_place_xml(p, look) for p in places) if s)
+    objs = "\n".join(_object_xml(o, look) for o in resolve_objects(scene))
     # The arm base sits flush on the bench top, so the pair must not collide.
     exclude = (f'  <contact>\n    <exclude body1="place_bench" body2="{ARM_PREFIX}link0"/>\n'
                "  </contact>\n") if any(p["name"] == "bench" for p in places) else ""
@@ -204,16 +419,13 @@ def build_mjcf(scene, arm_file, name="worldfs"):
   <statistic extent="1.5" center="0.32 0 0.4"/>
   <visual>
     <global offwidth="{w}" offheight="{h}"/>
-    <headlight ambient="0.3 0.3 0.3" diffuse="0.2 0.2 0.2" specular="0 0 0"/>
-  </visual>
+{_LOOK_VISUAL if look else _PLAIN_VISUAL}  </visual>
   <asset>
     <model name="arm" file="{arm_file}"/>
-  </asset>
+{lf["assets"]}  </asset>
   <worldbody>
-    <light pos="0.32 0 2.5" dir="0 0 -1" directional="true" castshadow="false"
-           diffuse="0.4 0.4 0.4" specular="0 0 0"/>
-    <camera name="overhead" pos="{_fmt(cx, cy, cz)}" xyaxes="0 -1 0 1 0 0" fovy="{cam['fovy']:g}"/>
-    <geom name="floor" type="plane" pos="0 0 -1" size="3 3 0.1" rgba="0.35 0.35 0.38 1"/>
+{_LOOK_LIGHTS if look else _PLAIN_LIGHTS}    <camera name="overhead" pos="{_fmt(cx, cy, cz)}" xyaxes="0 -1 0 1 0 0" fovy="{cam['fovy']:g}"/>
+    <geom name="floor" type="plane" pos="0 0 -1" size="3 3 0.1" {_LOOK_FLOOR if look else _PLAIN_FLOOR}/>
 {textwrap.indent(body, "    ")}
     <body name="arm_mount"><attach model="arm" body="link0" prefix="{ARM_PREFIX}"/></body>
 {textwrap.indent(objs, "    ")}
@@ -223,13 +435,26 @@ def build_mjcf(scene, arm_file, name="worldfs"):
 
 
 _ARM_ATTR = re.compile(r'(<model\s+name="arm"\s+file=")([^"]+)(")')
+_ASSET_ATTR = re.compile(r'(<(?:mesh|texture)\b[^>]*?\bfile=")([^"]+)(")')
+
+
+def _absolute_asset(base):
+    """Rewrite a mesh or texture path to an absolute one: relative to the xml, else the repo's
+    asset folder by file name, so an xml moved away from the repo still loads."""
+    def fix(m):
+        p = (base / m.group(2)).resolve()
+        if not p.is_file():
+            p = ASSET_DIR / Path(m.group(2)).name
+        return m.group(1) + p.as_posix() + m.group(3)
+    return fix
 
 
 def mjcf_text(path):
     """MJCF text for an .xml scene or a .yaml scene, with the arm path made absolute."""
     path = Path(path)
     if path.suffix in (".yaml", ".yml"):
-        text = build_mjcf(load_yaml(path), "ARM", name=path.stem)
+        text = build_mjcf(load_yaml(path), "ARM", name=path.stem,
+                          asset_dir=ASSET_DIR.as_posix())
         base = path.parent
     else:
         text, base = path.read_text(), path.parent
@@ -240,11 +465,29 @@ def mjcf_text(path):
     if not arm.is_file():
         raise ArmModelMissing(f"arm model not found at {arm}. Run `make models` to fetch it, "
                               f"or set {ENV_ARM_DIR} to the folder that holds panda.xml.")
-    return _ARM_ATTR.sub(lambda mm: mm.group(1) + arm.as_posix() + mm.group(3), text, count=1)
+    text = _ARM_ATTR.sub(lambda mm: mm.group(1) + arm.as_posix() + mm.group(3), text, count=1)
+    return _ASSET_ATTR.sub(_absolute_asset(base), text)
+
+
+# The arm model's wrist cap carries a maker's emblem: the glyph mesh link6_1 on the disc link6_9.
+# No brand mark may appear in anything this project shows, so that one glyph is moved to a group
+# no camera draws. It is a visual-only geom, so physics is untouched.
+ARM_HIDDEN_MESHES = (ARM_PREFIX + "link6_1",)
+HIDDEN_GROUP = 5
+
+
+def hide_marks(model):
+    for g in range(model.ngeom):
+        if model.geom_type[g] != mujoco.mjtGeom.mjGEOM_MESH:
+            continue
+        mesh = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_MESH, model.geom_dataid[g])
+        if mesh in ARM_HIDDEN_MESHES:
+            model.geom_group[g] = HIDDEN_GROUP
+    return model
 
 
 def load_model(path):
-    return mujoco.MjModel.from_xml_string(mjcf_text(path))
+    return hide_marks(mujoco.MjModel.from_xml_string(mjcf_text(path)))
 
 
 def main(argv):
@@ -252,8 +495,9 @@ def main(argv):
         print(__doc__.split("CLI: ")[1].strip(), file=sys.stderr)
         return 2
     src, dst = Path(argv[1]), Path(argv[2])
-    dst.write_text(build_mjcf(load_yaml(src), arm_ref(dst.resolve().parent), name=dst.stem),
-                   newline="\n")
+    here = dst.resolve().parent
+    dst.write_text(build_mjcf(load_yaml(src), arm_ref(here), name=dst.stem,
+                              asset_dir=asset_ref(here)), newline="\n")
     return 0
 
 

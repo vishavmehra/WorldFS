@@ -8,15 +8,18 @@
 # name table and are ignored by the plant.
 version: 1
 seed: 0
+# look: meshes, materials, lights and shadows on top of the same collision shapes (scene.py).
+# `visual` names the mesh family of a place. A scene without `look` is plain primitives.
+look: realistic
 places:
-  - {name: bench,        kind: surface,   origin: [0.32,  0.00, 0.00], size: [0.80, 1.20]}
-  - {name: shelf/lower,  kind: surface,   origin: [0.52,  0.00, 0.05], size: [0.12, 0.50]}
-  - {name: shelf/upper,  kind: surface,   origin: [0.64,  0.00, 0.10], size: [0.12, 0.50]}
-  - {name: orders/1042,  kind: container, origin: [0.32,  0.33, 0.00], size: [0.20, 0.30, 0.12]}
-  - {name: orders/1043,  kind: container, origin: [0.32,  0.00, 0.00], size: [0.20, 0.30, 0.12]}
-  - {name: orders/1044,  kind: container, origin: [0.32, -0.33, 0.00], size: [0.20, 0.30, 0.12]}
-  - {name: inbox,        kind: container, origin: [0.07,  0.42, 0.00], size: [0.20, 0.25, 0.03], rgba: [0.90, 0.50, 0.20, 1]}
-  - {name: bin,          kind: container, origin: [0.07, -0.42, 0.00], size: [0.20, 0.25, 0.12], rgba: [0.22, 0.22, 0.25, 1]}
+  - {name: bench,        kind: surface,   origin: [0.32,  0.00, 0.00], size: [0.80, 1.20], visual: bench}
+  - {name: shelf/lower,  kind: surface,   origin: [0.52,  0.00, 0.05], size: [0.12, 0.50], visual: shelf}
+  - {name: shelf/upper,  kind: surface,   origin: [0.64,  0.00, 0.10], size: [0.12, 0.50], visual: shelf}
+  - {name: orders/1042,  kind: container, origin: [0.32,  0.33, 0.00], size: [0.20, 0.30, 0.12], visual: tote}
+  - {name: orders/1043,  kind: container, origin: [0.32,  0.00, 0.00], size: [0.20, 0.30, 0.12], visual: tote}
+  - {name: orders/1044,  kind: container, origin: [0.32, -0.33, 0.00], size: [0.20, 0.30, 0.12], visual: tote}
+  - {name: inbox,        kind: container, origin: [0.07,  0.42, 0.00], size: [0.20, 0.25, 0.03], rgba: [0.90, 0.50, 0.20, 1], visual: tote}
+  - {name: bin,          kind: container, origin: [0.07, -0.42, 0.00], size: [0.20, 0.25, 0.12], rgba: [0.22, 0.22, 0.25, 1], visual: tote}
   - {name: bench/left,   kind: zone,      origin: [0.50,  0.54, 0.00], size: [0.30, 0.12]}
 objects:
   # shelf/upper, far row: ordinary stock
