@@ -178,7 +178,9 @@ typedef struct {
     int      upright;                  /* a matching keep rule asks for upright        */
 } wfs_rules_effect_t;
 
-/* t may be NULL (no rules). hand_present: a person's hand is in the work area now. */
+/* t may be NULL (no rules). obj or dst may be NULL: that thing has no path and no class, so every
+ * class= test on it is unsure and every closed zone covers it (fails closed, SEC-47).
+ * hand_present: a person's hand is in the work area now. */
 void rules_match(const wfs_rules_t *t, const wfs_rules_caller_t *who,
                  const wfs_rules_thing_t *obj, const wfs_rules_thing_t *dst, int hand_present,
                  wfs_rules_effect_t *eff);

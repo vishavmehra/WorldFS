@@ -245,7 +245,10 @@ static int chk_rules(judge_t *j, referee_verdict_t *v) {
     memcpy(who.groups, q->msg.groups, who.ngroups * sizeof who.groups[0]);
     who.gid_is_named = q->gid_is_named;
     who.ctx = q->ctx;
-    ot = (wfs_rules_thing_t){j->obj->cls, j->obj->name, j->spath, j->obj->confidence,
+    /* SEC-47: obj->cls is an array, never NULL. A label that sanitised to nothing is "" and so
+     * must read as an unsure label, not as a sure one of no class: confidence 0 fails closed. */
+    ot = (wfs_rules_thing_t){j->obj->cls, j->obj->name, j->spath,
+                             j->obj->cls[0] != '\0' ? j->obj->confidence : 0.0,
                              j->obj->fragile, j->obj->container};
     if (j->d.obj != NULL) {
         dt = (wfs_rules_thing_t){j->d.obj->cls, j->d.obj->name, j->d.path, j->d.obj->confidence,

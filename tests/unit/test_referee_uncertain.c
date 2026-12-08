@@ -124,6 +124,30 @@ static void test_uncertain_label_refuses_with_its_own_sentence(void) {
     CHECK_EQ_INT(judge(&g_rules, SOLVENT), 0);                 /* the exception still holds */
 }
 
+static void test_sec47_empty_class_object_fails_closed(void) {
+    world();
+    load("deny move class=solvent\n");
+    snprintf(g_sc.objects[1].cls, sizeof g_sc.objects[1].cls, "%s", "");
+    CHECK(g_sc.objects[1].confidence > 0.8f);                  /* sure of nothing: a sure "" */
+    CHECK_EQ_INT(judge(&g_rules, SOLVENT), EACCES);            /* not skipped as "not a solvent" */
+    CHECK_STR_EQ(g_v.check, "rules");
+    CHECK_EQ_INT(g_v.rule_line, 1);
+    CHECK_STR_EQ(g_v.why, "Rule 1 in /world/.wfs/rules: deny move class=solvent. The label of "
+                          "solvent is uncertain, so the rule applies to be safe.\n");
+    CHECK_EQ_INT(judge(&g_rules, GEAR), 0);                    /* it has a class: as before */
+    load("slow class=solvent speed<=0.3\n");
+    CHECK_EQ_INT(judge(&g_rules, SOLVENT), 0);                 /* slow never refuses... */
+    CHECK(g_v.speed_frac <= 0.3);                              /* ...but it now applies to it */
+    CHECK_EQ_INT(judge(&g_rules, GEAR), 0);
+    CHECK(g_v.speed_frac > 0.9);                               /* a gear with a class: untouched */
+
+    /* A place destination has an empty class and is a place: it never matches on class=. */
+    world();
+    load("deny move any on class=solvent\n");
+    CHECK_EQ_INT(judge(&g_rules, GEAR), 0);
+    CHECK_EQ_INT(judge(&g_rules, SOLVENT), 0);
+}
+
 static void test_name_rule_covers_a_numbered_copy(void) {
     world();
     snprintf(g_sc.objects[1].name, sizeof g_sc.objects[1].name, "solvent.2");
@@ -161,6 +185,7 @@ static void test_a_failed_load_refuses_every_move(void) {
 
 int main(void) {
     test_uncertain_label_refuses_with_its_own_sentence();
+    test_sec47_empty_class_object_fails_closed();
     test_name_rule_covers_a_numbered_copy();
     test_a_failed_load_refuses_every_move();
     return UT_DONE();

@@ -95,11 +95,22 @@ static int zone_covers(const char *z, const char *p) {
     return zl > 0 && strncmp(p, z, zl) == 0 && (p[zl] == '\0' || p[zl] == '/');
 }
 
+/* A thing the caller did not supply is "no path, no class": every class= test on it is unsure and
+ * every closed zone covers it, so a missing pointer fails closed instead of being dereferenced. */
+static const wfs_rules_thing_t k_unknown = {NULL, NULL, NULL, 0.0, 0, 0};
+
 void rules_match(const wfs_rules_t *t, const wfs_rules_caller_t *who,
                  const wfs_rules_thing_t *obj, const wfs_rules_thing_t *dst, int hand_present,
                  wfs_rules_effect_t *eff) {
+    const int obj_missing = (obj == NULL), dst_missing = (dst == NULL);
     memset(eff, 0, sizeof *eff);
     eff->speed_frac = 1.0;
+    if (obj_missing) {
+        obj = &k_unknown;
+    }
+    if (dst_missing) {
+        dst = &k_unknown;
+    }
     if (t != NULL && t->failed) {
         eff->unloaded = 1;                   /* the caller must refuse; n is 0 anyway */
         return;
@@ -117,9 +128,12 @@ void rules_match(const wfs_rules_t *t, const wfs_rules_caller_t *who,
             }
             break;
         case RULE_ZONE:   /* closed zone: nothing goes in, nothing comes out */
-            if (eff->deny_line == 0 && (!r->when_hand || hand_present) &&
-                (zone_covers(r->zone, dst->path) || zone_covers(r->zone, obj->path))) {
-                eff->deny_line = r->line;
+            if (eff->deny_line == 0 && (!r->when_hand || hand_present)) {
+                int in = zone_covers(r->zone, dst->path) || zone_covers(r->zone, obj->path);
+                if (in || obj_missing || dst_missing) {
+                    eff->deny_line = r->line;
+                    eff->deny_uncertain = in ? 0 : (obj_missing ? 1 : 0) | (dst_missing ? 2 : 0);
+                }
             }
             break;
         case RULE_LIMIT:
