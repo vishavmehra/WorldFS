@@ -64,6 +64,18 @@ static void test_hostile_text(void) {
     line(0, EV_APPEAR, "\x1b[2J", NULL, "00:00:00.000 appear ?[2J");
 }
 
+/* SEC-07: no byte of 0x80 or above (raw UTF-8) reaches the event stream. */
+static void test_no_high_bytes(void) {
+    char buf[256];
+
+    line(0, EV_APPEAR, "caf\xC3\xA9", "\xE2\x82\xAC\x80\xFF", "00:00:00.000 appear caf?? ?????");
+    events_format(buf, sizeof buf, 0, EV_APPEAR, "g\xF0\x9F\x98\x80", "d\xC3\xA9");
+    for (const char *p = buf; *p != '\0'; p++) {
+        unsigned char c = (unsigned char)*p;
+        CHECK(c >= 0x20 && c < 0x7F);
+    }
+}
+
 static void test_short_buffers_and_bad_input(void) {
     char buf[16];
     char big[1000];
@@ -93,6 +105,7 @@ int main(void) {
     test_kind_words();
     test_empty_parts_leave_no_trailing_space();
     test_hostile_text();
+    test_no_high_bytes();
     test_short_buffers_and_bad_input();
     return UT_DONE();
 }

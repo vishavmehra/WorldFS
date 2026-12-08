@@ -11,12 +11,13 @@ const char *events_kind_word(event_kind_e kind) {
     return (unsigned)kind < EV_COUNT ? kind_word[kind] : NULL;
 }
 
-/* Copies src to dst with control bytes turned into '?'. dst always ends with a NUL. */
+/* Copies src to dst; every control byte and every byte of 0x80 or above becomes '?' (SEC-07), so
+ * no raw UTF-8 or escape sequence reaches the event stream. dst always ends with a NUL. */
 static void clean(char *dst, size_t n, const char *src) {
     size_t i = 0;
     for (; src != NULL && src[i] != '\0' && i + 1 < n; i++) {
         unsigned char c = (unsigned char)src[i];
-        dst[i] = (c < 0x20 || c == 0x7F) ? '?' : (char)c;
+        dst[i] = (c < 0x20 || c >= 0x7F) ? '?' : (char)c;
     }
     dst[i] = '\0';
 }

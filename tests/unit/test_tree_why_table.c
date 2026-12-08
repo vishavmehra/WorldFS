@@ -111,7 +111,30 @@ static void test_texts_bounds_and_cleaning(void) {
     CHECK_EQ_INT(ctl_text_get(&t, CTX_WHY, 5, out, sizeof out), WFS_WHY_LEN - 1);   /* untouched */
 
     ctl_text_set(&t, CTX_WHY, 6, "a\x01" "b\x1b[0m\x7f" "c\nd\t\xff" "e.\n");
-    get_is(&t, CTX_WHY, 6, "a?b?[0m?c\nd?\xff" "e.\n");  /* controls become '?', '\n' stays */
+    /* controls become '?', '\n' stays; SEC-07: a byte of 0x80 or above becomes '?' too (this
+     * expectation was "d?\xff" "e" before the coordinator's SEC-07 ruling) */
+    get_is(&t, CTX_WHY, 6, "a?b?[0m?c\nd??e.\n");
+
+    /* SEC-07: UTF-8 never gets through: not a 2-byte, 3-byte or 4-byte sequence, not a lone
+     * continuation byte, not 0x80 or 0xFF; every byte is replaced, so the length is unchanged */
+    ctl_text_set(&t, CTX_WHY, 9, "caf\xC3\xA9 \xE2\x82\xAC \xF0\x9F\x98\x80 \x80\xBF\xFF.\n");
+    get_is(&t, CTX_WHY, 9, "caf?? ??? ???? ???.\n");
+    ctl_text_set(&t, CTX_PLAN, 9, "move g\xC3\xA9" "ar\n");
+    get_is(&t, CTX_PLAN, 9, "move g??ar\n");
+    for (int b = 0x80; b <= 0xFF; b++) {                           /* every high byte, one by one */
+        char in[4] = { 'a', (char)b, 'z', '\0' };
+        ctl_text_set(&t, CTX_WHY, 9, in);
+        get_is(&t, CTX_WHY, 9, "a?z");
+    }
+    for (int b = 1; b <= 0x7F; b++) {                              /* and every 7-bit byte */
+        char in[4] = { 'a', (char)b, 'z', '\0' };
+        char want[4] = { 'a', (char)b, 'z', '\0' };
+        if ((b < 0x20 && b != '\n') || b == 0x7F) {
+            want[1] = '?';
+        }
+        ctl_text_set(&t, CTX_WHY, 9, in);
+        get_is(&t, CTX_WHY, 9, want);
+    }
 
     ctl_text_set(&t, CTX_WHY, 7, "hello world\n");                 /* a small read buffer */
     CHECK_EQ_INT(ctl_text_get(&t, CTX_WHY, 7, small, sizeof small), 12);  /* full length reported */

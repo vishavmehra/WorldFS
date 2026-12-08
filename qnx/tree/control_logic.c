@@ -311,7 +311,9 @@ void ctl_text_set(ctl_texts_t *t, ctl_text_e which, uint32_t uid, const char *te
     dst = text_of(s, which, &cap);
     for (i = 0; i + 1 < cap && text[i] != '\0'; i++) {
         unsigned char c = (unsigned char)text[i];
-        dst[i] = ((c < 0x20 && c != '\n') || c == 0x7F) ? '?' : (char)c;
+        /* Newline stays (the text has lines). Every other control byte, and every byte of 0x80 or
+         * above, becomes '?': no raw UTF-8 or escape sequence in why text (SEC-07). */
+        dst[i] = ((c < 0x20 && c != '\n') || c >= 0x7F) ? '?' : (char)c;
     }
     dst[i] = '\0';
     s->stamp = ++t->clock;
