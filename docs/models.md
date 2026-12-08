@@ -332,6 +332,7 @@ One row per merged change. Haiku writes it; the facts come from the end-of-task 
 | 2026-12-09 | L9 parallel host tests, arm model pin (SEC-27), `eol=lf` for hooks and `qnx/tools`, `devctl.h` allowed, laptop README block | `Makefile`, `tools/`, `.gitattributes`, `README.md`, `docs/assets.md`, `tests/contracts/c_tool_guards.sh` | — | Sonnet | Opus | merged 788a68e | 8 files, +75 -17. A `tests/contracts` file is among them. No result file |
 | 2026-12-09 | L9 `make results-host` writes `results/host` (unit, py, summary with commit and machine) | `Makefile`, `tools/run_tests.sh`, `tests/contracts/c_tool_guards.sh` | — | Sonnet | Opus | merged e9a6c05 | 3 files, +99 -29. A `tests/contracts` file is among them. No result file |
 | 2026-12-09 | L10 records: D-121 (scenes 5 and 7 agree), D-122 (`EFBIG` for a fragile object over the cap, closes OP-12), FS-126, BUG-030 (SEC-20) and BUG-031 (SEC-49) as accepted residuals, BUG-015 to 017 marked fixed, merge entries for e46b50c, 5905d34, 788a68e and e9a6c05, handover to main e9a6c05 | `docs/` and `MORNING.md` | — | Sonnet | Opus (pending) | the commit holding this row, on lane/L10 | Written by Sonnet (lane L10b). Nothing was run |
+| 2026-12-09 | L10 records follow-ups: `{limit_g}` confirmed, fragile-mass check after the payload check (FS-110, D-122 extension), scene 8 path (D-121 extension), action 16 to L17 | `docs/` | — | Sonnet | Opus (pending) | the commit holding this row, on lane/L10 (after 7b94fe1) | Written by Sonnet (lane L10b). Nothing was run |
 Template:
 
 ```

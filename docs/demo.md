@@ -234,7 +234,7 @@ The script text above is intended, not yet run. `ls -d` lists `gear`, `gear.2`, 
 
 | | |
 | --- | --- |
-| Typed | `slay wfs-eyes` (or `kill`), `cat gear.2/.seen` twice, `mv ...` (refused), wait, `wfs status`, `mv ...` (works) |
+| Typed | `slay wfs-eyes` (or `kill`), `cat /world/orders/1043/gear.2/.seen` twice, `mv /world/orders/1043/gear.2 /world/orders/1044/` (refused), wait, `wfs status`, the same `mv` (works) |
 | Intended output | `.seen` climbing; `Stale file handle`; then status showing eyes restarted; then a successful move |
 | Bottom strip | The lateness trace stays flat. A CPU-hog process is visibly running |
 | Narration | "Vision just crashed. The arm held, the tree went stale, QNX restarted it. The one-kilohertz control loop never noticed." Then read the measured numbers: "Worst wake-up lateness, [X] microseconds, measured in QEMU over [N] minutes." |

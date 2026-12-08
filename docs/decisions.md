@@ -1571,6 +1571,7 @@ Consequences:
  - Scene 8 types `cat gear.2/.seen`, and by then `gear.2` is in tote 1043. That was already true before this ruling and is not changed here.
  - The scene 5 run time (1:05 to 1:32 in the plan) was planned for a longer job; with three moves instead of six the raw take is shorter. Not re-timed.
 Revisit if: the rehearsal shows the order of the scenes should change, or the demo scene gets a fourth gear.
+Extension (2026-12-09, coordinator ruling after 7b94fe1 was approved): scene 8 in `docs/demo.md` types `cat /world/orders/1043/gear.2/.seen` twice and `mv /world/orders/1043/gear.2 /world/orders/1044/` (refused while eyes is down, then works), which matches L16's dry script. This replaces the bullet above that left scene 8's `gear.2/.seen` unchanged. Action 16 (the data files `data/orders.csv` and `data/cache/agent.json`) goes to L17; `data/` is not edited by the records lane.
 
 ## D-122 — A fragile object over the mass cap is refused with EFBIG (closes OP-12)
 Date:      2026-12-09
@@ -1586,6 +1587,7 @@ Consequences:
  - The place of this check in the fixed order of FS-110 was not ruled. It is not set here. L5 chooses and records it; the natural neighbour is the payload check, but that is a suggestion.
  - Handover next action 15 is updated: the errno and the sentence are known. Nothing was run; no code was read to see whether the check exists.
 Revisit if: a program needs to tell the two `EFBIG` causes apart without reading text.
+Extension (2026-12-09, coordinator ruling after 7b94fe1 was approved): (1) `{limit_g}` is confirmed: the sentence takes the cap from the config, in grams. (2) The fragile-mass check comes immediately after the payload-limit check, both `EFBIG` (the payload family); FS-110 now says so. This replaces the consequence above that left the place of the check unruled. `docs/constraints.md` 3.1 step 4 still reads `payload -> graspable -> clear to lift`; that file is not edited by the records lane, so it needs the line `payload -> fragile mass -> graspable -> clear to lift` from whoever owns it, and `docs/checklist.md` B8 compares `checks.c` against it.
 
 ---
 

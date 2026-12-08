@@ -403,7 +403,7 @@ Values shown are illustrative of the format, not measurements. The earlier spec 
 ## 8.2 Rules
 
 - **FS-109** The same request in the same scene state MUST return the same errno.
-- **FS-110** When several checks would fail, the errno MUST be that of the first failing check in the fixed order.
+- **FS-110** When several checks would fail, the errno MUST be that of the first failing check in the fixed order. Within the referee's payload step, the fragile-mass check (FS-126) comes immediately after the payload-limit check (FS-97) and before the graspable check; both refuse with `EFBIG` (D-122).
 - **FS-111** Every refusal MUST set the caller's `why` text and emit a `refused` event (6.2).
 - **FS-112** `why` text MUST give the fact and the limit with their numbers and units, and the rule number if a site rule decided it. The wording is content.md 4.2 (D-75, D-115); it does not have to name the check.
 - **FS-125** `EHOSTUNREACH`: the planner found no grasp, or no collision-free path; the `why` names which (D-118). An object that is too wide for the gripper is a different refusal and stays `ERANGE` (FS-99, D-74).
@@ -481,7 +481,7 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 | Version | Date | Change |
 | --- | --- | --- |
 | 1 | 2026-12-08 | First draft |
-| 1, amended in place | 2026-12-08 to 09 | D-96 and D-97 (FS-25, 29, 54, 62, 63, 89, 117), D-105 (5.2), D-115 (formats and wording reconciled with content.md; see `diff.md`), D-116 (FS-29, FS-59, the note under FS-62: discard is `wfs rm` or `mv`, `rmdir` on an object is `EPERM`), D-117 (FS-124: `.size`, `.pos` and `.pose` show `unknown` for an unknown height), D-118 (FS-125: `EHOSTUNREACH` covers no grasp and no path), D-122 (FS-126: `EFBIG` for a fragile object over the fragile mass cap). The version number was not bumped |
+| 1, amended in place | 2026-12-08 to 09 | D-96 and D-97 (FS-25, 29, 54, 62, 63, 89, 117), D-105 (5.2), D-115 (formats and wording reconciled with content.md; see `diff.md`), D-116 (FS-29, FS-59, the note under FS-62: discard is `wfs rm` or `mv`, `rmdir` on an object is `EPERM`), D-117 (FS-124: `.size`, `.pos` and `.pose` show `unknown` for an unknown height), D-118 (FS-125: `EHOSTUNREACH` covers no grasp and no path), D-122 (FS-126: `EFBIG` for a fragile object over the fragile mass cap, checked immediately after the payload limit; FS-110 says so). The version number was not bumped |
 
 - `.wfs/version` reports the specification version the build implements.
 - A behaviour change bumps the version and adds a row here and a decision record.

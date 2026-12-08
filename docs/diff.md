@@ -1047,6 +1047,40 @@ Section 6 (summary by day) gives the build story.
 
 **Bugs.** BUG-030, BUG-031 · **Decisions.** D-121, D-122
 
+## 2026-12-09 05:19 IST — Records follow-ups to 7b94fe1: FS-110 order, scene 8, D-121 and D-122 extensions (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), three coordinator follow-ups on top of 7b94fe1 |
+| Models | Opus: approved 7b94fe1 and the rulings · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | the commit holding this entry, on lane/L10 after 7b94fe1 |
+| Tests | not run: documentation only. No code, no `tests/contracts` file, no `docs/constraints.md`, no `CLAUDE.md`, nothing under `data/` was touched |
+
+**Goal.** Confirm `{limit_g}`, set the place of the fragile-mass check in the fixed order, and change scene 8's path and move.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/filesystem-spec.md` | edit | FS-110 says the fragile-mass check (FS-126) comes immediately after the payload-limit check (FS-97), both `EFBIG` | D-122 extension |
+| `docs/decisions.md` | edit | Extension to D-122 (`{limit_g}` confirmed; the order; `docs/constraints.md` 3.1 not updated) and to D-121 (scene 8; action 16 to L17) | Rulings |
+| `docs/demo.md` | edit | Scene 8 types `cat /world/orders/1043/gear.2/.seen` twice and `mv /world/orders/1043/gear.2 /world/orders/1044/` | D-121 extension |
+| `docs/handover.md`, `docs/models.md` | edit | Action 15 and 16 text, a log row, an attribution row, main e9a6c05 | Standing instruction |
+
+**Filesystem-spec ids changed in this batch.** FS-110 (one sentence added).
+
+**Protected files touched.** none
+
+**Verified.** The text of `docs/constraints.md` 3.1 step 4 was read (read only). Main was e9a6c05 when written.
+
+**Not verified.** Nothing was run. Whether L5's `checks.c` already puts the fragile-mass check after the payload check was not read. L16's dry script was not read; scene 8 follows the coordinator's message.
+
+**Left open.** `docs/constraints.md` 3.1 step 4 still reads `payload -> graspable -> clear to lift` and must become `payload -> fragile mass -> graspable -> clear to lift`; that file is outside the records lane, and `docs/checklist.md` B8 compares against it. Action 16 (`data/orders.csv`, the stub) is with L17. OP-1 (P1), OP-7, OP-8.
+
+**Docs updated.** the files above · **Docs that now need updating.** `docs/constraints.md` 3.1 (not by this lane)
+
+**Bugs.** none · **Decisions.** D-121 and D-122 extended
+
 ---
 
 # 6. Summary by day
