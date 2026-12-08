@@ -14,6 +14,7 @@ Three passes read it:
 Commands the tree decides alone (cp, rm, ls) are listed with the reason they are not rehearsed.
 """
 import fnmatch
+import re
 from collections import namedtuple
 
 import dry_move as dm
@@ -25,7 +26,11 @@ Step = namedtuple("Step", "id scene cmd kind user src dst expect age_s note",
                   defaults=(0.05, ""))
 
 PACK = [("1043", "gear"), ("1043", "bracket"), ("1043", "sensor-box"),
-        ("1044", "gear"), ("1044", "oil-bottle"), ("1044", "vial")]    # data/orders.csv
+        ("1044", "gear"), ("1044", "oil-bottle"), ("1044", "vial")]    # data/orders.csv, by class
+
+
+def pack_cmd(order, cls):
+    return f"pack.sh {order},{cls}: mv <first free {cls}> /world/orders/{order}/"
 
 
 def _mv(id, scene, src, dst, expect, user="alex", **kw):
@@ -34,7 +39,7 @@ def _mv(id, scene, src, dst, expect, user="alex", **kw):
 
 
 DEMO = [
-    _mv("3", "3 move the file", "shelf/upper/gear", "orders/1043", "ok"),
+    _mv("3", "3 move the file", "shelf/upper/gear", "orders/1042", "ok"),
     _mv("4a", "4 physics", "shelf/lower/motor", "orders/1043", "EFBIG"),
     _mv("4b", "4 physics", "shelf/upper/gear.2", "orders/1042", "ENOSPC"),
     _mv("4c", "4 permissions", "shelf/lower/solvent", "orders/1043", "EACCES"),
@@ -42,23 +47,33 @@ DEMO = [
          "alex", "shelf/upper/bracket", "orders/1043", "EPERM", 0.05,
          "wfs-tree refuses to create a node in a tote; the referee is not asked"),
 ] + [
-    _mv(f"5.{i + 1}", "5 pack.sh", f"shelf/*/{item}", f"orders/{order}", "ok",
-        note=f"pack.sh row: {order},{item}")
+    Step(f"5.{i + 1}", "5 pack.sh", pack_cmd(order, item), "mv", "alex", f"class:{item}",
+         f"orders/{order}", "ok", 0.05, f"pack.sh row: {order},{item}")
     for i, (order, item) in enumerate(PACK)
 ] + [
     _mv("6", "6 file manager", "bench/apple", "bin", "ok"),
     _mv("7f", "7 fallback", "shelf/lower/solvent", "orders/1043", "ok", user="sam",
         note="the fallback of scene 7: sam moves the solvent"),
-    _mv("8", "8 vision killed", "shelf/upper/gear.2", "orders/1043", "ESTALE", age_s=30.0,
-        note="eyes dead for 30 s, so the object was last seen 30 s ago"),
-    _mv("8b", "8 restarted", "shelf/upper/gear.2", "orders/1043", "ok",
-        note="the same move once eyes is back"),
+    Step("8", "8 vision killed", "mv /world/orders/1043/gear.2 /world/orders/1044/", "mv", "alex",
+         "*/gear.2", "orders/1044", "ESTALE", 30.0,
+         "docs/demo.md does not say which file; gear.2 is the one scene 8 reads (.seen), and by "
+         "then pack.sh has put it in tote 1043. Eyes dead for 30 s."),
+    Step("8b", "8 restarted", "mv /world/orders/1043/gear.2 /world/orders/1044/", "mv", "alex",
+         "*/gear.2", "orders/1044", "ok", 0.05, "the same move once eyes is back"),
 ]
+# pack.sh (to be written) packs the first free instance of the class: the first name, in sorted
+# order, of the form <class> or <class>.<n> that is still on a shelf (Opus ruling, 2026-12-09).
 # scene 7 types `wfs ask "pack order 1043"`: the three commands of pack.sh for order 1043 (5.1-5.3).
 
 
 def resolve(world, step):
-    """The object the shell would find for step.src: its name, or None (ENOENT)."""
+    """The object the shell would find for step.src: its name, or None (ENOENT). "class:<c>" is
+    pack.sh's choice, described above."""
+    if step.src.startswith("class:"):
+        form = re.compile(re.escape(step.src[6:]) + r"(\.\d+)?")
+        free = sorted(n for n in world.object_def
+                      if form.fullmatch(n) and world.place_of(n).startswith("shelf/"))
+        return free[0] if free else None
     hits = [n for n in world.object_def
             if fnmatch.fnmatchcase(f"{world.place_of(n)}/{n}", step.src)]
     return hits[0] if hits else None
@@ -72,10 +87,38 @@ def errno_name(err):
     return str(err)
 
 
-def paper_pass(steps):
+def fake_l7(yaml):
+    """dm.World's edit hook: the scene as L7 announced it, on paper only. Three gears on the
+    shelf (gear, gear.2 and a gear.3 where the plant has none; the five that fill tote 1042 are
+    called filler.n), and the solvent 100 mm tall (see shorten_solvent). It does nothing to a
+    scene that already has them. Returns the pose aliases for dm.World."""
+    alias = {}
+    obs = yaml["objects"]
+    if any(o["name"] == "gear.3" and o["at"] == "orders/1042" for o in obs):
+        n = 0
+        for o in obs:
+            if o["at"] == "orders/1042" and o["model"] == "gear":
+                n += 1
+                alias[f"filler.{n}"] = (o["name"], (0, 0, 0))
+                o["name"] = f"filler.{n}"
+        src = next(o for o in obs if o["name"] == "gear.2")
+        new = dict(src, name="gear.3")
+        obs.append(new)
+        alias["gear.3"] = ("gear.2", (0.0, -0.20, 0.0))       # a free spot; its pose matters little
+    return alias
+
+
+def shorten_solvent(world, height_m=0.10):
+    ob = world.obj("solvent")
+    ob.size[2] = min(ob.size[2], height_m)
+
+
+def paper_pass(steps, fake=False):
     """[{id, object, state, ...}] in script order, on a scene block that only the moves the script
     expects to work change (so one wrong step does not spoil the ones after it)."""
-    world = dm.World(dm.fresh_plant())
+    world = dm.World(dm.fresh_plant(), edit=fake_l7 if fake else None)
+    if fake:
+        shorten_solvent(world)
     out = []
     for st in steps:
         r = {"id": st.id}
@@ -86,7 +129,9 @@ def paper_pass(steps):
         obj = resolve(world, st)
         r["object"] = obj
         if obj is None:
-            r["state"], r["err"], r["why"] = "refused", "ENOENT", "no such file: " + st.src
+            r["state"], r["err"], r["why"] = "refused", "ENOENT", (
+                f"no {st.src[6:]} left on a shelf" if st.src.startswith("class:")
+                else "no such file: " + st.src)
             continue
         ref = dm.referee_verdict(world, obj, st.dst, st.user, st.age_s)
         r["referee"] = ref
@@ -147,6 +192,8 @@ def judge_step(st, paper, rs, noisy):
             f"{'approved' if paper['state'] == 'approved' else paper['err']})")
     if paper["state"] != "approved":
         return f"FAIL (script says ok, the move is refused: {paper['err']})"
+    if not rs:
+        return "PASS (referee only)"
     if any(r["stage"] == "plan" for r in rs):
         return "FAIL (the planner refuses it)"
     if not all(r["success"] for r in rs):
@@ -154,14 +201,16 @@ def judge_step(st, paper, rs, noisy):
     return "PASS" if noisy["success"] else "FRAGILE (3 runs pass, the noise run fails)"
 
 
-def run_script(steps, runs=3, noise_seed=1, out_dir=None, do_sequence=True):
-    """The rows of the report, one per step."""
-    paper = paper_pass(steps)
-    seq = sequence(steps, out_dir) if do_sequence else {}
+def run_script(steps, runs=3, noise_seed=1, out_dir=None, do_sequence=True, paper_only=False,
+               fake=False):
+    """The rows of the report, one per step. paper_only runs the referee pass alone (fake: on
+    the scene as L7 announced it; the plant does not have that scene, so nothing else can run)."""
+    paper = paper_pass(steps, fake)
+    seq = sequence(steps, out_dir) if do_sequence and not paper_only else {}
     rows = []
     for st, pp in zip(steps, paper):
         row = {"step": st, "paper": pp, "runs": [], "noisy": None, "seq": seq.get(st.id)}
-        if pp["state"] == "approved":
+        if pp["state"] == "approved" and not paper_only:
             row["runs"], row["noisy"] = isolated(st, pp["object"], runs, noise_seed, out_dir)
         row["verdict"] = judge_step(st, pp, row["runs"], row["noisy"])
         rows.append(row)
@@ -202,6 +251,19 @@ def _seq(r):
     if r["stage"] in ("referee", "tree"):
         return f"refused {r['fail']}"
     return "ok" if r["success"] else f"NO ({r['fail']})"
+
+
+def paper_table(rows):
+    out = ["| id | command | script says | object | referee | because | verdict |",
+           "|" + " --- |" * 7]
+    for rw in rows:
+        st, pp = rw["step"], rw["paper"]
+        ref = ("tree-side" if pp["state"] == "tree" else
+               "approved" if pp["state"] == "approved" else f"refused {pp['err']}")
+        why = pp.get("why") or (pp.get("referee") or {}).get("why", "")
+        out.append(f"| {st.id} | `{st.cmd}` | {st.expect} | {pp.get('object') or '-'} | {ref} | "
+                   f"{why or '-'} | {rw['verdict']} |".replace("| |", "|"))
+    return "\n".join(out)
 
 
 def table(rows):

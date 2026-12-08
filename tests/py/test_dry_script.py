@@ -29,14 +29,18 @@ NOISE_RUNS = 3          # run_moves.py --noise 20 is the full test
 
 @pytest.fixture(scope="module")
 def paper():
+    """The referee's answer to every step, in script order, on the scene as it is and on the one
+    L7 announced (three gears, a solvent of 100 mm), the second on paper only."""
     dry_native.native()
-    return {r["id"]: r for r in dry_script.paper_pass(dry_script.DEMO)}
+    return {fake: {r["id"]: r for r in dry_script.paper_pass(dry_script.DEMO, fake)}
+            for fake in (False, True)}
 
 
+@pytest.mark.parametrize("fake", [False, True], ids=["scene-now", "scene-l7-faked"])
 @pytest.mark.parametrize("step", REHEARSED, ids=lambda s: s.id)
-def test_the_script_gets_the_outcome_it_promises(step, paper):
+def test_the_script_gets_the_outcome_it_promises(step, fake, paper):
     """The referee, asked in script order, says what the script says (an errno name, or ok)."""
-    got = paper[step.id]
+    got = paper[fake][step.id]
     said = "ok" if got["state"] == "approved" else got["err"]
     why = got.get("why") or (got.get("referee") or {}).get("why", "")
     assert said == step.expect, (
@@ -45,8 +49,8 @@ def test_the_script_gets_the_outcome_it_promises(step, paper):
 
 @pytest.mark.parametrize("seed", range(1, NOISE_RUNS + 1))
 def test_demo_move_survives_start_pose_noise(seed):
-    """Scene 3 with every object moved by up to 2 mm and 2 degrees (seeded) still works."""
-    obj, dst = "gear", "orders/1043"
+    """Scene 3 (gear to tote 1042), every object moved by up to 2 mm and 2 degrees (seeded)."""
+    obj, dst = "gear", "orders/1042"
     r = dry_move.run_move(obj, dst, noise_seed=seed)
     assert r["stage"] == "physics", f"seed {seed}: stopped at {r['stage']}: {r['fail']}"
     ph = r["physics"]

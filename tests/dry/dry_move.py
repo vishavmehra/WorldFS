@@ -108,12 +108,15 @@ class World:
     (the top of the opening) and `opening` is the inside, as the referee reads them; a surface's
     pose is the centre of its top."""
 
-    def __init__(self, plant, at=None):
+    def __init__(self, plant, at=None, edit=None):
         """at: {object name: place name} for objects that are no longer where the YAML left
-        them (an earlier move of the same script)."""
+        them (an earlier move of the same script). edit(yaml) may change the YAML and returns
+        {name: (plant body, (dx, dy, dz))} for objects whose pose is another body's, shifted
+        (for a paper-only scene: names the plant does not have)."""
         self.yaml = scene.load_yaml(SCENE_YAML)
         for ob in self.yaml["objects"]:
             ob["at"] = (at or {}).get(ob["name"], ob["at"])
+        alias = edit(self.yaml) if edit else {}
         self.sc = Scene()
         self.sc.version = 1
         self.sc.t_frame_ns = NOW_NS
@@ -121,7 +124,9 @@ class World:
         for i, pl in enumerate(self.yaml["places"]):
             self._add_place(i + 1, pl)
         for i, ob in enumerate(self.yaml["objects"]):
-            self._add_object(100 + i, ob, plant.object_pose(ob["name"]))
+            body, (dx, dy, dz) = alias.get(ob["name"], (ob["name"], (0, 0, 0)))
+            (x, y, z), q = plant.object_pose(body)
+            self._add_object(100 + i, ob, ((x + dx, y + dy, z + dz), q))
         self.sc.n_places = len(self.place_id)
         self.sc.n_objects = len(self.object_id)
 

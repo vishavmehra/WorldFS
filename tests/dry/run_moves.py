@@ -72,9 +72,9 @@ def row(rs):
     return "| " + " | ".join(cells) + " |"
 
 
-# docs/demo.md scene 3, and the move CLAUDE.md and the first brief name (tote 1042 has one cell
-# left, so this gear is what makes scene 4b's "tote is full" true).
-NOISE_MOVES = [("gear", "orders/1043"), ("gear", "orders/1042")]
+# The demo move: scene 3 of docs/demo.md after the ruling of 2026-12-09, and the north-star line
+# of CLAUDE.md. Tote 1042 has one cell left, so this gear is what makes scene 4b's "full" true.
+NOISE_MOVES = [dm.DEMO_MOVE]
 
 
 def noise_report(moves, n, out, grip_extra=0.0, opts=None):
@@ -98,9 +98,10 @@ def noise_report(moves, n, out, grip_extra=0.0, opts=None):
     return all_ok
 
 
-def script_report(name, runs, out):
-    rows = ds.run_script(ds.DEMO, runs=runs, out_dir=out)
-    print(ds.table(rows))
+def script_report(name, runs, out, paper_only=False, fake=False):
+    rows = ds.run_script(ds.DEMO, runs=runs, out_dir=out, paper_only=paper_only or fake,
+                         fake=fake)
+    print(ds.paper_table(rows) if paper_only or fake else ds.table(rows))
     bad = [r["step"].id for r in rows if not r["verdict"].startswith(("PASS", "NOT"))]
     print(f"\n{len(rows) - len(bad)}/{len(rows)} commands as the script promises"
           + (f"; not: {', '.join(bad)}" if bad else ""))
@@ -115,6 +116,11 @@ def main(argv=None):
     ap.add_argument("--grip-extra", type=float, default=0.0,
                     help="experiment: command the closed gripper this much tighter (m)")
     ap.add_argument("--script", choices=["demo"], help="rehearse the docs/demo.md script")
+    ap.add_argument("--paper", action="store_true",
+                    help="--script: the referee pass only (no planning, no physics)")
+    ap.add_argument("--fake-l7", action="store_true",
+                    help="--script: ... on the scene L7 announced (3 gears, solvent 100 mm); "
+                    "implies --paper")
     ap.add_argument("--noise", type=int, metavar="N", help="N seeded noise runs of the move")
     ap.add_argument("--move", nargs=2, action="append", metavar=("OBJ", "DST"),
                     help="the move for --noise (default: the demo move, both totes)")
@@ -126,7 +132,7 @@ def main(argv=None):
     out = Path(a.out) if a.out else Path(tempfile.mkdtemp(prefix="wfs_dry_"))
     print(f"results in {out}")
     if a.script:
-        return 0 if script_report(a.script, a.runs, out) else 1
+        return 0 if script_report(a.script, a.runs, out, a.paper, a.fake_l7) else 1
     if a.noise:
         moves = [tuple(m) for m in a.move] if a.move else NOISE_MOVES
         return 0 if noise_report(moves, a.noise, out, a.grip_extra, opts) else 1
