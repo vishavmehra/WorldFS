@@ -1,7 +1,6 @@
 """The demo scene loads, holds the objects the docs name, and is the YAML's generated twin."""
 import csv
 import math
-import os
 from pathlib import Path
 
 import mujoco
@@ -43,7 +42,7 @@ def test_demo_scene_loads_and_names_objects():
 
 
 def test_demo_scene_xml_is_generated_from_the_yaml():
-    rel = os.path.relpath(ROOT / scene.ARM_XML, XML.parent).replace("\\", "/")
+    rel = scene.arm_ref(XML.parent)
     want = scene.build_mjcf(scene.load_yaml(YAML), rel, name=XML.stem)
     assert XML.read_text() == want, "run: python host/plant/scene.py tests/scenes/demo.yaml " \
                                     "data/demo_scene.xml"

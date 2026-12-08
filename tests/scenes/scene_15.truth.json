@@ -1,0 +1,109 @@
+{
+ "v": 1,
+ "set_version": 1,
+ "seed": 20261208,
+ "scene": "scene_15",
+ "skipped": 0,
+ "objects": [
+  {
+   "name": "apple",
+   "class": "apple",
+   "shape": "sphere",
+   "size_m": [
+    0.0375,
+    0.0375,
+    0.0375
+   ],
+   "pose": {
+    "p": [
+     0.338033,
+     -0.324051,
+     0.047212
+    ],
+    "q": [
+     -0.030816,
+     0.0,
+     0.0,
+     0.999525
+    ]
+   },
+   "mass_kg": 0.18,
+   "parent": "orders/1044"
+  },
+  {
+   "name": "oil-bottle",
+   "class": "oil-bottle",
+   "shape": "cylinder",
+   "size_m": [
+    0.03,
+    0.03,
+    0.1
+   ],
+   "pose": {
+    "p": [
+     0.120446,
+     -0.436554,
+     0.059919
+    ],
+    "q": [
+     -0.990546,
+     -0.000139,
+     7.1e-05,
+     0.13718
+    ]
+   },
+   "mass_kg": 0.23,
+   "parent": "bin"
+  },
+  {
+   "name": "sensor-box",
+   "class": "sensor-box",
+   "shape": "box",
+   "size_m": [
+    0.05,
+    0.07,
+    0.04
+   ],
+   "pose": {
+    "p": [
+     0.518102,
+     0.047832,
+     0.06992
+    ],
+    "q": [
+     -0.223338,
+     -0.0,
+     0.0,
+     0.974741
+    ]
+   },
+   "mass_kg": 0.12,
+   "parent": "shelf/lower"
+  },
+  {
+   "name": "oil-bottle.2",
+   "class": "oil-bottle",
+   "shape": "cylinder",
+   "size_m": [
+    0.03,
+    0.03,
+    0.1
+   ],
+   "pose": {
+    "p": [
+     0.652402,
+     0.015397,
+     0.149919
+    ],
+    "q": [
+     -0.899378,
+     -0.000111,
+     -7.9e-05,
+     0.437172
+    ]
+   },
+   "mass_kg": 0.23,
+   "parent": "shelf/upper"
+  }
+ ]
+}

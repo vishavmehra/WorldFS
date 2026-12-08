@@ -92,6 +92,21 @@ def place_top(place):
     return z + FLOOR_T if place["kind"] == "container" else z
 
 
+def arm_ref(xml_dir):
+    """The arm model's path as an xml in xml_dir should state it: relative, forward slashes."""
+    return os.path.relpath(cfg.REPO / ARM_XML, xml_dir).replace("\\", "/")
+
+
+def shm_size(model):
+    """Bounding size in the convention of wfs_object_t.size: box w,d,h; cylinder r,r,h;
+    sphere r,r,r."""
+    cls = CLASSES[model]
+    s = cls["size"]
+    if cls["shape"] == "box":
+        return list(s)
+    return [s[0], s[0], s[1]] if cls["shape"] == "cylinder" else [s[0]] * 3
+
+
 def _half_sizes(cls):
     """MuJoCo geom size of the class's bounding shape; the last entry is the half height."""
     size = cls["size"]
@@ -219,10 +234,9 @@ def mjcf_text(path):
     else:
         text, base = path.read_text(), path.parent
     m = _ARM_ATTR.search(text)
-    if os.environ.get(ENV_ARM_DIR) or not m or m.group(2) == "ARM":
-        arm = arm_xml()
-    else:
-        arm = (base / m.group(2)).resolve()
+    arm = (base / m.group(2)).resolve() if m and m.group(2) != "ARM" else None
+    if os.environ.get(ENV_ARM_DIR) or arm is None or not arm.is_file():
+        arm = arm_xml()   # an xml moved away from the repo still finds the default location
     if not arm.is_file():
         raise ArmModelMissing(f"arm model not found at {arm}. Run `make models` to fetch it, "
                               f"or set {ENV_ARM_DIR} to the folder that holds panda.xml.")
@@ -238,8 +252,8 @@ def main(argv):
         print(__doc__.split("CLI: ")[1].strip(), file=sys.stderr)
         return 2
     src, dst = Path(argv[1]), Path(argv[2])
-    rel = os.path.relpath(cfg.REPO / ARM_XML, dst.resolve().parent).replace("\\", "/")
-    dst.write_text(build_mjcf(load_yaml(src), rel, name=dst.stem), newline="\n")
+    dst.write_text(build_mjcf(load_yaml(src), arm_ref(dst.resolve().parent), name=dst.stem),
+                   newline="\n")
     return 0
 
 
