@@ -110,7 +110,7 @@ def test_label_cached_object(cli):
 def test_label_fragile_and_unknown_mass(cli):
     cli.send(label_req(8, "cylinder", "blue"))
     assert cli.line() == "OK 8 vial 0.84 1 0.018"
-    cli.send(label_req(9, "box", "silver"))
+    cli.send(label_req(9, "box", "grey"))
     assert cli.line() == "OK 9 bracket 0.88 0 -"      # no mass in the docs: "-"
 
 
@@ -177,6 +177,38 @@ def test_ask_every_cached_sentence(cli):
         else:
             assert first == f"CMDS {len(e['cmds'])}"
             assert [cli.line() for _ in e["cmds"]] == e["cmds"]
+
+
+# ---- The wire lines the C side is tested with ---------------------------------------------
+
+C_TEST = ROOT / "tests" / "unit" / "test_coproc_proto.c"
+GOLDEN_RE = re.compile(r'^#define\s+GOLDEN_(\w+)\s+"((?:[^"\\]|\\n)*)"\s*$', re.M)
+
+
+def golden():
+    """The GOLDEN_* lines of the C test: {"REQ_GEAR": "LABEL ...\\n", "REPLY_GEAR": ..., ...}."""
+    text = C_TEST.read_text(encoding="utf-8")
+    return {m.group(1): m.group(2).replace("\\n", "\n") for m in GOLDEN_RE.finditer(text)}
+
+
+def test_wire_lines_match_the_c_test(cli):
+    """tests/unit/test_coproc_proto.c formats and parses these exact lines; the server must
+    accept the requests and give the replies, or the two sides of the wire have drifted."""
+    g = golden()
+    names = [k[len("REQ_"):] for k in g if k.startswith("REQ_")]
+    assert len(names) >= 12                              # ten demo objects, one miss, one error
+    for name in names:
+        req = g["REQ_" + name].encode("ascii")
+        if req.startswith(b"LABEL "):
+            req += b"x" * int(req.split()[-1])           # the crop: any bytes, n of them
+        cli.send(req)
+        assert cli.line() == g["REPLY_" + name].rstrip("\n"), name
+    cli.send(g["PING"])
+    assert cli.line() == g["PONG"].rstrip("\n")
+    # every stub key is pinned by the C test
+    keys = {f"{r.split()[2]} {r.split()[6]}" for r in map(g.get, [f"REQ_{n}" for n in names])
+            if r.startswith("LABEL ")}
+    assert set(cached("labels.json")) <= keys
 
 
 # ---- Bad input: an error line, and the server keeps answering -----------------------------
