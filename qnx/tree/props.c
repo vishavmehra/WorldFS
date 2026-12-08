@@ -1,6 +1,7 @@
 /* qnx/tree/props.c -- property names and text (pure; see props.h). */
 #include "props.h"
 
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -8,23 +9,23 @@
 #include "../eyes/color.h"
 
 static const prop_info_t table[] = {
-    { ".pos",        PROP_POS,        PROP_ON_OBJECT, 0 },
-    { ".size",       PROP_SIZE,       PROP_ON_OBJECT, 0 },
-    { ".mass",       PROP_MASS,       PROP_ON_OBJECT, 1 },
-    { ".class",      PROP_CLASS,      PROP_ON_OBJECT, 1 },
-    { ".color",      PROP_COLOR,      PROP_ON_OBJECT, 0 },
-    { ".conf",       PROP_CONF,       PROP_ON_OBJECT, 0 },
-    { ".fragile",    PROP_FRAGILE,    PROP_ON_OBJECT, 1 },
-    { ".state",      PROP_STATE,      PROP_ON_OBJECT, 0 },
-    { ".seen",       PROP_SEEN,       PROP_ON_OBJECT, 0 },
-    { ".pose",       PROP_POSE,       PROP_ON_OBJECT, 0 },
-    { ".shape",      PROP_SHAPE,      PROP_ON_OBJECT, 0 },
-    { ".confidence", PROP_CONFIDENCE, PROP_ON_OBJECT, 0 },
-    { ".history",    PROP_HISTORY,    PROP_ON_OBJECT, 0 },
-    { ".image.jpg",  PROP_IMAGE,      PROP_ON_OBJECT, 0 },
-    { ".picklist",   PROP_PICKLIST,   PROP_ON_PLACE,  1 },
-    { ".status",     PROP_STATUS,     PROP_ON_PLACE,  0 },
-    { ".min",        PROP_MIN,        PROP_ON_PLACE,  1 },
+    { ".pos",        PROP_POS,        PROP_ON_OBJECT, 0, 0 },
+    { ".size",       PROP_SIZE,       PROP_ON_OBJECT, 0, 0 },
+    { ".mass",       PROP_MASS,       PROP_ON_OBJECT, 1, 0 },
+    { ".class",      PROP_CLASS,      PROP_ON_OBJECT, 1, 1 },
+    { ".color",      PROP_COLOR,      PROP_ON_OBJECT, 0, 0 },
+    { ".conf",       PROP_CONF,       PROP_ON_OBJECT, 0, 0 },
+    { ".fragile",    PROP_FRAGILE,    PROP_ON_OBJECT, 1, 1 },
+    { ".state",      PROP_STATE,      PROP_ON_OBJECT, 0, 0 },
+    { ".seen",       PROP_SEEN,       PROP_ON_OBJECT, 0, 0 },
+    { ".pose",       PROP_POSE,       PROP_ON_OBJECT, 0, 0 },
+    { ".shape",      PROP_SHAPE,      PROP_ON_OBJECT, 0, 0 },
+    { ".confidence", PROP_CONFIDENCE, PROP_ON_OBJECT, 0, 0 },
+    { ".history",    PROP_HISTORY,    PROP_ON_OBJECT, 0, 0 },
+    { ".image.jpg",  PROP_IMAGE,      PROP_ON_OBJECT, 0, 0 },
+    { ".picklist",   PROP_PICKLIST,   PROP_ON_PLACE,  1, 0 },
+    { ".status",     PROP_STATUS,     PROP_ON_PLACE,  0, 0 },
+    { ".min",        PROP_MIN,        PROP_ON_PLACE,  1, 0 },
 };
 
 const prop_info_t *props_find(const char *name, size_t len) {
@@ -46,6 +47,25 @@ const prop_info_t *props_info(prop_id_e id) {
         }
     }
     return NULL;
+}
+
+int props_check_write(prop_id_e id, const wfs_cred_t *cred, const perm_owner_t *node,
+                      uint32_t operator_gid, const char **why) {
+    const prop_info_t *info = props_info(id);
+
+    if (why != NULL) {
+        *why = NULL;
+    }
+    if (info == NULL || !info->writable || cred == NULL || node == NULL) {
+        return EACCES;                                  /* FS-76, and no caller means no */
+    }
+    if (info->operator_only && !perm_is_operator(cred, operator_gid)) {
+        if (why != NULL) {
+            *why = PROPS_WHY_OPERATOR_ONLY;
+        }
+        return EACCES;
+    }
+    return perm_check_cred(cred, node, PERM_W);
 }
 
 const char *props_shape_word(uint32_t shape) {

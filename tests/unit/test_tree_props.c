@@ -1,4 +1,4 @@
-// SOURCES: qnx/tree/props.c qnx/eyes/color.c
+// SOURCES: qnx/tree/props.c qnx/tree/perm_logic.c qnx/eyes/color.c
 /* tests/unit/test_tree_props.c -- property text against the literal examples in docs/content.md
  * section 5 (and filesystem-spec 5.2 for .pose). */
 #include <math.h>
