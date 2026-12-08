@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/demo.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Draft 1, 2026-12-08. Nothing recorded. Every command output below is the **intended** output, not a captured one |
+| Status | Draft 1, 2026-12-08. Nothing recorded. Every command output below is the **intended** output, not a captured one. Rehearsed on paper against the referee on 2026-12-09 and amended (D-114). That rehearsal does not show that the moves succeed in physics: the dry run of the demo move currently fails (BUG-026) |
 | Owner / authority | The user. The official hackathon rules win over this file |
 | Edit policy | Keep in sync with `features.md`. If a feature is cut, change the scene that used it the same day |
 | Related | `submission.md`, `features.md`, `design-doc.md` section 20, `competition-rules.md`, `ui-design.md`, `assets.md` |
@@ -68,7 +68,7 @@ A parts-kitting bench at a small manufacturer. Stock on a shelf; one tote per cu
                  camera (overhead, 1.1 m)
                           |
    +------------------------------------------------+
-   |  shelf/upper   gear  gear.2  bracket  sensor-box|
+   |  shelf/upper   gear gear.2 gear.3 bracket sensor-box|
    |  shelf/lower   oil-bottle  vial  solvent  motor |
    +------------------------------------------------+
    |                                                 |
@@ -84,12 +84,12 @@ A parts-kitting bench at a small manufacturer. Stock on a shelf; one tote per cu
 
 | Item | Path | Why it is there |
 | --- | --- | --- |
-| Gears (2), bracket, sensor box | `/world/shelf/upper/` | Ordinary stock for orders |
+| Gears (3: `gear`, `gear.2`, `gear.3`), bracket, sensor box | `/world/shelf/upper/` | Ordinary stock for orders. Three gears so that each scene has one left (scene 3 takes `gear`, scene 5 takes `gear.2` and `gear.3`) |
 | Oil bottle, glass vial | `/world/shelf/lower/` | Stock; the vial is fragile and moves slowly |
-| Solvent bottle | `/world/shelf/lower/solvent` | Owned by group `supervisor`. Triggers "Permission denied" |
+| Solvent bottle | `/world/shelf/lower/solvent` | Owned by group `supervisor`. Triggers "Permission denied". 100 mm tall, so `sam`'s scene-7 move fits |
 | Motor, 3.1 kg | `/world/shelf/lower/motor` | Over payload. Triggers "File too large" |
 | Ball bearing | `/world/bench/ball-bearing` | Nothing stacks on a sphere |
-| Three totes | `/world/orders/1042`, `1043`, `1044` | One per order. 1042 starts nearly full for "No space left on device" |
+| Three totes | `/world/orders/1042`, `1043`, `1044` | One per order. 1042 starts nearly full: scene 3's gear fills it, so scene 4b gets "No space left on device" |
 | Inbox tray | `/world/inbox` | Arrivals |
 | Bin | `/world/bin` | Where `rm` sends things |
 | The apple | `/world/bench/apple` | Someone's lunch. On no pick list. The light moment, and the drag-and-drop subject |
@@ -108,7 +108,7 @@ Names are generic on purpose.
 ## 1.4 Starting state checklist
 
 - [ ] Mode is `act`; safety is armed.
-- [ ] Tote 1042 holds enough parts that one more gear fits and a second does not.
+- [ ] Tote 1042 holds enough parts that one more gear fits and a second does not (scene 3 adds the one, scene 4b is refused).
 - [ ] `orders/1043/.picklist` and `orders/1044/.picklist` exist; both `.status` read `open`.
 - [ ] `data/orders.csv` matches the pick lists.
 - [ ] Coprocessor in `replay` mode (repeatable), all objects already named.
@@ -152,7 +152,7 @@ Total 2:50. Each scene lists what is typed, what should appear, the narration, t
 | | |
 | --- | --- |
 | Typed | `ls /world/shelf/upper` then `ls -l /world/shelf/upper` then `tail -f /world/shelf/upper/gear/.pose` (nudge the gear in the simulator) |
-| Intended output | `bracket  gear  gear.2  sensor-box`; then a long listing with sizes near 140, 140, 90, 120; then a pose line that changes when the gear is nudged |
+| Intended output | `bracket  gear  gear.2  gear.3  sensor-box`; then a long listing with sizes near 140, 140, 140, 90, 120; then a pose line that changes when the gear is nudged |
 | Narration | "A camera and a vision model fill this directory. Nobody typed these names. Size is weight. And the files are live." |
 | Proves | B1, B2, B4, B13, A1 (M6) |
 | Fallback | If live streams are cut: `cat .pose` before and after the nudge |
@@ -161,7 +161,7 @@ Total 2:50. Each scene lists what is typed, what should appear, the narration, t
 
 | | |
 | --- | --- |
-| Typed | `mv /world/shelf/upper/gear /world/orders/1043/` then `ls /world/orders/1043` |
+| Typed | `mv /world/shelf/upper/gear /world/orders/1042/` then `ls /world/orders/1042` |
 | Intended output | The command blocks about 8 seconds while the arm picks and places, then returns; `ls` shows `gear` |
 | Narration | "Move the file, and the part moves. The command returns only when the camera confirms it." |
 | Proves | B3, N3 |
@@ -173,7 +173,7 @@ Total 2:50. Each scene lists what is typed, what should appear, the narration, t
 | # | Typed | Intended message | Narration |
 | --- | --- | --- | --- |
 | a | `mv /world/shelf/lower/motor /world/orders/1043/` | `File too large` | "File too large: the motor is over the arm's payload." |
-| b | `mv /world/shelf/upper/gear.2 /world/orders/1042/` | `No space left on device` | "No space left on device: that tote is full." |
+| b | `mv /world/shelf/upper/gear.2 /world/orders/1042/` | `No space left on device` (tote 1042 is full after scene 3) | "No space left on device: that tote is full." |
 | c | `mv /world/shelf/lower/solvent /world/orders/1043/` | `Permission denied` | "Permission denied: solvent belongs to supervisors." |
 | d | `cp -r /world/shelf/upper/bracket /world/orders/1043/` | `Operation not permitted` | "And you cannot copy stock, sadly." |
 | e | `wfs why` | One sentence with numbers for the last refusal | "A physics and rules engine decides each of these before a motor turns." |
@@ -189,9 +189,10 @@ Total 2:50. Each scene lists what is typed, what should appear, the narration, t
 | | |
 | --- | --- |
 | Typed | `cat orders.csv`; `cat pack.sh`; `./pack.sh orders.csv` (marked 4x); `cat /world/orders/1044/.status`; `tail -1 /world/.wfs/log` |
-| Intended output | Six CSV lines; a six-line script; the arm packs order 1044; `complete`; one log line with user, operation and verdict |
+| Intended output | Six CSV lines; a six-line script; the arm packs order 1044 (`gear.3`, `oil-bottle`, `vial`) and order 1043 (`gear.2`, `bracket`, `sensor-box`); `complete`; one log line with user, operation and verdict |
 | Narration | "This file came from an everyday order system. Six lines of shell turned it into a robot job, checked against the pick list and logged. No robot programmer wrote anything." |
 | Proves | W1, W2, W3, N6, H2 |
+| Say on camera | It is an ordinary shell script that uses `ls` and `mv`. The CSV names a class (`gear`); the script packs the first free instance of it, so `gear.2` goes into 1043 and `gear.3` into 1044, because scene 3 already took `gear` |
 | Fallback | If `.status` is not built: `ls` the tote and compare by eye with the CSV |
 
 The script shown:
@@ -200,10 +201,12 @@ The script shown:
 #!/bin/sh
 while IFS=, read order item; do
   [ "$order" = order ] && continue
-  mv "/world/shelf/"*"/$item" "/world/orders/$order/" \
+  mv "$(ls -d /world/shelf/*/"$item"* | head -1)" "/world/orders/$order/" \
     || echo "$order $item: $(wfs why)"
 done < "$1"
 ```
+
+The script text above is intended, not yet run. `ls -d` lists `gear`, `gear.2`, `gear.3` in that order, and `head -1` takes the first one still on the shelf.
 
 ## Scene 6 — Programs that never heard of robots (1:32 to 1:46)
 
@@ -221,10 +224,10 @@ done < "$1"
 | | |
 | --- | --- |
 | Typed | `wfs ask "pack order 1043"` |
-| Intended output | Two or three `mv` lines appear; a line "dry run: all approved"; a prompt to proceed; then the arm executes (marked 4x) |
+| Intended output | Two or three `mv` lines appear (the gear line names `gear.2`, because scene 3 took `gear`); a line "dry run: all approved"; a prompt to proceed; then the arm executes (marked 4x) |
 | Narration | "A language model already knows shell. Given only this directory, it writes the commands, and it passes the same permissions and physics as everyone else." |
 | Proves | M4, A4 |
-| Fallback | Cut the scene. Use the 18 seconds to show `sam` moving the solvent, and a `find /world -size +200` inventory query |
+| Fallback | Cut the scene. Use the 18 seconds to show `sam` moving the solvent (100 mm tall, so it fits), and a `find /world -size +200` inventory query |
 
 ## Scene 8 — Kill it on camera (2:04 to 2:26)
 
@@ -403,7 +406,7 @@ Scenes 1, 3, 4 (a and c only), 5 (trimmed), 9 (closing line only).
 ```sh
 make demo                                   # boots QNX, starts the world, opens the dashboard
 ls -l /world/shelf/upper
-mv /world/shelf/upper/gear /world/orders/1043/
+mv /world/shelf/upper/gear /world/orders/1042/
 mv /world/shelf/lower/motor /world/orders/1043/ ; wfs why
 cat /world/.wfs/timing
 ```
@@ -506,7 +509,7 @@ What one honest rehearsal of scene 3 looks like, so the log in section 8 is fill
 1. Reset the plant to the starting state (section 1.4).
 2. Start a timer. Type the `mv` command by hand.
 3. Watch three things: does the arm grasp cleanly, does it place inside the tote, does the command return 0.
-4. Type `ls /world/orders/1043`. Is `gear` listed?
+4. Type `ls /world/orders/1042`. Is `gear` listed?
 5. Compare with the plant's own state. Is the gear really in that tote?
 6. Note the duration.
 7. Repeat five times without changing anything.
