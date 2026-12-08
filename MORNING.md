@@ -1,6 +1,6 @@
 # MORNING: WorldFS overnight build, 2026-12-08 to 09
 
-Status: 2026-12-09 01:52 IST. Main 2ee5d66. Lanes L1 to L19 running. Cloud mirror, real-camera segment and UI gate are in progress. Opus completes this file at the end.
+Status: 2026-12-09 02:07 IST. Main f0ea67f. Lanes L1 to L19 running. Cloud mirror, real-camera segment and UI gate are in progress. Opus completes this file at the end.
 
 ## VERIFIED tonight
 - Host-test on main (`results/host/`): c5298da 69 passed, 0 failed; py-test 115 passed. Not re-recorded for the merges since. py-test was red from 4d46d80 (BUG-024); the fix is merged (871197f) but no green run is recorded yet.
@@ -8,6 +8,7 @@ Status: 2026-12-09 01:52 IST. Main 2ee5d66. Lanes L1 to L19 running. Cloud mirro
 - Live calls on 2026-12-09: Gemini direct HTTP 200 (about 10 s for one frame, measured once); Firebase AI Logic HTTP 401 (App Check); Claude model confirmed. See D-102.
 
 ## WRITTEN BUT NOT VERIFIED
+- The demo move FAILS in physics as of 02:07 IST: the planner refuses it (BUG-026, L16's dry run). Fixes are in flight in L7 and L2; L16 re-checks. The paper rehearsal of the script against the referee (D-114) does not show it works.
 - All of `qnx/` compiles on the host only. No QNX build (no `qcc`, SDP 8.0 not installed). L11 scripts have never run. Glue is on draft/qnx-unverified (L8).
 
 ## PLACEHOLDERS
@@ -19,16 +20,17 @@ Status: 2026-12-09 01:52 IST. Main 2ee5d66. Lanes L1 to L19 running. Cloud mirro
 - QNX build and QEMU run: no SDP 8.0 yet (user step). No cloud resource exists yet: L18 waits for Opus to approve its resource list.
 
 ## DECISIONS made on your behalf
-D-32 to D-108, see docs/decisions.md. New today: cloud mirror (D-101), Gemini direct (D-102), keys by reference (D-103), real camera (D-104), operator-only .class (D-105), UI gate (D-106).
+D-32 to D-114, see docs/decisions.md. New today: cloud mirror (D-101, no bucket D-112), Gemini direct (D-102), keys by reference (D-103), real camera (D-104), operator-only .class (D-105), UI gate (D-106), rules fail closed (D-110), rehearsed demo script (D-114).
 
 ## User to-do
 - (1) Sign in at the QNX download page and get the Linux QNX Software Center installer (into Windows Downloads).
 - (2) Create a non-root user in WSL Ubuntu-24.04. The default user is root.
 - (3) Rotate the service-account key and the Claude user token you pasted in chat.
-- The hosted dashboard waits for Opus to approve L18's resource list. Nothing for you to do.
+- (4) Approve or decline the Firebase resources: database `worldfs` and hosting site `worldfs-qnx`, both new, touching nothing existing. Steps: `cloud/MORNING-CLOUD.md` (L18 has not landed it yet).
+- (5) If you approve, add the two authorised domains in the Firebase Console.
 
 ## Decisions waiting for you
-- (a) SEC-01 deny-rule bypass: a low-confidence solvent escapes "deny move class=solvent". Recommend: fail closed.
+- (a) SEC-01: decided fail closed (D-110, Opus): an uncertain label no longer escapes "deny move class=solvent". Overrule if you disagree.
 - (b) constraints.md still says "No database" and "No framework or build step for the dashboard". D-101 (cloud mirror, Firebase SDK in the hosted page) needs your amendment.
 - (c) Status, events and timing formats differ between content.md and filesystem-spec 6.1 to 6.3.
 - (d) FS-6 allows 48 characters; the name buffer holds 47.
@@ -37,7 +39,7 @@ D-32 to D-108, see docs/decisions.md. New today: cloud mirror (D-101), Gemini di
 - (g) Features C7 and AT-C7 (`echo cog > gear/.class`) must now run as operator (D-105).
 
 ## BUGS open
-- BUG-001 IK near-singular (mitigated, D-93). BUG-002 plant realtime stall (S1, render now in its own process). BUG-003 RRT budget (host only). BUG-004 fragile detour overflows the trajectory buffer. BUG-005 ESTALE fallback values differ. BUG-024 py-test red (fix merged, unconfirmed).
+- BUG-001 IK near-singular (mitigated, D-93). BUG-002 plant realtime stall (S1, render now in its own process). BUG-003 RRT budget (host only). BUG-004 fragile detour overflows the trajectory buffer. BUG-005 ESTALE fallback values differ. BUG-024 py-test red (fix merged, unconfirmed). BUG-026 the demo move fails in physics (S1).
 - BUG-006 to BUG-023: 18 security findings SEC-01 to SEC-18 from L13, each with an owner lane. An L6 commit cites SEC-29, so the L13 report may hold more than the 18 recorded here.
 
 ## VERIFY IN QNX 8.0 checklist
@@ -58,7 +60,7 @@ D-32 to D-108, see docs/decisions.md. New today: cloud mirror (D-101), Gemini di
 | L9 | Tools, build scripts, contracts, man pages, WSL and QNX install helpers | merged through 4606138 |
 | L10 | Records | batch 4 here |
 | L11, L12, L13 | Filesystem scripts (NOT RUN), host chain tests, security review | running; L13 reported |
-| L14, L15, L16 | JPEG decoder and camera frames; dashboard remake (judge gate); dry move in physics | running |
+| L14, L15, L16 | JPEG decoder and camera frames; dashboard remake (judge gate); dry move in physics (fails today) | running |
 | L17, L18, L19 | Hosted coprocessor; cloud mirror (phase gate); real camera (observe only) | running |
 
 ## First five commands in the morning
@@ -74,4 +76,4 @@ D-32 to D-108, see docs/decisions.md. New today: cloud mirror (D-101), Gemini di
 - 2026-12-08 22:30 IST: Phase 0 done (62b6d19, e643432; tag phase0). Ten lanes dispatched.
 - 23:20 IST. main ab133c0, tag night1-cp1. Merged L6, L3, L4.
 - 23:50 IST. Merged L1 dashboard, L10, L3 colour+crop, then L5 (night1-cp2), L4 proto, L1 IK, L2 planner, L7 plant, L9 tools (night1-cp3). 16 lanes running. User saw the fake dashboard and wants a demo-grade look.
-- 2026-12-09 01:52 IST. Session crashed about 00:42 when VS Code closed; all lanes resumed (BUG-025). User directed: Firebase mirror, Gemini direct, Claude for text, real-camera segment (option A), dashboard gate of three judges at 8/10, Sonnet implements and Opus reviews. New lanes L17 hosted coprocessor, L18 cloud mirror, L19 camera. L13 reported 18 findings. Main now 2ee5d66.
+- 2026-12-09 02:07 IST. Session crashed about 00:42 when VS Code closed; all lanes resumed (BUG-025). User directed: Firebase mirror, Gemini direct, Claude for text, real-camera segment (option A), dashboard gate of three judges at 8/10, Sonnet implements and Opus reviews. New lanes L17 hosted coprocessor, L18 cloud mirror, L19 camera. L13 reported 18 findings. Demo script rehearsed on paper (D-114); the dry run in physics fails (BUG-026). Cloud mirror has no Storage bucket (D-112). Main now f0ea67f.
