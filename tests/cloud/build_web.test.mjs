@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildWeb, parseEnv, webConfig } from '../../host/cloud/build_web.mjs';
+import { buildWeb, localRefs, parseEnv, webConfig } from '../../host/cloud/build_web.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DASH = join(ROOT, 'host', 'dashboard');
@@ -35,15 +35,15 @@ test('dashboard files are copied byte for byte; index.html gains exactly the clo
   assert.ok(readFileSync(join(b.outDir, 'cloud.js')).equals(readFileSync(join(ROOT, 'host', 'cloud', 'web', 'cloud.js'))));
 });
 
-test('firebase-config.js is generated from the env file: wanted keys only, WorldFS bucket and database', async () => {
+test('firebase-config.js is generated from the env file: wanted keys only, the WorldFS database', async () => {
   const b = build(); b.run();
   const file = join(b.outDir, 'firebase-config.js');
   assert.ok(existsSync(file));
   const cfg = (await import(pathToFileURL(file).href)).default;
   assert.equal(cfg.firebase.apiKey, FAKE.apiKey);
   assert.equal(cfg.firebase.appId, FAKE.appId);
-  assert.equal(cfg.firebase.storageBucket, 'omnicult-app-worldfs');
-  assert.deepEqual(cfg.worldfs, { database: 'worldfs', bucket: 'omnicult-app-worldfs', world: 'demo' });
+  assert.ok(!('storageBucket' in cfg.firebase), 'no Storage in the page');
+  assert.deepEqual(cfg.worldfs, { database: 'worldfs', world: 'demo' });
   assert.ok(!readFileSync(file, 'utf8').includes('android'), 'unrelated env entries are not copied');
 });
 
@@ -66,13 +66,14 @@ test('git ignores the build folder, so the generated config can never be committ
   assert.equal(r.status, 0, 'cloud/build/ must be git-ignored');
 });
 
-test('cloud.js: SDK pinned to one version, only the worldfs database and bucket, nothing written', () => {
+test('cloud.js: SDK pinned to one version, only the worldfs database, no Storage, nothing written', () => {
   const js = readFileSync(join(ROOT, 'host', 'cloud', 'web', 'cloud.js'), 'utf8');
   const versions = new Set([...js.matchAll(/firebasejs\/([^/"']+)\//g)].map((m) => m[1]));
   assert.equal(versions.size, 1);
   assert.match([...versions][0], /^\d+\.\d+\.\d+$/);
   assert.ok(!/kalam|\(default\)/i.test(js));
   assert.ok(js.includes('api.getFirestore(app, cfg.worldfs.database)'));
+  assert.ok(!/getStorage|firebase-storage|getBytes|firebasestorage/.test(js), 'the page does not use Storage');
   assert.ok(!/\b(setDoc|addDoc|updateDoc|deleteDoc|writeBatch|uploadBytes|runTransaction)\b/.test(js), 'the page only reads');
   assert.ok(!/innerHTML|insertAdjacentHTML|document\.write|eval\(/.test(js), 'cloud strings go in with textContent');
 });
@@ -94,4 +95,32 @@ test('serve_local sends the firebase.json headers and stays inside the build fol
     assert.equal((await fetch(`${base}/..%2f..%2fREADME.md`)).status, 404);
     assert.equal((await fetch(`${base}/`, { method: 'POST' })).status, 404);
   } finally { srv.close(); }
+});
+
+test('SEC-37: common.js and fonts/*.woff2 are copied byte for byte; a file the page names but the build lacks fails the build', () => {
+  const dash = mkdtempSync(join(tmpdir(), 'wfs-dash-'));
+  const put = (rel, data) => { mkdirSync(dirname(join(dash, rel)), { recursive: true }); writeFileSync(join(dash, rel), data); };
+  put('index.html', '<link rel="stylesheet" href="style.css">\n<script src="common.js" defer></script>\n<script src="app.js" defer></script>\n<a href="https://example.invalid/">x</a>\n');
+  put('style.css', "@font-face { font-family: F; src: url('fonts/a.woff2') format('woff2'), url(data:font/woff2;base64,AAAA); }\nbody { background: url( ./fonts/b.woff2 ); }");
+  put('app.js', 'void 0;\n'); put('common.js', 'void 1;\n');
+  const woff = Buffer.from([0x77, 0x4f, 0x46, 0x32, 0, 1, 2, 3, 255, 254]);
+  put('fonts/a.woff2', woff); put('fonts/b.woff2', woff); put('fonts/notes.txt', 'not a font');
+  const b = build();
+  const outDir = buildWeb({ outDir: b.outDir, envFile: join(b.dir, 'web.env'), dashDir: dash });
+  for (const f of ['common.js', 'style.css', 'app.js', 'fonts/a.woff2', 'fonts/b.woff2']) assert.ok(readFileSync(join(outDir, f)).equals(readFileSync(join(dash, f))), `${f} differs`);
+  assert.ok(!existsSync(join(outDir, 'fonts', 'notes.txt')), 'only .woff2 files are copied');
+  const html = readFileSync(join(outDir, 'index.html'), 'utf8');
+  assert.ok(html.indexOf('common.js') < html.indexOf('cloud.js') && html.indexOf('cloud.js') < html.indexOf('app.js'), 'common.js, then cloud.js, then app.js');
+  // a font the page names but is not there: the build stops instead of shipping a broken page
+  rmSync(join(dash, 'fonts', 'b.woff2'));
+  assert.throws(() => buildWeb({ outDir: b.outDir, envFile: join(b.dir, 'web.env'), dashDir: dash }), /did not copy: .*fonts\/b\.woff2/);
+  rmSync(join(dash, 'common.js'));
+  assert.throws(() => buildWeb({ outDir: b.outDir, envFile: join(b.dir, 'web.env'), dashDir: dash }), /did not copy: .*common\.js/);
+  assert.deepEqual(localRefs('<script src="x/y.js"></script><img src="/abs.png"><a href="#top"><a href="http://h/z"><script src="q.js?v=1">', 'a{b:url("data:x")}'), ['x/y.js']);
+});
+
+test('SEC-37: the hosted Content-Security-Policy is the dashboard\'s own tight one, plus only the sign-in hosts; no font-src, no unsafe-*', () => {
+  const csp = JSON.parse(readFileSync(join(ROOT, 'cloud', 'firebase.json'), 'utf8')).hosting[0].headers[0].headers.find((h) => h.key === 'Content-Security-Policy').value;
+  assert.ok(!/font-src|unsafe-|\*/.test(csp), csp);
+  assert.match(csp, /^default-src 'none'/);
 });

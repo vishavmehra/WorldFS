@@ -1,12 +1,12 @@
 // The only place that knows the WorldFS cloud targets and how to talk to Google's REST APIs.
-// The targets are constants on purpose: nothing here can be pointed at another database or
-// bucket by an environment variable. The project is shared with live apps (database `kalam`
-// and others); a typo must not be able to reach them.
+// The targets are constants on purpose: nothing here can be pointed at another database by an
+// environment variable. The project is shared with live apps (database `kalam` and others); a
+// typo must not be able to reach them. The one switch, FIRESTORE_EMULATOR_HOST, only accepts a
+// loopback address and sends the traffic to a local emulator, never to another cloud server.
 
 export const TARGETS = Object.freeze({
   project: 'omnicult-app',
   database: 'worldfs',
-  bucket: 'omnicult-app-worldfs',
   site: 'worldfs-qnx',
   world: 'demo',
 });
@@ -22,10 +22,18 @@ export function docPath(rel) {
   if (!REL.test(rel)) throw new CloudError(`bad document path: ${String(rel).slice(0, 60)}`);
   return `${DB}/documents/${rel}`;
 }
-export const docUrl = (rel) => `https://firestore.googleapis.com/v1/${docPath(rel)}`;
-export const commitUrl = () => `https://firestore.googleapis.com/v1/${DB}/documents:commit`;
-export const uploadUrl = (object) =>
-  `https://storage.googleapis.com/upload/storage/v1/b/${TARGETS.bucket}/o?uploadType=media&name=${encodeURIComponent(object)}`;
+const REAL_BASE = 'https://firestore.googleapis.com';
+export const docUrl = (rel, base = REAL_BASE) => `${base}/v1/${docPath(rel)}`;
+export const commitUrl = (base = REAL_BASE) => `${base}/v1/${DB}/documents:commit`;
+
+// Rehearsal against the local Firestore emulator (the Firebase tools set this variable themselves).
+export const isEmulator = (env = process.env) => !!env.FIRESTORE_EMULATOR_HOST;
+export function firestoreBase(env = process.env) {
+  const host = env.FIRESTORE_EMULATOR_HOST;
+  if (!host) return REAL_BASE;
+  if (!/^(127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/.test(host)) throw new CloudError('FIRESTORE_EMULATOR_HOST must be a loopback host:port, for example 127.0.0.1:8080', 0, true);
+  return `http://${host}`;
+}
 
 // ---- Firestore value encoding ------------------------------------------------------------
 export function encodeValue(v, depth = 0) {
@@ -74,9 +82,10 @@ export async function call({ fetch, token, method, url, json, body, contentType,
 }
 
 // A short, log-safe description of a failed call (callers still pass it through the redactor).
-export function errorSummary(res) {
-  if (res.status === 0) return `network error: ${res.error ?? 'unknown'}`;
+// `redact` runs on the whole text BEFORE it is cut, so a secret split by the cut is still found.
+export function errorSummary(res, redact = (s) => s) {
+  if (res.status === 0) return `network error: ${redact(String(res.error ?? 'unknown')).slice(0, 200)}`;
   let detail = '';
   try { const j = JSON.parse(res.text); detail = j.error?.message ?? j.error?.status ?? ''; } catch { /* not JSON */ }
-  return `HTTP ${res.status}${detail ? `: ${String(detail).replace(/\s+/g, ' ').slice(0, 160)}` : ''}`;
+  return `HTTP ${res.status}${detail ? `: ${redact(String(detail)).replace(/\s+/g, ' ').slice(0, 160)}` : ''}`;
 }

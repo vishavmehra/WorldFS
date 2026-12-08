@@ -3,28 +3,31 @@
 //
 //   node host/cloud/mirror.mjs [--dry-run] [--once]
 //
-// It polls the local dashboard bridge (127.0.0.1 only), and copies what it says into
-// Firestore (database `worldfs`) and one camera frame into Storage (bucket
-// `omnicult-app-worldfs`). The files under /world stay the only source of truth; nothing is
-// read back from the cloud and nothing on the QNX side knows this exists (decision D-101).
-// Node built-ins only. Needs WFS_CLOUD_SA_FILE (path of the service account key) unless --dry-run.
+// It polls the local dashboard bridge (127.0.0.1 only) and copies what it says into Firestore,
+// database `worldfs`: the state, the event lines and, every few seconds, one camera frame (as a
+// base64 doc, so the same viewer rule guards it). The files under /world stay the only source
+// of truth; nothing is read back from the cloud and nothing on the QNX side knows this exists
+// (decision D-101). Node built-ins only.
+// Needs WFS_CLOUD_SA_FILE (path of the service account key) unless --dry-run. With
+// FIRESTORE_EMULATOR_HOST set it talks to a local Firestore emulator instead and needs no key.
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { createRedactor } from './redact.mjs';
 import { createTokenSource } from './token.mjs';
-import { TARGETS, CloudError, call, commitUrl, docPath, docUrl, encodeFields, errorSummary, uploadUrl } from './rest.mjs';
+import { TARGETS, CloudError, call, commitUrl, docPath, docUrl, encodeFields, errorSummary, firestoreBase, isEmulator } from './rest.mjs';
 
 // ---- tunables: host side, so they live here and not in qnx/common/config.h -----------------
 export const TUNABLES = Object.freeze({
   POLL_S: 1,                       // bridge poll period (1 Hz)
-  MAX_WRITES_PER_S: 2,             // sliding one-second cap over every Firestore write and frame upload
+  MAX_WRITES_PER_S: 2,             // sliding one-second cap over every Firestore write (state, each event, frame)
   MAX_DOC_BYTES: 900 * 1024,       // do not write a state doc larger than this; Firestore's own limit is 1 MiB
-  MAX_FRAME_BYTES: 2 * 1024 * 1024, // do not upload a larger camera frame
+  MAX_FRAME_BYTES: 600 * 1024,     // largest camera JPEG sent; base64 adds a third, and the frame doc must stay under MAX_DOC_BYTES
   MAX_BRIDGE_JSON_BYTES: 2 * 1024 * 1024, // ignore a bridge reply larger than this
-  FRAME_PERIOD_S: 5,               // upload a camera frame this often (env WFS_CLOUD_FRAME_PERIOD_S)
+  FRAME_PERIOD_S: 5,               // send a camera frame this often (env WFS_CLOUD_FRAME_PERIOD_S)
   HEARTBEAT_S: 10,                 // rewrite an unchanged state doc this often so viewers can tell quiet from dead
   MAX_EVENT_QUEUE: 200,            // event lines waiting for a write; the oldest are dropped past this
+  MAX_EVENT_DOCS: 500,             // event docs form a ring of this size (id = seq mod this), so no more than this many ever exist
   MAX_STRING_CHARS: 400,           // longest string sent in any field
   BACKOFF_BASE_S: 2,               // first wait after a 429 or 5xx; doubles each failure
   BACKOFF_MAX_S: 60,               // longest wait
@@ -33,7 +36,7 @@ export const TUNABLES = Object.freeze({
 
 const WORLD = `worlds/${TARGETS.world}`;
 const STATE_DOC = `${WORLD}/state/latest`;
-const FRAME_OBJECT = `${WORLD}/frames/latest.jpg`;
+const FRAME_DOC = `${WORLD}/frame/latest`;
 // The fields the bridge sends today (bridge.py Dashboard.state). Anything else is dropped.
 const ALLOWED = ['fake', 'connected', 'clock', 'mode', 'stop', 'scene_age_s', 'stale', 'stale_limit_s',
   'scene_objects', 'arm', 'loop', 'queue', 'tree', 'last_event', 'event', 'banner', 'processes', 'frame'];
@@ -66,13 +69,25 @@ export function localIdentity() {
 
 // Strings from the bridge are already clean text. This removes what must not leave the machine:
 // the local host and user names, and any absolute path that is not under /world.
+// A path-like token is anything that holds a backslash (Windows and UNC paths), starts with a drive
+// letter, holds a doubled slash (UNC, URLs) or a ".." segment, or starts with a slash. Only
+// /world and clean names under it pass; every other one becomes <path>. Relative names such as
+// shelf/gear are the tree's own and stay.
+const WORLD_PATH = /^\/world(?:\/(?!\.{1,2}(?:\/|$))[\w.@+-]+)*\/?$/;
+const PATH_TOKEN = /[^\s"'<>|()[\]=,;]+/g;
+function cleanPathToken(tok) {
+  const core = tok.replace(/[.:!?]+$/, '');                           // sentence punctuation is not part of the path
+  const pathLike = core.includes('\\') || /^[A-Za-z]:[\\/]/.test(core) || core.includes('//')
+    || (core.includes('/') && /(^|\/)\.\.(\/|$)/.test(core))
+    || (core.startsWith('/') && core.length > 1 && !WORLD_PATH.test(core));
+  return pathLike ? `<path>${tok.slice(core.length)}` : tok;
+}
+
 export function makeScrubber({ host = '', user = '' } = {}, maxChars = TUNABLES.MAX_STRING_CHARS) {
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const names = [host, user].filter((n) => n && n.length >= 3).map((n) => new RegExp(`(?<![A-Za-z0-9])${esc(n)}(?![A-Za-z0-9])`, 'gi'));
-  const winPath = /\b[A-Za-z]:[\\/][^\s"'<>|]*/g;
-  const absPath = /(^|[\s"'(=])\/(?!world(?:[/\s"')]|$))[^\s"'<>|]+/g;
   const str = (s) => {
-    let out = s.slice(0, maxChars).replace(winPath, '<path>').replace(absPath, (m, pre) => `${pre}<path>`);
+    let out = s.slice(0, maxChars).replace(PATH_TOKEN, cleanPathToken);
     for (const re of names) out = out.replace(re, '<redacted>');
     return out;
   };
@@ -81,7 +96,7 @@ export function makeScrubber({ host = '', user = '' } = {}, maxChars = TUNABLES.
     if (v === null || typeof v !== 'object') return v;
     if (depth > 6) return null;
     if (Array.isArray(v)) return v.map((x) => walk(x, depth + 1));
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, depth + 1)]));
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [str(k), walk(x, depth + 1)]));   // keys are text too
   };
   return (v) => walk(v, 0);
 }
@@ -119,8 +134,9 @@ export function createMirror(o = {}) {
   const tokens = dryRun ? null : (o.tokenSource ?? createTokenSource({ env, fetch: fetchFn, now, redactor }));
   const scrub = makeScrubber(o.identity ?? localIdentity(), cfg.MAX_STRING_CHARS);
   const limiter = createLimiter(cfg.MAX_WRITES_PER_S);
+  const base = firestoreBase(env);                                   // the real API, or a loopback emulator
   const st = { lastKey: null, lastStateAt: -Infinity, seq: 0, queue: [], event: undefined, audit: undefined,
-               pendingFrame: null, frameDueAt: 0, frameHash: null, frameAtMs: null, failures: 0,
+               pendingFrame: null, frameDueAt: 0, frameHash: null, failures: 0,
                backoffUntil: 0, got401: false, stopped: null, bridgeUp: null, tooBig: false, said: new Set() };
   const done = (msg) => { if (!dryRun) log(msg); };                  // a dry run already said "would ..."
   const once = (key, msg) => { if (!st.said.has(key)) { st.said.add(key); log(msg); } };
@@ -158,12 +174,12 @@ export function createMirror(o = {}) {
   // Decide what a result means. 'ok' | 'retry' (try again later) | 'stop'.
   function outcome(res, what) {
     if (res.ok) { st.failures = 0; st.got401 = false; return 'ok'; }
-    const s = res.status, why = res.error && res.fromToken ? res.error : errorSummary(res);
+    const s = res.status, why = res.error && res.fromToken ? res.error : errorSummary(res, redactor.redact);
     if (res.fromToken && (res.fatal || [400, 401, 403].includes(s))) { stop(`${what}: ${why}${res.fatal ? '' : '. The service account key was rejected'}`); return 'stop'; }
     if (s === 401 && !st.got401) { st.got401 = true; tokens?.invalidate(); log(`${what}: HTTP 401, fetching a fresh token and trying again`); return 'retry'; }
     if (s === 401) { stop(`${what}: ${why}. The access token was rejected twice`); return 'stop'; }
     if (s === 403) { stop(`${what}: ${why}. The service account is not allowed to do this, or a rule denies it`); return 'stop'; }
-    if (s === 404) { stop(`${what}: ${why}. The database or bucket does not exist yet; the mirror creates nothing`); return 'stop'; }
+    if (s === 404) { stop(`${what}: ${why}. The database does not exist yet; the mirror creates nothing`); return 'stop'; }
     st.failures += 1;
     const wait = Math.max(res.retryAfterMs, Math.min(cfg.BACKOFF_MAX_S, cfg.BACKOFF_BASE_S * 2 ** (st.failures - 1)) * 1000);
     st.backoffUntil = now() + wait;
@@ -186,22 +202,32 @@ export function createMirror(o = {}) {
     }
   }
 
-  async function fetchFrame(t) {
+  // A frame leaves this machine only while the state from the same poll says it is a simulated camera
+  // (frame.source === 'simulated'). A missing or any other value fails closed: real desk frames never go.
+  async function fetchFrame(t, state) {
+    if (state.frame?.source !== 'simulated') {
+      st.pendingFrame = null;                                           // one fetched earlier must not go out now
+      once('framesrc', `camera frame not sent: the bridge state does not say frame.source is "simulated" (it says ${JSON.stringify(state.frame?.source ?? null)}). Real-camera frames never leave this machine`);
+      return;
+    }
     const r = await bridgeGet('/api/frame.jpg', cfg.MAX_FRAME_BYTES);
     st.frameDueAt = t + cfg.FRAME_PERIOD_S * 1000;
-    if (r?.status === 413) once('bigframe', `camera frame is over the ${cfg.MAX_FRAME_BYTES} B cap: not uploaded`);
+    if (r?.status === 413) once('bigframe', `camera frame is over the ${cfg.MAX_FRAME_BYTES} B cap: not sent`);
     if (!r || r.status !== 200) return;
-    if (!isJpeg(r.buf)) { once('notjpeg', 'bridge frame is not a JPEG: not uploaded'); return; }
+    if (!isJpeg(r.buf)) { once('notjpeg', 'bridge frame is not a JPEG: not sent'); return; }
+    const b64 = r.buf.toString('base64');
+    if (b64.length > cfg.MAX_DOC_BYTES - 1024) { once('bigframe', `camera frame is too big for one doc (${b64.length} B as base64): not sent`); return; }
     const hash = createHash('sha256').update(r.buf).digest('hex');
-    if (hash !== st.frameHash) st.pendingFrame = { buf: r.buf, hash };
+    if (hash !== st.frameHash) st.pendingFrame = { b64, bytes: r.buf.length, hash };
   }
 
-  async function uploadFrame(t) {
+  async function writeFrame(t) {
     const f = st.pendingFrame;
-    const res = await send(`upload frame to gs://${TARGETS.bucket}/${FRAME_OBJECT}`, f.buf.length,
-      { method: 'POST', url: uploadUrl(FRAME_OBJECT), body: f.buf, contentType: 'image/jpeg' });
-    const r = outcome(res, 'frame upload');
-    if (r === 'ok') { st.pendingFrame = null; st.frameHash = f.hash; st.frameAtMs = t; done(`frame uploaded (${f.buf.length} B)`); }
+    const size = f.b64.length;
+    const res = await send(`PATCH ${FRAME_DOC}`, size,
+      { method: 'PATCH', url: docUrl(FRAME_DOC, base), json: { fields: encodeFields({ b64: f.b64, bytes: f.bytes, at_ms: t }) } });
+    const r = outcome(res, 'frame write');
+    if (r === 'ok') { st.pendingFrame = null; st.frameHash = f.hash; done(`frame written (${f.bytes} B)`); }
     return r;
   }
 
@@ -209,20 +235,21 @@ export function createMirror(o = {}) {
     const batch = st.queue.slice(0, n);
     const writes = batch.map((e) => {
       st.seq = Math.max(st.seq + 1, Math.floor(t / 1000));              // rises across restarts too
-      return { update: { name: docPath(`${WORLD}/events/${String(st.seq).padStart(10, '0')}`),
+      const slot = String(st.seq % cfg.MAX_EVENT_DOCS).padStart(String(cfg.MAX_EVENT_DOCS - 1).length, '0');   // a ring: the oldest doc is overwritten
+      return { update: { name: docPath(`${WORLD}/events/${slot}`),
                          fields: encodeFields({ seq: st.seq, src: e.src, line: e.line, at_ms: e.at_ms }) } };
     });
     const size = Buffer.byteLength(JSON.stringify(writes));
     for (let i = 1; i < writes.length; i += 1) limiter.take(now());       // the first is counted in send()
     const res = await send(`commit ${batch.length} event doc(s) under ${WORLD}/events`, size,
-      { method: 'POST', url: commitUrl(), json: { writes } });
+      { method: 'POST', url: commitUrl(base), json: { writes } });
     const r = outcome(res, 'event write');
     if (r === 'ok') { st.queue.splice(0, batch.length); done(`${batch.length} event(s) written`); }
     return r;
   }
 
   async function writeState(doc, key, t, size) {
-    const res = await send(`PATCH ${STATE_DOC}`, size, { method: 'PATCH', url: docUrl(STATE_DOC), json: { fields: encodeFields(doc) } });
+    const res = await send(`PATCH ${STATE_DOC}`, size, { method: 'PATCH', url: docUrl(STATE_DOC, base), json: { fields: encodeFields(doc) } });
     const r = outcome(res, 'state write');
     if (r === 'ok') { st.lastKey = key; st.lastStateAt = t; done(`state written (${size} B)`); }
     return r;
@@ -241,15 +268,11 @@ export function createMirror(o = {}) {
     } catch (e) { once('badstate', `bridge state not usable: ${e.message}`); return { bridge: false }; }
     collectEvents(state, t);
     if (t < st.backoffUntil) return { backoff: true };
-    if (!st.pendingFrame && t >= st.frameDueAt) await fetchFrame(t);
+    if (state.frame?.source !== 'simulated') st.pendingFrame = null;
+    if (!st.pendingFrame && t >= st.frameDueAt) await fetchFrame(t, state);
 
-    let room = limiter.room(t);
-    if (st.pendingFrame && room > 0) {                                   // first, so the state doc can point at it
-      room -= 1;
-      if ((await uploadFrame(t)) !== 'ok') return { failed: true };
-    }
-    const key = `${stableKey(state)}|${st.frameAtMs}`;
-    const doc = { ...state, mirror: { v: 1, at_ms: t, heartbeat_s: cfg.HEARTBEAT_S, frame_at_ms: st.frameAtMs } };
+    const key = stableKey(state);
+    const doc = { ...state, mirror: { v: 1, at_ms: t, heartbeat_s: cfg.HEARTBEAT_S } };
     const size = Buffer.byteLength(JSON.stringify(doc));
     let wantState = key !== st.lastKey || t - st.lastStateAt >= cfg.HEARTBEAT_S * 1000;
     if (wantState && size > cfg.MAX_DOC_BYTES) {
@@ -257,11 +280,18 @@ export function createMirror(o = {}) {
       st.tooBig = true;
       wantState = false;
     } else if (size <= cfg.MAX_DOC_BYTES) st.tooBig = false;
-    const reserve = wantState && room > 0 ? 1 : 0;
-    const nEvents = Math.min(room - reserve, st.queue.length);
+
+    // Budget, most important first: the state, then the frame, then queued events.
+    let room = limiter.room(t);
+    const doState = wantState && room > 0;
+    if (doState) room -= 1;
+    const doFrame = !!st.pendingFrame && room > 0;
+    if (doFrame) room -= 1;
+    const nEvents = Math.min(room, st.queue.length);
+    if (doState && (await writeState(doc, key, t, size)) !== 'ok') return { failed: true };
+    if (doFrame && (await writeFrame(t)) !== 'ok') return { failed: true };
     if (nEvents > 0 && (await writeEvents(nEvents, t)) !== 'ok') return { failed: true };
-    if (reserve && (await writeState(doc, key, t, size)) !== 'ok') return { failed: true };
-    return { state: !!reserve, events: Math.max(0, nEvents), frame: st.frameAtMs === t };
+    return { state: doState, frame: doFrame, events: nEvents };
   }
 
   async function run({ once: single = false, signal } = {}) {
@@ -290,7 +320,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   try { m = createMirror({ env, redactor, dryRun: argv.includes('--dry-run') }); } catch (e) { redactor.log(`cannot start: ${e.message}`); return 64; }
   const ac = new AbortController();
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => ac.abort());
-  redactor.log(`mirroring http://127.0.0.1:${configFromEnv(env).port} to ${TARGETS.project} / database ${TARGETS.database} / bucket ${TARGETS.bucket}${argv.includes('--dry-run') ? ' (dry run)' : ''}`);
+  redactor.log(`mirroring http://127.0.0.1:${configFromEnv(env).port} to ${isEmulator(env) ? `the LOCAL EMULATOR at ${env.FIRESTORE_EMULATOR_HOST} (nothing reaches the cloud)` : `${TARGETS.project} / database ${TARGETS.database}`}${argv.includes('--dry-run') ? ' (dry run)' : ''}`);
   await m.run({ once: argv.includes('--once'), signal: ac.signal });
   return m.stopped() ? 2 : 0;
 }

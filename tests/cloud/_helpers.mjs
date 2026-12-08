@@ -9,6 +9,7 @@ export const FAKE_SA = { client_email: 'mirror@example.invalid', private_key: pr
                          token_uri: 'https://oauth2.googleapis.com/token' };
 export const FAKE_TOKEN = 'fake-token-abcdef0123456789';           // no real token shape, so only registration can hide it
 export const FAKE_ENV_SECRET = 'fake-key-value-0123456789';
+export const EMULATOR_BASE = 'http://127.0.0.1:8080/';
 export const JPEG = (n = 40, fill = 1) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(n, fill)]);
 
 export function makeClock(start = 1_800_000_000_000) {
@@ -22,31 +23,31 @@ export function bridgeState(over = {}) {
            tree: [{ path: 'shelf', name: 'shelf', depth: 0, kind: 'place', mass: null, state: null },
                   { path: 'shelf/gear', name: 'gear', depth: 1, kind: 'object', mass: '310 g', state: 'visible' }],
            last_event: '09:59:00 ok   mv a -> b   1.0 s   by tester', event: '09:59:30 appear shelf/gear', banner: null,
-           processes: [{ name: 'tree', state: 'healthy' }], frame: { available: true, age_s: 0.1 }, ...over };
+           processes: [{ name: 'tree', state: 'healthy' }], frame: { available: true, age_s: 0.1, source: 'simulated' }, ...over };
 }
 
 const res = (status, body = '', headers = {}) => new Response(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body), { status, headers });
 
 // A router for everything the mirror can call. `w` is mutable: tests change w.state etc between ticks.
 export function makeWorld() {
-  const w = { state: bridgeState(), frame: null, calls: [], tokenCalls: 0, tokenReply: null, firestore: () => res(200, {}), storage: () => res(200, {}) };
+  const w = { state: bridgeState(), frame: null, calls: [], tokenCalls: 0, tokenReply: null, firestore: () => res(200, {}) };
   w.fetch = async (url, init = {}) => {
     const u = String(url);
     const body = init.body instanceof URLSearchParams ? init.body.toString() : init.body;
     w.calls.push({ method: init.method ?? 'GET', url: u, headers: init.headers ?? {}, body });
+    if (u.startsWith(EMULATOR_BASE)) return w.firestore(w.calls.at(-1));
     if (u.startsWith('http://127.0.0.1:')) {
       if (u.endsWith('/api/state')) return w.state instanceof Response ? w.state : res(200, w.state);
       if (u.endsWith('/api/frame.jpg')) return w.frame ? res(200, w.frame, { 'content-type': 'image/jpeg' }) : res(404, 'no frame\n');
     }
     if (u === FAKE_SA.token_uri) { w.tokenCalls += 1; return w.tokenReply?.() ?? res(200, { access_token: FAKE_TOKEN, expires_in: 3600 }); }
     if (u.startsWith('https://firestore.googleapis.com/')) return w.firestore(w.calls.at(-1));
-    if (u.startsWith('https://storage.googleapis.com/')) return w.storage(w.calls.at(-1));
     throw new Error(`unexpected request to ${u}`);
   };
-  w.cloud = () => w.calls.filter((c) => !c.url.startsWith('http://127.0.0.1:') && c.url !== FAKE_SA.token_uri);
-  w.patches = () => w.cloud().filter((c) => c.method === 'PATCH');
+  w.cloud = () => w.calls.filter((c) => (c.url.startsWith(EMULATOR_BASE) || !c.url.startsWith('http://127.0.0.1:')) && c.url !== FAKE_SA.token_uri);
+  w.patches = () => w.cloud().filter((c) => c.method === 'PATCH' && c.url.includes('/documents/worlds/demo/state/latest'));
+  w.framePatches = () => w.cloud().filter((c) => c.method === 'PATCH' && c.url.includes('/documents/worlds/demo/frame/latest'));
   w.commits = () => w.cloud().filter((c) => c.url.endsWith(':commit'));
-  w.uploads = () => w.cloud().filter((c) => c.url.startsWith('https://storage.googleapis.com/upload/'));
   return w;
 }
 export { res };

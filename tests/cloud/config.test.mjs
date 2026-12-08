@@ -8,15 +8,14 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
 const fb = JSON.parse(read('cloud/firebase.json'));
 
-test('firebase.json names the WorldFS database, bucket and site explicitly, never a default', () => {
+test('firebase.json names the WorldFS database and site explicitly, has no Storage, never a default', () => {
   assert.equal(fb.firestore.database, 'worldfs');
   assert.equal(fb.firestore.location, 'asia-south1');
-  assert.equal(fb.storage.length, 1);
-  assert.equal(fb.storage[0].bucket, 'omnicult-app-worldfs');
+  assert.deepEqual(Object.keys(fb).sort(), ['firestore', 'hosting'], 'only Firestore and Hosting are configured');
   assert.equal(fb.hosting.length, 1);
   assert.equal(fb.hosting[0].site, 'worldfs-qnx');
   assert.equal(fb.hosting[0].public, 'build');
-  assert.ok(!/\(default\)|kalam|omnicult-app\.web\.app|omnicult-app-assets/.test(read('cloud/firebase.json')));
+  assert.ok(!/\(default\)|kalam|omnicult-app\.web\.app|omnicult-app-assets|storage/i.test(read('cloud/firebase.json')));
   assert.deepEqual(JSON.parse(read('cloud/.firebaserc')), { projects: { default: 'omnicult-app' } });
 });
 
@@ -27,25 +26,22 @@ test('hosting headers: a CSP naming only self and the Google hosts the sign-in n
   const csp = Object.fromEntries(h['Content-Security-Policy'].split(';').map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
   assert.deepEqual(csp['default-src'], ["'none'"]);
   assert.deepEqual(csp['script-src'], ["'self'", 'https://www.gstatic.com', 'https://apis.google.com']);
-  assert.deepEqual(csp['connect-src'], ["'self'", 'https://firestore.googleapis.com', 'https://firebasestorage.googleapis.com',
-    'https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com']);
+  assert.deepEqual(csp['connect-src'], ["'self'", 'https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com']);
   assert.deepEqual(csp['frame-src'], ['https://omnicult-app.firebaseapp.com']);
   assert.deepEqual(csp['frame-ancestors'], ["'none'"]);
   assert.ok(!/unsafe-inline|unsafe-eval|\*/.test(h['Content-Security-Policy']));
 });
 
-test('rules: reads need a viewer entry (Firestore) or a verified sign-in (Storage); no client writes anywhere', () => {
-  const fs = read('cloud/firestore.rules'), st = read('cloud/storage.rules');
+test('rules: reads need a viewer entry; no client writes anywhere; no Storage rules exist', () => {
+  const fs = read('cloud/firestore.rules');
   assert.match(fs, /exists\(\/databases\/\$\(database\)\/documents\/viewers\/\$\(request\.auth\.uid\)\)/);
   assert.match(fs, /request\.auth != null/);
   assert.match(fs, /match \/worlds\/\{world\}\/\{document=\*\*\} \{\s*allow read: if isViewer\(\);\s*allow write: if false;/);
   assert.match(fs, /match \/viewers\/\{uid\} \{\s*allow read, write: if false;/);
-  assert.match(st, /match \/worlds\/\{world\}\/frames\/\{file\} \{\s*allow read: if request\.auth != null && request\.auth\.token\.email_verified == true;\s*allow write: if false;/);
-  for (const [name, text] of [['firestore.rules', fs], ['storage.rules', st]]) {
-    assert.ok(!/if\s+true/.test(text), `${name} must not contain "if true"`);
-    assert.ok(!/allow\s+[a-z, ]*write\s*:\s*if\s+(?!false)/.test(text), `${name}: a write rule other than "if false"`);
-    assert.match(text, /match \/\{other=\*\*\} \{\s*allow read, write: if false;/, `${name} ends with deny-all`);
-  }
+  assert.match(fs, /match \/\{other=\*\*\} \{\s*allow read, write: if false;/);
+  assert.ok(!/if\s+true/.test(fs));
+  assert.ok(!/allow\s+[a-z, ]*write\s*:\s*if\s+(?!false)/.test(fs));
+  for (const gone of ['cloud/storage.rules', 'cloud/storage-cors.json']) assert.throws(() => read(gone), /ENOENT/, gone);
 });
 
 test('no key material in the cloud files', () => {

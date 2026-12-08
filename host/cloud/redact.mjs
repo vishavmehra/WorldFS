@@ -8,6 +8,7 @@ const SHAPES = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
   /\bya29\.[\w.-]+/g,                       // Google OAuth access token
   /\beyJ[\w-]+\.[\w-]+\.[\w-]*/g,           // JWT, which covers the signed assertion
+  /\beyJ[\w-]{20,}/g,                       // a JWT header alone: what is left when text was cut inside a token
   /\bBearer\s+[\w.~+/=-]+/gi,
 ];
 const MARK = '<redacted>';

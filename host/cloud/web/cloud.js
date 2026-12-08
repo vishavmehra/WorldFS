@@ -1,14 +1,14 @@
 /* WorldFS hosted page glue. Read only: it signs the viewer in, then answers the two requests
-   app.js makes (fetch "api/state" and the camera <img> at "api/frame.jpg") from the mirrored
-   Firestore document and Storage frame. app.js is the same file the local dashboard runs.
+   app.js makes (fetch "api/state" and the camera <img> at "api/frame.jpg") from the two mirrored
+   Firestore documents, state and frame. app.js is the same file the local dashboard runs.
    It never writes to the cloud. Every string from the cloud goes in with textContent. */
 "use strict";
 (function () {
   var SDK = "https://www.gstatic.com/firebasejs/13.4.0/";   // pinned: change on purpose, not by accident
   var realFetch = window.fetch.bind(window);
-  var cfg = null, auth = null, db = null, storage = null, api = null;
+  var cfg = null, auth = null, db = null, api = null;
   var user = null, data = null, lastSnapAt = 0, denied = false, note = "Loading sign-in...";
-  var frameUrl = null, frameBlob = null, frameAt = null, loading = false, unsub = null, ui = {};
+  var frameUrl = null, frameBlob = null, unsubs = [], ui = {};
 
   // ---- what app.js sees -------------------------------------------------------------------------
   var OFFLINE = { fake: false, connected: false, clock: "", mode: null, stop: null, scene_age_s: null,
@@ -97,56 +97,53 @@
   }
 
   // ---- cloud ---------------------------------------------------------------------------------------
-  function loadFrame(at) {
-    if (loading) { return; }
-    loading = true;
-    api.getBytes(api.ref(storage, "worlds/" + cfg.worldfs.world + "/frames/latest.jpg")).then(function (bytes) {
-      var old = frameUrl;
-      frameBlob = new Blob([bytes], { type: "image/jpeg" });
-      frameUrl = URL.createObjectURL(frameBlob);
-      frameAt = at;
-      if (old) { setTimeout(function () { URL.revokeObjectURL(old); }, 5000); }
-    }).catch(function () { /* the next state change tries again */ }).then(function () {
-      loading = false;
-      var want = data && data.mirror && data.mirror.frame_at_ms;
-      if (want && want !== frameAt) { loadFrame(want); }
-    });
+  function setFrame(b64) {
+    var old = frameUrl, bin = atob(b64), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i += 1) { bytes[i] = bin.charCodeAt(i); }
+    frameBlob = new Blob([bytes], { type: "image/jpeg" });
+    frameUrl = URL.createObjectURL(frameBlob);
+    if (old) { setTimeout(function () { URL.revokeObjectURL(old); }, 5000); }
+  }
+
+  function fail(err) {
+    data = null;
+    denied = err && err.code === "permission-denied";
+    if (!denied) { setNote("Cannot read the mirror (" + ((err && err.code) || "error") + ")."); }
+    paint();
   }
 
   function listen() {
-    unsub = api.onSnapshot(api.doc(db, "worlds", cfg.worldfs.world, "state", "latest"), function (snap) {
+    var w = cfg.worldfs.world;
+    unsubs.push(api.onSnapshot(api.doc(db, "worlds", w, "state", "latest"), function (snap) {
       denied = false;
       data = snap.exists() ? snap.data() : null;
       lastSnapAt = Date.now();
-      var at = data && data.mirror && data.mirror.frame_at_ms;
-      if (at && at !== frameAt) { loadFrame(at); }
       paint();
-    }, function (err) {
-      data = null;
-      denied = err && err.code === "permission-denied";
-      if (!denied) { setNote("Cannot read the mirror (" + ((err && err.code) || "error") + ")."); }
-      paint();
-    });
+    }, fail));
+    unsubs.push(api.onSnapshot(api.doc(db, "worlds", w, "frame", "latest"), function (snap) {
+      var f = snap.exists() ? snap.data() : null;
+      if (f && typeof f.b64 === "string") { try { setFrame(f.b64); } catch (e) { /* keep the last good frame */ } }
+    }, function () { /* the state listener already reports a denied read */ }));
   }
 
   function onUser(u) {
     user = u;
-    if (unsub) { unsub(); unsub = null; }
+    unsubs.forEach(function (f) { f(); });
+    unsubs = [];
     data = null; denied = false;
-    if (frameUrl) { URL.revokeObjectURL(frameUrl); frameUrl = null; frameBlob = null; frameAt = null; }
+    if (frameUrl) { URL.revokeObjectURL(frameUrl); frameUrl = null; frameBlob = null; }
     if (u) { listen(); } else { note = "Sign in to see the live world."; }
     paint();
   }
 
   function start() {
     Promise.all([import("./firebase-config.js"), import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js"),
-                 import(SDK + "firebase-firestore.js"), import(SDK + "firebase-storage.js")]).then(function (m) {
+                 import(SDK + "firebase-firestore.js")]).then(function (m) {
       cfg = m[0].default;
-      api = Object.assign({}, m[1], m[2], m[3], m[4]);
+      api = Object.assign({}, m[1], m[2], m[3]);
       var app = api.initializeApp(cfg.firebase);
       auth = api.getAuth(app);
       db = api.getFirestore(app, cfg.worldfs.database);               // the named database, never the default
-      storage = api.getStorage(app, "gs://" + cfg.worldfs.bucket);
       api.onAuthStateChanged(auth, onUser);
     }).catch(function () { setNote("Could not load the sign-in code. Check the network and reload."); });
   }

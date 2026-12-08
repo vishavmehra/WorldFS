@@ -135,4 +135,10 @@ demo-host:
 cloud-test:
 	node --test "tests/cloud/*.test.mjs"
 
-.PHONY: cloud-test
+# Rehearsal against the LOCAL Firestore emulator only: the real cloud/firestore.rules, the mirror and
+# viewers.mjs. Needs Java 21+ (set WFS_EMU_JAVA) and the emulator jar firebase-tools cached. Not part of
+# cloud-test, so that stays hermetic. Every request goes to 127.0.0.1.
+cloud-emu-test:
+	node --test "tests/cloud/emu/*.test.mjs"
+
+.PHONY: cloud-test cloud-emu-test

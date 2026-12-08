@@ -48,3 +48,15 @@ test('bad input makes no request; a refusal is reported without secrets', async 
   assert.match(denied.lines.at(-1), /failed: HTTP 403/);
   assert.ok(!denied.lines.join('').includes(FAKE_TOKEN));
 });
+
+test('against the emulator: loopback URL, admin token, no key file needed', async () => {
+  const w = makeWorld(), lines = [];
+  const code = await runViewers(['add', 'abc123'], { env: { FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080' }, fetch: w.fetch, now: makeClock().now, out: (l) => lines.push(l), redactor: createRedactor({}, () => {}) });
+  assert.equal(code, 0);
+  assert.equal(w.cloud()[0].url, 'http://127.0.0.1:8080/v1/projects/omnicult-app/databases/worldfs/documents/viewers/abc123');
+  assert.equal(w.cloud()[0].headers.authorization, 'Bearer owner');
+  assert.equal(w.tokenCalls, 0);
+  const bad = await runViewers(['list'], { env: { FIRESTORE_EMULATOR_HOST: 'evil.example:8080' }, fetch: w.fetch, out: (l) => lines.push(l) });
+  assert.equal(bad, 2);
+  assert.match(lines.at(-1), /loopback/);
+});
