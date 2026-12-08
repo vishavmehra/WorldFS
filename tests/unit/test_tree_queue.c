@@ -46,7 +46,7 @@ static void test_order(void) {
     CHECK_EQ_INT(queue_next(&q), 0);
     CHECK_EQ_INT(queue_finish(&q, b, JOB_DONE, 0, &r), QUEUE_REPLY);
     CHECK_EQ_INT(queue_next(&q), c);
-    CHECK_EQ_INT(queue_finish(&q, c, JOB_REFUSED, ERANGE, &r), QUEUE_REPLY);  /* refused while parked */
+    CHECK_EQ_INT(queue_finish(&q, c, JOB_REFUSED, ERANGE, &r), QUEUE_REPLY); /* refused */
     CHECK_EQ_INT(queue_next(&q), a);
     CHECK_EQ_INT(queue_finish(&q, a, JOB_CANCELLED, ECANCELED, &r), QUEUE_REPLY);
     CHECK_EQ_INT(queue_next(&q), d);
