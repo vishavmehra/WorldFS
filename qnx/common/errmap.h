@@ -1,0 +1,114 @@
+/* qnx/common/errmap.h -- the referee's check ids, in processing order, and their errno values.
+ *
+ * Order: docs/constraints.md 3.1 and design-doc 11.2. Errno per check: filesystem-spec 8.1
+ * (constraint I-15). No QNX header: errno.h and the standard library only, so this builds on
+ * the host. Header-only, so any process (tree, referee, plan) can include it with no link step.
+ */
+#ifndef WFS_ERRMAP_H
+#define WFS_ERRMAP_H
+
+#include <errno.h>
+#include <stddef.h>
+
+/* ---- Host-compat only; QNX defines these. -----------------------------------------------
+ * The MinGW host lacks ESTALE. The fallback numbers follow Linux and collide with nothing
+ * else the referee returns. Tests compare names (wfs_errno_name), never these numbers. */
+#ifndef ESTALE
+#define ESTALE 116
+#endif
+// VERIFY IN QNX 8.0: ESTALE exists in errno.h
+#ifndef EHOSTUNREACH
+#define EHOSTUNREACH 113
+#endif
+// VERIFY IN QNX 8.0: EHOSTUNREACH exists in errno.h
+#ifndef ECANCELED
+#define ECANCELED 125
+#endif
+// VERIFY IN QNX 8.0: ECANCELED exists in errno.h
+#ifndef EMLINK
+#define EMLINK 31
+#endif
+#ifndef ENOTEMPTY
+#define ENOTEMPTY 39
+#endif
+#ifndef EROFS
+#define EROFS 30
+#endif
+
+/* The fifteen checks. The value is the check's number in design-doc 11.2, so the enum order
+ * IS the processing order. Checks 3, 14 and 15 are judged elsewhere (tree and planner); they
+ * keep their numbers so every process names a refusal the same way. */
+typedef enum {
+    WFS_CHECK_NONE = 0,
+    WFS_CHECK_MODE = 1,
+    WFS_CHECK_EXISTENCE = 2,
+    WFS_CHECK_PERMISSION = 3,      /* wfs-tree */
+    WFS_CHECK_FRESHNESS = 4,
+    WFS_CHECK_AVAILABILITY = 5,
+    WFS_CHECK_RULES = 6,
+    WFS_CHECK_PAYLOAD = 7,
+    WFS_CHECK_GRASPABLE = 8,
+    WFS_CHECK_CLEAR = 9,
+    WFS_CHECK_CAPACITY = 10,
+    WFS_CHECK_LOAD = 11,
+    WFS_CHECK_FIT = 12,
+    WFS_CHECK_STABILITY = 13,
+    WFS_CHECK_REACH = 14,          /* wfs-plan */
+    WFS_CHECK_PATH = 15,           /* wfs-plan */
+    WFS_CHECK_COUNT = 16
+} wfs_check_e;
+
+/* Short names for the 16-byte check field of the judge reply, audit lines and events. */
+static inline const char *wfs_check_name(wfs_check_e c) {
+    static const char *const names[WFS_CHECK_COUNT] = {
+        "none", "mode", "existence", "permission", "freshness", "availability", "rules",
+        "payload", "graspable", "clear", "capacity", "load", "fit", "stability", "reach", "path"};
+    return ((unsigned)c < WFS_CHECK_COUNT) ? names[c] : "none";
+}
+
+/* The errno a check returns, filesystem-spec 8.1. Two checks have a second errno in specific
+ * situations; those are WFS_ERR_STOPPED and WFS_ERR_RULE_LIMIT below. */
+static inline int wfs_check_errno(wfs_check_e c) {
+    switch (c) {
+    case WFS_CHECK_MODE:         return EROFS;
+    case WFS_CHECK_EXISTENCE:    return ENOENT;
+    case WFS_CHECK_PERMISSION:   return EACCES;
+    case WFS_CHECK_FRESHNESS:    return ESTALE;
+    case WFS_CHECK_AVAILABILITY: return EBUSY;
+    case WFS_CHECK_RULES:        return EACCES;
+    case WFS_CHECK_PAYLOAD:      return EFBIG;
+    case WFS_CHECK_GRASPABLE:    return ERANGE;
+    case WFS_CHECK_CLEAR:        return ENOTEMPTY;
+    case WFS_CHECK_CAPACITY:     return ENOSPC;
+    case WFS_CHECK_LOAD:         return ENOSPC;
+    case WFS_CHECK_FIT:          return ENOSPC;
+    case WFS_CHECK_STABILITY:    return ENOSPC;
+    case WFS_CHECK_REACH:        return ERANGE;
+    case WFS_CHECK_PATH:         return EHOSTUNREACH;
+    default:                     return 0;
+    }
+}
+
+/* Emergency stop latched: the mode check returns this instead of EROFS (spec 8.1: ECANCELED
+ * is "world stopped"). A site `limit` rule that is exceeded returns ENOSPC from the load
+ * check, a `deny` or closed zone returns EACCES from the rules check (content.md 4.2). */
+#define WFS_ERR_STOPPED     ECANCELED
+#define WFS_ERR_RULE_LIMIT  ENOSPC
+
+/* Errno value to its symbolic name, for logs and for tests that must not compare raw numbers. */
+static inline const char *wfs_errno_name(int err) {
+    static const struct { int v; const char *n; } t[] = {
+        {0, "OK"}, {EPERM, "EPERM"}, {ENOENT, "ENOENT"}, {EIO, "EIO"}, {EACCES, "EACCES"},
+        {EBUSY, "EBUSY"}, {EEXIST, "EEXIST"}, {ENOTDIR, "ENOTDIR"}, {EINVAL, "EINVAL"},
+        {EFBIG, "EFBIG"}, {ENOSPC, "ENOSPC"}, {EROFS, "EROFS"}, {EMLINK, "EMLINK"},
+        {ERANGE, "ERANGE"}, {ENOTEMPTY, "ENOTEMPTY"}, {EHOSTUNREACH, "EHOSTUNREACH"},
+        {ESTALE, "ESTALE"}, {ECANCELED, "ECANCELED"}, {EAGAIN, "EAGAIN"}, {EINTR, "EINTR"}};
+    for (size_t i = 0; i < sizeof t / sizeof t[0]; i++) {
+        if (t[i].v == err) {
+            return t[i].n;
+        }
+    }
+    return "EUNKNOWN";
+}
+
+#endif /* WFS_ERRMAP_H */
