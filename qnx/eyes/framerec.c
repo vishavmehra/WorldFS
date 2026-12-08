@@ -78,12 +78,13 @@ int framerec_parse_header(const uint8_t *buf, size_t len, framerec_t *out) {
         h->cam_pose.q[i] = rd_f64(buf + OFF_POSE + 24 + 8 * i);
     }
 
+    const int has_depth = h->encoding == FRAMEREC_ENCODING;   /* else JPEG alone */
     int rc = FRAMEREC_OK;
     if (h->magic != WFS_FRAME_MAGIC) {
         rc = FRAMEREC_E_MAGIC;
     } else if (h->version != FRAMEREC_VERSION) {
         rc = FRAMEREC_E_VERSION;
-    } else if (h->encoding != FRAMEREC_ENCODING) {
+    } else if (h->encoding != FRAMEREC_ENCODING && h->encoding != FRAMEREC_ENCODING_JPEG) {
         rc = FRAMEREC_E_ENCODING;
     } else if (h->width != WFS_CAM_W || h->height != WFS_CAM_H) {
         rc = FRAMEREC_E_DIMS;
@@ -91,7 +92,7 @@ int framerec_parse_header(const uint8_t *buf, size_t len, framerec_t *out) {
         rc = FRAMEREC_E_TIME;
     } else if (h->color_len == 0 || h->color_len > FRAMEREC_MAX_JPEG_BYTES) {
         rc = FRAMEREC_E_COLOR_LEN;
-    } else if (h->depth_len != (uint32_t)h->width * h->height * 2u) {
+    } else if (h->depth_len != (has_depth ? (uint32_t)h->width * h->height * 2u : 0u)) {
         rc = FRAMEREC_E_DEPTH_LEN;
     } else if (!(h->fx > 0.0f) || !(h->fy > 0.0f) || !isfinite(h->fx) || !isfinite(h->fy) ||
                !isfinite(h->cx) || !isfinite(h->cy)) {
@@ -114,6 +115,7 @@ int framerec_parse_header(const uint8_t *buf, size_t len, framerec_t *out) {
     /* Both lengths are bounded above, so none of these sums can overflow. */
     out->jpeg_off = FRAMEREC_HDR_BYTES;
     out->jpeg_len = h->color_len;
+    out->has_depth = has_depth;
     out->depth_off = out->jpeg_off + out->jpeg_len;
     out->depth_len = h->depth_len;
     out->total_len = out->depth_off + out->depth_len;

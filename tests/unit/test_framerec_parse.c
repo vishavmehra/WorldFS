@@ -8,7 +8,8 @@
  *
  * Then: named corruptions of every header field with the exact code each must give, a sweep of
  * every header byte under three bit patterns, and lengths off by one. A second record is built
- * by an independent writer in this file, with values chosen to expose a wrong byte order. */
+ * by an independent writer in this file, with values chosen to expose a wrong byte order.
+ * The same checks run on a JPEG-only record (a real camera: encoding JPEG, depth_len 0). */
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -119,6 +120,7 @@ static void test_golden(void) {
     CHECK_EQ_INT((long long)r.depth_off, (long long)(HDR + g_jpeg_len));
     CHECK_EQ_INT((long long)r.depth_len, (long long)DEPTH);
     CHECK_EQ_INT((long long)r.total_len, (long long)g_rec_len);
+    CHECK_EQ_INT(r.has_depth, 1);
     CHECK(memcmp(g_rec + r.jpeg_off, g_jpeg, g_jpeg_len) == 0);
     CHECK_EQ_INT(g_rec[r.jpeg_off], 0xFF);             /* the JPEG starts with SOI */
     CHECK_EQ_INT(g_rec[r.jpeg_off + 1], 0xD8);
@@ -203,7 +205,32 @@ FIELD_CASE(ver_zero, put(h + O_VER, 0, 2), FRAMEREC_E_VERSION)
 FIELD_CASE(ver_two, put(h + O_VER, 2, 2), FRAMEREC_E_VERSION)
 FIELD_CASE(ver_swapped, put(h + O_VER, 0x0100, 2), FRAMEREC_E_VERSION)
 FIELD_CASE(enc_zero, put(h + O_ENC, 0, 2), FRAMEREC_E_ENCODING)
-FIELD_CASE(enc_jpeg_only, put(h + O_ENC, 1, 2), FRAMEREC_E_ENCODING)
+FIELD_CASE(enc_jpeg_only_with_depth_len, put(h + O_ENC, 1, 2), FRAMEREC_E_DEPTH_LEN)
+FIELD_CASE(enc_jpeg_only_ok, put(h + O_ENC, 1, 2); put(h + O_DL, 0, 4), FRAMEREC_OK)
+FIELD_CASE(enc_jpeg_only_dl_one, put(h + O_ENC, 1, 2); put(h + O_DL, 1, 4), FRAMEREC_E_DEPTH_LEN)
+FIELD_CASE(enc_jpeg_only_dl_half, put(h + O_ENC, 1, 2); put(h + O_DL, DEPTH / 2, 4),
+           FRAMEREC_E_DEPTH_LEN)
+FIELD_CASE(enc_jpeg_only_dl_full, put(h + O_ENC, 1, 2); put(h + O_DL, DEPTH, 4),
+           FRAMEREC_E_DEPTH_LEN)
+FIELD_CASE(enc_jpeg_only_dl_huge, put(h + O_ENC, 1, 2); put(h + O_DL, 0xFFFFFFFFu, 4),
+           FRAMEREC_E_DEPTH_LEN)
+FIELD_CASE(enc_jpeg_only_cl_zero, put(h + O_ENC, 1, 2); put(h + O_DL, 0, 4); put(h + O_CL, 0, 4),
+           FRAMEREC_E_COLOR_LEN)
+FIELD_CASE(enc_jpeg_only_cl_over,
+           put(h + O_ENC, 1, 2); put(h + O_DL, 0, 4);
+           put(h + O_CL, FRAMEREC_MAX_JPEG_BYTES + 1, 4), FRAMEREC_E_COLOR_LEN)
+FIELD_CASE(enc_jpeg_only_magic, put(h + O_ENC, 1, 2); put(h + O_DL, 0, 4); put(h + O_MAGIC, 0, 4),
+           FRAMEREC_E_MAGIC)
+FIELD_CASE(enc_jpeg_only_w, put(h + O_ENC, 1, 2); put(h + O_DL, 0, 4); put(h + O_W, 320, 2),
+           FRAMEREC_E_DIMS)
+FIELD_CASE(enc_jpeg_only_fx_nan, put(h + O_ENC, 1, 2); put(h + O_DL, 0, 4); putf(h + O_FX, NAN),
+           FRAMEREC_E_FLOAT)
+FIELD_CASE(enc_depth_only, put(h + O_ENC, 4, 2), FRAMEREC_E_ENCODING)
+FIELD_CASE(enc_png_only, put(h + O_ENC, 2, 2), FRAMEREC_E_ENCODING)
+FIELD_CASE(enc_jpeg_high_bit, put(h + O_ENC, 0x8001, 2); put(h + O_DL, 0, 4), FRAMEREC_E_ENCODING)
+FIELD_CASE(enc_jpeg_bit8, put(h + O_ENC, 0x0101, 2); put(h + O_DL, 0, 4), FRAMEREC_E_ENCODING)
+FIELD_CASE(enc_jpeg_png, put(h + O_ENC, 3, 2); put(h + O_DL, 0, 4), FRAMEREC_E_ENCODING)
+FIELD_CASE(enc_zero_dl_zero, put(h + O_ENC, 0, 2); put(h + O_DL, 0, 4), FRAMEREC_E_ENCODING)
 FIELD_CASE(enc_png_depth, put(h + O_ENC, 3, 2), FRAMEREC_E_ENCODING)
 FIELD_CASE(enc_both_depths, put(h + O_ENC, 7, 2), FRAMEREC_E_ENCODING)
 FIELD_CASE(enc_high_bit, put(h + O_ENC, 0x8005, 2), FRAMEREC_E_ENCODING)
@@ -254,7 +281,13 @@ FIELD_CASE(q3_neg_inf, putd(h + O_Q + 24, -INFINITY), FRAMEREC_E_FLOAT)
 static void test_named_fields(void) {
     t_magic_zero(); t_magic_swapped(); t_magic_bit();
     t_ver_zero(); t_ver_two(); t_ver_swapped();
-    t_enc_zero(); t_enc_jpeg_only(); t_enc_png_depth(); t_enc_both_depths(); t_enc_high_bit();
+    t_enc_zero(); t_enc_png_depth(); t_enc_both_depths(); t_enc_high_bit();
+    t_enc_depth_only(); t_enc_png_only(); t_enc_jpeg_high_bit(); t_enc_jpeg_bit8();
+    t_enc_jpeg_png(); t_enc_zero_dl_zero();
+    t_enc_jpeg_only_with_depth_len(); t_enc_jpeg_only_ok(); t_enc_jpeg_only_dl_one();
+    t_enc_jpeg_only_dl_half(); t_enc_jpeg_only_dl_full(); t_enc_jpeg_only_dl_huge();
+    t_enc_jpeg_only_cl_zero(); t_enc_jpeg_only_cl_over(); t_enc_jpeg_only_magic();
+    t_enc_jpeg_only_w(); t_enc_jpeg_only_fx_nan();
     t_w_less(); t_w_more(); t_w_zero(); t_w_max(); t_w_swapped();
     t_h_less(); t_h_more(); t_h_zero(); t_h_max();
     t_seq_zero(); t_seq_max();
@@ -274,15 +307,19 @@ static int in_range(int i, int lo, int n) {
     return i >= lo && i < lo + n;
 }
 
+static unsigned enc_of(const uint8_t *h) {
+    return (unsigned)h[O_ENC] | ((unsigned)h[O_ENC + 1] << 8);
+}
+
 /* The sweep cannot know the exact code for a float field after a bit flip, so it asserts what is
  * certain: fields with a single valid value must give their code; anything that parses must be
- * self-consistent; nothing may give a code outside the list. */
-static void test_byte_sweep(void) {
+ * self-consistent; nothing may give a code outside the list. rec is a whole valid record. */
+static void sweep(const uint8_t *rec, size_t rec_len) {
     static const uint8_t flips[3] = {0x01, 0x80, 0xFF};
     int ok_total = 0, bad_total = 0;
     for (int i = 0; i < (int)HDR; i++) {
         for (int f = 0; f < 3; f++) {
-            memcpy(g_mut, g_rec, g_rec_len);
+            memcpy(g_mut, rec, rec_len);
             g_mut[i] ^= flips[f];
             framerec_t r;
             const int rc = framerec_parse_header(g_mut, HDR, &r);
@@ -290,7 +327,11 @@ static void test_byte_sweep(void) {
             int want = 1;                       /* 1: no fixed expectation */
             if (in_range(i, O_MAGIC, 4)) want = FRAMEREC_E_MAGIC;
             if (in_range(i, O_VER, 2)) want = FRAMEREC_E_VERSION;
-            if (in_range(i, O_ENC, 2)) want = FRAMEREC_E_ENCODING;
+            if (in_range(i, O_ENC, 2)) {        /* the other valid encoding fails on depth_len */
+                const unsigned e = enc_of(g_mut);
+                want = (e == WFS_FRAME_ENC_JPEG || e == FRAMEREC_ENCODING) ? FRAMEREC_E_DEPTH_LEN
+                                                                           : FRAMEREC_E_ENCODING;
+            }
             if (in_range(i, O_W, 4)) want = FRAMEREC_E_DIMS;
             if (in_range(i, O_DL, 4)) want = FRAMEREC_E_DEPTH_LEN;
             if (in_range(i, O_SEQ, 4)) want = FRAMEREC_OK;
@@ -299,14 +340,16 @@ static void test_byte_sweep(void) {
             }
             if (rc == FRAMEREC_OK) {
                 ok_total++;
+                const int depth = enc_of(g_mut) == FRAMEREC_ENCODING;
+                CHECK_EQ_INT(r.has_depth, depth);
                 CHECK_EQ_INT((long long)r.total_len,
                               (long long)(HDR + r.hdr.color_len + r.hdr.depth_len));
                 CHECK(r.hdr.color_len >= 1 && r.hdr.color_len <= FRAMEREC_MAX_JPEG_BYTES);
-                CHECK_EQ_INT(r.hdr.depth_len, 640u * 480u * 2u);
+                CHECK_EQ_INT(r.hdr.depth_len, depth ? 640u * 480u * 2u : 0u);
                 CHECK(r.hdr.t_ns <= FRAMEREC_T_NS_MAX);
                 CHECK(isfinite(r.hdr.fx) && r.hdr.fx > 0 && isfinite(r.hdr.fy) && r.hdr.fy > 0);
                 /* With the sections still in place, a changed length can never parse. */
-                const int full = framerec_parse(g_mut, g_rec_len, &r);
+                const int full = framerec_parse(g_mut, rec_len, &r);
                 CHECK(full == FRAMEREC_OK || full == FRAMEREC_E_SHORT ||
                       full == FRAMEREC_E_TRAILING);
                 CHECK((full == FRAMEREC_OK) == (r.hdr.color_len == g_jpeg_len));
@@ -318,6 +361,68 @@ static void test_byte_sweep(void) {
     CHECK(ok_total > 0 && bad_total > 0);
 }
 
+/* ---- A JPEG-only record: what a real camera sends -------------------------------------------- */
+
+static uint8_t g_jrec[HDR + MAXJ];
+static size_t g_jrec_len;
+
+static void make_jpeg_only(void) {
+    memcpy(g_jrec, g_rec, HDR);
+    put(g_jrec + O_ENC, WFS_FRAME_ENC_JPEG, 2);
+    put(g_jrec + O_DL, 0, 4);
+    memcpy(g_jrec + HDR, g_jpeg, g_jpeg_len);
+    g_jrec_len = HDR + g_jpeg_len;
+}
+
+static void test_jpeg_only(void) {
+    framerec_t r;
+    CHECK_EQ_INT(framerec_parse(g_jrec, g_jrec_len, &r), FRAMEREC_OK);
+    CHECK_EQ_INT(r.has_depth, 0);
+    CHECK_EQ_INT(r.hdr.encoding, WFS_FRAME_ENC_JPEG);
+    CHECK_EQ_INT(r.hdr.depth_len, 0);
+    CHECK_EQ_INT((long long)r.jpeg_off, (long long)HDR);
+    CHECK_EQ_INT((long long)r.jpeg_len, (long long)g_jpeg_len);
+    CHECK_EQ_INT((long long)r.depth_off, (long long)g_jrec_len);   /* the end of the JPEG */
+    CHECK_EQ_INT((long long)r.depth_len, 0);
+    CHECK_EQ_INT((long long)r.total_len, (long long)g_jrec_len);
+    CHECK_EQ_INT(r.hdr.seq, JC_REC_SEQ);               /* the other fields are read the same */
+    CHECK_NEAR(r.hdr.fx, JC_REC_FX, 0.0);
+    CHECK_NEAR(r.hdr.cam_pose.q[3], JC_REC_Q[3], 0.0);
+    CHECK_EQ_INT(g_jrec[r.jpeg_off], 0xFF);
+
+    /* Lengths off by one, in both directions, and a depth section that has no right to be there. */
+    CHECK_EQ_INT(framerec_parse(g_jrec, g_jrec_len - 1, &r), FRAMEREC_E_SHORT);
+    CHECK_EQ_INT(framerec_parse(g_jrec, g_jrec_len + 1, &r), FRAMEREC_E_TRAILING);
+    CHECK_EQ_INT(framerec_parse(g_jrec, g_jrec_len + (size_t)DEPTH, &r), FRAMEREC_E_TRAILING);
+    CHECK_EQ_INT(framerec_parse(g_jrec, HDR, &r), FRAMEREC_E_SHORT);
+    CHECK_EQ_INT(framerec_parse_header(g_jrec, HDR, &r), FRAMEREC_OK);
+    CHECK_EQ_INT((long long)r.total_len, (long long)g_jrec_len);
+    memcpy(g_mut, g_jrec, g_jrec_len);
+    put(g_mut + O_CL, g_jpeg_len + 1, 4);
+    CHECK_EQ_INT(framerec_parse(g_mut, g_jrec_len, &r), FRAMEREC_E_SHORT);
+    put(g_mut + O_CL, g_jpeg_len - 1, 4);
+    CHECK_EQ_INT(framerec_parse(g_mut, g_jrec_len, &r), FRAMEREC_E_TRAILING);
+    int all_short = 1;
+    for (size_t n = 0; n < HDR; n++) {
+        all_short &= framerec_parse(g_jrec, n, &r) == FRAMEREC_E_SHORT;
+    }
+    CHECK(all_short);
+
+    /* A failed parse leaves nothing behind: has_depth is zeroed with the rest. */
+    memcpy(g_mut, g_rec, g_rec_len);
+    CHECK_EQ_INT(framerec_parse(g_mut, g_rec_len, &r), FRAMEREC_OK);
+    CHECK_EQ_INT(r.has_depth, 1);
+    put(g_mut + O_MAGIC, 0, 4);
+    CHECK_EQ_INT(framerec_parse(g_mut, g_rec_len, &r), FRAMEREC_E_MAGIC);
+    CHECK_EQ_INT(r.has_depth, 0);
+
+    sweep(g_jrec, g_jrec_len);
+}
+
+static void test_byte_sweep(void) {
+    sweep(g_rec, g_rec_len);
+}
+
 int main(void) {
     make_golden();
     test_golden();
@@ -325,5 +430,7 @@ int main(void) {
     test_lengths();
     test_named_fields();
     test_byte_sweep();
+    make_jpeg_only();
+    test_jpeg_only();
     return UT_DONE();
 }
