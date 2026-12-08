@@ -14,9 +14,9 @@ if [ $# -ne 1 ] || [ ! -r "$1" ]; then
     exit 2
 fi
 
-# first_free CLASS: print "<name> <place>" of the first free part of the class on any shelf.
-# A part is named <class> or <class>.<n> (gear, gear.2, gear.3); the first is the first name in
-# sorted order.
+# first_free CLASS: print "<number> <name> <place>" of the first free part of the class on any shelf.
+# A part is named <class> or <class>.<n> (gear, gear.2, gear.3). The first is the lowest number,
+# with the bare name counting as 0, so gear comes before gear.2 and gear.2 before gear.10.
 first_free() {
     [ -n "$1" ] || return
     for place in "$ROOT"/shelf/*; do
@@ -25,26 +25,27 @@ first_free() {
             rest=${part##*/}
             rest=${rest#"$1"}
             case $rest in
-                "") ;;                          # gear
+                "") num=0 ;;                    # gear
                 . | .*[!0-9]*) continue ;;      # gear. or gear.x is some other part
-                .*) ;;                          # gear.2
+                .*) num=${rest#.} ;;            # gear.2
                 *) continue ;;                  # gearbox is some other class
             esac
-            echo "${part##*/} ${place##*/}"
+            echo "$num ${part##*/} ${place##*/}"
         done
-    done | LC_ALL=C sort | head -n 1
+    done | LC_ALL=C sort -n | head -n 1
 }
 
 failed=0
 while IFS=, read -r order class; do
     case $order in "" | order | "#"*) continue ;; esac    # blank line, header, comment
 
-    pick=$(first_free "$class")
+    pick=$(first_free "$class")      # "<number> <name> <place>"
     if [ -z "$pick" ]; then
         echo "$order $class: none left on the shelves"
         failed=1
         continue
     fi
+    pick=${pick#* }
     part=${pick% *}
     place=${pick#* }
 

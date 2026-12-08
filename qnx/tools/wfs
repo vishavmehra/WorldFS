@@ -233,6 +233,7 @@ w_rm() {
         w_refuse "$1 is not an object directory"
     fi
     if [ ! -d "$ROOT/bin" ]; then
+        # PLACEHOLDER: docs/content.md 4.2 has no reason for a missing bin; this sentence is mine.
         echo "checking    REFUSED   Read-only file system"
         echo "There is no bin in $ROOT. An object is discarded by moving it into bin."
         exit 1
