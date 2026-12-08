@@ -545,6 +545,45 @@ Section 6 (summary by day) gives the build story.
 
 **Bugs.** BUG-006 to BUG-028 · **Decisions.** D-101 to D-115
 
+## 2026-12-09 03:15 IST — Records batch 4b: config rows, event-name nits, L6 follow-ups, L11 gaps (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), second part of batch 4 |
+| Models | Opus: approved 6dfe882 · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | c67422a..bf6ff42 on lane/L10 (6 commits; the commit holding this entry follows) |
+| Tests | not run: documentation only. No code, no `tests/contracts` file was touched |
+
+**Goal.** Add the 44 constants of the config batch to config-thresholds, fix the nits found earlier, route the code follow-ups to L6, and check L11's ten conflicts for gaps.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/config-thresholds.md` | edit | One row for each of the 44 defines added by 9cdcd95 (sections 1, 3, 4, 6, 7, 9); new 9b (shared memory) and 9c (requested, not yet applied: `WFS_GID_OPERATOR` 100, `WFS_RULE_TEXT_LEN` 256, `WFS_PLANE_MIN_RAY_ANGLE_RAD` 0.05); the `WFS_LABEL_CONF_MIN` row and a note for D-110; change-log row; two event names | Config batch merged as d4726df |
+| `docs/content.md` | edit | `.class` example `gear`; names example `gear.2` | D-73, ruling of 2026-12-09 |
+| `docs/flow.md`, `docs/features.md`, `docs/testing.md`, `docs/design-doc.md` | edit | Event names in lower case (`appear`, `vanish`, `nudged`, `moved`, `low`, `short`, `refused`) | D-115 |
+| `docs/filesystem-spec.md` | edit | FS-54 and FS-55 (into-itself is judged first); OP-9 | L11 conflicts 5 and 6 |
+| `docs/bugs.md` | edit | BUG-029; BUG-028 and BUG-029 marked routed to L6 | `.class` serves the shape word |
+| `docs/handover.md` | edit | Next actions 12 and 13 (BUG-028, BUG-029) routed to L6 | Coordinator |
+| `MORNING.md` | edit | Main 3f7fe51 or later; py-test green (324 passed, 6 skipped, measured on host, reported by the coordinator) | Coordinator |
+
+**Filesystem-spec ids changed in this batch.** FS-54 (adds: a move into the object itself is judged first) and FS-55 (adds: also when the object is not a container; judged before FS-54). Section 8.1 is not changed.
+
+**L11's ten conflicts, checked.** 1 (FS-121), 2 (property formats), 3 (`refused`), 7 (FS-44), 8 (why sentences), 9 (ERANGE) and 10 (FS-117, D-97) are settled in 6dfe882 and earlier. 4 (views, D-96) was settled in batch 3 (FS-25, 29, 54, 62, 63, 89). 6 (FS-54 against FS-55) is settled here. 5 (FS-29 against the note under FS-62) is NOT settled: it is a real conflict about `rmdir` on an empty object, recorded as OP-9 and awaiting a ruling; `tests/fs/fs_dir.sh` follows FS-29.
+
+**Protected files touched.** none
+
+**Verified.** All 44 names added by 9cdcd95 appear in config-thresholds.md (checked by script against the commit's diff). `qnx/tree/props.c` was read: `.class` prints the shape word, and `tests/unit/test_tree_props.c` expects it (BUG-029). `qnx/referee/rules.c` line 404 on main still skips an uncertain class (the D-110 change is not in code yet).
+
+**Not verified.** Nothing was run. The 324 passed, 6 skipped py-test figure is the coordinator's; no result file for it exists in `results/host/`. Safe ranges and symptoms for the 44 rows are not measured and say so.
+
+**Left open.** BUG-028 and BUG-029 (L6). OP-7, OP-8 and OP-9 in the spec. config-thresholds 9c items wait for the batch pass. content.md "No grasp" has `EHOSTUNREACH`, which section 8.1 does not cover.
+
+**Docs updated.** the files above · **Docs that now need updating.** none known
+
+**Bugs.** BUG-029 · **Decisions.** none new
+
 ---
 
 # 6. Summary by day
