@@ -1,0 +1,309 @@
+// SOURCES: qnx/scene/names.c qnx/eyes/sanitize.c
+/* tests/unit/test_names_table.c -- the name table: technical-doc 3.5's own example, hostile and
+ * damaged text, eviction, and the save/load round trip through a file under build/. */
+#include <stdio.h>
+#include <string.h>
+
+#include "../../qnx/scene/names.h"
+#include "ut.h"
+
+/* technical-doc 3.5, word for word. */
+static const char EXAMPLE[] =
+    "# id  name       class     uid  gid  mode  user_named\n"
+    "17    gear       gear      1001 100  0664  0\n"
+    "18    gear.2     gear      1001 100  0664  0\n"
+    "23    solvent    bottle    1002 102  0660  1\n";
+
+static wfs_name_entry_t entry(uint32_t id, const char *name, const char *cls, uint32_t mode,
+                              int user) {
+    wfs_name_entry_t e;
+    memset(&e, 0, sizeof e);
+    e.id = id;
+    snprintf(e.name, sizeof e.name, "%s", name);
+    snprintf(e.cls, sizeof e.cls, "%s", cls);
+    e.uid = 1001;
+    e.gid = 100;
+    e.mode = mode;
+    e.user_named = (uint8_t)user;
+    return e;
+}
+
+static void test_parse_example(void) {
+    static wfs_name_table_t t;
+    int line = 0;
+
+    CHECK_EQ_INT(names_parse(&t, EXAMPLE, sizeof EXAMPLE - 1, &line), 3);
+    CHECK_EQ_INT(t.n, 3);
+    CHECK_EQ_INT(t.e[0].id, 17);
+    CHECK_STR_EQ(t.e[0].name, "gear");
+    CHECK_STR_EQ(t.e[0].cls, "gear");
+    CHECK_EQ_INT(t.e[0].uid, 1001);
+    CHECK_EQ_INT(t.e[0].gid, 100);
+    CHECK_EQ_INT(t.e[0].mode, 0664);
+    CHECK_EQ_INT(t.e[0].user_named, 0);
+    CHECK_STR_EQ(t.e[1].name, "gear.2");
+    CHECK_EQ_INT(t.e[2].id, 23);
+    CHECK_STR_EQ(t.e[2].name, "solvent");
+    CHECK_STR_EQ(t.e[2].cls, "bottle");
+    CHECK_EQ_INT(t.e[2].gid, 102);
+    CHECK_EQ_INT(t.e[2].mode, 0660);
+    CHECK_EQ_INT(t.e[2].user_named, 1);
+    CHECK(names_find(&t, 23) == &t.e[2]);
+    CHECK(names_find(&t, 24) == NULL);
+    CHECK(names_find(&t, 0) == NULL);
+}
+
+static void test_format_is_the_example(void) {
+    static wfs_name_table_t t;
+    char out[WFS_NAMES_FILE_MAX];
+
+    names_parse(&t, EXAMPLE, sizeof EXAMPLE - 1, NULL);
+    CHECK_EQ_INT(names_format(&t, out, sizeof out), (int)sizeof EXAMPLE - 1);
+    CHECK_STR_EQ(out, EXAMPLE);                       /* the same text back, byte for byte */
+    names_init(&t);
+    CHECK_EQ_INT(names_format(&t, out, sizeof out), 54);          /* just the header line */
+    CHECK_STR_EQ(out, "# id  name       class     uid  gid  mode  user_named\n");
+    CHECK_EQ_INT(names_parse(&t, out, strlen(out), NULL), 0);
+}
+
+static void test_parse_tolerances(void) {
+    static wfs_name_table_t t;
+    static const char text[] =
+        "\n"
+        "   # indented comment\n"
+        "\t17\tgear\tgear\t1001\t100\t0664\t0\r\n"       /* tabs and CRLF */
+        "\n"
+        "  18   gear.2   gear  1001  100  0664  1   \n"   /* extra blanks */
+        "19 x.1 a 0 0 0 0";                                /* no final newline; dots are allowed */
+    CHECK_EQ_INT(names_parse(&t, text, sizeof text - 1, NULL), 3);
+    CHECK_EQ_INT(t.e[1].user_named, 1);
+    CHECK_STR_EQ(t.e[2].name, "x.1");
+    CHECK_EQ_INT(t.e[2].mode, 0);
+    CHECK_EQ_INT(names_parse(&t, "", 0, NULL), 0);
+    CHECK_EQ_INT(names_parse(&t, NULL, 0, NULL), 0);
+}
+
+static void expect_bad(const char *text, int want_line) {
+    static wfs_name_table_t t;
+    int line = -1;
+    CHECK_EQ_INT(names_parse(&t, text, strlen(text), &line), NAMES_E_PARSE);
+    CHECK_EQ_INT(line, want_line);
+    CHECK_EQ_INT(t.n, 0);                              /* a damaged file is not half trusted */
+}
+
+static void test_parse_rejects_damage(void) {
+    expect_bad("17 gear gear 1001 100 0664\n", 1);                        /* six fields */
+    expect_bad("17 gear gear 1001 100 0664 0 extra\n", 1);                /* eight fields */
+    expect_bad("# ok\n17 gear gear 1001 100 0664 0\n18 gear gear x 100 0664 0\n", 3);
+    expect_bad("0 gear gear 1001 100 0664 0\n", 1);                       /* id 0 is no id */
+    expect_bad("17 gear gear 1001 100 0664 0\n17 gear2 gear 1001 100 0664 0\n", 2);   /* repeat */
+    expect_bad("17 gear gear 1001 100 0664 2\n", 1);                      /* user_named 0 or 1 */
+    expect_bad("17 gear gear 1001 100 0668 0\n", 1);                      /* not octal */
+    expect_bad("17 gear gear 1001 100 17777 0\n", 1);                     /* mode too big */
+    expect_bad("17 gear gear 1001 100 -1 0\n", 1);
+    expect_bad("17 gear gear 4294967296 100 0664 0\n", 1);                /* uid past 32 bits */
+    expect_bad("17 gear gear 1001 100 0664 +1\n", 1);
+    expect_bad("-17 gear gear 1001 100 0664 0\n", 1);
+    /* Names and classes that are not valid names are refused: no path can come from the file. */
+    expect_bad("17 ../x gear 1001 100 0664 0\n", 1);
+    expect_bad("17 .hidden gear 1001 100 0664 0\n", 1);
+    expect_bad("17 Gear gear 1001 100 0664 0\n", 1);
+    expect_bad("17 gear Gear 1001 100 0664 0\n", 1);
+    expect_bad("17 a;b gear 1001 100 0664 0\n", 1);
+    expect_bad("17 caf\xc3\xa9 gear 1001 100 0664 0\n", 1);
+    expect_bad("17 abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuv gear 1001 100 0664 0\n", 1);
+    expect_bad("17 gear abcdefghijklmnopqrstuvwxyzabcdefg 1001 100 0664 0\n", 1);   /* class 33 */
+}
+
+static void test_parse_rejects_big_input(void) {
+    static wfs_name_table_t t;
+    static char big[WFS_NAMES_FILE_MAX * 2];
+    int line = 0;
+
+    memset(big, 'a', sizeof big);
+    CHECK_EQ_INT(names_parse(&t, big, sizeof big, &line), NAMES_E_PARSE);   /* one 32 kB line */
+    memset(big, '\n', sizeof big);
+    CHECK_EQ_INT(names_parse(&t, big, sizeof big, &line), 0);               /* only blank lines */
+    {
+        static const char nul[] = "17 gear\0 gear 1001 100 0664 0\n";
+        CHECK_EQ_INT(names_parse(&t, nul, sizeof nul - 1, &line), NAMES_E_PARSE);
+    }
+    /* More lines than the table holds. */
+    size_t at = 0;
+    for (unsigned i = 1; i <= WFS_NAMES_MAX + 1 && at + 64 < sizeof big; i++) {
+        at += (size_t)snprintf(big + at, sizeof big - at, "%u n%u c 1 1 0664 0\n", i, i);
+    }
+    CHECK_EQ_INT(names_parse(&t, big, at, &line), NAMES_E_PARSE);
+    CHECK_EQ_INT(line, WFS_NAMES_MAX + 1);
+}
+
+static void test_set_find_evict(void) {
+    static wfs_name_table_t t;
+    char name[16];
+
+    names_init(&t);
+    wfs_name_entry_t e = entry(1, "gear", "gear", 0664, 0);
+    CHECK_EQ_INT(names_set(&t, &e), 0);
+    e = entry(1, "sprocket", "gear", 0600, 1);                 /* same id: replaced, not added */
+    CHECK_EQ_INT(names_set(&t, &e), 0);
+    CHECK_EQ_INT(t.n, 1);
+    CHECK_STR_EQ(names_find(&t, 1)->name, "sprocket");
+    CHECK_EQ_INT(names_find(&t, 1)->mode, 0600);
+    e = entry(0, "x", "gear", 0664, 0);
+    CHECK_EQ_INT(names_set(&t, &e), NAMES_E_PARSE);
+    e = entry(2, "Bad Name", "gear", 0664, 0);
+    CHECK_EQ_INT(names_set(&t, &e), NAMES_E_PARSE);
+    CHECK_EQ_INT(names_set(&t, NULL), NAMES_E_PARSE);
+    CHECK_EQ_INT(t.n, 1);
+
+    for (uint32_t i = 2; i <= WFS_NAMES_MAX; i++) {            /* fill: id 1 is user-named */
+        snprintf(name, sizeof name, "n%u", i);
+        e = entry(i, name, "c", 0664, 0);
+        CHECK_EQ_INT(names_set(&t, &e), 0);
+    }
+    CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
+    e = entry(1000, "newest", "c", 0664, 0);
+    CHECK_EQ_INT(names_set(&t, &e), 0);                        /* evicts the oldest non-user one */
+    CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
+    CHECK(names_find(&t, 1) != NULL);                          /* the user-named entry stays */
+    CHECK(names_find(&t, 2) == NULL);                          /* oldest ordinary one is gone */
+    CHECK(names_find(&t, 3) != NULL);
+    CHECK(names_find(&t, 1000) != NULL);
+
+    for (uint32_t i = 0; i < t.n; i++) {                       /* now everything is user-named */
+        t.e[i].user_named = 1;
+    }
+    e = entry(2000, "overflow", "c", 0664, 0);
+    CHECK_EQ_INT(names_set(&t, &e), NAMES_E_FULL);
+    CHECK(names_find(&t, 2000) == NULL);
+}
+
+static void test_format_buffers(void) {
+    static wfs_name_table_t t;
+    char small[64];
+
+    names_parse(&t, EXAMPLE, sizeof EXAMPLE - 1, NULL);
+    CHECK_EQ_INT(names_format(&t, small, sizeof small), -1);
+    CHECK_EQ_INT(names_format(&t, NULL, 100), -1);
+    CHECK_EQ_INT(names_format(NULL, small, sizeof small), -1);
+    CHECK_EQ_INT(names_format(&t, small, 0), -1);
+}
+
+/* A name of 47 characters fills its column: fields must still be told apart. */
+static void test_wide_fields_round_trip(void) {
+    static wfs_name_table_t a, b;
+    char text[WFS_NAMES_FILE_MAX];
+    char longname[WFS_NAME_LEN];
+    char longclass[WFS_CLASS_LEN];
+
+    memset(longname, 'n', sizeof longname - 1);
+    longname[sizeof longname - 1] = '\0';
+    memset(longclass, 'c', sizeof longclass - 1);
+    longclass[sizeof longclass - 1] = '\0';
+    names_init(&a);
+    wfs_name_entry_t e = entry(4000000000u, longname, longclass, 07777, 1);
+    e.uid = 4294967295u;
+    e.gid = 4294967295u;
+    CHECK_EQ_INT(names_set(&a, &e), 0);
+    CHECK(names_format(&a, text, sizeof text) > 0);
+    CHECK_EQ_INT(names_parse(&b, text, strlen(text), NULL), 1);
+    CHECK(memcmp(&a.e[0], &b.e[0], sizeof a.e[0]) == 0);
+}
+
+static void test_full_table_round_trip(void) {
+    static wfs_name_table_t a, b;
+    char text[WFS_NAMES_FILE_MAX];
+    char name[16];
+
+    names_init(&a);
+    for (uint32_t i = 1; i <= WFS_NAMES_MAX; i++) {
+        snprintf(name, sizeof name, "object-%u", i);
+        wfs_name_entry_t e = entry(i * 7, name, "part", 0664, (int)(i % 2));
+        e.uid = 1000 + i;
+        CHECK_EQ_INT(names_set(&a, &e), 0);
+    }
+    int len = names_format(&a, text, sizeof text);
+    CHECK(len > 0 && len < WFS_NAMES_FILE_MAX);     /* a full table fits the buffer */
+    CHECK_EQ_INT(names_parse(&b, text, (size_t)len, NULL), WFS_NAMES_MAX);
+    CHECK(memcmp(&a, &b, sizeof a) == 0);
+}
+
+#define FILE_PATH "build/host/test_names_table.txt"
+
+static void test_save_and_load(void) {
+    static wfs_name_table_t a, b;
+    int line = 0;
+    FILE *f;
+
+    remove(FILE_PATH);
+    remove(FILE_PATH ".tmp");
+    CHECK_EQ_INT(names_load(&b, FILE_PATH, &line), NAMES_NOFILE);     /* first run: no file */
+    CHECK_EQ_INT(b.n, 0);
+
+    names_parse(&a, EXAMPLE, sizeof EXAMPLE - 1, NULL);
+    CHECK_EQ_INT(names_save(&a, FILE_PATH), 0);
+    f = fopen(FILE_PATH ".tmp", "rb");                                /* the temp file is gone */
+    CHECK(f == NULL);
+    if (f != NULL) {
+        fclose(f);
+    }
+    CHECK_EQ_INT(names_load(&b, FILE_PATH, &line), 0);
+    CHECK(memcmp(&a, &b, sizeof a) == 0);
+
+    /* Save again over an existing file: the new table replaces the old. */
+    wfs_name_entry_t e = entry(99, "newcomer", "part", 0644, 1);
+    CHECK_EQ_INT(names_set(&a, &e), 0);
+    CHECK_EQ_INT(names_save(&a, FILE_PATH), 0);
+    CHECK_EQ_INT(names_load(&b, FILE_PATH, &line), 0);
+    CHECK_EQ_INT(b.n, 4);
+    CHECK_STR_EQ(names_find(&b, 99)->name, "newcomer");
+    CHECK(memcmp(&a, &b, sizeof a) == 0);
+
+    /* A damaged file: refused with a line number, table empty. */
+    f = fopen(FILE_PATH, "wb");
+    CHECK(f != NULL);
+    if (f != NULL) {
+        fputs("# id name\n17 ../evil gear 1 1 0664 0\n", f);
+        fclose(f);
+    }
+    CHECK_EQ_INT(names_load(&b, FILE_PATH, &line), NAMES_E_PARSE);
+    CHECK_EQ_INT(line, 2);
+    CHECK_EQ_INT(b.n, 0);
+
+    CHECK_EQ_INT(names_save(&a, "build/host/no_such_dir/names.txt"), NAMES_E_IO);
+    CHECK_EQ_INT(names_save(&a, NULL), NAMES_E_ARG);
+    CHECK_EQ_INT(names_load(&b, NULL, &line), NAMES_E_ARG);
+    remove(FILE_PATH);
+    remove(FILE_PATH ".tmp");
+}
+
+static void test_load_refuses_oversize_file(void) {
+    static wfs_name_table_t t;
+    static char junk[WFS_NAMES_FILE_MAX + 100];
+    FILE *f;
+
+    memset(junk, '\n', sizeof junk);
+    f = fopen(FILE_PATH, "wb");
+    CHECK(f != NULL);
+    if (f != NULL) {
+        fwrite(junk, 1, sizeof junk, f);
+        fclose(f);
+    }
+    CHECK_EQ_INT(names_load(&t, FILE_PATH, NULL), NAMES_E_ARG);
+    remove(FILE_PATH);
+}
+
+int main(void) {
+    test_parse_example();
+    test_format_is_the_example();
+    test_parse_tolerances();
+    test_parse_rejects_damage();
+    test_parse_rejects_big_input();
+    test_set_find_evict();
+    test_format_buffers();
+    test_wide_fields_round_trip();
+    test_full_table_round_trip();
+    test_save_and_load();
+    test_load_refuses_oversize_file();
+    return UT_DONE();
+}
