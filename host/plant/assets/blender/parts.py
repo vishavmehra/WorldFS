@@ -33,13 +33,16 @@ def gear(env):
 
 
 def bracket(env):
+    """A U channel: the planner grips every object across its bounding box, and a pinch across
+    a channel meets a wall on each side (an angle bracket would offer only one)."""
     w, d, ht, t = 0.04, 0.06, 0.05, 0.01
-    poly = [(-w / 2, -ht / 2), (w / 2, -ht / 2), (w / 2, -ht / 2 + t), (-w / 2 + t, -ht / 2 + t),
-            (-w / 2 + t, ht / 2), (-w / 2, ht / 2)]
+    poly = [(-w / 2, -ht / 2), (w / 2, -ht / 2), (w / 2, ht / 2), (w / 2 - t, ht / 2),
+            (w / 2 - t, -ht / 2 + t), (-w / 2 + t, -ht / 2 + t), (-w / 2 + t, ht / 2),
+            (-w / 2, ht / 2)]
     ob = g.prism(poly, -d / 2, d / 2, "bracket", axis="y")
     g.bevel_all(ob, 0.0008)
-    holes = [g.hole(0.0035, -0.03, -0.01, at=(0.007, y)) for y in (-0.018, 0.018)]
-    holes += [g.hole(0.0035, -0.03, 0.0, at=(y, 0.008), axis="x") for y in (-0.018, 0.018)]
+    holes = [g.hole(0.0035, -0.03, -0.01, at=(0.0, y)) for y in (-0.018, 0.018)]
+    holes += [g.hole(0.0035, -0.03, 0.03, at=(y, 0.008), axis="x") for y in (-0.018, 0.018)]
     g.cut(ob, holes)
     return {"bracket": (g.shade(ob), False)}
 

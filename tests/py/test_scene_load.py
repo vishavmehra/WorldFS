@@ -14,7 +14,7 @@ YAML = ROOT / "tests" / "scenes" / "demo.yaml"
 XML = ROOT / "data" / "demo_scene.xml"
 
 # demo.md 1.2: every object the demo names
-NAMED = ["gear", "gear.2", "bracket", "sensor-box", "oil-bottle", "vial", "solvent", "motor",
+NAMED = ["gear", "gear.2", "gear.3", "bracket", "sensor-box", "oil-bottle", "vial", "solvent", "motor",
          "ball-bearing", "apple"]
 PLACES = ["bench", "shelf_lower", "shelf_upper", "orders_1042", "orders_1043", "orders_1044",
           "inbox", "bin"]

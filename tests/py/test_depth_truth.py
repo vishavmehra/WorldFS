@@ -16,7 +16,7 @@ TOL_M = 0.005   # the brief: within 5 mm
 # (object, half sizes of its top face in x and y, height of the top above the object centre)
 TOPS = [("sensor-box", (0.025, 0.035), 0.02),   # box 5 x 7 x 4 cm
         ("oil-bottle", (0.02, 0.02), 0.05),     # cylinder, r 3 cm, 10 cm tall
-        ("gear.3", (0.02, 0.02), 0.01),         # cylinder in a tote, r 3 cm, 2 cm tall
+        ("gear.5", (0.02, 0.02), 0.01),         # cylinder in a tote, r 3 cm, 2 cm tall
         ("motor", (0.02, 0.025), 0.04)]         # box 10 x 8 x 8 cm
 
 
