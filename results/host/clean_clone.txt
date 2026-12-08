@@ -1,26 +1,18 @@
-clean-clone check  2026-12-09 01:18
-source : D:/Development/AI ML/WorldFS  (HEAD d810dc6, branch main)
-clone  : ~/AppData/Local/Temp/claude/s/420824918698/scratchpad/clone-20261209-011829
+clean-clone check  2026-12-09 02:36
+source : D:/Development/AI ML/WorldFS  (HEAD c4b5db0, branch main)
+clone  : ~/AppData/Local/Temp/claude/s/420824918698/scratchpad/clone-20261209-023618
 tools  : mingw32-make, git version 2.55.0.windows.3, python Python 3.12.10 (the source repo's venv)
 limit  : the model download is skipped above 200 MB
 ------------------------------------------------------------------------
-PASS  clone        10.9s  cloned d810dc6, 417 files
+PASS  clone        12.7s  cloned c4b5db0, 464 files
       model download: 34.8 MB (payload of the arm folder, uncompressed, from the GitHub API)
-PASS  models       15.2s  models: fetched franka_emika_panda into host/plant/models/menagerie (36M)
-PASS  test-host   835.9s  host-test: 70 passed, 0 failed
-FAIL  py-test     259.4s  make py-test failed
-        |     raise exceptions[0]
-        |   File "C:\Users\ASUS\AppData\Local\Programs\Python\Python312\Lib\socket.py", line 850, in create_connection
-        |     sock.connect(sa)
-        | ConnectionRefusedError: [WinError 10061] No connection could be made because the target machine actively refused it
-        | =========================== short test summary info ===========================
-        | FAILED tests/py/test_plant_realtime.py::test_frame_client_cannot_stall_the_state_replies[read]
-        | 1 failed, 119 passed in 239.24s (0:03:59)
-        | mingw32-make: *** [Makefile:61: py-test] Error 1
-PASS  demo-host    11.5s  GET /api/state 200 on port 54542 after 11.5s; keys: arm,banner,clock,connected,event,fake,frame,last_event,loop,mode,proce
-FAIL  demo-stop    11.1s  1 process(es) outlived demo_host.sh stop: 8976 bash;
+PASS  models       26.9s  models: fetched franka_emika_panda into host/plant/models/menagerie (36M)
+PASS  test-host   789.1s  host-test: 83 passed, 0 failed
+PASS  py-test     391.0s  244 passed, 6 skipped in 378.34s (0:06:18)
+PASS  demo-host    18.9s  GET /api/state 200 on port 59576 after 18.9s; keys: arm,banner,clock,connected,event,fake,frame,last_event,loop,mode,proce
+PASS  demo-stop    18.1s  stopped; port 59576 closed; 13 processes checked gone
 ------------------------------------------------------------------------
-Summary: 4 pass, 0 skip, 2 fail, 1144.3s in the steps
+Summary: 6 pass, 0 skip, 0 fail, 1256.9s in the steps
 Manual steps a judge needs on a machine like this one: 3
   1. create a Python venv: python -m venv .venv
   2. install the host dependencies: pip install -r host/requirements-dev.txt
@@ -28,5 +20,4 @@ Manual steps a judge needs on a machine like this one: 3
 Set by hand in this run: PYTHON (stands in for the two steps above; they are not run here)
 Not measured: venv creation and pip install (installing is not allowed here), the download
 on a slow link, any non-Windows host. The clone came from a local path, not from GitHub.
-clone folder, deleting now: ~/AppData/Local/Temp/claude/s/420824918698/scratchpad/clone-20261209-011829
-logs kept: ~/AppData/Local/Temp/claude/s/420824918698/scratchpad/clone-20261209-011829.logs
+clone folder, deleting now: ~/AppData/Local/Temp/claude/s/420824918698/scratchpad/clone-20261209-023618
