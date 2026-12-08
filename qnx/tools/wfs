@@ -1,0 +1,327 @@
+#!/bin/sh
+# wfs -- the command helper for the WorldFS workspace. See wfs(1) and docs/ui-design.md 2.
+#
+# Plain POSIX sh, written to run under the ksh that QNX uses as /bin/sh: no arrays, no [[ ]], no
+# local, no echo -e, no printf. Function names carry a w_ prefix so none can clash with a ksh alias.
+# VERIFY IN QNX 8.0: that /bin/sh there runs this file, and that `tail -n 0 -f` and `sleep` with a
+# whole number of seconds work on the files /world serves.
+#
+# Every path below comes from this one variable.
+ROOT=${WFS_ROOT:-/world}
+
+CTL=$ROOT/.wfs
+STATUS=$CTL/status
+MODE=$CTL/mode
+ESTOP=$CTL/estop
+WHY=$CTL/why
+PLAN=$CTL/plan
+EVENTS=$CTL/events
+TIMING=$CTL/timing
+
+# Where "wfs mv" keeps two scratch files while a move runs, and how long it waits after a failed
+# move for the events that move produced to arrive.
+TMPD=${TMPDIR:-/tmp}
+SETTLE_S=${WFS_SETTLE_S:-1}
+
+w_usage() {                          # w_usage TEXT: print "usage: TEXT" and leave with status 3
+    echo "usage: $1" >&2
+    exit 3
+}
+
+w_need_mount() {                     # status 4 when /world is not there
+    if [ -d "$CTL" ]; then return 0; fi
+    echo "wfs: WorldFS is not mounted at $ROOT" >&2
+    exit 4
+}
+
+w_rel() {                            # a path with or without the /world prefix, as a relative one
+    case $1 in
+        "$ROOT"/*) w_p=${1#"$ROOT"/} ;;
+        /*) w_p=${1#/} ;;
+        *) w_p=$1 ;;
+    esac
+    echo "$w_p"
+}
+
+w_why_line() {                       # the caller's last refusal, if there is one
+    if [ -s "$WHY" ]; then cat "$WHY"; fi
+}
+
+w_help() {
+    cat <<'EOF'
+usage: wfs <command> [args]
+  status                 one-screen summary
+  ls [place]             list objects with state and position
+  mv <object> <place>    move an object; waits until the camera confirms
+  rm <object>            discard an object: a move to the bin
+  plan <object> <place>  check a move without doing it
+  why                    reason for the last refusal
+  watch                  follow events
+  mode [observe|simulate|act]
+  stop | clear           emergency stop | release
+  timing                 control-loop lateness
+Paths may be given with or without the /world prefix.
+EOF
+}
+
+# w_errno TEXT: the errno name for a message such as "File too large", or the end of a whole mv
+# complaint. A shell cannot see errno, only the text the C library printed for it.
+# VERIFY IN QNX 8.0: the exact strerror() wording of each message. Where the BSD wording differs
+# from the Linux wording, both are listed.
+w_errno() {
+    case $* in
+        *"Operation not permitted") echo EPERM ;;
+        *"No such file or directory") echo ENOENT ;;
+        *"Input/output error" | *"I/O error") echo EIO ;;
+        *"Permission denied") echo EACCES ;;
+        *"Device or resource busy" | *"Device busy" | *"Resource busy") echo EBUSY ;;
+        *"File exists") echo EEXIST ;;
+        *"Not a directory") echo ENOTDIR ;;
+        *"Invalid argument") echo EINVAL ;;
+        *"File too large") echo EFBIG ;;
+        *"No space left on device") echo ENOSPC ;;
+        *"Read-only file system") echo EROFS ;;
+        *"Numerical result out of range" | *"Result too large") echo ERANGE ;;
+        *"Directory not empty") echo ENOTEMPTY ;;
+        *"Stale file handle" | *"Stale NFS file handle") echo ESTALE ;;
+        *"Operation canceled" | *"Operation cancelled") echo ECANCELED ;;
+        *"No route to host") echo EHOSTUNREACH ;;
+        *) echo "?"; return 1 ;;
+    esac
+}
+
+w_status() {
+    w_need_mount
+    if [ ! -r "$STATUS" ]; then
+        echo "wfs: cannot read $STATUS" >&2
+        exit 4
+    fi
+    w_first=$(sed -n '1p' "$STATUS")
+    case $w_first in
+        WorldFS*) cat "$STATUS" ;;                   # already the one-screen summary
+        *) sed -e '1s/^/WorldFS   /' -e 's/=/: /g' "$STATUS" ;;      # key=value lines
+    esac
+}
+
+w_ls() {
+    w_need_mount
+    w_where=$ROOT
+    if [ $# -ge 1 ]; then
+        w_rp=$(w_rel "$1")
+        w_where=$ROOT/$w_rp
+    fi
+    ls "$w_where"
+}
+
+w_why() {
+    w_need_mount
+    w_why_line
+}
+
+w_plan() {
+    if [ $# -ne 2 ]; then w_usage "wfs plan <object> <place>"; fi
+    w_need_mount
+    w_ps=$(w_rel "$1")
+    w_pd=$(w_rel "$2")
+    { echo "mv $w_ps $w_pd" > "$PLAN"; } 2>/dev/null || {
+        echo "wfs: the plan was refused" >&2
+        w_why_line
+        exit 1
+    }
+    cat "$PLAN"
+    if grep "^would be refused" "$PLAN" > /dev/null 2>&1; then exit 1; fi
+}
+
+# After a move that did not return 0, the events that arrived while it ran tell a refusal (nothing
+# moved) from a failure (the arm had started). w_events_say NAME FILE prints refused, left or
+# nothing. Event lines are: <time> <TYPE> <path> [detail]
+w_events_say() {
+    WFS_NAME=$1 awk '
+        function base(p,    n, a) { n = split(p, a, "/"); return a[n] }
+        $2 == "REFUSED" && base($3) == ENVIRON["WFS_NAME"] { refused = 1 }
+        $2 == "LEAVE" && (base($3) == ENVIRON["WFS_NAME"] || base($4) == ENVIRON["WFS_NAME"]) { left = 1 }
+        END { if (refused) print "refused"; else if (left) print "left" }
+    ' "$2"
+}
+
+w_mv() {
+    if [ $# -ne 2 ]; then w_usage "wfs mv <object> <place>"; fi
+    w_need_mount
+    w_s=$(w_rel "$1")
+    w_d=$(w_rel "$2")
+    w_d=${w_d%/}
+    w_name=${w_s##*/}
+    w_ev=$TMPD/wfs.$$.events
+    w_er=$TMPD/wfs.$$.err
+    w_tp=
+    trap 'kill $w_tp 2>/dev/null; rm -f "$w_ev" "$w_er"' EXIT
+    trap 'exit 130' INT TERM HUP
+    : > "$w_ev"
+
+    # Follow the events while the move runs; the tree blocks mv until the camera has confirmed.
+    tail -n 0 -f "$EVENTS" > "$w_ev" 2>/dev/null &
+    w_tp=$!
+    mv "$ROOT/$w_s" "$ROOT/$w_d" 2> "$w_er"
+    w_rc=$?
+
+    if [ "$w_rc" -eq 0 ]; then
+        echo "checking    ok"
+        echo "planning    ok"
+        echo "moving      ok"
+        echo "verifying   ok"
+        w_m=$(cat "$MODE" 2>/dev/null)
+        if [ "$w_m" = simulate ]; then
+            echo "done        $w_name would be in $w_d (simulate mode: nothing moved)"
+        elif [ -d "$ROOT/$w_d/$w_name" ]; then
+            echo "done        $w_name is in $w_d"
+        else
+            echo "done        $w_name is at $w_d"
+        fi
+        exit 0
+    fi
+
+    sleep "$SETTLE_S"
+    kill $w_tp 2>/dev/null
+    { wait $w_tp; } 2>/dev/null
+    w_msg=$(sed -n '$p' "$w_er")
+    w_text=${w_msg##*: }
+    w_en=$(w_errno "$w_text")
+    w_how=$(w_events_say "$w_name" "$w_ev")
+    case $w_how in
+        refused) w_stage=refused ;;
+        left) w_stage=failed ;;
+        *) if [ "$w_en" = EIO ]; then w_stage=failed; else w_stage=refused; fi ;;
+    esac
+    if [ -z "$w_text" ]; then w_text="the move did not complete"; fi
+    if [ "$w_stage" = refused ]; then
+        echo "checking    REFUSED   $w_text"
+        w_why_line
+        exit 1
+    fi
+    echo "checking    ok"
+    echo "planning    ok"
+    echo "moving      FAILED    $w_text"
+    w_why_line
+    exit 2
+}
+
+# w_refuse TEXT: wfs rm turns this one away, before anything is asked of the tree.
+w_refuse() {
+    echo "wfs: rm: $1" >&2
+    exit 1
+}
+
+# wfs rm OBJECT discards one object, which FS-59 defines as a move to the bin: this checks that the
+# argument could be an object, then it is "wfs mv OBJECT bin" and its status and reason stand.
+# One object per call: no -r, no pattern. An object is a directory that holds a .class property
+# (docs/filesystem-spec.md 5.2); a place, a property file or a control file does not.
+w_rm() {
+    if [ $# -ne 1 ]; then w_usage "wfs rm <object>"; fi
+    case $1 in
+        -*) w_usage "wfs rm <object>" ;;
+    esac
+    w_need_mount
+    case $1 in
+        *[*?[]*) w_refuse "$1: no patterns, name one object" ;;
+        /*) case $1 in "$ROOT"/*) ;; *) w_refuse "$1 is not under $ROOT" ;; esac ;;
+    esac
+    w_o=$(w_rel "$1")
+    case /$w_o/ in
+        */../*) w_refuse "$1 is not under $ROOT" ;;
+    esac
+    if [ ! -d "$ROOT/$w_o" ] || [ ! -f "$ROOT/$w_o/.class" ]; then
+        w_refuse "$1 is not an object directory"
+    fi
+    if [ ! -d "$ROOT/bin" ]; then
+        echo "checking    REFUSED   Read-only file system"
+        echo "There is no bin in $ROOT. An object is discarded by moving it into bin."
+        exit 1
+    fi
+    w_mv "$w_o" bin
+}
+
+w_mode() {
+    w_need_mount
+    w_was=$(cat "$MODE" 2>/dev/null)
+    if [ $# -eq 0 ]; then
+        echo "mode: $w_was"
+        return 0
+    fi
+    case $1 in
+        observe | simulate | act) ;;
+        *) w_usage "wfs mode [observe|simulate|act]" ;;
+    esac
+    { echo "$1" > "$MODE"; } 2>/dev/null
+    w_now=$(cat "$MODE" 2>/dev/null)
+    if [ "$w_now" = "$1" ]; then
+        echo "mode: $1 (was $w_was)"
+        return 0
+    fi
+    echo "wfs: the mode was not changed (it is $w_now)" >&2
+    w_why_line
+    exit 1
+}
+
+w_stopcmd() {
+    w_need_mount
+    { echo 1 > "$ESTOP"; } 2>/dev/null
+    w_e=$(cat "$ESTOP" 2>/dev/null)
+    if [ "$w_e" = 1 ]; then
+        echo "stopped. Nothing will move until: wfs clear"
+        return 0
+    fi
+    echo "wfs: the stop was NOT set: $ESTOP did not take the write" >&2
+    exit 1
+}
+
+w_clear() {
+    w_need_mount
+    { echo 0 > "$ESTOP"; } 2>/dev/null
+    w_e=$(cat "$ESTOP" 2>/dev/null)
+    if [ "$w_e" = 0 ]; then
+        echo "cleared."
+        return 0
+    fi
+    echo "wfs: the stop is still set; only an operator can release it" >&2
+    w_why_line
+    exit 1
+}
+
+w_timing() {
+    w_need_mount
+    cat "$TIMING"
+}
+
+w_watch() {
+    w_need_mount
+    exec tail -f "$EVENTS"
+}
+
+if [ $# -eq 0 ]; then
+    w_help >&2
+    exit 3
+fi
+w_cmd=$1
+shift
+case $w_cmd in
+    status) w_status ;;
+    ls) w_ls "$@" ;;
+    mv) w_mv "$@" ;;
+    rm) w_rm "$@" ;;
+    plan) w_plan "$@" ;;
+    why) w_why ;;
+    watch) w_watch ;;
+    mode) w_mode "$@" ;;
+    stop) w_stopcmd ;;
+    clear) w_clear ;;
+    timing) w_timing ;;
+    errno)
+        if [ $# -eq 0 ]; then w_usage "wfs errno <message>"; fi
+        w_errno "$@"
+        ;;
+    help | -h | --help) w_help ;;
+    *)
+        echo "wfs: unknown command '$w_cmd'. Try: wfs help" >&2
+        exit 3
+        ;;
+esac
