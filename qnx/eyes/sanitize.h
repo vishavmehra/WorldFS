@@ -14,9 +14,10 @@
 #include "config.h"
 #include "shm.h"
 
-/* Joins a base name and its number: gear, gear-2, gear-3. FS-7 writes ".2" for this; the lane
- * brief says "-N". One macro so the choice is a one-character edit. */
-#define WFS_NAME_SUFFIX_SEP '-'
+/* Joins a base name and its number: gear, gear.2, gear.3 (FS-7: the second and later objects of
+ * a class get .2, .3). sanitize_label never emits '.', so a numbered name cannot equal the
+ * base name of another label. */
+#define WFS_NAME_SUFFIX_SEP '.'
 
 /* A suffix is the separator plus at most 10 digits. The base is at most WFS_LABEL_MAX, so a
  * numbered name always fits and never needs truncating. */
@@ -36,7 +37,7 @@ int sanitize_name_ok(const char *name, size_t max_len);
 int sanitize_is_reserved(const char *name);
 
 /* Label to a unique, valid name. Falls back to cls (sanitised), then to "unknown". Appends
- * -2, -3 ... until the name differs from every string in existing[] (NULL entries are
+ * .2, .3 ... until the name differs from every string in existing[] (NULL entries are
  * ignored) and from the reserved names. out holds WFS_NAME_LEN bytes.
  * Returns 0, or -1 if out is NULL. Otherwise out always holds a valid, unique name. */
 int sanitize_make_name(const char *label, size_t label_len, const char *cls,

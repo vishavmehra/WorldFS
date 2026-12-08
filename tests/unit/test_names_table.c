@@ -11,7 +11,7 @@
 static const char EXAMPLE[] =
     "# id  name       class     uid  gid  mode  user_named\n"
     "17    gear       gear      1001 100  0664  0\n"
-    "18    gear-2     gear      1001 100  0664  0\n"
+    "18    gear.2     gear      1001 100  0664  0\n"
     "23    solvent    bottle    1002 102  0660  1\n";
 
 static wfs_name_entry_t entry(uint32_t id, const char *name, const char *cls, uint32_t mode,
@@ -41,7 +41,7 @@ static void test_parse_example(void) {
     CHECK_EQ_INT(t.e[0].gid, 100);
     CHECK_EQ_INT(t.e[0].mode, 0664);
     CHECK_EQ_INT(t.e[0].user_named, 0);
-    CHECK_STR_EQ(t.e[1].name, "gear-2");
+    CHECK_STR_EQ(t.e[1].name, "gear.2");
     CHECK_EQ_INT(t.e[2].id, 23);
     CHECK_STR_EQ(t.e[2].name, "solvent");
     CHECK_STR_EQ(t.e[2].cls, "bottle");
@@ -73,7 +73,7 @@ static void test_parse_tolerances(void) {
         "   # indented comment\n"
         "\t17\tgear\tgear\t1001\t100\t0664\t0\r\n"       /* tabs and CRLF */
         "\n"
-        "  18   gear-2   gear  1001  100  0664  1   \n"   /* extra blanks */
+        "  18   gear.2   gear  1001  100  0664  1   \n"   /* extra blanks */
         "19 x.1 a 0 0 0 0";                                /* no final newline; dots are allowed */
     CHECK_EQ_INT(names_parse(&t, text, sizeof text - 1, NULL), 3);
     CHECK_EQ_INT(t.e[1].user_named, 1);

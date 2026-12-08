@@ -53,13 +53,16 @@ static void test_ordinary_labels(void) {
 
 static void test_second_and_later(void) {
     const char *have[] = { "gear" };
-    const char *have2[] = { "gear", "gear-2" };
+    const char *have2[] = { "gear", "gear.2" };
     char out[WFS_NAME_LEN];
 
     sanitize_make_name("gear", 4, NULL, have, 1, out);
-    CHECK_STR_EQ(out, "gear-2");                 /* FS-7 writes this as gear.2; see sanitize.h */
+    CHECK_STR_EQ(out, "gear.2");                 /* FS-7 */
     sanitize_make_name("gear", 4, NULL, have2, 2, out);
-    CHECK_STR_EQ(out, "gear-3");
+    CHECK_STR_EQ(out, "gear.3");
+    /* A label that already reads "gear 2" is "gear-2": it never collides with the number. */
+    sanitize_make_name("gear 2", 6, NULL, have2, 2, out);
+    CHECK_STR_EQ(out, "gear-2");
 }
 
 static void test_label_cap(void) {

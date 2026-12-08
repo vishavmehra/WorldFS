@@ -183,9 +183,9 @@ int names_format(const wfs_name_table_t *t, char *buf, size_t n) {
     memcpy(buf, HEADER, used + 1);
     for (uint32_t i = 0; i < t->n; i++) {
         const wfs_name_entry_t *e = &t->e[i];
-        int k = snprintf(buf + used, n - used, "%-5u %-10s %-9s %-4u %-4u %04o  %d\n", (unsigned)e->id,
-                         e->name, e->cls, (unsigned)e->uid, (unsigned)e->gid, (unsigned)e->mode,
-                         e->user_named);
+        int k = snprintf(buf + used, n - used, "%-5u %-10s %-9s %-4u %-4u %04o  %d\n",
+                         (unsigned)e->id, e->name, e->cls, (unsigned)e->uid, (unsigned)e->gid,
+                         (unsigned)e->mode, e->user_named);
         if (k < 0 || (size_t)k >= n - used) {
             buf[0] = '\0';
             return -1;

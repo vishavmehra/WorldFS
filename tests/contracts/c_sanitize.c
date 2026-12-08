@@ -172,9 +172,9 @@ static void test_reserved_and_fallbacks(void) {
     char out[WFS_NAME_LEN];
 
     sanitize_make_name("by-class", 8, "gear", NULL, 0, out);
-    CHECK_STR_EQ(out, "by-class-2");
+    CHECK_STR_EQ(out, "by-class.2");
     sanitize_make_name("BY-COLOR", 8, "gear", NULL, 0, out);
-    CHECK_STR_EQ(out, "by-color-2");
+    CHECK_STR_EQ(out, "by-color.2");
     sanitize_make_name("..", 2, "gear", NULL, 0, out);
     CHECK_STR_EQ(out, "gear");
     sanitize_make_name("..", 2, "..", NULL, 0, out);
@@ -198,10 +198,10 @@ static void test_collisions(void) {
         n++;
     }
     CHECK_STR_EQ(names[0], "gear");
-    CHECK_STR_EQ(names[1], "gear-2");
-    CHECK_STR_EQ(names[2], "gear-3");
+    CHECK_STR_EQ(names[1], "gear.2");
+    CHECK_STR_EQ(names[2], "gear.3");
     CHECK_STR_EQ(names[8], "g-e-a-r");            /* G.e.a.r keeps its shape: a different name */
-    CHECK_STR_EQ(names[9], "gear-9");
+    CHECK_STR_EQ(names[9], "gear.9");
     for (size_t i = 0; i < n; i++) {
         CHECK(pattern_ok(names[i]));
         for (size_t j = i + 1; j < n; j++) {
@@ -212,12 +212,12 @@ static void test_collisions(void) {
 
 /* A numbered name that is already taken is skipped, and a label at the limit still fits. */
 static void test_suffix_skips_taken_and_fits(void) {
-    const char *list[] = { "gear", "gear-2", "gear-4", NULL };
+    const char *list[] = { "gear", "gear.2", "gear.4", NULL };
     char out[WFS_NAME_LEN];
     char longlab[2 * WFS_LABEL_MAX];
 
     sanitize_make_name("gear", 4, NULL, list, 4, out);
-    CHECK_STR_EQ(out, "gear-3");
+    CHECK_STR_EQ(out, "gear.3");
     memset(longlab, 'q', sizeof longlab);
     char first[WFS_NAME_LEN], second[WFS_NAME_LEN];
     const char *one[1];
@@ -243,7 +243,7 @@ static void test_many_same_label(void) {
             CHECK(strcmp(names[i], names[j]) != 0);
         }
     }
-    CHECK_STR_EQ(names[199], "gear-200");
+    CHECK_STR_EQ(names[199], "gear.200");
 }
 
 /* Fixed-seed fuzz: random bytes, random lengths, one growing list of existing names. */
