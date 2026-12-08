@@ -1,45 +1,20 @@
-/* WorldFS dashboard page. Display only: it reads /api/state and /api/frame.jpg and sends
-   nothing else. Every string from the server goes in with textContent, never as markup:
-   object names come from vision-model labels. No framework, no build step. */
+/* WorldFS dashboard page: the tree, the camera view, the banner, the header and the last event.
+   Display only: it reads /api/state and /api/frame.jpg and sends nothing else. Every string from
+   the server goes in with textContent, never as markup: object names come from vision-model
+   labels. Shared parts (lights, loop numbers, trace) are in common.js. */
 "use strict";
 (function () {
-  var POLL_MS = 500;      // state, 2 Hz
-  var FRAME_MS = 80;      // camera image, about 12 fps
-  var q = location.search;      // ?t=17 freezes the fake stream at second 17 (fake mode only)
-  var WORD = { healthy: "ok", restarting: "restarting", starting: "starting", degraded: "degraded",
-               dead: "dead", absent: "absent", unknown: "unknown" };
-  var PROCS = ["tree", "referee", "plan", "ctrl", "armdrv", "safety", "scene", "eyes", "ask"];
+  var $ = WFS.$, make = WFS.make, text = WFS.text;
+  var FADE_MS = 150;                  // ui-design 4.4: a row fades out, then in at its new place
+  var FRAME_MS = 80;                  // camera image, about 12 fps
+  var calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  function $(id) { return document.getElementById(id); }
-  function text(el, s) { if (el.textContent !== s) { el.textContent = s; } }
-  function make(tag, cls, s) {
-    var el = document.createElement(tag);
-    if (cls) { el.className = cls; }
-    if (s !== undefined) { el.textContent = s; }
-    return el;
+  // ---- tree: rebuilt only when the set of rows changes -------------------------------------
+  var sig = "", known = {}, rowEls = {}, firstTree = true, leaving = 0, wanted = [];
+
+  function sigOf(rows) {
+    return rows.map(function (r) { return r.path + "|" + r.kind; }).join("\n");
   }
-
-  // ---- process lights: nine fixed rows, built once --------------------------------------
-  var lights = {};
-  PROCS.forEach(function (name) {
-    var li = make("li"), word = make("span", "word", "unknown");
-    li.append(make("span", "dot"), make("span", "name", name), word);
-    li.dataset.state = "unknown";
-    $("lights").append(li);
-    lights[name] = { li: li, word: word };
-  });
-
-  function renderLights(list) {
-    list.forEach(function (p) {
-      var l = lights[p.name];
-      if (!l) { return; }
-      l.li.dataset.state = WORD[p.state] ? p.state : "unknown";
-      text(l.word, WORD[p.state] || "unknown");
-    });
-  }
-
-  // ---- tree: rebuilt only when the set of rows changes -----------------------------------
-  var sig = "", known = {}, rowEls = {}, firstTree = true;
 
   function buildTree(rows) {
     var root = $("tree"), lists = { "": root }, parents = {}, seen = {};
@@ -50,37 +25,64 @@
       var host = lists[pp];
       if (!host && parents[pp]) {
         host = lists[pp] = make("ul");
+        host.setAttribute("role", "list");
         parents[pp].append(host);
       }
       if (!host) { return; }
       var li = make("li", r.kind), row = make("div", "row");
-      var mass = make("span", "mass"), state = make("span", "state");
+      var mass = make("span", "mass tk"), state = make("span", "state");
       row.append(make("span", "name", r.name), state, mass);
       li.append(row);
       if (!firstTree && !known[r.path]) { li.classList.add("enter"); }
       host.append(li);
       parents[r.path] = li;
-      rowEls[r.path] = { li: li, mass: mass, state: state, kind: r.kind };
+      rowEls[r.path] = { li: li, mass: mass, state: state };
       seen[r.path] = true;
     });
     known = seen;
     firstTree = false;
   }
 
-  function renderTree(rows) {
-    var s = rows.map(function (r) { return r.path + "|" + r.kind; }).join("\n");
-    if (s !== sig) { buildTree(rows); sig = s; }
+  function values(rows) {
     rows.forEach(function (r) {
       var e = rowEls[r.path];
       if (!e) { return; }
       text(e.mass, r.mass || "");
-      var st = r.state && r.state !== "visible" ? r.state : "";   // say only what is unusual
-      text(e.state, st);
+      text(e.state, r.state && r.state !== "visible" ? r.state : "");   // say only the unusual
       e.li.classList.toggle("moving", r.state === "moving" || r.state === "held");
     });
   }
 
-  // ---- header, banner, footer ----------------------------------------------------------
+  // Rows that vanish, outermost first: a place that goes takes its rows with it.
+  function goneRows(rows) {
+    var now = {};
+    rows.forEach(function (r) { now[r.path] = true; });
+    return Object.keys(known).filter(function (p) {
+      if (now[p]) { return false; }
+      var cut = p.lastIndexOf("/");
+      return cut < 0 || known[p.slice(0, cut)] === undefined || now[p.slice(0, cut)];
+    });
+  }
+
+  function settle(rows) {
+    var s = sigOf(rows);
+    if (s !== sig) { buildTree(rows); sig = s; }
+    values(rows);
+  }
+
+  function renderTree(rows) {
+    wanted = rows;
+    if (leaving) { return; }                    // the fade-out timer draws the latest rows
+    var gone = rows.length && sigOf(rows) !== sig && !firstTree ? goneRows(rows) : [];
+    if (gone.length && !calm.matches) {
+      gone.forEach(function (p) { if (rowEls[p]) { rowEls[p].li.classList.add("leave"); } });
+      leaving = setTimeout(function () { leaving = 0; settle(wanted); }, FADE_MS);
+      return;
+    }
+    settle(rows);
+  }
+
+  // ---- refusal banner ----------------------------------------------------------------------
   var bannerKey = "", bannerHide = 0;
 
   function renderBanner(b) {
@@ -96,66 +98,72 @@
       el.classList.add("show");
       // The server holds the sentence for hold_s; this only covers the page missing the end.
       bannerHide = setTimeout(function () { el.classList.remove("show"); },
-                              Math.max(0, (b.hold_s - b.age_s) * 1000) + POLL_MS);
+                              Math.max(0, (b.hold_s - b.age_s) * 1000) + WFS.POLL_MS);
     } else {
       el.classList.remove("show");
       bannerKey = "";
     }
   }
 
-  function render(s) {
-    var up = !!(s && s.connected);
-    var b = document.body.classList;
-    b.toggle("down", !up);
-    b.toggle("stopped", up && s.stop === "STOPPED");
-    b.toggle("stale", up && !!s.stale);
-    $("conn").hidden = up;
-    $("fake").hidden = !(s && s.fake);
-    $("fakenote").hidden = !(s && s.fake);
-    document.title = "WorldFS" + (s && s.fake ? " (FAKE DATA)" : "");
+  // ---- last event: time, result word, text -------------------------------------------------
+  var RESULT = /^(\S+)\s+(ok|refused|failed)\s+(.*)$/;
+
+  function renderLast(line) {
+    var m = RESULT.exec(line || "");
+    text($("last-time"), m ? m[1] : "");
+    text($("last-result"), m ? m[2] : "");
+    $("last-result").className = m ? m[2] : "";
+    text($("last-text"), m ? m[3] : line || "");
+  }
+
+  // ---- one poll ----------------------------------------------------------------------------
+  var frameAvail = false, frameN = 0;
+
+  function render(s, up) {
     if (s) { text($("clock"), s.clock || ""); }
     if (!up) {
-      ["mode", "stop", "scene", "arm", "loop", "last"].forEach(function (id) { text($(id), ""); });
-      $("cam").hidden = true;
-      $("nocam").hidden = true;
-      renderLights(PROCS.map(function (n) { return { name: n, state: "unknown" }; }));
+      ["mode", "stop", "scene", "arm", "view-state"].forEach(function (id) { text($(id), ""); });
+      ["kv-mode", "kv-stop", "arm", "view-state"].forEach(function (id) { $(id).hidden = true; });
+      renderLast("");
       renderTree([]);
       renderBanner(null);
       frameAvail = false;
+      noCamera(true, s);
       return;
     }
-    text($("mode"), "mode: " + (s.mode || "unknown"));
-    var st = $("stop");
-    text(st, "stop: " + (s.stop || "unknown"));
-    st.classList.toggle("stopped", s.stop === "STOPPED");
-    var sc = $("scene");
-    text(sc, s.stale ? "scene " + s.scene_age_s + " s old" : "");
-    sc.classList.toggle("stale", !!s.stale);
+    var stopped = s.stop === "STOPPED";
+    $("cam").alt = "Camera view of the bench and the arm" + (s.fake ? " (FAKE DATA)" : "");
+    $("kv-mode").hidden = $("kv-stop").hidden = false;
+    text($("mode"), s.mode || "unknown");
+    text($("stop"), s.stop || "unknown");
+    $("stop").classList.toggle("stopped", stopped);
+    text($("scene"), s.stale ? "scene " + s.scene_age_s + " s old" : "");
     text($("arm"), s.arm ? "arm: " + s.arm : "");
-    var lp = s.loop;
-    text($("loop"), lp ? "loop " + (lp.hz ? lp.hz + " Hz  " : "") +
-         (lp.worst_us != null ? "worst late " + lp.worst_us + " us  " : "") +
-         (lp.overruns != null ? "overruns " + lp.overruns : "") : "");
-    text($("last"), s.last_event || s.event || "");
-    renderLights(s.processes);
+    $("arm").hidden = !s.arm;
+    var vs = stopped ? "STOPPED" : s.stale ? "scene " + s.scene_age_s + " s old" : "";
+    text($("view-state"), vs);
+    $("view-state").hidden = !vs;
+    $("view-state").className = "chip" + (stopped ? " stopped" : s.stale ? " stale" : "");
+    renderLast(s.last_event || s.event);
     renderTree(s.tree);
     renderBanner(s.banner);
     frameAvail = !!(s.frame && s.frame.available);
-    $("nocam").hidden = frameAvail;
+    noCamera(!frameAvail, s);
   }
 
-  function poll() {
-    fetch("api/state" + q, { cache: "no-store" })
-      .then(function (r) { return r.json(); })
-      .then(render, function () { render(null); })
-      .then(function () { setTimeout(poll, POLL_MS); });
+  function noCamera(on, s) {
+    $("nocam").hidden = !on;
+    $("view").classList.toggle("nolink", on);
+    if (on) {
+      $("cam").hidden = true;
+      text($("nocam-hint"), s && s.fake ? "fake mode: no rendered frames installed yet"
+                                         : "no frames received from the plant");
+    }
   }
 
   // ---- camera image: swap in each new frame once it has loaded -----------------------------
-  var frameAvail = false, frameN = 0;
-
   function nextFrame() {
-    if (!frameAvail) { setTimeout(nextFrame, POLL_MS); return; }
+    if (!frameAvail) { setTimeout(nextFrame, WFS.POLL_MS); return; }
     var im = new Image();
     im.onload = function () {
       var old = $("cam");
@@ -164,10 +172,11 @@
       old.replaceWith(im);
       setTimeout(nextFrame, FRAME_MS);
     };
-    im.onerror = function () { $("cam").hidden = true; setTimeout(nextFrame, POLL_MS); };
+    im.onerror = function () { $("cam").hidden = true; setTimeout(nextFrame, WFS.POLL_MS); };
+    var q = WFS.query;
     im.src = "api/frame.jpg" + (q ? q + "&" : "?") + "n=" + (++frameN);
   }
 
-  poll();
+  WFS.start(render);
   nextFrame();
 })();
