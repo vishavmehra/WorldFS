@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WorldFS</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>WorldFS</h1>
+  <p id="status" role="status">
+    <span id="conn" hidden>no connection to WorldFS</span>
+    <span id="mode"></span>
+    <span id="stop"></span>
+    <span id="scene"></span>
+  </p>
+  <span id="fake" hidden>FAKE DATA</span>
+  <time id="clock"></time>
+  <div id="banner" role="alert">
+    <strong id="banner-kind"></strong> <span id="banner-text"></span>
+  </div>
+</header>
+<main>
+  <section id="view" aria-label="Camera view">
+    <img id="cam" alt="Camera view of the bench and the arm" hidden>
+    <p id="nocam" hidden>no camera image</p>
+    <p id="arm"></p>
+  </section>
+  <aside>
+    <section id="treepanel" aria-labelledby="tree-h">
+      <h2 id="tree-h">/world</h2>
+      <ul id="tree" aria-label="Objects by place"></ul>
+    </section>
+    <section id="procs" aria-labelledby="procs-h">
+      <h2 id="procs-h">Processes</h2>
+      <ul id="lights"></ul>
+      <p id="loop"></p>
+    </section>
+  </aside>
+</main>
+<footer>
+  <p id="last"></p>
+  <p id="fakenote" hidden>FAKE DATA: a scripted demo stream, not read from WorldFS.</p>
+</footer>
+</body>
+</html>
