@@ -39,9 +39,18 @@ $(BUILD_HOST)/%$(EXE): $$(call find_test,$$*) $$(call sources_of,$$(call find_te
 	@mkdir -p $(dir $@)
 	$(HOST_CC) $(HOST_CFLAGS) -o $@ $(filter %.c,$^) $(HOST_LDLIBS)
 
-# Build and run every host test, then the shell contract tests and the include check.
-# One summary line; non-zero exit if anything failed.
-host-test: $(TEST_BINS)
+# The test programs build in parallel (NPROC jobs, default 4; NPROC=1 is the old serial build).
+# A sub-make compiles them, so the run below keeps its order and its single last line.
+# -Otarget keeps one compile error together; it needs make 4, so older makes go without it.
+NPROC ?= 4
+OSYNC := $(if $(filter output-sync,$(.FEATURES)),-Otarget)
+host-build: $(TEST_BINS)
+	@:
+
+# Build, then run every host test, then the shell contract tests and the include check.
+# One summary line, always last; non-zero exit if anything failed.
+host-test:
+	@$(MAKE) --no-print-directory -j$(NPROC) $(OSYNC) host-build
 	@p=0; f=0; \
 	for t in $(TEST_BINS); do \
 	    if ./$$t; then p=$$((p+1)); else f=$$((f+1)); echo "FAILED: $$t"; fi; \
@@ -116,7 +125,7 @@ scenes:
 	@if [ ! -f tests/gen_scenes.py ]; then echo "scenes: NOT RUN: tests/gen_scenes.py missing"; exit 1; fi
 	"$(PYTHON)" tests/gen_scenes.py --seed 20261208
 
-.PHONY: all image demo test versions host-test test-host py-test clean
+.PHONY: all image demo test versions host-build host-test test-host py-test clean
 .PHONY: models scenes
 
 # Host-mode results: unit.txt and summary.md in results/ (see tools/run_tests.sh --host).
