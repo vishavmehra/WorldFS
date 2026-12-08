@@ -68,6 +68,9 @@ This file lists everything WorldFS depends on, why, under what licence, and what
 | DEP-17 | Git | Dev | Version control | Yes | GPL-2.0 (tool) |
 | DEP-18 | A C compiler on the host (for host-built unit tests) | Dev | Unit tests off-target | Dev only | Tool |
 | DEP-19 | An NFS or similar client on the host | Host | The file-manager scene | Optional | Part of the host OS |
+| DEP-20 | Node.js 20 or newer, runtime only: built-in modules, no npm packages | Host, `host/cloud/` only | The cloud mirror writer (D-101) | Optional | MIT. VERIFY. Approved by user directive 2026-12-09 |
+| DEP-21 | Firebase JavaScript SDK 13.4.0, loaded from Google's gstatic CDN, pinned | The hosted dashboard page only, never the local dashboard | Sign-in and reading the mirror in the browser (D-101) | Optional | Apache-2.0. VERIFY. Approved by user directive 2026-12-09 |
+| DEP-22 | ffmpeg (external executable, not a Python package) | Host, `host/camera/` only | Real-camera source only (D-104). `host/camera/sources.py` runs it as a subprocess to read a DirectShow webcam as an MJPEG pipe and to list device names | Optional. The folder and url sources, and everything else, run without it | The installed build is Gyan "full" 9.0.2, configured with `--enable-gpl --enable-version3`, so GPL-3.0 (VERIFY on the build's page; build details reported by L19). A tool we run, not linked or redistributed. Approved by the user's yes to the camera segment |
 
 "Tool" licences (GPL for QEMU, make, git) do not affect our code's licence: we run them; we do not link or ship them.
 
@@ -180,6 +183,39 @@ Prefer `urllib.request` from the standard library: one fewer dependency. Use `re
 
 Note (D-98): the standard library was chosen for both hosted providers: the Gemini API for vision and the Claude Messages API for language. No HTTP package is added.
 
+### DEP-20 Node.js (cloud mirror writer only)
+
+| Item | Note |
+| --- | --- |
+| Why this one | The cloud mirror (D-101) is user-directed, and its writer is a small host program in `host/cloud/` |
+| Rule | Built-in modules only. No npm package, no `node_modules`, no `package.json` dependency list. A package needs its own row here first |
+| Used for | Copying `/world` state one way to Firestore (no Storage bucket, D-112). It never reads anything back into the tree |
+| Not used on | QNX, the plant, the coprocessor, or the local dashboard. `make demo` does not need it |
+| Version | 20 or newer. Record the exact version in section 10 on the day it is first run |
+| Fallback | The Python standard library can do the same job if Node is unavailable |
+
+### DEP-21 Firebase JavaScript SDK (hosted dashboard only)
+
+| Item | Note |
+| --- | --- |
+| Why this one | Sign-in and the read-only view of the mirror in the hosted page (D-101) |
+| Where | One `import` from the gstatic CDN in the hosted page. Never in `host/dashboard/`: the local dashboard stays plain HTML, CSS and JavaScript |
+| Pin | Version 13.4.0. The import URL in `host/cloud/web/cloud.js` on lane/L18 names it exactly (`https://www.gstatic.com/firebasejs/13.4.0/`). Change it on purpose, and record the change in section 10 |
+| Network | The hosted page needs the network by design. The local dashboard and `make demo` do not |
+| Conflict | constraints.md section 2 says "No framework or build step for the dashboard". The user must amend that row (D-101) |
+| Risk | A CDN script runs with the page's rights. Keep the hosted page display-only, and put no secret in it. The Firebase web configuration is public by design; access is enforced by sign-in and security rules |
+
+### DEP-22 ffmpeg (optional camera source only)
+
+| Item | Note |
+| --- | --- |
+| Why this one | It captures from a webcam and writes JPEG, which is all the observe-only camera segment needs (D-104). `host/camera/sources.py` runs it as a subprocess to read a DirectShow webcam as an MJPEG pipe and to list device names |
+| Rule | An external program on the user's PATH, started by `host/camera/` only when the real camera is chosen. Not linked, not shipped, not required |
+| Not needed by | The plant, replay mode, the tests, or `make demo` |
+| Licence | The installed build is Gyan "full" 9.0.2, configured with `--enable-gpl --enable-version3`, so GPL-3.0 (VERIFY: read it on the build's page and record it in section 10; the build details are from L19). We run it as a separate program and never link or ship it. VERIFY that this keeps its licence out of this repository (Apache-2.0) |
+| Privacy | Frames show a real desk. In hosted mode they go to a cloud model (D-104) |
+| Fallback | Recorded frames from an earlier run, or another capture tool that writes JPEG |
+
 ---
 
 # 4. Models and services
@@ -190,7 +226,7 @@ Detail and selection are in `models.md`. From a dependency point of view:
 | --- | --- |
 | Are any required? | No. Replay mode uses committed caches |
 | Where are they called from? | Only the host-side coprocessor. The QNX side speaks a small line protocol to it |
-| Keys | In `.env` on the host, never in the repository, never on the QNX image (`env.template.md`) |
+| Keys | In `.env` on the host, or read by reference from a local file at run time and never copied (D-103). Never in the repository, never on the QNX image (`env.template.md`) |
 | Free tiers | Limits change. Check the provider's page on the day; do not design around a remembered quota |
 | Model licences | Each model's licence is read and recorded in `models.md` before its output is cached and committed |
 | In the video | No model or provider is named or shown |
@@ -315,6 +351,9 @@ Add a row whenever something is installed, upgraded or removed.
 
 | Date | Dependency | Version | Action | Approved by | Why | Licence checked |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-09 | Node.js (DEP-20) | not yet recorded | Approved; not installed by this change | The user, by directive 2026-12-09 | Cloud mirror writer (D-101) | Not yet |
+| 2026-12-09 | Firebase JavaScript SDK (DEP-21) | 13.4.0 (pinned in the L18 hosted page) | Approved; not added by this change | The user, by directive 2026-12-09 | Hosted dashboard sign-in and read (D-101) | Not yet |
+| 2026-12-09 | ffmpeg (DEP-22) | Gyan "full" 9.0.2 (reported by L19) | Approved; not installed by this change | The user, by the yes to the camera segment (D-104) | Optional real-camera source | Not yet |
 | | | | | | | |
 
 ---

@@ -176,7 +176,7 @@ One or more shell tests per `FS-n` requirement, using the standard tools on the 
 | `fs_links.sh` | FS-67 to FS-72 | Link follows object; lost object; `flock` gives `EBUSY`; released on death |
 | `fs_props.sh` | FS-73 to FS-80 | Format of each property by regular expression; read-only ones refuse writes; streaming |
 | `fs_control.sh` | FS-81 to FS-89 | Stop from any user; per-caller `why`; bad rules keep old; views read-only |
-| `fs_errors.sh` | FS-90 to FS-112 | One trigger per errno; first failing check wins; `why` set; `REFUSED` event |
+| `fs_errors.sh` | FS-90 to FS-112 | One trigger per errno; first failing check wins; `why` set; `refused` event |
 | `fs_concurrency.sh` | FS-113 to FS-123 | Reads during a move; two moves queue; client killed mid-move; audit log lines |
 
 Example:

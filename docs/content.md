@@ -142,7 +142,7 @@ Pre-approved. Use verbatim. (Mirrors `submission.md` section 16.)
 | Being moved | `EBUSY` | `{obj} is already being moved (job {id}).` |
 | Queue full | `EBUSY` | `{n} moves are waiting. The limit is {max}.` |
 | Too heavy | `EFBIG` | `{obj} is about {mass} kg ({kind}, treated as {treated} kg). The arm's limit is {limit} kg.` |
-| Too big for the gripper | `EFBIG` | `{obj} is {width} mm across at its narrowest. The gripper opens to {max} mm.` |
+| Too big for the gripper | `ERANGE` | `{obj} is {width} mm across at its narrowest. The gripper opens to {max} mm.` |
 | Something on top | `ENOTEMPTY` | `{other} is on top of {obj}. Move {other} first.` |
 | Out of reach: object | `ERANGE` | `{obj} is {dist} m from the arm's base. The arm reaches {reach} m.` |
 | Out of reach: destination | `ERANGE` | `{place} is {dist} m from the arm's base. The arm reaches {reach} m.` |
@@ -189,7 +189,7 @@ Formats are a contract.
 | `.pos` | `x y z` in metres, three decimals, space-separated | `0.412 -0.180 0.335` |
 | `.size` | `x y z` in metres, three decimals | `0.060 0.060 0.020` |
 | `.mass` | `<kg, three decimals> kg (<estimated|measured>)` | `0.310 kg (estimated)` |
-| `.class` | One word | `cylinder` |
+| `.class` | One word | `gear` |
 | `.color` | One lower-case colour word | `grey` |
 | `.conf` | Two decimals, 0 to 1 | `0.91` |
 | `.fragile` | `yes` or `no` | `no` |
@@ -287,6 +287,9 @@ One line per change, for `tail -f`.
 | `stop` | `10:47:30.512 stop set by lead` |
 | `clear` | `10:47:55.090 clear by lead` |
 | `proc` | `10:49:10.220 proc wfs-eyes restarted` |
+| `refused` | `10:42:19.553 refused bench/motor EFBIG` |
+
+A `refused` line is written for every refused request (filesystem-spec FS-111). The subject is the path of the refused request; the detail is the errno name.
 
 ## 7.2 Audit (`/world/.wfs/log`)
 
@@ -470,7 +473,7 @@ From `constraints.md` and `business-case.md` section 16. The short version:
 | Dates | ISO: `2026-12-12` | |
 | Paths in reasons | Without `/world/` | `shelf/top` |
 | Paths in docs and examples | Full | `/world/shelf/top` |
-| Names | Lower case, hyphens | `gear-2` |
+| Names | Lower case; hyphens between words; a full stop and a number for the next instance of a name (D-73) | `gear.2` |
 | Capitals | Sentence case. `STOPPED` is the only upper-case status | |
 | Quotation | Straight quotes in output | `'gear'` |
 | Arrows | `->` in output | `shelf/gear -> orders/1042` |

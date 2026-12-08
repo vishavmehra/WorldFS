@@ -585,7 +585,7 @@ done < orders.csv
 
 | Feature | What it adds |
 | --- | --- |
-| Low-stock events | A bin with a `.min` file raises `LOW` when it runs short |
+| Low-stock events | A bin with a `.min` file raises a `low` event when it runs short |
 | Shift report | `wfs report today` summarises moves, refusals and completed orders per user |
 | Changeover | A new part type needs a name and maybe one rule line |
 

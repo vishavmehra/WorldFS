@@ -206,7 +206,10 @@ Use the Blender MCP for any mesh that needs more than primitives. Keep every mes
 | Output | Boxes normalised to a 0 to 1000 coordinate space, with labels, as JSON |
 | Documentation | `ai.google.dev/gemini-api/docs/generate-content/robotics-spatial` |
 | How to get a key | Sign in to Google AI Studio and create an API key |
-| Cost | A free tier exists for the Gemini API. **Whether this particular preview model is on it for your account is unknown (U-09).** Check in AI Studio before depending on it |
+| Cost | A free tier exists for the Gemini API. **Whether this particular preview model is on it for your account is unknown (U-09).** A 200 response (below) shows the model is usable with the key we have, not that the call was free. Check in AI Studio before depending on it |
+| Measured 2026-12-09, direct call | The model ID `gemini-robotics-er-2-preview` was accepted by the Gemini API called directly. One call on the demo frame returned HTTP 200 with correct labelled boxes. Wall time on the host was about 10 s for one 640x480 frame. That is one measurement, not a latency figure |
+| Measured 2026-12-09, through Firebase AI Logic | A live call returned HTTP 401 "Firebase App Check token is invalid". The project enforces App Check, and Firebase AI Logic is a client SDK. Not used (D-102) |
+| Key | Read by reference from a local file at run time, never copied (D-103) |
 | Fallback | The local detector below |
 
 ## 5.3 Naming, local: an open-vocabulary detector
@@ -250,6 +253,7 @@ Depth clustering on QNX already gives each object's extent, so a segmentation mo
 | An open model on NVIDIA's catalogue | Same NVIDIA key | Keeps everything on one free account |
 | An open model on Nebius Token Factory | The team already holds tokens. New accounts get about $1 of trial credit | OpenAI-compatible API |
 | A small local model through llama.cpp on QNX | No account | QNX publishes a codelab for it; a strong "on-target AI" story for P1 |
+| **Chosen (D-98):** the Claude Messages API, model `claude-opus-5-5` | A Claude key, read by reference (D-103) | A live call confirmed the model on 2026-12-09. Used for `wfs ask` |
 
 The agent's prompt is in `prompts.md`. It is given the `ls -R` output and the rule that it may only emit `mv`, `rm`, `ls`, `cat` and `wfs` commands.
 
@@ -416,7 +420,7 @@ Either way, the segment is labelled on screen "observe-only, recorded footage".
 | 4 | Pick and vet unbranded objects | Ledger rows in `assets.md` | The user |
 | 5 | Model the stock parts and totes | `demo_scene.xml` loads | Sonnet |
 | 6 | Create a Google AI Studio key | Key in the local `.env`, never in git | The user |
-| 7 | Check whether the spatial model is on the free tier | U-09 answered in `handover.md` | The user |
+| 7 | Check whether the spatial model is on the free tier | U-09 answered in `handover.md`. Partly: the model answers (2026-12-09); free or paid is still unknown | The user |
 | 8 | ~~Create an NVIDIA developer key~~ | Not used (D-98) | — |
 | 9 | Download the local detector weights | A test image returns boxes | Sonnet |
 | 10 | Write `class_properties.csv` | Mass check within 20% on demo objects | Sonnet |
@@ -445,6 +449,7 @@ Append a row whenever something is fetched, a key is created or terms are re-che
 | Date | What | From | Version or revision | Licence seen | By | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-07 | Research only: availability of hosted models and datasets | Provider pages and third-party write-ups | — | — | Opus | Nothing downloaded yet. NVIDIA limits from third-party sources, unconfirmed |
+| 2026-12-09 | Live calls: Gemini API (direct), Firebase AI Logic, Claude Messages API | The providers' own endpoints | `gemini-robotics-er-2-preview`; `claude-opus-5-5` | Not read | Opus | Gemini direct: HTTP 200, correct labelled boxes on the demo frame, about 10 s for one 640x480 frame, measured once. Firebase AI Logic: HTTP 401, App Check token invalid. Claude: model confirmed. No key value recorded here (D-103) |
 
 Template:
 
@@ -458,7 +463,7 @@ Template:
 
 | ID | Question | Why it matters | Owner |
 | --- | --- | --- | --- |
-| U-09 | Is the spatial-reasoning model on the free tier for this account? | Naming quality in `hosted` mode | The user |
+| U-09 | Is the spatial-reasoning model on the free tier for this account? Partly answered 2026-12-09: it answers (HTTP 200); whether the call is free is still unknown | Naming quality in `hosted` mode | The user |
 | U-10 | Does the open-vocabulary detector fit in 6 GB? | `local` mode | Sonnet |
 | U-13 | Exact Creative Commons variant of the scanned-objects set | Attribution wording | Haiku |
 | U-14 | Does offscreen rendering work under WSL2 on this laptop? | The plant | Sonnet |

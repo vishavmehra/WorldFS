@@ -494,6 +494,132 @@ Section 6 (summary by day) gives the build story.
 
 **What and why.** Tools: contracts c_pure_files and c_single_door, run_tests host mode, man pages, cookbook. Why: the checks that keep the layout honest (D-70).
 
+## 2026-12-09 02:50 IST — Records batch 4: decisions D-101 to D-115, BUG-006 to BUG-028, spec reconciled with content.md (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), batch 4 and its additions |
+| Models | Opus: none in this lane (review pending) · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | 94b59d8..bf7640b on lane/L10 (22 commits; the commit holding this entry follows them) |
+| Tests | not run: documentation only. No code, no `tests/contracts` file was touched |
+
+**Goal.** Record the decisions, bugs, dependencies, measured facts and lane states of the night, and reconcile `filesystem-spec.md` with `content.md`.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/decisions.md` | edit | D-101 to D-115 appended; D-98 and D-101 status notes; claim rows | Cloud mirror, vision provider, keys by reference, real camera, SEC-03, UI gate, model routing, JPEG chroma, stacking, rules fail closed, support places, no Storage bucket, plane_ray, demo rehearsal, spec reconciliation |
+| `docs/filesystem-spec.md` | edit | 5.2 and 8.3 changed; FS-44, 111, 112, 121 changed; 6.1, 6.2, 6.3 rewritten; OP-7 and OP-8 added; section 13 row. The FS ids are listed below | D-105, D-115 |
+| `docs/content.md` | edit | 7.1 gains the `refused` kind; 4.2 "Too big for the gripper" errno `EFBIG` to `ERANGE` | D-115, D-74 |
+| `docs/technical-doc.md` | edit | 3.6 audit line; 6.3 and 6.4 | D-115; D-43, D-64, D-38, D-86, D-104 |
+| `docs/prompts.md` | edit | Section 7: LABEL with full extents, DETECT, DETS head, DET line grammar, PONG token | Grammar of `qnx/eyes/coproc_proto.h` at e11166d (lane/L4) |
+| `docs/bugs.md` | edit | BUG-006 to BUG-023 (security), 024 to 028; BUG-024 named as the flaky frame-client start | L13 report, L16, orchestrator reports |
+| `docs/dependencies.md` | edit | DEP-20 Node.js, DEP-21 Firebase SDK 13.4.0, DEP-22 ffmpeg (GPL-3.0, VERIFY) | D-101, D-104 |
+| `docs/datasets.md` | edit | Measured vision call facts of 2026-12-09; U-09 stays open | D-102 |
+| `docs/demo.md` | edit | Scene 3 into 1042, three gears, pack.sh first free instance, solvent 100 mm | D-114 |
+| `docs/handover.md`, `docs/models.md`, `MORNING.md` | edit | Snapshot, lanes L1 to L19, user to-do, attribution rows | State at 02:40 IST |
+
+**Filesystem-spec ids changed in this reconciliation (D-115).**
+| Id or section | Change |
+| --- | --- |
+| FS-44 | Says the sticky-bit refusal is `EACCES`, not `EPERM` |
+| FS-111 | The event is `refused` (lower case) |
+| FS-112 | The `why` text gives the fact and limit with numbers and the rule number; wording is content.md 4.2; it need not name the check |
+| FS-121 | The audit line is the content.md 7.2 line (user, result word, op, src -> dst, duration, errno name); no uid, pid or rule id |
+| 5.2 catalogue (no id) | Formats and names of `.pos`, `.size`, `.mass`, `.conf`, `.seen`, `.state`, `.fragile` follow content.md 5; `.pos` and `.conf` added; `.pose`, `.shape`, `.confidence` kept |
+| 6.1, 6.2, 6.3 (no id) | `status`, `events` and `timing` follow content.md 6.1, 7.1 and 6.6 |
+| 8.3 (no id) | The pattern table is withdrawn; the sentences are content.md 4.2 (D-75) |
+| Already amended in batch 3, unchanged here | FS-25, 29, 54, 62, 63, 89 (D-96) and FS-117 (D-97). FS-55 (`EINVAL`) and FS-54 (`ENOTDIR`) already agreed with the rulings |
+| Section 8.1 | Not changed |
+
+**Protected files touched.** none
+
+**Verified.** The code on main (`qnx/tree/props.c`, `events.c`, `audit.h`, `qnx/referee/why.c`, `tests/unit/test_referee_refusals.c`) was read and agrees with the content.md formats and with `ERANGE` for the gripper check. The 104-byte frame header and the DET grammar were read from the headers on the lanes cited.
+
+**Not verified.** Nothing was run. No test, build or link check. Lane L11's own list of ten conflicts was not found in git, so the amendments follow the coordinator's rulings and a comparison of the two documents; a conflict outside them may remain.
+
+**Left open.** BUG-028 (no `refused` event kind in `qnx/tree/events.c`). OP-7 and OP-8 in the spec. flow.md, features.md (W4) and testing.md still use capital event names (`LOW`, `SHORT`, `LEAVE`, `REFUSED`). content.md has a `gear-2` example (D-73 says `gear.2`) and "No grasp" with `EHOSTUNREACH`, which section 8.1 does not cover. The `.class` example in content.md 5 is `cylinder` where the spec gives `gear`, and `props.c` serves the shape word for `.class`. The specification version is still 1.
+
+**Docs updated.** the files above · **Docs that now need updating.** flow.md, features.md, testing.md (event names)
+
+**Bugs.** BUG-006 to BUG-028 · **Decisions.** D-101 to D-115
+
+## 2026-12-09 03:15 IST — Records batch 4b: config rows, event-name nits, L6 follow-ups, L11 gaps (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), second part of batch 4 |
+| Models | Opus: approved 6dfe882 · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | c67422a..bf6ff42 on lane/L10 (6 commits; the commit holding this entry follows) |
+| Tests | not run: documentation only. No code, no `tests/contracts` file was touched |
+
+**Goal.** Add the 44 constants of the config batch to config-thresholds, fix the nits found earlier, route the code follow-ups to L6, and check L11's ten conflicts for gaps.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/config-thresholds.md` | edit | One row for each of the 44 defines added by 9cdcd95 (sections 1, 3, 4, 6, 7, 9); new 9b (shared memory) and 9c (requested, not yet applied: `WFS_GID_OPERATOR` 100, `WFS_RULE_TEXT_LEN` 256, `WFS_PLANE_MIN_RAY_ANGLE_RAD` 0.05); the `WFS_LABEL_CONF_MIN` row and a note for D-110; change-log row; two event names | Config batch merged as d4726df |
+| `docs/content.md` | edit | `.class` example `gear`; names example `gear.2` | D-73, ruling of 2026-12-09 |
+| `docs/flow.md`, `docs/features.md`, `docs/testing.md`, `docs/design-doc.md` | edit | Event names in lower case (`appear`, `vanish`, `nudged`, `moved`, `low`, `short`, `refused`) | D-115 |
+| `docs/filesystem-spec.md` | edit | FS-54 and FS-55 (into-itself is judged first); OP-9 | L11 conflicts 5 and 6 |
+| `docs/bugs.md` | edit | BUG-029; BUG-028 and BUG-029 marked routed to L6 | `.class` serves the shape word |
+| `docs/handover.md` | edit | Next actions 12 and 13 (BUG-028, BUG-029) routed to L6 | Coordinator |
+| `MORNING.md` | edit | Main 3f7fe51 or later; py-test green (324 passed, 6 skipped, measured on host, reported by the coordinator) | Coordinator |
+
+**Filesystem-spec ids changed in this batch.** FS-54 (adds: a move into the object itself is judged first) and FS-55 (adds: also when the object is not a container; judged before FS-54). Section 8.1 is not changed.
+
+**L11's ten conflicts, checked.** 1 (FS-121), 2 (property formats), 3 (`refused`), 7 (FS-44), 8 (why sentences), 9 (ERANGE) and 10 (FS-117, D-97) are settled in 6dfe882 and earlier. 4 (views, D-96) was settled in batch 3 (FS-25, 29, 54, 62, 63, 89). 6 (FS-54 against FS-55) is settled here. 5 (FS-29 against the note under FS-62) is NOT settled: it is a real conflict about `rmdir` on an empty object, recorded as OP-9 and awaiting a ruling; `tests/fs/fs_dir.sh` follows FS-29.
+
+**Protected files touched.** none
+
+**Verified.** All 44 names added by 9cdcd95 appear in config-thresholds.md (checked by script against the commit's diff). `qnx/tree/props.c` was read: `.class` prints the shape word, and `tests/unit/test_tree_props.c` expects it (BUG-029). `qnx/referee/rules.c` line 404 on main still skips an uncertain class (the D-110 change is not in code yet).
+
+**Not verified.** Nothing was run. The 324 passed, 6 skipped py-test figure is the coordinator's; no result file for it exists in `results/host/`. Safe ranges and symptoms for the 44 rows are not measured and say so.
+
+**Left open.** BUG-028 and BUG-029 (L6). OP-7, OP-8 and OP-9 in the spec. config-thresholds 9c items wait for the batch pass. content.md "No grasp" has `EHOSTUNREACH`, which section 8.1 does not cover.
+
+**Docs updated.** the files above · **Docs that now need updating.** none known
+
+**Bugs.** BUG-029 · **Decisions.** none new
+
+---
+
+## 2026-12-09 03:25 IST — D-116: rmdir on an object is EPERM, rm -r is not a discard path (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), OP-9 ruling |
+| Models | Opus: ruling, relayed by the coordinator · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | the commit holding this entry, on lane/L10 after 33044a7 |
+| Tests | not run: documentation only. No code, no `tests/contracts` file, no `docs/constraints.md` was touched |
+
+**Goal.** Record the ruling on L11 conflict 5 (FS-29 against the note under FS-62).
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/decisions.md` | edit | D-116 appended; header says latest entry D-116 | OP-9 ruling |
+| `docs/filesystem-spec.md` | edit | FS-29 parenthetical (discard is `wfs rm` or `mv` to the bin); VERIFY line under FS-59; note under FS-62 rewritten; commands-table `rm` row; OP-1 marked P1; OP-9 closed | D-116 |
+| `docs/dependencies.md` | edit | DEP-22 (ffmpeg) row, detail table and section 10 log row now carry L19's wording: external executable, run as a subprocess by `host/camera/sources.py`, Gyan "full" 9.0.2 with `--enable-gpl --enable-version3`, GPL-3.0 (VERIFY). Edited in place: DEP-22 already is ffmpeg, so no second row (DEP-23) was added | Coordinator, from L19 |
+| `MORNING.md` | edit | Camera to-do (6) rewritten with the venv-python shorthand (PY) and the L19 commands; one measured vision-eval line (20 rendered frames, synthetic, not a real camera); D-116 and OP-9 mentioned. 79 lines | Coordinator |
+
+**Filesystem-spec ids changed in this batch.** FS-29 (parenthetical only, the rule is unchanged), FS-59 (adds a VERIFY marker), the note under FS-62 (rewritten). OP-1 and OP-9 changed.
+
+**Protected files touched.** none
+
+**Verified.** `tests/fs/fs_dir.sh` follows FS-29 (checked by the lane earlier; no change needed). BUG-029 is routed to L6 in handover (row L6 and next action 13).
+
+**Not verified.** Nothing was run. The ffmpeg build details and the vision-eval figures (recall 92.7%, precision 100%, label accuracy 73%, median latency 6.6 s, 20 synthetic renders) are the coordinator's relay of L19 and the eval run; no result file for them was read. The camera flags in MORNING.md follow the coordinator's text; `data/camera/README.md` on lane/L19 does not list them yet. The VERIFY marker under FS-59 is open: whether the resource manager can tell `rmdir()` from `unlink()` in the connect unlink handler.
+
+**Left open.** The `wfs` helper has no `rm` command (not in `qnx/tools/man/wfs.1`, ui-design.md or code, checked at d4726df); features.md B6 and AT-B6 still say plain `rm /world/bench/wrapper`. OP-1 is open and P1. OP-7 and OP-8 are open.
+
+**Docs updated.** the files above · **Docs that now need updating.** features.md (B6, AT-B6), ui-design.md and `qnx/tools/man/wfs.1` (add `wfs rm`)
+
+**Bugs.** none new · **Decisions.** D-116
+
 ---
 
 # 6. Summary by day

@@ -60,6 +60,7 @@ This file lists every tunable number with its value, safe range, what it control
 | `WFS_CTRL_SETTLE_MS` | 150 | 50 to 500 | Time at the final pose before "done" | Slow moves | Verification sees a still-moving arm |
 | `WFS_CTRL_HEARTBEAT_TICKS` | 1 | 1 to 5 | Ticks between heartbeats | Slower detection of a hung loop | — |
 | `WFS_CTRL_TIMING_RING` | 65536 | 4096 to 1,048,576 | Lateness samples kept | Memory | Short history |
+| `WFS_CTRL_SLEW_MARGIN` | 0.95 | not measured | A torque command moves by at most this fraction of the step the driver accepts per tick (`WFS_ARM_CMD_RATE_FRAC` of `TAU_MAX`), so a command at the edge is not rejected by rounding | — | — |
 
 Gains are the simulator model's suggested values as a starting point; they must be re-tuned on the first loop test. If position control is used instead of torque (decision Q-3), `KP` and `KD` are unused.
 
@@ -110,6 +111,7 @@ Copied from the arm model by `tests/gen_kin.py`, then reduced by the margins abo
 | `WFS_ARM_GRIP_FORCE_FRAGILE_N` | 8 | Guess; range 3 to 15 | Closing force for fragile objects |
 | `WFS_ARM_PAYLOAD_KG` | 3.0 | Model's rated payload | Rated payload at the flange |
 | `WFS_ARM_LINK_TIMEOUT_MS` | 10 | 3 to 50 | No state from the plant for this long → fault |
+| `WFS_ARMDRV_TICK_GAP_MAX` | 10 ticks | Not recorded | Largest gap, in ticks, between two commands that still counts as one stream for the rate and speed checks. Past it the next command is compared with the measured state |
 
 | If a limit is… | Then |
 | --- | --- |
@@ -136,6 +138,28 @@ Copied from the arm model by `tests/gen_kin.py`, then reduced by the margins abo
 | `WFS_FIT_BOX_BIAS` | 1.15 | 1.0 to 1.5 | A cylinder or sphere must beat a box by this factor | Round things called boxes | Boxes called cylinders |
 | `WFS_OBJ_MIN_M`, `WFS_OBJ_MAX_M` | 0.02, 0.25 | — | Size limits for an object | Furniture becomes an object | Small parts ignored |
 | `WFS_ARMMASK_PAD_M` | 0.02 | 0.01 to 0.05 | Padding when removing arm points | Held object's edges removed | Arm fragments become objects |
+| `WFS_PLANE_REFINE_PASSES` | 3 | not measured | Refits of a plane on its inliers after RANSAC | — | — |
+| `WFS_PLANE_CELL_M` | 0.05 | not measured | Cell of the 64 x 64 grid over a plane (3.2 m) | — | — |
+| `WFS_PLANE_FILL` | 0.8 | not measured | Share of a window wider than an object that must be covered for a plane to count as a support | — | — |
+| `WFS_PLANE_SCORE_PTS` | 16384 | not measured | RANSAC candidates are scored on about this many points, so cost does not grow with the image | — | — |
+| `WFS_FIT_RIM_BINS` | 72 | not measured | Angular bins of an object's outline (5 degrees) | — | — |
+| `WFS_FIT_YAW_STEP_DEG` | 1.0 | not measured | Coarse yaw step of the box search, in degrees; refined ten times finer around the best | — | — |
+| `WFS_FIT_TOP_BAND_FRAC` | 0.25 | not measured | Top band of an object, as a fraction of `WFS_PLANE_TOL_M`, that sets its height | — | — |
+| `WFS_FRAME_VOX_CAP` | 131072 (1u << 17) | not measured | Voxel table entries per frame | — | — |
+| `WFS_COLOR_BLACK_V` | 0.18 | not measured | Value below this is black (HSV colour cuts of D-72, `qnx/eyes/color.h`) | — | — |
+| `WFS_COLOR_GREY_S` | 0.18 | not measured | Saturation below this is achromatic | — | — |
+| `WFS_COLOR_WHITE_V` | 0.85 | not measured | Achromatic and at least this value is white | — | — |
+| `WFS_COLOR_PINK_V` | 0.70 | not measured | Pink needs at least this value | — | — |
+| `WFS_COLOR_PINK_S` | 0.60 | not measured | Pale red or purple has less saturation than this | — | — |
+| `WFS_COLOR_BROWN_V` | 0.62 | not measured | Dark red or orange below this value is brown | — | — |
+| `WFS_COLOR_HUE_ORANGE_DEG` | 15.0 | not measured | Hue where red ends and orange begins | — | — |
+| `WFS_COLOR_HUE_YELLOW_DEG` | 45.0 | not measured | Hue where orange ends and yellow begins | — | — |
+| `WFS_COLOR_HUE_GREEN_DEG` | 70.0 | not measured | Hue where yellow ends and green begins | — | — |
+| `WFS_COLOR_HUE_BLUE_DEG` | 165.0 | not measured | Hue where green ends and blue begins (cyan counts as blue) | — | — |
+| `WFS_COLOR_HUE_PURPLE_DEG` | 255.0 | not measured | Hue where blue ends and purple begins | — | — |
+| `WFS_COLOR_HUE_ROSE_DEG` | 315.0 | not measured | Hue from which bright rose and magenta-red read as pink | — | — |
+| `WFS_COLOR_HUE_RED_DEG` | 345.0 | not measured | Hue where red begins (wraps through 0) | — | — |
+| `WFS_COLOR_EDGE_DEPTH_M` | 0.015 | not measured | Neighbour depth jump that counts as a depth edge | — | — |
 
 ## 4.1 Reasoning: voxel size and separation
 
@@ -158,7 +182,7 @@ Halving the voxel to 2.5 mm would separate closer objects but quadruples the occ
 | `WFS_TRACK_OCCL_MAX_S` | 120 | 10 to 600 | Longest an occluded object is kept | Stale objects | Objects behind the arm vanish |
 | `WFS_TRACK_Q_POS` | 1e-6 m² | 1e-7 to 1e-4 | Kalman process noise | Jittery poses | Slow to follow a nudge |
 | `WFS_TRACK_R_POS` | 4e-6 m² | 1e-6 to 1e-4 | Kalman measurement noise | Sluggish | Jittery |
-| `WFS_MOVE_THRESH_M` | 0.01 | 0.003 to 0.03 | Movement that updates `st_mtime` and emits `MOVE` | Small moves unreported | Noise reported as moves |
+| `WFS_MOVE_THRESH_M` | 0.01 | 0.003 to 0.03 | Movement that updates `st_mtime` and emits a `nudged` event | Small moves unreported | Noise reported as moves |
 | `WFS_STILL_S` | 0.5 | 0.2 to 2.0 | Stillness before `moving` → `resting` | Slow | State flaps |
 | `WFS_ON_TOL_M` | 0.008 | 0.003 to 0.02 | Vertical gap for "on" | Floating things counted as supported | Slightly raised things go to `lost+found` |
 | `WFS_ON_OVERLAP_FRAC` | 0.5 | 0.3 to 0.8 | Footprint overlap for "on" | Overhanging objects orphaned | Neighbours counted as supported |
@@ -176,7 +200,7 @@ A nudge by a person moves an object a few centimetres between frames at most. Ei
 | --- | --- | --- | --- | --- | --- |
 | `WFS_STALE_LIMIT_NS` | 2,000,000,000 (2 s) | 0.5 to 10 s | Scene age beyond which writes are refused | Acting on old data | Refusals during brief hiccups |
 | `WFS_POSVAR_MAX_M2` | 1e-4 (1 cm std) | 2.5e-5 to 4e-4 | Position uncertainty beyond which a move is refused | Grasps miss | Needless refusals |
-| `WFS_LABEL_CONF_MIN` | 0.5 | 0.2 to 0.9 | Label confidence needed when a rule matched by class | Wrong-class rule matches | Rules skip uncertain objects |
+| `WFS_LABEL_CONF_MIN` | 0.5 | 0.2 to 0.9 | Confidence below which a label counts as uncertain. On main today a class rule skips an uncertain object. Decided (D-110): an uncertain or NaN label fails closed, so deny, limit and slow rules apply to it | More labels count as uncertain, so more refusals (D-110) | Weak labels are trusted: a wrong-class rule can match |
 | `WFS_MASS_MARGIN_MEASURED` | 1.2 | 1.05 to 1.5 | Payload margin for measured mass | Overload | Refuses liftable objects |
 | `WFS_MASS_MARGIN_ESTIMATED` | 1.5 | 1.2 to 2.5 | Payload margin for estimated mass | Overload on a bad guess | Refuses liftable objects |
 | `WFS_CLEARANCE_M` | 0.010 | 0.005 to 0.03 | Gap kept around a placed object | Less fits | Objects touch and merge in vision |
@@ -194,6 +218,12 @@ A nudge by a person moves an object a few centimetres between frames at most. Ei
 | `WFS_VERIFY_TOL_M` | 0.02 | 0.01 to 0.05 | Distance from planned pose that counts as verified | Misplacement accepted | Good placements fail |
 | `WFS_VERIFY_FRAMES` | 1 | 1 to 5 | Fresh frames needed to verify | Slow | Verifying on a frame taken mid-release |
 | `WFS_VERIFY_TIMEOUT_MS` | 1500 | 500 to 5000 | Give up verifying | Long waits | False `EIO` |
+| `WFS_CLASS_TABLE_MAX` | 128 | not measured | Rows the class table can hold (`qnx/scene/mass.h`; about 60 rows are planned, datasets.md 7.1) | — | — |
+| `WFS_MASS_UNKNOWN_DENSITY` | 1000.0 kg/m^3 | not measured | Density in the conservative row for an unknown class, used when the table has no row named "unknown" | — | — |
+| `WFS_MASS_UNKNOWN_FILL` | 0.50 | not measured | Fraction of the bounding box that is solid, in the same row | — | — |
+| `WFS_MASS_UNKNOWN_FRAGILE` | 1 | not measured | 1: an unknown thing is treated as fragile | — | — |
+
+**Low-confidence labels (D-110, security finding SEC-01).** Until now a `class=` rule skipped an object whose label confidence was below `WFS_LABEL_CONF_MIN`, so a solvent with a low-confidence label escaped "deny move class=solvent". D-110 reverses that: an uncertain or NaN label fails closed for deny, limit and slow rules. The change is in lane L5 (BUG-006); `qnx/referee/rules.c` on main still skips the rule (line 404 at d4726df). Expect some legitimate moves to be refused until the label is confirmed; that is the intended trade. If refusals make the demo unusable, raise the label's confidence, not the rule's tolerance.
 
 ## 6.1 Reasoning: the two-second staleness limit
 
@@ -235,6 +265,19 @@ The class table's fill factors are tuned to within about 20% on known demo objec
 | `WFS_GRASP_CANDIDATES` | 8 | 2 to 32 | Grasps tried | Slow | Misses a workable grasp |
 | `WFS_GRASP_RETRIES` | 1 | 0 to 3 | Retries after an empty grasp | Slow failures | Gives up easily |
 | `WFS_GRASP_DEPTH_FRAC` | 0.5 | 0.3 to 0.8 | How far down the object the fingers go | Fingers hit the support | Weak hold |
+| `WFS_IK_RESTARTS` | 64 | not measured | Most attempts per call: seed, mid-range, then fixed pseudo-random starts inside the limits. Main's 64 won over 32 in four lane worktrees (9cdcd95) | — | — |
+| `WFS_IK_STEP_MAX_RAD` | 0.3 | not measured | Largest change of one joint per iteration; the whole step is scaled down, its direction kept | — | — |
+| `WFS_IK_DAMP_MIN` | 0.001 | not measured | Floor of the task damping and of the null-space projector's damping; far smaller than `WFS_IK_LAMBDA` so the projector does not leak pull into the tool motion | — | — |
+| `WFS_IK_MU_UP` | 4.0 | not measured | Factor on the extra damping mu after a trial step that does not shrink the error (BUG-001); the step is thrown away | — | — |
+| `WFS_IK_MU_DOWN` | 0.5 | not measured | Factor on mu after a kept step; mu never goes below 1 | — | — |
+| `WFS_IK_MU_MAX` | 1.0e4 | not measured | Above this mu the attempt gives up | — | — |
+| `WFS_GRASP_TILT_MAX_RAD` | 0.2 | not measured | Objects tilted more than this are not grasped top-down | — | — |
+| `WFS_RRT_MAX_NODES` | 4000 | not measured | Nodes per tree: 4000 x 64 bytes = 250 KB | — | — |
+| `WFS_RRT_MAX_PATH` | 512 | not measured | Waypoints the caller's path array should hold; a raw RRT-Connect path is far shorter | — | — |
+| `WFS_SEG_MAX_OBSTACLES` | 128 | not measured | Obstacle boxes per request: 64 objects + 32 places, room for a five-box tote | — | — |
+| `WFS_SEG_GRIP_SQUEEZE_M` | 0.002 | not measured | How much narrower than the object the gripper is told to close. PLACEHOLDER, not measured. Lane L2 has 0.010; that arrives as a separate config edit with its reason | — | — |
+| `WFS_SEG_LOCAL_MAX_RAD` | 0.6 | not measured | Largest change of one joint in a straight stage; more means the IK jumped to another arm configuration | — | — |
+| `WFS_TRAJ_GRIP_DWELL_MS` | 400 | not measured | How long the arm stands still while the gripper opens or closes. PLACEHOLDER, not measured | — | — |
 
 ## 7.1 Reasoning: speed fraction and the first move
 
@@ -257,7 +300,7 @@ The first `mv` in the demo should take about eight seconds: long enough to watch
 | `WFS_MAX_PLACES` | 32 | fixed | Places | (struct change) | — |
 | `WFS_NAMETABLE_SAVE_S` | 10 | 1 to 60 | Periodic save | Loss on crash | Disk churn |
 | `WFS_EVENT_RING` | 1024 | 64 to 65536 | Events kept for slow readers | Memory | A slow reader misses events |
-| `WFS_LOW_REARM` | 1 | — | Count must rise this far above `.min` before `LOW` can fire again | — | Repeated alerts |
+| `WFS_LOW_REARM` | 1 | — | Count must rise this far above `.min` before a `low` event can fire again | — | Repeated alerts |
 
 ---
 
@@ -272,6 +315,26 @@ The first `mv` in the demo should take about eight seconds: long enough to watch
 | `WFS_LABEL_MAX` | 32 | fixed | Longest label kept | — | — |
 | `WFS_ASK_MAX_CMDS` | 20 | 1 to 100 | Commands the agent may propose | Runaway plans | Cannot pack a large order |
 | `WFS_ASK_TIMEOUT_MS` | 20000 | 5000 to 60000 | Wait for the language model | Long hangs | Slow models fail |
+| `WFS_COPROC_MASS_MAX_KG` | 50.0 kg | not measured | Largest `mass_kg` a coprocessor reply may state. The arm lifts `WFS_ARM_PAYLOAD_KG`, and a model may truthfully say a thing is heavier (the referee then refuses the move); 50 kg is about 16 times the payload, which keeps every honest estimate of a bench-top object and rejects garbage such as 1e9 | — | — |
+
+## 9b. Shared memory
+
+Added with the config batch of 2026-12-09 (`config.h` section 10).
+
+| Name | Value | Safe range | Controls | Too high → | Too low → |
+| --- | --- | --- | --- | --- | --- |
+| `WFS_SEQLOCK_MAX_RETRIES` | 100000 | not measured | Reads of one shared-memory block before giving up: the writer died mid-write or was preempted inside it (`qnx/common/seqlock.h`) | — | — |
+| `WFS_SCENE_RETRY_MS` | 1000 | not measured | After a wrong scene version a reader looks again only this often (technical-doc 3.4) | — | — |
+
+## 9c. Requested, not yet applied
+
+These are named in code or in a decision but are not in `qnx/common/config.h`. Nothing here is active as a config value until the batch pass moves it.
+
+| Name | Value | Where it is now | Why it is requested | Status |
+| --- | --- | --- | --- | --- |
+| `WFS_GID_OPERATOR` | 100 | `qnx/safety/estop.h` (lane/L6 and draft/qnx-unverified) | Group id of `operator`, which may re-arm the stop. PLACEHOLDER: the real id comes from the image's `/etc/group` | Requested, not yet applied |
+| `WFS_RULE_TEXT_LEN` | 256 (96 on main) | `qnx/referee/rules.h` | D-110 sets it from 96 to 256. The field holds the rule line with spaces collapsed, for the `why` sentence; `WFS_RULE_LINE_MAX` is 255 | Requested, not yet applied |
+| `WFS_PLANE_MIN_RAY_ANGLE_RAD` | 0.05 rad (2.9°) | `qnx/eyes/plane_ray.h` (merged with L14, 37947d4) | A ray closer than this to the desk plane counts as parallel: the meeting point moves 1 / sin(angle) times as fast as the pixel, so a one-pixel error at 0.05 rad is already 20 pixels' worth of desk | Requested, not yet applied |
 
 ---
 
@@ -326,6 +389,7 @@ Every change to a value. Append only.
 | Date | Name | From | To | Why | Measured before | Measured after | By | Reviewed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-08 | all | — | initial | First draft; starting guesses | — | — | Opus | — |
+| 2026-12-09 | 44 names in sections 1, 3, 4, 6, 7, 9 and 9b | defined in 13 module headers | defined in `qnx/common/config.h` | CONFIG-REQUEST batch (lane L1, 9cdcd95): same names and values; the IK value on main won | — | — | Sonnet (lane L1) | merged as d4726df |
 
 Template:
 

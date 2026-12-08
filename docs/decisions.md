@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/decisions.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active. 30 decisions recorded as of 2026-12-08 |
+| Status | Active. Latest entry D-116, 2026-12-09 |
 | Owner / authority | The user makes decisions. Agents record them |
 | Edit policy | **Append only.** Never rewrite a past decision. To change one, add a new entry that supersedes it |
 | Related | `design-doc.md`, `technical-doc.md`, `architecture.md`, `constraints.md`, `roadmap.md` |
@@ -1196,7 +1196,7 @@ Revisit if: A stop path is found that a stale scene can make unsafe.
 
 ## D-98 — Hosted providers: Gemini for vision, Claude for language
 Date:      2026-12-08
-Status:    accepted
+Status:    accepted (the Firebase clause is superseded by D-101; keys are read by reference, D-103)
 Area:      AI
 Context:   The user has Google, Claude, Nebius and Firebase accounts, but no NVIDIA key. datasets.md 5.5 names Gemini as the common-sense fallback.
 Options:   A. NVIDIA for common sense, as earlier docs said. B. Gemini for vision and common sense, Claude for language.
@@ -1230,6 +1230,263 @@ Decision:  B. The pure cores move to main with host tests and Opus line review. 
 Why:       Pure logic runs on the host, so host tests can verify it now; glue needs QNX and stays unverified.
 Consequences: Main carries pure protected-module code before QNX verification; the glue remains draft.
 Revisit if: A pure core is found to depend on a QNX behaviour.
+
+## D-101 — Cloud mirror: one-way, read-only, and never the source of truth
+Date:      2026-12-09
+Status:    accepted (in progress: lane L18; no cloud resource exists yet). The Storage clause is superseded by D-112
+Area:      architecture
+Context:   The user directed on 2026-12-09: "start using firebase ai for auth, storage, vision models and database and claude for text". constraints.md section 2 says "No database" and design-doc section 25 lists a database and a cloud service as out of scope. D-98 said Firebase is not used. The user's other live apps share the Firebase project `omnicult-app`, so a mistake could damage them.
+Options:   A. Refuse and keep everything local. B. Make the cloud the source of truth. C. A one-way, read-only mirror of the `/world` files for a hosted dashboard that needs a sign-in.
+Decision:  C.
+ - The `/world` files stay the only source of truth.
+ - Firestore (named database `worldfs`) and Storage (bucket `omnicult-app-worldfs`) hold a copy that a host-side process writes. Nothing flows back to `/world`, and nothing on QNX talks to the cloud.
+ - Firebase Auth gates the hosted dashboard. That page is display-only, like the local one (D-83).
+ - Every resource is new and isolated. No existing database, bucket, rule, auth setting or key of the user's other apps is read or changed.
+ - Lane L18 builds it in phases. Opus must approve the exact resource list before the first cloud write (phase gate).
+Why:       The user asked for it, and a one-way copy keeps the tree honest (principle 2) and the safety path off the network (principle 3, constraints.md section 2 last row). New and isolated resources keep the blast radius to the new names.
+Consequences:
+ - Conflict to resolve: constraints.md wins over this log (CLAUDE.md header), and it still says "No database" and "No framework or build step for the dashboard" (the hosted page loads the Firebase SDK, DEP-21). The user must amend those two rows. Until then this entry is a user-directed exception. Agents may not edit constraints.md.
+ - D-98's clause "Firebase is not used" is superseded by this entry. D-98's other clauses stand.
+ - The mirror is optional. Replay mode and the local dashboard still work with no account and no network, so "No paid service as a requirement" holds.
+ - Unknown, checked at the L18 gate: the project's billing plan, and whether App Check enforcement (D-102) also covers Firestore and Storage reads from the hosted page.
+ - Open for Opus at the gate: whether real-camera frames (D-104) may be copied to Storage. Default: no.
+Revisit if: The mirror cannot be made read-only with security rules, an existing app of the user's is affected, or the user withdraws the directive.
+
+## D-102 — Vision uses the Gemini API directly, not Firebase AI Logic
+Date:      2026-12-09
+Status:    accepted
+Area:      AI
+Context:   The user's directive (D-101) named "firebase ai ... vision models". Firebase AI Logic is a client SDK, and the project enforces App Check. A live call measured on 2026-12-09 returned HTTP 401 "Firebase App Check token is invalid". A direct Gemini API call with the model `gemini-robotics-er-2-preview` returned HTTP 200 with correct labelled boxes on the demo frame. It took about 10 s of wall time on the host for one 640x480 frame, measured once.
+Options:   A. Firebase AI Logic. B. The Gemini API directly. C. A local detector (datasets.md 5.3).
+Decision:  B, with the model `gemini-robotics-er-2-preview`. Text (`wfs ask`) stays on the Claude Messages API with the model `claude-opus-5-5`, which a live call confirmed on 2026-12-09 (D-98). Lane L17 implements both in `--mode hosted`.
+Why:       A returned 401 and would need an App Check set-up inside a project that hosts other apps (D-101 isolation). B worked when measured, and it uses the standard library, so there is no new package (DEP-13).
+Consequences:
+ - One call took about 10 s, which is longer than `WFS_COPROC_TIMEOUT_MS` (5000, config.h). The 10 s figure is one measurement on one frame, not a latency claim. Before the demo, decide how a slow hosted answer is handled; recorded answers (replay) stay the default for filming (R-07).
+ - The model name is a preview name and may change (datasets.md 5.2).
+ - datasets.md and handover.md carry the measured facts. U-09 (free tier) stays open: a 200 response shows the model is usable, not that the call was free.
+Revisit if: App Check is turned off or the page is allowed to use a client SDK, the preview model is withdrawn, or the 10 s figure proves typical and the demo needs live naming.
+
+## D-103 — Keys are read by reference at run time, never copied
+Date:      2026-12-09
+Status:    accepted
+Area:      process
+Context:   The user pasted keys in chat on 2026-12-09 and asked that they be used. D-98 had planned to put keys in `.env` as `WFS_VLM_*` and `WFS_LLM_*`.
+Options:   A. Copy each key into `.env`. B. Read each key from where it already lives, at run time.
+Decision:  B. These are the locations on this machine, by file and variable name only:
+ - Gemini key: `C:/Users/ASUS/.omnicult/google.env`, variable `GEMINI_API_KEY`.
+ - Claude key: the functions secret file `.secret.local` of the user's other project (Kalam), variable `KALAM_ANTHROPIC_API_KEY`.
+ - Firebase service account: a JSON file named `omnicult-app-firebase-adminsdk-*.json` in the user's Downloads folder.
+ - The code is given a file path and a variable name through environment variables (`WFS_VLM_KEY_FILE` and `WFS_VLM_KEY_VAR`, and the `WFS_LLM_*` pair, in lane L17's `hosted.py`). It reads the file at run time. It never copies, prints, logs or commits a key.
+Why:       A copy in `.env` is a second place for a key to leak, and a rotated key would silently go stale. The pre-commit hook scans for key patterns, but not every pattern.
+Consequences:
+ - These paths are local to this machine. Keep them out of the README, the Devpost text and the video. In anything public, say "a local env file outside the repository". This entry and `env.template.md` are the only places that may name them.
+ - The user pasted a service-account key and a Claude user token in chat. Both should be rotated (handover, user to-do). Until then they count as exposed.
+ - No key value appears in any document, test or log. A test that needs a key must be skipped, not given a fake one.
+Revisit if: The keys move, are rotated, or the repository is cloned to a machine without these files (then the user supplies `.env` there).
+
+## D-104 — Real-camera segment: observe only (option A)
+Date:      2026-12-09
+Status:    accepted (user-approved; in progress: lanes L19, L14, L17, L5)
+Area:      scope
+Context:   MORNING.md item (g) asked how to make the demo concrete. The options were a real-camera segment, a real arm, or neither. The user approved the real-camera segment, observe only.
+Options:   A. A real webcam watches a real desk, and nothing moves. B. A low-cost real arm (P1). C. Neither.
+Decision:  A.
+ - A real webcam looks at a real desk. Objects appear under `/world/desk`. Each carries the note "position estimated from the camera, size unknown".
+ - The simulated arm cannot reach the desk, so a move from or to `/world/desk` is refused with an honest `why`.
+ - Frames use the same 104-byte header (D-38) with a JPEG and no depth (`depth_len` is 0).
+ - Lanes: L19 host camera source (`host/camera/`), L14 eyes path that places objects on the table plane from a JPEG alone, L17 coprocessor DETECT request (there is no depth to find objects with), L5 referee refusal for the desk.
+Why:       It shows the idea on real objects with little risk to the core demo (principle 6), and the labels stay honest: real camera, simulated arm.
+Consequences:
+ - The new refusal sentence needs an entry in `content.md` (L5 proposes it; L10 records it).
+ - Hosted mode sends frames of a real desk to a cloud model. Do not point the camera at people or screens.
+ - The video and README must say "real camera, simulated arm". No claim that a real robot moved anything (CLAUDE.md section 6, rank 1).
+ - Sizes are unknown, so a desk object has no measured size. Its `.size` must say so rather than show a made-up number.
+ - ffmpeg is used by L19 as an external program (DEP-22).
+Revisit if: The camera cannot be calibrated well enough to place objects, or the user chooses option B.
+
+## D-105 — SEC-03: `.class` and `.fragile` are writable by operator only
+Date:      2026-12-09
+Status:    accepted
+Area:      filesystem
+Context:   Security review finding SEC-03 (lane L13). filesystem-spec 5.2 let the owner of an object write `.class`, and `.fragile` was writable too. The referee decides on class and fragility: a rule such as "deny move class=solvent" and the payload and placement checks read them.
+Options:   A. Keep owner-writable. B. Operator-only. C. Keep owner-writable and have the referee re-check the class against the camera.
+Decision:  B. Writes to `.class` and `.fragile` need membership of `operator`. Any other caller is refused like any other write the caller may not make (FS-76: `EACCES`). filesystem-spec 5.2 is amended. Section 8.1 is not changed.
+Why:       With A, an owner could relabel a solvent as "gear" and slip past a deny rule. B removes that with one permission check (principle 9). C needs a second perception path and is not worth it for a check that one rule closes.
+Consequences:
+ - Lane L6 changes the property write check and adds a test.
+ - Feature C7 ("Correct the model", `echo cog > gear/.class`) and AT-C7 must run as an operator. features.md and testing.md still read as if any owner may do it; they need a note (Opus decides the wording).
+ - The `.mass` write rule is unchanged: operator only for `source=measured`.
+ - The spec version is not bumped: the spec is still Draft 1 and nothing is implemented yet.
+Revisit if: A real workflow needs a non-operator to relabel an object, in which case add an explicit, audited rule rather than reopening the property.
+
+## D-106 — UI gate: three independent judges must score the dashboard 8 of 10
+Date:      2026-12-09
+Status:    accepted
+Area:      process
+Context:   The user was not satisfied with the dashboard's look (D-90) and set a quality gate.
+Options:   Not recorded in the brief.
+Decision:  The dashboard ships only when each of three independent judge agents gives an overall score of at least 8 of 10, and no single criterion scores below 7.
+ - A judge is a fresh agent with no stake in the build. It sees screenshots and the running page, never the builder's notes.
+ - The six criteria are: visual craft, the demo moment, finished product, honest labels, legibility and access, distinctiveness.
+ - A judge below the bar returns concrete fixes to lane L15. A new panel of three judges then scores the next round.
+ - The rubric is `UI-JUDGE-RUBRIC.md` in the orchestrator folder (`D:/Development/AI ML/WorldFS-wt/`). It is outside the repository.
+Why:       The user's instruction. Independent judges with no knowledge of the build cannot grade their own work (principle 1: tell the truth).
+Consequences:
+ - Each round costs tokens and time. The dashboard is not merged as final until a panel passes.
+ - The rubric is not in git. If the repository should carry it, copy it into `ui-design.md` (Opus decides).
+ - The hosted dashboard (D-101) falls under the same gate.
+Revisit if: The user changes the bar or the number of judges.
+
+## D-107 — Model routing, user directive: Sonnet implements, Opus plans and reviews
+Date:      2026-12-09
+Status:    accepted
+Area:      process
+Context:   CLAUDE.md section 5.1 routes planning and review to Opus, code to Sonnet and bookkeeping to Haiku. On 2026-12-09 the user directed: Sonnet implements, and Opus plans, reviews and handles hard discussions.
+Options:   A. Keep Haiku for tools and records lanes. B. Follow the directive for all new lane work.
+Decision:  B. Lanes started on or after 2026-12-09 (the L9 clean-clone check, this records batch, L17, L18, L19) run on Sonnet. Opus plans, reviews every merge, and takes the hard discussions with the user. Haiku is not used for new lanes.
+Why:       The user's instruction.
+Consequences:
+ - CLAUDE.md section 5.1 rule 5 ("Haiku does the bookkeeping") no longer matches practice. CLAUDE.md is unchanged, because it may only be edited with the user's yes.
+ - The attribution log in models.md names the model that did each lane.
+Revisit if: The token budget runs short and the user wants Haiku back for small tasks.
+
+## D-108 — JPEG decoder: chroma is replicated, not interpolated
+Date:      2026-12-09
+Status:    accepted
+Area:      perception
+Context:   Lane L14's choice. D-86 chose our own baseline JPEG decoder. JPEG stores colour at a lower resolution than brightness, so the decoder must enlarge the colour planes.
+Options:   A. Interpolate the colour planes (smoother edges). B. Replicate each colour sample (simpler, cheaper).
+Decision:  B. Chroma is replicated.
+Why:       Colour names come from region averages (D-89), so a blurred or blocky chroma edge does not change a name. B needs no multiply per pixel and is easy to test.
+Consequences: A pixel-exact match with other decoders is not claimed. Output differs at colour edges.
+Revisit if: Naming misreads small or thin coloured parts, or a real camera frame shows visible colour bleed.
+
+## D-109 — Stacking: FS-54 wins over design-doc 11.2 check 13 in P0
+Date:      2026-12-09
+Status:    accepted
+Area:      filesystem
+Context:   design-doc 11.2 check 13 asks the referee whether an object will rest stably where it is put, which reads as if an object may rest on another object. FS-54 says the destination parent must be a place or a container object, otherwise `ENOTDIR`.
+Options:   A. Let the referee judge stacking on any object. B. The tree refuses a destination that is an object but not a container, before the referee is asked.
+Decision:  B for P0. A destination that is an object but not a container gets `ENOTDIR` from `wfs-tree`, before the referee. The referee's stability check applies to surfaces and containers.
+Why:       The filesystem spec is the contract (filesystem-spec header), and one refusal point keeps the tree honest (principle 2).
+Consequences:
+ - Nothing stacks on a plain object in P0. The demo's ball-bearing row (demo.md 1.2, "nothing stacks on a sphere") now ends in `ENOTDIR`, not a stability sentence. Check the wording in content.md.
+ - design-doc 11.2 check 13 is narrower than its table reads. design-doc is not edited here.
+Revisit if: Stacking on objects becomes a P1 feature.
+
+## D-110 — Rules fail closed (security findings SEC-01, 02, 04, 05, 06)
+Date:      2026-12-09
+Status:    accepted (Opus decision from the L13 review)
+Area:      safety
+Context:   Lane L13 found that a `class=` deny rule is skipped for a low-confidence or NaN label (SEC-01), and several other ways a rule can silently not apply (SEC-02, 04, 05, 06). config-thresholds said class rules skip labels below WFS_LABEL_CONF_MIN. MORNING.md had asked the user for a decision and recommended fail closed.
+Options:   A. Keep failing open: an unsure label skips the rule. B. Fail closed everywhere a rule cannot be applied with certainty.
+Decision:  B.
+ - An uncertain or NaN label fails closed for deny, limit and slow rules.
+ - A closed zone covers its subtree, matched on path components, not on a string prefix.
+ - The rules parser rejects non-canonical paths.
+ - A rules file that fails to load means the referee refuses every move, with a `why` that names the file and line. This is different from an empty file, which means zero rules (D-99).
+ - `WFS_RULE_TEXT_LEN` goes from 96 to 256. It is a CONFIG-REQUEST; `config.h` is changed only in the batch pass.
+Why:       A refusal that should not have happened costs one retry; an approval that should not have happened moves the arm (principle 3, keep the arm safe).
+Consequences:
+ - Lane L5 changes the parser and the rule matching; lane L8 changes the boot glue. Both add tests. BUG-006 to BUG-011 track the work.
+ - config-thresholds.md and the rules documentation must say that a low-confidence label no longer skips a rule (L10 updates them when L5 lands).
+ - Some legitimate moves will be refused until the label is confirmed. That is the intended trade.
+Revisit if: Refusals from low-confidence labels make the demo unusable. Then raise the confidence of the labels, not the rule's tolerance.
+
+## D-111 — Perception uses the site's known support places as priors
+Date:      2026-12-09
+Status:    accepted
+Area:      perception
+Context:   Lane L12's chain test showed that plane discovery alone never finds the 12 cm shelf tops or the tote floors.
+Options:   A. Discover every support plane from depth alone. B. Start from the site's known place layout (footprint and height) as support-plane priors, and discover only as the fallback.
+Decision:  B.
+Why:       Discovery alone never finds those planes (L12's chain test), and on a fixed bench the layout is known.
+Consequences: `wfs-eyes` needs the place layout at start-up. Where it is read from is the glue's choice and is not recorded yet.
+Revisit if: The camera watches a place that is not in the layout (the real desk, D-104, is the first case).
+
+## D-112 — Cloud mirror: no Storage bucket; resources only after the user approves (amends D-101)
+Date:      2026-12-09
+Status:    accepted
+Area:      architecture
+Context:   D-101 named a Storage bucket (`omnicult-app-worldfs`) for camera frames. In this shared project a bucket can only be gated by "any signed-in user", and that would expose the frames to the users of the user's other apps.
+Options:   A. Keep the bucket. B. No bucket: mirror the camera frame as a Firestore document, readable only through the viewers rule.
+Decision:  B.
+ - The mirror uses Firestore (database `worldfs`) and a Firebase Hosting site (`worldfs-qnx`). Both are new and touch nothing that exists.
+ - Cloud resources are created only after the user approves them. The steps are in `cloud/MORNING-CLOUD.md`, written by lane L18.
+Why:       The viewers rule can name who may read a frame; a bucket in this project cannot (D-101's isolation goal).
+Consequences:
+ - D-101's Storage clause and its open question about real-camera frames in Storage are closed: frames, if mirrored, go to Firestore behind the viewers rule.
+ - A Firestore document has a size limit, so a mirrored frame must be small. L18 chooses how.
+ - If the user approves, two authorised domains must be added in the Firebase Console (MORNING.md).
+Revisit if: The viewers rule cannot be made to work, or the frames are not worth mirroring.
+
+## D-113 — The depth-less plane code is `plane_ray`, and a camera below the desk is refused
+Date:      2026-12-09
+Status:    accepted
+Area:      perception
+Context:   Lane L14 needs a footprint for objects seen by a camera with no depth (D-104). Lane L3 owns `qnx/eyes/plane.c`.
+Options:   A. Add the code to `plane.c`. B. A new file with its own name.
+Decision:  B. The files are `qnx/eyes/plane_ray.c` and `plane_ray.h`. `PLANE_E_BELOW` refuses a camera that is not above the desk.
+Why:       Ownership: one lane per file.
+Consequences: Two plane files exist in `qnx/eyes/`. A reader should look in `plane_ray.*` for the desk footprint.
+Revisit if: The two plane files are merged under one owner.
+
+## D-114 — The demo script was rehearsed against the referee, and its contradictions were fixed
+Date:      2026-12-09
+Status:    accepted
+Area:      scope
+Context:   Lane L16 ran every `mv`, `cp` and `rm` of the demo through the referee in script order (report; commit 9318cdb). It found that scene 4b, `pack.sh` rows 5.1 and 5.4, and the scene 7 fallback contradicted the scene.
+Options:   Not recorded in the brief.
+Decision:  demo.md is amended as follows.
+ - Scene 3 is `mv /world/shelf/upper/gear /world/orders/1042/`, matching CLAUDE.md.
+ - The shelf holds `gear`, `gear.2` and `gear.3`.
+ - Scene 4b (`gear.2` into 1042) is refused with `ENOSPC`, because tote 1042 is full after scene 3.
+ - `pack.sh` packs the first free instance of each order line's class: `gear.2` into 1043 and `gear.3` into 1044. The point to make on camera: it is an ordinary shell script using `ls` and `mv`.
+ - The solvent is 100 mm tall, so sam's scene-7 move fits.
+Why:       A script that contradicts its own scene fails on camera. A paper rehearsal against the real referee finds that before QNX exists.
+Consequences:
+ - This is a paper rehearsal of the referee's answers. It does not show that the moves succeed in physics: the dry run of the demo move currently fails (BUG-026). Do not claim otherwise.
+ - The `pack.sh` text in demo.md is intended, not yet run.
+Revisit if: The dry run in physics shows that a scene needs a different order or a different object.
+
+## D-115 — filesystem-spec and content.md reconciled: content.md wins on wording and formats, the spec wins on errno and behaviour
+Date:      2026-12-09
+Status:    accepted
+Area:      filesystem
+Context:   The two documents disagreed in several places. Lane L11 (filesystem scripts) listed ten conflicts; L10 could not find that list in git, so the rulings below are the coordinator's and the amendments were found by comparing the two documents, the code on main (`qnx/tree/props.c`, `events.h`, `audit.h`) and L11's script comments.
+Options:   A. Keep both texts and let each reader choose. B. Settle each difference by one rule, and amend the loser.
+Decision:  B, by these rulings (relayed by the coordinator).
+ - content.md wins on wording and formats: the property files (`.pos`, `.size`, `.mass`, `.class`, `.color`, `.conf`, `.fragile`, `.state`, `.seen`; the spec keeps `.pose`, `.shape`, `.confidence`), the status, events and timing formats (content.md 6.1, 7.1, 6.6), the audit line (content.md 7.2 replaces FS-121) and the `why` sentences (D-75; filesystem-spec 8.3 now points to content.md 4.2).
+ - filesystem-spec wins on errno and behaviour: views give `EROFS` (D-96; FS-25, 29, 54, 62, 63, 89); FS-44 stays `EACCES`; moving into itself is `EINVAL` (FS-55); a parent that is not a place is `ENOTDIR` (FS-54); a not-graspable object is `ERANGE` (D-74); the payload limit is `EFBIG`; a stop is accepted while the camera is stale (D-97, FS-117).
+ - The `refused` event kind is added to content.md 7.1, and content.md 4.2's `EFBIG` for "Too big for the gripper" is corrected to `ERANGE`.
+Why:       content.md is the single source for what the user sees (D-75), and the spec is the contract for what the filesystem does (D-74). The code on main (`props.c`, `events.c`, `audit.c`) already follows content.md for the property, event and audit formats.
+Consequences:
+ - The amendments are listed by FS id in `diff.md`. The specification version stays 1 (section 13 of the spec says so); whether to bump it is the user's call.
+ - Open, recorded as OP-7 and OP-8 in the spec: the kinds `low`, `short`, `stale`, `fresh` are in no content.md table and no code; `status` has no line for process health or the degraded flag; `timing` has no key for work time.
+ - `qnx/tree/events.h` has no `refused` kind yet, so FS-111 is not met in code (BUG-028).
+ - technical-doc 3.6 now shows the content.md audit line. flow.md, features.md (W4) and testing.md still use the old capital event names `LOW`, `SHORT`, `LEAVE`, `REFUSED`: not changed here.
+ - L11's full list of ten conflicts was not seen. Any conflict outside the rulings above is not settled by this record.
+Revisit if: The user wants the spec's formats, or the audit line with uid and pid, back; or L11's list shows a conflict these rulings miss.
+
+## D-116 — rmdir on an object is EPERM in P0; rm -r is not a discard path (closes OP-9, FS-29 wins)
+Date:      2026-12-09
+Status:    accepted (Opus ruling, relayed by the coordinator)
+Area:      filesystem
+Context:   FS-29 says rmdir on an object fails with EPERM. The note under FS-62 said unlink and rmdir on an empty object directory discard it, so that `rm -r` works. Lane L11 listed the two as conflict 5; `tests/fs/fs_dir.sh` follows FS-29.
+Options:   A. The note: rmdir on an empty object discards it, so `rm -r` works. B. FS-29: rmdir on an object is EPERM; discard goes through one explicit command.
+Decision:  B, for P0.
+ - `rmdir` on an object fails with `EPERM` (FS-29 stands).
+ - FS-59 stays: `unlink` on an object is a move to `/world/bin`.
+ - In P0 the documented discard commands are `wfs rm <object>` and `mv <object> /world/bin/`. `rm -r` is not a discard path.
+ - OP-9 is closed. OP-1 (how the QNX `rm` utility walks our tree) stays open and is P1.
+ - FS-59 gets a VERIFY marker: whether the resource manager can tell `rmdir()` from `unlink()` in the connect unlink handler. If it cannot, both are `EPERM` on an object in P0.
+Why:       A recursive walk of /world cannot be made safe until we have seen how the QNX rm utility walks our tree (OP-1). A typo such as `rm -r /world/shelf` must never bin a shelf of objects one by one. Discard keeps the same physical meaning through one explicit command.
+Consequences:
+ - The note under FS-62 is rewritten and the `rm` row of the spec's commands table (section 11) now reads `wfs rm object` / `mv object /world/bin/`.
+ - `tests/fs/fs_dir.sh` needs no change.
+ - The `wfs` helper has no `rm` command yet: it is not in `qnx/tools/man/wfs.1`, in ui-design.md or in code on main (checked at d4726df). It must be added for P0. features.md B6 and AT-B6 still say plain `rm /world/bench/wrapper`, which standard `rm` refuses for a directory; they need the same change.
+ - If the VERIFY answer is that the handler cannot tell `rmdir()` from `unlink()`, then plain `unlink` on an object is `EPERM` too, and `mv` to the bin and `wfs rm` are the only discard paths.
+Revisit if: OP-1 shows that the QNX `rm` walks the tree safely, or the user wants `rm -r` as a discard path (P1).
 
 ---
 
@@ -1286,6 +1543,9 @@ Some decisions exist mainly so that a public sentence is true. If one of these i
 | "You cannot copy stock" | D-06 | Remove scene 4d |
 | "Five independent layers" | D-16 | Recount |
 | "Starts read-only and stopped" | D-30 | Remove from the safety description |
+| "Nothing on QNX talks to the cloud; the hosted view is a read-only copy" | D-101 | Remove from the architecture text and the video |
+| "A real camera, a simulated arm" | D-104 | Remove the desk segment from the video |
+| "A rules file that cannot be read stops every move" | D-110 | Remove from the safety description |
 
 Before reversing any decision in the left-hand "depends on" column, search the README, `demo.md` and `submission.md` for the sentence.
 

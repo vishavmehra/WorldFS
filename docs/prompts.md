@@ -92,6 +92,8 @@ it is a plain generic word for the contents (for example "solvent").
 Measured: shape={class}; size={sx} x {sy} x {sz} m; colour={color}.
 ```
 
+The three sizes are the full bounding extents of the object, in metres: a box gives width, depth and height; a cylinder gives diameter, diameter and height; a sphere gives its diameter three times (D-88). A gear that is a cylinder of radius 0.030 m and height 0.015 m reads `size=0.060 x 0.060 x 0.015 m`. The object record keeps radii; the conversion is done once, in `coproc_sizes_from_shape()` (`qnx/eyes/coproc_proto.h`).
+
 **What the code does with the answer, whatever it says:**
 
 | Field | Handling |
@@ -502,13 +504,101 @@ Anti-patterns: asking Opus to "look over the whole repo"; asking Sonnet to "figu
 
 # 7. Line protocol between QNX and the coprocessor
 
-So the prompts' inputs and outputs have a fixed transport. One request per line, one reply per line, ASCII, newline-terminated.
+So the prompts' inputs and outputs have a fixed transport. One request per line, ASCII, newline-terminated. A request may be followed by a payload of the stated length. The reply is one line, except for `DETECT` and `ASK`, whose reply is a head line and then a counted number of lines.
+
+The grammar below is the one the QNX side parses: `qnx/eyes/coproc_proto.h` (commit e11166d on `lane/L4`), pinned to `host/coproc/server.py` by `tests/unit/test_coproc_proto.c`. Where this section and that header differ, the header is right and this section is a doc nit.
 
 | Request | Reply |
 | --- | --- |
-| `LABEL <id> <class> <sx> <sy> <sz> <color> <nbytes>\n` followed by `nbytes` of PNG | `OK <id> <label> <conf> <fragile 0/1> <mass_kg or -> \n` or `NONE <id>\n` |
-| `ASK <user> <groups> <nbytes>\n` followed by listing and sentence | `CMDS <n>\n` then `n` command lines; or `CANNOT <reason>\n` |
-| `PING\n` | `PONG <mode> <prompt_versions>\n` |
+| `LABEL <id> <class> <sx> <sy> <sz> <color> <nbytes>
+` followed by `nbytes` of PNG | `OK <id> <label> <conf> <fragile 0/1> <mass_kg or -> 
+`, or `NONE <id>
+`, or `ERR <reason>
+` |
+| `DETECT <id> <w> <h> <n>
+` followed by `n` bytes of JPEG | `DETS <id> <k>
+` then `k` lines `DET ...`, or `NONE <id>
+`, or `ERR <reason>
+` |
+| `ASK <user> <groups> <nbytes>
+` followed by listing and sentence | `CMDS <n>
+` then `n` command lines; or `CANNOT <reason>
+` |
+| `PING
+` | `PONG <mode> rp1=<n>,rp3=<n>,rp4=<n>
+` |
+
+## 7.1 LABEL
+
+`<class>` is one of `box`, `cylinder`, `sphere`, `other`. `<sx> <sy> <sz>` are the full bounding extents in metres, `%.3f` (D-88: box width, depth, height; cylinder diameter, diameter, height; sphere diameter three times). `<color>` is 1 to 24 characters of `a-z`, `0-9` and `-`. `<nbytes>` is at most 1 MiB. The whole request line is at most 1024 bytes.
+
+```
+LABEL 7 cylinder 0.060 0.060 0.015 grey 48213
+OK 7 gear 0.91 0 0.140
+NONE 7
+ERR <reason>
+```
+
+The first line is a request for a gear that the geometry measured as a cylinder of radius 0.030 m and height 0.015 m; the extents are 0.060 0.060 0.015, not the radii. The three replies show the three forms the parser accepts. They fix the format only: they are not recorded model answers, and `<reason>` is whatever the server says.
+
+Reply rules, applied to every line the coprocessor sends:
+
+- Printable ASCII only (0x20 to 0x7E), at most 256 bytes, fields separated by one space, one optional trailing `
+` or `
+`. A tab, a NUL, a stray CR, an empty field or an extra field makes the whole reply `BAD`.
+- `<id>` must be the id that was sent, at most 9 digits. Another id is `BAD`.
+- `OK`: `<label>` is at most `WFS_LABEL_MAX` bytes; `<conf>` is a finite number and is clamped to 0..1; `<fragile>` is 0 or 1; `<mass_kg>` is `-` or a finite number above 0 and at most 50 (`WFS_COPROC_MASS_MAX_KG`).
+- A `BAD` reply fills nothing: the object keeps the name it has.
+
+## 7.2 DETECT: the whole-frame verb for a camera with no depth
+
+The real camera segment (D-104) has a JPEG and no depth, so the QNX side cannot cut an object out by geometry. It sends the whole frame and the coprocessor answers with labelled boxes in pixels.
+
+Request, written by `coproc_format_detect()`:
+
+```
+DETECT <id> <w> <h> <n>
+
+```
+
+then `n` bytes of JPEG. `<w>` and `<h>` are the frame size in pixels, each 1 to 4096. `<n>` is 1 to 1 048 576 (1 MiB). `<id>` is at most 9 digits.
+
+Reply head, read by `coproc_parse_dets_head()`. Exactly one of:
+
+| Line | Meaning |
+| --- | --- |
+| `DETS <id> <k>` | `k` `DET` lines follow. `k` is a canonical decimal from 0 to 16 |
+| `NONE <id>` | No answer (model unavailable, no cache entry) |
+| `ERR <reason>` | The server refused the request line |
+
+`DETS <id> 0` is a valid answer with no boxes. `NONE` means there is no answer.
+
+Detection lines, read by `coproc_parse_det_line()`, one per box, numbered from 0:
+
+```
+DET <id> <i> <label> <conf> <x0> <y0> <x1> <y1>
+```
+
+| Field | Rule |
+| --- | --- |
+| `<id>` | The id that was sent |
+| `<i>` | Canonical decimal; the first line after the head carries 0, then 1, 2 and so on, up to `k - 1` |
+| `<label>` | Printable ASCII without spaces, at most `WFS_LABEL_MAX` bytes. It may still be `../x`: it goes through `sanitize_make_name()` before it names anything |
+| `<conf>` | A finite number from 0 to 1, written with digits, `.`, `e`, `E`, `+` and `-` only, at most 24 characters. It is **not** clamped: a value outside 0..1 makes the line `BAD` |
+| `<x0> <y0> <x1> <y1>` | Canonical decimals in frame pixels: `0 <= x0 < x1 <= w` and `0 <= y0 < y1 <= h`. A box outside the frame, or empty, is `BAD` |
+
+Same line rules as 7.1 for the characters, the length and the single spaces. A canonical decimal is 1 to 9 digits with no sign and no leading zero (`0` itself is allowed).
+
+Counting is the glue's job (lane L8). It reads the head, then exactly `k` DET lines with `<i>` = 0 to `k - 1`. The reply as a whole is `BAD`, and every box is dropped, if any line is `BAD` or fewer than `k` lines arrive before the timeout. A line after the `k`-th is not part of this reply.
+
+```
+DETECT 12 640 480 31044
+DETS 12 2
+DET 12 0 mug 0.88 120 80 260 240
+DET 12 1 pen 0.64 300 310 420 340
+```
+
+The example fixes the format only. The numbers are invented, not model output.
 
 The coprocessor has already sanitised; the QNX side sanitises again (`sanitize.c`). Neither trusts the other.
 
