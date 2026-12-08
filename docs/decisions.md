@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/decisions.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active. Latest entry D-116, 2026-12-09 |
+| Status | Active. Latest entry D-122, 2026-12-09 |
 | Owner / authority | The user makes decisions. Agents record them |
 | Edit policy | **Append only.** Never rewrite a past decision. To change one, add a new entry that supersedes it |
 | Related | `design-doc.md`, `technical-doc.md`, `architecture.md`, `constraints.md`, `roadmap.md` |
@@ -1448,6 +1448,7 @@ Consequences:
  - This is a paper rehearsal of the referee's answers. It does not show that the moves succeed in physics: the dry run of the demo move currently fails (BUG-026). Do not claim otherwise.
  - The `pack.sh` text in demo.md is intended, not yet run.
 Revisit if: The dry run in physics shows that a scene needs a different order or a different object.
+Extension (2026-12-09, D-121): the `pack.sh` bullet above is superseded in part. The script packs order 1043 only (`gear.2`, `bracket`, `sensor-box`); `gear.3` is left for scene 7, where the AI packs order 1044. The first-free-instance rule stands.
 
 ## D-115 — filesystem-spec and content.md reconciled: content.md wins on wording and formats, the spec wins on errno and behaviour
 Date:      2026-12-09
@@ -1487,6 +1488,106 @@ Consequences:
  - The `wfs` helper has no `rm` command yet: it is not in `qnx/tools/man/wfs.1`, in ui-design.md or in code on main (checked at d4726df). It must be added for P0. features.md B6 and AT-B6 still say plain `rm /world/bench/wrapper`, which standard `rm` refuses for a directory; they need the same change.
  - If the VERIFY answer is that the handler cannot tell `rmdir()` from `unlink()`, then plain `unlink` on an object is `EPERM` too, and `mv` to the bin and `wfs rm` are the only discard paths.
 Revisit if: OP-1 shows that the QNX `rm` walks the tree safely, or the user wants `rm -r` as a discard path (P1).
+
+## D-117 — The scene block is version 2 (height_unknown); `.size` shows "unknown" for an unknown height
+Date:      2026-12-09
+Status:    accepted (coordinator instruction); extended to `.pos` and `.pose` by the two Extension paragraphs below
+Area:      filesystem, scene
+Context:   A camera without depth sees where an object stands and how wide it is, not how tall. Lane L4 added an explicit flag, `height_unknown`, to the scene object and bumped `WFS_SCENE_VERSION` to 2 (`qnx/common/shm.h`, lane/L4 commit d3a632f; main still has version 1 at the time of writing). When the flag is 1, `size[2]` holds the largest height the system recognises, not a measurement, and `pose.p[2]` is the bottom plus half of that.
+Options:   A. `.size` prints the placeholder height. B. `.size` prints the word `unknown` for the height.
+Decision:  B. Spec line FS-124: when `height_unknown` is 1, `.size` MUST show `unknown` in place of the third value, for example `0.060 0.060 unknown`. Routed to L6, who own `qnx/tree/props.c`.
+Why:       A user or a program that reads `.size` must not take a conservative bound for a measured height. The refusal checks already treat the bound conservatively on their own (L4's comment in `shm.h`).
+Consequences:
+ - `props.c` and its host test change in L6 (handover next action 14). `.size` then has two shapes, which a program that parses three numbers must expect.
+ - content.md section 5 still shows only `x y z`. Content.md wins formats (D-115), so its `.size` row needs the same sentence; this record changes the spec only.
+ - The spec does not say what `.pos` shows for the third value when the flag is set (the centre is not a measurement either). Not ruled; not changed here.
+ - Any reader of the scene block must know version 2. A reader that does not must not map it (the existing version gate, D-35).
+Revisit if: a camera with depth makes the flag rare, or the user prefers a different spelling than `unknown`.
+Extension (2026-12-09, coordinator ruling, after the entry above was written): when `height_unknown` is 1, the z of the centre is unknown too, so `.pos` shows `x y unknown` in the same form as `.size`. FS-124 now covers both files, content.md section 5 carries the form as an example line (it wins formats, D-115), and handover next action 14 routes both to L6. This supersedes the bullet above that says `.pos` was not ruled. `.pose` also has a z value and is not ruled (OP-11).
+Extension 2 (2026-12-09, coordinator ruling on OP-11): wherever the tree shows the object's centre z, `.pose` included, it shows `unknown` when `height_unknown` is set: `z=unknown` in `.pose`. The orientation fields (`roll`, `pitch`, `yaw`) are unchanged. FS-124 is widened to say so and OP-11 is closed. Handover next action 14 routes `.size`, `.pos` and `.pose` to L6 together. This supersedes the last sentence of Extension 1.
+
+## D-118 — EHOSTUNREACH covers both planning failures, no grasp and no collision-free path (closes OP-10)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling)
+Area:      filesystem, referee
+Context:   content.md 4.2 gives `EHOSTUNREACH` for "No grasp" (`No safe way to grip {obj} was found from {n} candidates.`). Spec 8.1 mapped `EHOSTUNREACH` only to "no collision-free path" (FS-100), and no FS id said which errno a failed grasp search returns (OP-10).
+Options:   A. `EHOSTUNREACH` for both. B. A different errno for no grasp, and a change to content.md 4.2.
+Decision:  A. Spec 8.1 gets FS-125: `EHOSTUNREACH`: the planner found no grasp, or no collision-free path; the `why` names which. The 8.1 table row now reads "No collision-free path; no grasp found", with FS-100 and FS-125. OP-10 is closed.
+Why:       Both are the planner failing to find a way, and the `why` sentence tells them apart (coordinator ruling). content.md 4.2 already gives this errno, so nothing there changes.
+Consequences:
+ - An object too wide for the gripper is a different refusal and stays `ERANGE` (FS-99, D-74; content.md 4.2 "Too big for the gripper"). FS-125 says so, because both sound like grasp problems. That distinction is my reading of content.md 4.2's separate rows; it was not part of the ruling.
+ - A program that reads only the errno cannot tell the two planning failures apart. It must read `why` (FS-112).
+ - glossary.md's `EHOSTUNREACH` row now names both.
+ - Whether the code and the tests already do this was not checked.
+Revisit if: a program needs to tell the two failures apart without reading text.
+
+## D-119 — A fragile object heavier than 0.5 kg is refused; the gentle grip stays low
+Date:      2026-12-09
+Status:    accepted (coordinator ruling)
+Area:      referee, control
+Context:   A fragile object is held with a gentle grip of `WFS_ARM_GRIP_FORCE_FRAGILE_N` (8 N per finger). Raising that force with the object's mass would crush fragile things. L1's rig `tests/py/grip_margin.py` measured, in simulation only, how much mass the plant's gripper holds at a given per-finger force: at the fragile-move acceleration it holds 1.10 kg.
+Options:   A. Raise the grip force with mass. B. Keep the gentle grip and refuse a fragile object above a mass cap.
+Decision:  B. The referee refuses a fragile object heavier than `WFS_FRAGILE_MASS_MAX_KG`, 0.5 kg (`qnx/common/config.h`, section 6). The gentle grip stays at 8 N per finger on purpose. L5 implements the check and its `why`.
+Why:       The cap leaves a margin of 1.10 / 0.5 = 2.2 times over what the simulated plant holds. The demo vial is 0.018 kg, far below the cap.
+Consequences:
+ - The 1.10 kg figure is simulation only (MuJoCo plant, host). It is not measured on a real arm, and the margin is only as good as the simulated friction.
+ - The errno and the `why` sentence for this refusal were not ruled. content.md 4.2 and spec 8.1 have no row for it; the "Too heavy" row is the payload limit (D-92). OP-12 records the gap. L5 owns the wording and must add a row to content.md 4.2 through the records lane.
+ - A fragile object between 0.5 kg and the payload limit used to be movable and now is not. `config-thresholds.md` section 6 says so under "Too high".
+ - Handover next action 15 routes the check to L5.
+Revisit if: a measurement on real hardware gives a different holding mass, or a fragile demo object heavier than 0.5 kg is wanted.
+
+## D-120 — Scene 7 packs order 1044, not 1043
+Date:      2026-12-09
+Status:    accepted (coordinator ruling). The `gear.2` in Scene 7 is superseded by D-121: Scene 7's gear is `gear.3`
+Area:      demo
+Context:   `docs/demo.md` scene 7 typed `wfs ask "pack order 1043"`. The coordinator's ruling: order 1043 is packed by hand in scene 5, and the replay stub holds order 1044 with `gear.2`, `oil-bottle` and `vial`. L17 is switching its golden test to 1044.
+Options:   A. Scene 7 asks for 1043. B. Scene 7 asks for 1044.
+Decision:  B. Scene 7 types `wfs ask "pack order 1044"` and its expected output is three `mv` lines into `/world/orders/1044/`: `gear.2`, `oil-bottle` and `vial`.
+Why:       The stub entry for 1044 already holds exactly those three moves (`data/cache/agent.json`, read on main), and `gear` is taken by scene 3.
+Consequences:
+ - The stub answers are hand-written: the file has `"stub": true` and its `_meta` says "hand-written stub, not model output". They will be regenerated when real model answers are recorded.
+ - The stub's other pack entry, "pack order 1043", still names `gear`, which scene 3 takes. Nothing in the demo script asks for it now.
+ - Conflict found while editing, not ruled: scene 5 in `docs/demo.md`, as written, packs both order 1044 (`gear.3`, `oil-bottle`, `vial`) and order 1043 with the script. If it does, `oil-bottle` and `vial` are already in tote 1044 when scene 7 runs. demo.md carries a note under scene 7. The coordinator's ruling says 1043 is packed by hand in scene 5, which does not match what scene 5 says.
+ - L17's golden test follows 1044 (coordinator's report; not read here).
+Revisit if: scene 5 is rewritten, or real model answers differ from the stub.
+Extension (2026-12-09, D-121): the conflict bullet above is resolved. Scene 5 packs order 1043 only, so Scene 7 packs order 1044 with `gear.3`, `oil-bottle` and `vial`; the `gear.2` in this entry's Decision line is superseded. The hand-written stub's 1044 entry still names `gear.2` and has to be changed to `gear.3` (see D-121).
+
+## D-121 — Scenes 5 and 7 agree: the script packs 1043, the AI packs 1044
+Date:      2026-12-09
+Status:    accepted (coordinator ruling)
+Area:      demo
+Context:   D-120 found that scene 5 of `docs/demo.md`, as written, packed both orders (`data/orders.csv` had six lines), so `oil-bottle` and `vial` would already be in tote 1044 when scene 7 ran. D-120 left the conflict open.
+Options:   Not recorded in the ruling.
+Decision:  Scene 5 packs order 1043 only; scene 7 packs order 1044.
+ - `data/orders.csv` becomes the header plus three lines: `1043,gear`, `1043,bracket`, `1043,sensor-box`.
+ - The script takes the first free gear. That is `gear.2`, because scene 3 put the bare `gear` into tote 1042. Scene 5 then checks `cat /world/orders/1043/.status`, which reads `complete`.
+ - Scene 7 packs order 1044 from its `.picklist` with `wfs ask "pack order 1044"`. The three moves are `gear.3`, `oil-bottle` and `vial`, all into `/world/orders/1044/`. `gear.3` is the only gear left on the shelf by then.
+ - The story line: the script packs the order that came in as a CSV export; the AI packs the next one from a sentence.
+Why:       The scenes must agree before the rehearsal (D-120). The ruling states the story line below; the reasons beyond that were not stated.
+Consequences:
+ - `docs/demo.md` scenes 5 and 7, the checklist line for `orders.csv`, `docs/datasets.md` section 7.5 and the AT-W2 wording in `docs/features.md` are updated. The D-120 conflict note in demo.md is removed.
+ - D-120's `gear.2` is superseded (Scene 7 is `gear.3`); D-114's `pack.sh` bullet is superseded in part. Both carry a mark.
+ - Not done in this record, because they are not documents: the file `data/orders.csv` and the replay stub `data/cache/agent.json`. The stub is hand-written (`stub: true`) and its "pack order 1044" entry names `gear.2`; it has to name `gear.3` until real model answers are recorded. L17's golden test follows the stub and must change with it. Neither file was edited here.
+ - Scene 8 types `cat gear.2/.seen`, and by then `gear.2` is in tote 1043. That was already true before this ruling and is not changed here.
+ - The scene 5 run time (1:05 to 1:32 in the plan) was planned for a longer job; with three moves instead of six the raw take is shorter. Not re-timed.
+Revisit if: the rehearsal shows the order of the scenes should change, or the demo scene gets a fourth gear.
+Extension (2026-12-09, coordinator ruling after 7b94fe1 was approved): scene 8 in `docs/demo.md` types `cat /world/orders/1043/gear.2/.seen` twice and `mv /world/orders/1043/gear.2 /world/orders/1044/` (refused while eyes is down, then works), which matches L16's dry script. This replaces the bullet above that left scene 8's `gear.2/.seen` unchanged. Action 16 (the data files `data/orders.csv` and `data/cache/agent.json`) goes to L17; `data/` is not edited by the records lane.
+
+## D-122 — A fragile object over the mass cap is refused with EFBIG (closes OP-12)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling)
+Area:      referee, filesystem
+Context:   D-119 makes the referee refuse a fragile object heavier than `WFS_FRAGILE_MASS_MAX_KG` (0.5 kg) but gave no errno and no sentence (OP-12).
+Options:   Not recorded in the ruling.
+Decision:  `EFBIG`. The `why` sentence is: "<name> is fragile and weighs about <g> g; the gentle grip carries fragile parts only up to 500 g." The spec gets FS-126 and a row in section 8.1; content.md 4.2 gets a row ("Fragile, over the fragile mass cap"). OP-12 is closed. L5 implements the check and the `why`.
+Why:       Not stated in the ruling. The sentence says "fragile" and gives both masses in grams, which tells it from the payload refusal that shares the errno.
+Consequences:
+ - In content.md the sentence is a pattern, `{obj} is fragile and weighs about {g} g; the gentle grip carries fragile parts only up to {limit_g} g.` The ruling writes 500; that is `WFS_FRAGILE_MASS_MAX_KG` times 1000, so the pattern takes the number from the config instead of a literal, and a change to the cap changes the sentence. L5 should confirm that reading.
+ - Both refusals share `EFBIG`, so a program that reads only the errno cannot tell them apart. It reads `why` (FS-112). glossary.md's `EFBIG` row names both.
+ - The place of this check in the fixed order of FS-110 was not ruled. It is not set here. L5 chooses and records it; the natural neighbour is the payload check, but that is a suggestion.
+ - Handover next action 15 is updated: the errno and the sentence are known. Nothing was run; no code was read to see whether the check exists.
+Revisit if: a program needs to tell the two `EFBIG` causes apart without reading text.
+Extension (2026-12-09, coordinator ruling after 7b94fe1 was approved): (1) `{limit_g}` is confirmed: the sentence takes the cap from the config, in grams. (2) The fragile-mass check comes immediately after the payload-limit check, both `EFBIG` (the payload family); FS-110 now says so. This replaces the consequence above that left the place of the check unruled. `docs/constraints.md` 3.1 step 4 still reads `payload -> graspable -> clear to lift`; that file is not edited by the records lane, so it needs the line `payload -> fragile mass -> graspable -> clear to lift` from whoever owns it, and `docs/checklist.md` B8 compares `checks.c` against it.
 
 ---
 

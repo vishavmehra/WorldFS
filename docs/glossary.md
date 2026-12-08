@@ -168,10 +168,10 @@ The exact behaviour of each is in `filesystem-spec.md`.
 | --- | --- | --- |
 | `EACCES` | Permission denied | You may not move this, or not into there |
 | `EPERM` | Operation not permitted | This kind of operation is never allowed (create, delete, copy) |
-| `EFBIG` | File too large | Too heavy for the arm |
+| `EFBIG` | File too large | Too heavy for the arm, or a fragile part over the fragile mass cap (the `why` says which) |
 | `ENOSPC` | No space left on device | No room, or it would be unstable, or over a load limit |
 | `ERANGE` | Result too large | Out of the arm's reach |
-| `EHOSTUNREACH` | No route to host | No collision-free path |
+| `EHOSTUNREACH` | No route to host | No collision-free path, or no safe grasp (D-118) |
 | `ENOTEMPTY` | Directory not empty | Something is on top of it |
 | `EBUSY` | Device or resource busy | Already being moved, or the queue is full |
 | `ESTALE` | Stale file handle | The scene is too old to trust |

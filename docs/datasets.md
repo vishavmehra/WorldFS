@@ -361,16 +361,13 @@ unknown,1000,0.50,1,0,1,0,conservative default
 
 ## 7.5 The demo order export
 
-`data/orders.csv`. Three orders, plain text, as an ordinary order system would export.
+`data/orders.csv`. One order (1043), plain text, as an ordinary order system would export. Order 1044 is not in the file: scene 7 packs it from its `.picklist` (D-121).
 
 ```
 order,item
 1043,gear
 1043,bracket
 1043,sensor-box
-1044,gear
-1044,oil-bottle
-1044,vial
 ```
 
 ## 7.6 Synthetic detector set (P1)

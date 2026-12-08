@@ -268,6 +268,8 @@ Note (D-116): `rm -r` is not a discard path in P0. Standard `rm` refuses a direc
 
 Amendment (D-115): where content.md section 5 gives a format ("Formats are a contract"), that format is the contract: `.pos`, `.size`, `.mass`, `.class`, `.color`, `.conf`, `.fragile`, `.state`, `.seen`. The rows above for those names changed from the earlier spec text; `.pose`, `.shape` and `.confidence` stay as the spec had them.
 
+- **FS-124** When an object's height is not a measurement (the scene block field `height_unknown` is 1: a camera without depth gave where the object stands and how wide it is, not how tall), `.size` MUST show the word `unknown` in place of its third value (the height), and wherever the tree shows the object's centre z (`.pos` and `.pose`) it MUST show `unknown` in place of z. Examples: `0.060 0.060 unknown`, `0.412 -0.180 unknown`, `x=0.412 y=-0.087 z=unknown roll=0 pitch=0 yaw=37`. The orientation fields are unchanged. No file may show the placeholder height the scene block carries, and the centre z is the bottom plus half that unknown height (D-117). Routed to L6.
+
 Amendment (D-105, security finding SEC-03): `.class` and `.fragile` are writable by `operator` only. The referee's rules and checks decide on them, so an owner who could write them could relabel an object past a deny rule. A caller who is not in `operator` is refused like any other write the caller may not make (FS-76, `EACCES`). The `.mass` rule is unchanged.
 
 ## 5.3 Streaming reads
@@ -385,9 +387,10 @@ Values shown are illustrative of the format, not measurements. The earlier spec 
 | Destination parent is not a place or container | `ENOTDIR` | FS-95 |
 | Bad name; moving into itself; malformed control write | `EINVAL` | FS-96 |
 | Over payload | `EFBIG` | FS-97 |
+| Fragile object over the fragile mass cap | `EFBIG` | FS-126 |
 | No free footprint; over load limit; does not fit; unstable there | `ENOSPC` | FS-98 |
 | No joint solution; not graspable | `ERANGE` | FS-99 |
-| No collision-free path | `EHOSTUNREACH` | FS-100 |
+| No collision-free path; no grasp found | `EHOSTUNREACH` | FS-100, FS-125 |
 | Carries objects that would fall; non-empty zone | `ENOTEMPTY` | FS-101 |
 | Held, moving, locked; arming refused | `EBUSY` | FS-102 |
 | Not confirmed recently | `ESTALE` | FS-103 |
@@ -400,9 +403,11 @@ Values shown are illustrative of the format, not measurements. The earlier spec 
 ## 8.2 Rules
 
 - **FS-109** The same request in the same scene state MUST return the same errno.
-- **FS-110** When several checks would fail, the errno MUST be that of the first failing check in the fixed order.
+- **FS-110** When several checks would fail, the errno MUST be that of the first failing check in the fixed order. Within the referee's payload step, the fragile-mass check (FS-126) comes immediately after the payload-limit check (FS-97) and before the graspable check; both refuse with `EFBIG` (D-122).
 - **FS-111** Every refusal MUST set the caller's `why` text and emit a `refused` event (6.2).
 - **FS-112** `why` text MUST give the fact and the limit with their numbers and units, and the rule number if a site rule decided it. The wording is content.md 4.2 (D-75, D-115); it does not have to name the check.
+- **FS-125** `EHOSTUNREACH`: the planner found no grasp, or no collision-free path; the `why` names which (D-118). An object that is too wide for the gripper is a different refusal and stays `ERANGE` (FS-99, D-74).
+- **FS-126** `EFBIG`: a fragile object heavier than `WFS_FRAGILE_MASS_MAX_KG` MUST be refused (D-119, D-122). The `why` says the object is fragile, gives its mass in grams and gives the cap in grams (content.md 4.2).
 
 ## 8.3 `why` sentence patterns
 
@@ -476,7 +481,7 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 | Version | Date | Change |
 | --- | --- | --- |
 | 1 | 2026-12-08 | First draft |
-| 1, amended in place | 2026-12-08 to 09 | D-96 and D-97 (FS-25, 29, 54, 62, 63, 89, 117), D-105 (5.2), D-115 (formats and wording reconciled with content.md; see `diff.md`). The version number was not bumped |
+| 1, amended in place | 2026-12-08 to 09 | D-96 and D-97 (FS-25, 29, 54, 62, 63, 89, 117), D-105 (5.2), D-115 (formats and wording reconciled with content.md; see `diff.md`), D-116 (FS-29, FS-59, the note under FS-62: discard is `wfs rm` or `mv`, `rmdir` on an object is `EPERM`), D-117 (FS-124: `.size`, `.pos` and `.pose` show `unknown` for an unknown height), D-118 (FS-125: `EHOSTUNREACH` covers no grasp and no path), D-122 (FS-126: `EFBIG` for a fragile object over the fragile mass cap, checked immediately after the payload limit; FS-110 says so). The version number was not bumped |
 
 - `.wfs/version` reports the specification version the build implements.
 - A behaviour change bumps the version and adds a row here and a decision record.
@@ -496,6 +501,9 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 | OP-7 | Event kinds `low`, `short`, `stale` and `fresh` are required by feature W4 and flow.md (and stood in the earlier 6.2) but have no kind in content.md 7.1 or in `qnx/tree/events.c` | Add them to content.md 7.1 in lower case, then to the code | W4 |
 | OP-8 | `status` has no line for each process's health or the degraded flag (FS-123); `timing` has no key for work time | Add lines and keys to content.md 6.1 and 6.6 first | — |
 | OP-9 | FS-29 says `rmdir` on an object fails with `EPERM`; the note under FS-62 said `unlink` and `rmdir` on an empty object directory discard it, so that `rm -r` works (OP-1). **Closed:** FS-29 wins for P0 (D-116) | `rmdir` on an object is `EPERM`; discard is `wfs rm` or `mv` to the bin | — |
+| OP-10 | content.md 4.2 "No grasp" gives `EHOSTUNREACH`; section 8.1 mapped it only to "no collision-free path". **Closed:** `EHOSTUNREACH` covers both planning failures, and the `why` tells them apart (D-118, FS-125) | One errno for both; the sentence differs | — |
+| OP-11 | `.pose` also carries a z value, which is the same unknown centre when `height_unknown` is 1. **Closed:** wherever the tree shows the centre z, `.pose` included, it shows `unknown`; the orientation fields are unchanged (D-117 extension, FS-124) | `z=unknown` in `.pose` | — |
+| OP-12 | D-119 makes the referee refuse a fragile object heavier than `WFS_FRAGILE_MASS_MAX_KG` (0.5 kg). Neither section 8.1 nor content.md 4.2 had a row for it. **Closed:** `EFBIG`, with a `why` that gives the mass and the cap in grams (D-122, FS-126; content.md 4.2 has the sentence). L5 implements it | Same errno as "Over payload"; the two are told apart by the `why` | — |
 
 ---
 

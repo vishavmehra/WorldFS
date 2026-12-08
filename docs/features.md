@@ -78,7 +78,7 @@ These make the first `mv` possible. Eleven of the thirteen are core.
 | B3 | Move by `mv` | `rename` across places triggers pick and place and blocks until verified | The headline | P0-core | B1, B8, B9, B11 | S+O | ⏳ |
 | B4 | Meaningful `ls -l` | Mass as size, last-moved as time, owner and mode | Makes `find`, `du` and "File too large" coherent | P0-core | B1 | S | ⏳ |
 | B5 | Rename in place | `mv cup mug` in one directory relabels with no motion | Users must be able to correct or personalise names | P0 | B1 | S | ⏳ |
-| B6 | Discard by `rm` | `unlink` carries the object to the bin | `rm` needs a physical meaning | P0 | B3 | S | ⏳ |
+| B6 | Discard by `wfs rm` (or `mv` to the bin) | `wfs rm <object>` carries the object to the bin (D-116) | Discard needs a physical meaning. Plain `rm` and `rm -r` do not discard in P0: `rmdir` on an object is `EPERM` | P0 | B3 | S | ⏳ |
 | B7 | Correct error codes | Each refusal returns the errno in the spec | Scripts and tools rely on exit status | P0-core | B3 | S | ⏳ |
 | B8 | Arm driver | `/dev/arm0` resource manager with read, write, `devctl` | The only door to the hardware | P0-core | — | S+O | ⏳ |
 | B9 | 1 kHz control loop | Timer-pulse driven trajectory tracking with gravity compensation | The real-time claim | P0-core | B8 | S+O | ⏳ |
@@ -289,7 +289,7 @@ One test per P0 feature. IDs `AT-<feature>`. A feature is ✅ only when its test
 | Test | Steps | Pass when |
 | --- | --- | --- |
 | AT-B5 | `mv gear cog` in one directory | No motion; name persists after a move and a `wfs-scene` restart |
-| AT-B6 | `rm /world/bench/wrapper` | Object ends in `/world/bin` |
+| AT-B6 | `wfs rm /world/bench/wrapper` (or `mv /world/bench/wrapper /world/bin/`) (D-116) | Object ends in `/world/bin` |
 | AT-N2 | Run the full move set | 100% of refusals correct; 90% of should-succeed succeed |
 | AT-N3 | Force a slip in the plant | `mv` returns I/O error; tree shows true location |
 | AT-N4 | Pause the frame stream | Writes return "Stale file handle" within 2 s; reads still work |
@@ -328,7 +328,7 @@ One test per P0 feature. IDs `AT-<feature>`. A feature is ✅ only when its test
 | AT-C8 | Copy `.image.jpg` out | A valid image of the object |
 | AT-H1 to H7 | Run each cookbook recipe | Does what its comment says |
 | AT-W1 | `cat orders/1042/.status` before and after packing | `open` then `complete` |
-| AT-W2 | Run the CSV script on `orders.csv` | Every tote matches its pick list |
+| AT-W2 | Run the CSV script on `orders.csv` | Every tote the CSV names matches its pick list |
 | AT-W3 | Remove an item from a packed tote in the plant | `.status` becomes `short`; event raised |
 | AT-W4 | Empty a bin below `.min` | `low` event |
 | AT-W5 | `wfs report today` | Counts match the log |

@@ -71,6 +71,7 @@ This file lists everything WorldFS depends on, why, under what licence, and what
 | DEP-20 | Node.js 20 or newer, runtime only: built-in modules, no npm packages | Host, `host/cloud/` only | The cloud mirror writer (D-101) | Optional | MIT. VERIFY. Approved by user directive 2026-12-09 |
 | DEP-21 | Firebase JavaScript SDK 13.4.0, loaded from Google's gstatic CDN, pinned | The hosted dashboard page only, never the local dashboard | Sign-in and reading the mirror in the browser (D-101) | Optional | Apache-2.0. VERIFY. Approved by user directive 2026-12-09 |
 | DEP-22 | ffmpeg (external executable, not a Python package) | Host, `host/camera/` only | Real-camera source only (D-104). `host/camera/sources.py` runs it as a subprocess to read a DirectShow webcam as an MJPEG pipe and to list device names | Optional. The folder and url sources, and everything else, run without it | The installed build is Gyan "full" 9.0.2, configured with `--enable-gpl --enable-version3`, so GPL-3.0 (VERIFY on the build's page; build details reported by L19). A tool we run, not linked or redistributed. Approved by the user's yes to the camera segment |
+| DEP-23 | Java 21 or newer (a runtime, not a package) | Host, `tests/cloud/emu/` only | The Firestore emulator rehearsals of the cloud mirror (L18). Point `WFS_EMU_JAVA` at the `java` binary if the one on PATH is older | Optional. The plant, the coprocessor and `make demo` run without it | Depends on the distribution installed: VERIFY. Not installed by this change |
 
 "Tool" licences (GPL for QEMU, make, git) do not affect our code's licence: we run them; we do not link or ship them.
 
@@ -216,6 +217,17 @@ Note (D-98): the standard library was chosen for both hosted providers: the Gemi
 | Privacy | Frames show a real desk. In hosted mode they go to a cloud model (D-104) |
 | Fallback | Recorded frames from an earlier run, or another capture tool that writes JPEG |
 
+
+### DEP-23 Java (optional, cloud emulator rehearsals only)
+
+| Item | Note |
+| --- | --- |
+| Why this one | The Firestore emulator is a Java program. L18's rehearsals of the mirror and the hosted page run against it instead of the real database (D-101) |
+| Rule | Version 21 or newer; the harness refuses an older one. `WFS_EMU_JAVA` names the `java` binary; `WFS_EMU_JAR` names the emulator jar if it is not in the harness's default cache folder (`tests/cloud/emu/harness.mjs` on lane/L18) |
+| Not used on | QNX, the plant, the coprocessor or the local dashboard. `make demo` and `make test-host` do not need it. Whether other files in `tests/cloud/` need it was not checked |
+| Licence | Depends on the distribution of Java and on the emulator jar: VERIFY both before anyone installs them. Nothing is installed or shipped by this change |
+| Fallback | Skip the rehearsals in `tests/cloud/emu/`. No other row in this file uses Java |
+
 ---
 
 # 4. Models and services
@@ -354,6 +366,7 @@ Add a row whenever something is installed, upgraded or removed.
 | 2026-12-09 | Node.js (DEP-20) | not yet recorded | Approved; not installed by this change | The user, by directive 2026-12-09 | Cloud mirror writer (D-101) | Not yet |
 | 2026-12-09 | Firebase JavaScript SDK (DEP-21) | 13.4.0 (pinned in the L18 hosted page) | Approved; not added by this change | The user, by directive 2026-12-09 | Hosted dashboard sign-in and read (D-101) | Not yet |
 | 2026-12-09 | ffmpeg (DEP-22) | Gyan "full" 9.0.2 (reported by L19) | Approved; not installed by this change | The user, by the yes to the camera segment (D-104) | Optional real-camera source | Not yet |
+| 2026-12-09 | Java (DEP-23) | not yet recorded | Not installed or approved by this change; L18's emulator rehearsals need 21 or newer | Needs the user's yes before installation | Optional Firestore emulator rehearsals (L18) | Not yet |
 | | | | | | | |
 
 ---

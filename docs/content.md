@@ -142,6 +142,7 @@ Pre-approved. Use verbatim. (Mirrors `submission.md` section 16.)
 | Being moved | `EBUSY` | `{obj} is already being moved (job {id}).` |
 | Queue full | `EBUSY` | `{n} moves are waiting. The limit is {max}.` |
 | Too heavy | `EFBIG` | `{obj} is about {mass} kg ({kind}, treated as {treated} kg). The arm's limit is {limit} kg.` |
+| Fragile, over the fragile mass cap | `EFBIG` | `{obj} is fragile and weighs about {g} g; the gentle grip carries fragile parts only up to {limit_g} g.` |
 | Too big for the gripper | `ERANGE` | `{obj} is {width} mm across at its narrowest. The gripper opens to {max} mm.` |
 | Something on top | `ENOTEMPTY` | `{other} is on top of {obj}. Move {other} first.` |
 | Out of reach: object | `ERANGE` | `{obj} is {dist} m from the arm's base. The arm reaches {reach} m.` |
@@ -186,8 +187,8 @@ Formats are a contract.
 
 | File | Format | Example |
 | --- | --- | --- |
-| `.pos` | `x y z` in metres, three decimals, space-separated | `0.412 -0.180 0.335` |
-| `.size` | `x y z` in metres, three decimals | `0.060 0.060 0.020` |
+| `.pos` | `x y z` in metres, three decimals, space-separated. When the camera could not measure the height, z is the word `unknown` | `0.412 -0.180 0.335`; height unknown: `0.412 -0.180 unknown` |
+| `.size` | `x y z` in metres, three decimals. When the camera could not measure the height, z is the word `unknown` | `0.060 0.060 0.020`; height unknown: `0.060 0.060 unknown` |
 | `.mass` | `<kg, three decimals> kg (<estimated|measured>)` | `0.310 kg (estimated)` |
 | `.class` | One word | `gear` |
 | `.color` | One lower-case colour word | `grey` |

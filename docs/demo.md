@@ -84,14 +84,14 @@ A parts-kitting bench at a small manufacturer. Stock on a shelf; one tote per cu
 
 | Item | Path | Why it is there |
 | --- | --- | --- |
-| Gears (3: `gear`, `gear.2`, `gear.3`), bracket, sensor box | `/world/shelf/upper/` | Ordinary stock for orders. Three gears so that each scene has one left (scene 3 takes `gear`, scene 5 takes `gear.2` and `gear.3`) |
+| Gears (3: `gear`, `gear.2`, `gear.3`), bracket, sensor box | `/world/shelf/upper/` | Ordinary stock for orders. Three gears so that each scene has one left (scene 3 takes `gear`, scene 5 takes `gear.2`, scene 7 takes `gear.3`) |
 | Oil bottle, glass vial | `/world/shelf/lower/` | Stock; the vial is fragile and moves slowly |
 | Solvent bottle | `/world/shelf/lower/solvent` | Owned by group `supervisor`. Triggers "Permission denied". 100 mm tall, so `sam`'s scene-7 move fits |
 | Motor, 3.1 kg | `/world/shelf/lower/motor` | Over payload. Triggers "File too large" |
 | Ball bearing | `/world/bench/ball-bearing` | Nothing stacks on a sphere |
 | Three totes | `/world/orders/1042`, `1043`, `1044` | One per order. 1042 starts nearly full: scene 3's gear fills it, so scene 4b gets "No space left on device" |
 | Inbox tray | `/world/inbox` | Arrivals |
-| Bin | `/world/bin` | Where `rm` sends things |
+| Bin | `/world/bin` | Where `wfs rm` and `mv` send things (D-116) |
 | The apple | `/world/bench/apple` | Someone's lunch. On no pick list. The light moment, and the drag-and-drop subject |
 | Zone | `/world/bench/left` | A no-go zone for a later scene or the README |
 
@@ -110,7 +110,7 @@ Names are generic on purpose.
 - [ ] Mode is `act`; safety is armed.
 - [ ] Tote 1042 holds enough parts that one more gear fits and a second does not (scene 3 adds the one, scene 4b is refused).
 - [ ] `orders/1043/.picklist` and `orders/1044/.picklist` exist; both `.status` read `open`.
-- [ ] `data/orders.csv` matches the pick lists.
+- [ ] `data/orders.csv` is the header plus three lines, all for order 1043 (`gear`, `bracket`, `sensor-box`), and matches the pick list of 1043. Order 1044 is not in the file: scene 7 packs it from its `.picklist` (D-121).
 - [ ] Coprocessor in `replay` mode (repeatable), all objects already named.
 - [ ] No object shows a logo from the camera's view or the 3D view.
 
@@ -188,11 +188,11 @@ Total 2:50. Each scene lists what is typed, what should appear, the narration, t
 
 | | |
 | --- | --- |
-| Typed | `cat orders.csv`; `cat pack.sh`; `./pack.sh orders.csv` (marked 4x); `cat /world/orders/1044/.status`; `tail -1 /world/.wfs/log` |
-| Intended output | Six CSV lines; a six-line script; the arm packs order 1044 (`gear.3`, `oil-bottle`, `vial`) and order 1043 (`gear.2`, `bracket`, `sensor-box`); `complete`; one log line with user, operation and verdict |
+| Typed | `cat orders.csv`; `cat pack.sh`; `./pack.sh orders.csv` (marked 4x); `cat /world/orders/1043/.status`; `tail -1 /world/.wfs/log` |
+| Intended output | Three CSV lines; a six-line script; the arm packs order 1043 (`gear.2`, `bracket`, `sensor-box`); `complete`; one log line with user, operation and verdict |
 | Narration | "This file came from an everyday order system. Six lines of shell turned it into a robot job, checked against the pick list and logged. No robot programmer wrote anything." |
 | Proves | W1, W2, W3, N6, H2 |
-| Say on camera | It is an ordinary shell script that uses `ls` and `mv`. The CSV names a class (`gear`); the script packs the first free instance of it, so `gear.2` goes into 1043 and `gear.3` into 1044, because scene 3 already took `gear` |
+| Say on camera | It is an ordinary shell script that uses `ls` and `mv`. The CSV names a class (`gear`); the script packs the first free instance of it, so `gear.2` goes into 1043, because scene 3 already took `gear`. The script packs the order that came in as a CSV export; scene 7's AI packs the next one from a sentence |
 | Fallback | If `.status` is not built: `ls` the tote and compare by eye with the CSV |
 
 The script shown:
@@ -223,17 +223,18 @@ The script text above is intended, not yet run. `ls -d` lists `gear`, `gear.2`, 
 
 | | |
 | --- | --- |
-| Typed | `wfs ask "pack order 1043"` |
-| Intended output | Two or three `mv` lines appear (the gear line names `gear.2`, because scene 3 took `gear`); a line "dry run: all approved"; a prompt to proceed; then the arm executes (marked 4x) |
+| Typed | `wfs ask "pack order 1044"` |
+| Intended output | Three `mv` lines into `/world/orders/1044/`, for `gear.3`, `oil-bottle` and `vial` (the gear line names `gear.3`: scenes 3 and 5 took `gear` and `gear.2`, so `gear.3` is the only gear left on the shelf); a line "dry run: all approved"; a prompt to proceed; then the arm executes (marked 4x) |
 | Narration | "A language model already knows shell. Given only this directory, it writes the commands, and it passes the same permissions and physics as everyone else." |
 | Proves | M4, A4 |
+| Story line | Scene 5's script packed the order that came in as a CSV export. Here the AI packs the next one, 1044, from a sentence, using its `.picklist` (D-121) |
 | Fallback | Cut the scene. Use the 18 seconds to show `sam` moving the solvent (100 mm tall, so it fits), and a `find /world -size +200` inventory query |
 
 ## Scene 8 — Kill it on camera (2:04 to 2:26)
 
 | | |
 | --- | --- |
-| Typed | `slay wfs-eyes` (or `kill`), `cat gear.2/.seen` twice, `mv ...` (refused), wait, `wfs status`, `mv ...` (works) |
+| Typed | `slay wfs-eyes` (or `kill`), `cat /world/orders/1043/gear.2/.seen` twice, `mv /world/orders/1043/gear.2 /world/orders/1044/` (refused), wait, `wfs status`, the same `mv` (works) |
 | Intended output | `.seen` climbing; `Stale file handle`; then status showing eyes restarted; then a successful move |
 | Bottom strip | The lateness trace stays flat. A CPU-hog process is visibly running |
 | Narration | "Vision just crashed. The arm held, the tree went stale, QNX restarted it. The one-kilohertz control loop never noticed." Then read the measured numbers: "Worst wake-up lateness, [X] microseconds, measured in QEMU over [N] minutes." |

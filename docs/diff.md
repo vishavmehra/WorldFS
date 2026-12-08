@@ -494,6 +494,116 @@ Section 6 (summary by day) gives the build story.
 
 **What and why.** Tools: contracts c_pure_files and c_single_door, run_tests host mode, man pages, cookbook. Why: the checks that keep the layout honest (D-70).
 
+## 2026-12-09 00:39 IST — Merge 4d46d80: merge: lane L7 render process out of the physics loop
+
+| Field | Value |
+| --- | --- |
+| Commit | 4d46d80 (merge to main) |
+| Files | 4 files, +399 −33 lines (against the first parent) |
+| Tests | py-test went red from here (BUG-024, `test_plant_realtime[read]`); the fix is 871197f. no result file in `results/host/` for this merge |
+
+**What and why.** Plant rendering moved into a separate process. Why: Frames must not stall the realtime plant (BUG-002).
+
+## 2026-12-09 01:00 IST — Merge a8ce72f: merge: lane L1 kin_compute_gravity (one gravity torque for referee and controller)
+
+| Field | Value |
+| --- | --- |
+| Commit | a8ce72f (merge to main) |
+| Files | 6 files, +4517 −0 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** `kin_compute_gravity`: one gravity torque for the referee and the controller, tested against MuJoCo. Why: The payload check and the control law must use the same gravity (D-92).
+
+## 2026-12-09 01:12 IST — Merge deb0ca6: merge: lane L9 WFS_DASH_PORT, config-requests, worktrees, qnx-check bring-up report
+
+| Field | Value |
+| --- | --- |
+| Commit | deb0ca6 (merge to main) |
+| Files | 5 files, +193 −2 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** `WFS_DASH_PORT` for demo_host, `config-requests` and `worktrees` make targets, and the `qnx-check` bring-up report (mkqnximage confirmed, KVM probed in Ubuntu-24.04). Why: Preparing the QNX host (D-95) and listing CONFIG-REQUEST defines.
+
+## 2026-12-09 01:16 IST — Merge d810dc6: merge: lane L10 batch 3 records (D-96 to D-100, spec amendments, results, MORNING)
+
+| Field | Value |
+| --- | --- |
+| Commit | d810dc6 (merge to main) |
+| Files | 23 files, +1307 −57 lines (against the first parent) |
+| Tests | not run: documentation and result files |
+
+**What and why.** Records batch 3: decisions D-96 to D-100, spec amendments, results, MORNING. Why: Keep the written record level with the code.
+
+## 2026-12-09 01:24 IST — Merge 871197f: merge: lane L7 frame-client test waits for a real connected signal
+
+| Field | Value |
+| --- | --- |
+| Commit | 871197f (merge to main) |
+| Files | 1 files, +7 −2 lines (against the first parent) |
+| Tests | not recorded; BUG-024 is confirmed only by the clean-clone run on c4b5db0 (py-test 244 passed, 6 skipped) |
+
+**What and why.** The frame-client test waits for a real connected signal before measuring. Why: Fixes the race behind BUG-024.
+
+## 2026-12-09 01:29 IST — Merge a104d27: merge: lane L3 frame_find_objects (depth plus rgb to detections, arm mask from capsules)
+
+| Field | Value |
+| --- | --- |
+| Commit | a104d27 (merge to main) |
+| Files | 8 files, +1015 −4 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** `frame_find_objects` chains depth and rgb into detections; the arm is masked with the planner's capsule table. Why: Perception output the tracker can use (D-87, D-88).
+
+## 2026-12-09 01:44 IST — Merge 2ee5d66: merge: lane L4 held-object tracking, move verification, LABEL full extents
+
+| Field | Value |
+| --- | --- |
+| Commit | 2ee5d66 (merge to main) |
+| Files | 15 files, +1445 −49 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** Held-object tracking, move verification, and full extents in the LABEL request. Why: The scene must keep an object's identity through a carried move (D-88).
+
+## 2026-12-09 02:03 IST — Merge f0ea67f: merge: lane L5 200-entry move set through the real referee, why_format_reach and why_format_path
+
+| Field | Value |
+| --- | --- |
+| Commit | f0ea67f (merge to main) |
+| Files | 8 files, +3307 −0 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** The 200-entry move set run through the real referee, and `why_format_reach` and `why_format_path` for the planner. Why: The referee's behaviour on a large fixed set, and its reach and path sentences (D-74, D-75).
+
+## 2026-12-09 02:19 IST — Merge 37947d4: merge: lane L14 JPEG decoder, frame records (JPEG-only real camera), pixel rays and desk-plane footprint
+
+| Field | Value |
+| --- | --- |
+| Commit | 37947d4 (merge to main) |
+| Files | 15 files, +7318 −0 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** Baseline JPEG decoder, JPEG-only frame records, pixel rays and the desk-plane footprint. Why: The real camera (D-104) gives JPEG and no depth (D-86, D-108, D-113).
+
+## 2026-12-09 02:36 IST — Merge c4b5db0: merge: lane L11 filesystem conformance scripts FS-1 to FS-123, fsprobe, run_fs.sh
+
+| Field | Value |
+| --- | --- |
+| Commit | c4b5db0 (merge to main) |
+| Files | 14 files, +3326 −0 lines (against the first parent) |
+| Tests | the clean-clone check on this commit (`results/host/clean_clone.txt`, added by 2b1f9b9) recorded host-test 83 passed, 0 failed and py-test 244 passed, 6 skipped |
+
+**What and why.** Conformance scripts `tests/fs/` for FS-1 to FS-123, `fsprobe`, `run_fs.sh`, and a pytest that scans them. Why: The filesystem spec needs checks that run on the target. They have never run: there is no QNX yet.
+
+## 2026-12-09 02:40 IST — Merge 3f7fe51: merge: lane L19 real-camera host side (sources, calibration, frame server, snap)
+
+| Field | Value |
+| --- | --- |
+| Commit | 3f7fe51 (merge to main) |
+| Files | 9 files, +2040 −0 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge (the coordinator reported py-test 324 passed, 6 skipped around here; that figure is not in a file) |
+
+**What and why.** Real-camera host side: frame sources, calibration, frame server, `snap`. Why: The observe-only real-camera segment (D-104). No live capture has run.
+
 ## 2026-12-09 02:50 IST — Records batch 4: decisions D-101 to D-115, BUG-006 to BUG-028, spec reconciled with content.md (L10)
 
 | Field | Value |
@@ -544,6 +654,26 @@ Section 6 (summary by day) gives the build story.
 **Docs updated.** the files above · **Docs that now need updating.** flow.md, features.md, testing.md (event names)
 
 **Bugs.** BUG-006 to BUG-028 · **Decisions.** D-101 to D-115
+
+## 2026-12-09 02:52 IST — Merge d4726df: merge: lane L1 control core, armdrv limits, config batch (44 defines into config.h), fragile grip force
+
+| Field | Value |
+| --- | --- |
+| Commit | d4726df (merge to main) |
+| Files | 32 files, +2493 −135 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** Control core (law, exec, timing), armdrv limits, the 44 CONFIG-REQUEST defines moved into `config.h`, and the fragile grip force. Protected files. Why: Pure cores of ctrl and armdrv on main (D-100) and the one config batch (action 8).
+
+## 2026-12-09 03:12 IST — Merge 940ae0e: merge: lane L4 DETECT verb, C side (request, DETS head, DET line parser, fuzz)
+
+| Field | Value |
+| --- | --- |
+| Commit | 940ae0e (merge to main) |
+| Files | 6 files, +1272 −10 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** DETECT verb, C side: request line, DETS head and DET line parsers, fuzz tests. Why: The real camera needs object boxes from a model; the grammar is `prompts.md` section 7.
 
 ## 2026-12-09 03:15 IST — Records batch 4b: config rows, event-name nits, L6 follow-ups, L11 gaps (L10)
 
@@ -619,6 +749,337 @@ Section 6 (summary by day) gives the build story.
 **Docs updated.** the files above · **Docs that now need updating.** features.md (B6, AT-B6), ui-design.md and `qnx/tools/man/wfs.1` (add `wfs rm`)
 
 **Bugs.** none new · **Decisions.** D-116
+
+---
+
+## 2026-12-09 03:28 IST — Merge f312645: merge: lane L11 boot.sh draft, dash-safe regex in fs_errors
+
+| Field | Value |
+| --- | --- |
+| Commit | f312645 (merge to main) |
+| Files | 3 files, +262 −2 lines (against the first parent) |
+| Tests | not run: the draft needs QNX |
+
+**What and why.** `tests/lib/boot.sh` draft (unverified) and a dash-safe regex in `fs_errors`. Why: Booting a QNX guest for the conformance scripts, once QNX exists.
+
+## 2026-12-09 03:39 IST — Merge 2b1f9b9: merge: lane L9 secret and rename guards in hooks (SEC-23..28), clean-clone check, WSL helpers
+
+| Field | Value |
+| --- | --- |
+| Commit | 2b1f9b9 (merge to main) |
+| Files | 15 files, +627 −17 lines (against the first parent) |
+| Tests | clean-clone check on c4b5db0: six steps pass (host-test 83 passed, 0 failed; py-test 244 passed, 6 skipped; demo-host and demo-stop pass). Not a run of this merge |
+
+**What and why.** Pre-commit blocks more key shapes and renamed protected files (SEC-23, SEC-24); SEC-25 to SEC-28; `check-clone`; WSL helpers; the clean-clone result on c4b5db0. Why: The 2026-12-09 security review and the clean-clone check for a judge.
+
+## 2026-12-09 03:40 IST — Discard wording in features; OP-10; FS-124 and D-117 (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), coordinator's next three items after a116c66 |
+| Models | Opus: approved a116c66 · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | the commit holding this entry, on lane/L10 after a116c66 |
+| Tests | not run: documentation only. No code, no `tests/contracts` file, no `docs/constraints.md` was touched |
+
+**Goal.** Carry D-116 into features.md, record the missing errno for "No grasp" as an open point, and record the `.size` rule for an unknown height.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/features.md` | edit | B6 and AT-B6 say `wfs rm /world/bench/wrapper` (or `mv` to `/world/bin/`) and cite D-116 | D-116; L11 adds `wfs rm` |
+| `docs/technical-doc.md`, `docs/demo.md` | edit | The `unlink` row and the Bin row say `wfs rm` instead of plain `rm` | D-116 consequence, not in the coordinator's list |
+| `docs/filesystem-spec.md` | edit | OP-10 (content.md 4.2 "No grasp" `EHOSTUNREACH` against 8.1); FS-124 under 5.2; section 13 row lists D-116 and D-117 | Coordinator |
+| `docs/decisions.md` | edit | D-117 appended; header says latest entry D-117 | Spec edit policy: a change needs a decision record |
+| `docs/handover.md` | edit | Next action 14 (`.size` unknown, L6; `wfs rm`, L11); L6 row | Coordinator: routed to L6 |
+| `MORNING.md` | edit | D-117; OP-10 mentioned. 79 lines | Coordinator |
+
+**Filesystem-spec ids changed in this batch.** FS-124 is new and sits under 5.2, so it is out of numeric order. OP-10 is new.
+
+**Protected files touched.** none
+
+**Verified.** `qnx/common/shm.h` on lane/L4 (d3a632f) has `WFS_SCENE_VERSION 2` and `height_unknown`; main still has version 1 (checked with `git show`). content.md 4.2 has "No grasp" with `EHOSTUNREACH`; spec 8.1 maps `EHOSTUNREACH` only to FS-100.
+
+**Not verified.** Nothing was run. The errno for "No grasp" is not inferred (OP-10). `props.c` was not changed or read for this entry.
+
+**Left open.** OP-10 needs a ruling. content.md section 5 `.size` row needs the FS-124 sentence (content.md wins formats, D-115). The spec does not say what `.pos` shows when `height_unknown` is 1. Scene version 2 is on lane/L4 only until it merges. `wfs rm` is not written yet (L11). OP-7 and OP-8 are open; OP-1 is P1.
+
+**Docs updated.** the files above · **Docs that now need updating.** content.md 5 (`.size`), `qnx/tools/man/wfs.1` and ui-design.md (add `wfs rm`)
+
+**Bugs.** none new · **Decisions.** D-117
+
+---
+
+## 2026-12-09 03:46 IST — Merge 6ef8d4e: merge: lane L10 records batch 4 (D-101 to D-116, config-thresholds rows for 44 defines, FS-55 before FS-54, rm is not discard in P0, MORNING)
+
+| Field | Value |
+| --- | --- |
+| Commit | 6ef8d4e (merge to main) |
+| Files | 18 files, +1457 −170 lines (against the first parent) |
+| Tests | not run: documentation only |
+
+**What and why.** Records batch 4: D-101 to D-116, config-thresholds rows for the 44 defines, FS-55 judged before FS-54, `rm` is not a discard path in P0, MORNING. Why: The record for the night's rulings (see the L10 entries of 02:50, 03:15 and 03:25).
+
+## 2026-12-09 03:47 IST — user-testing stand-in tree, DEP-23, cloud link (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), coordinator's three items from L9 and L18 |
+| Models | Opus: approved a116c66; 60c6e31 and this commit not yet reviewed · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | the commit holding this entry, on lane/L10 after 60c6e31 |
+| Tests | not run: documentation only. No code, no `tests/contracts` file, no `docs/constraints.md` was touched |
+
+**Goal.** Remove the fixed `/tmp/world` path from the embedded stand-in tree (SEC-28), record the Java need of L18's emulator rehearsals, and link the cloud steps in MORNING.md.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/user-testing.md` | edit | Section 14c embeds `tools/fake_world.sh` as on main (2b1f9b9): `W=$(mktemp -d)`, a source-it comment, and a closing line that prints `$W`. The old copy used `W=/tmp/world` and `rm -rf` on it | L9; SEC-28 |
+| `docs/dependencies.md` | edit | DEP-23 Java 21 or newer (row, detail section, section 10 log row). Optional, host, `tests/cloud/emu/` only; `WFS_EMU_JAVA` and `WFS_EMU_JAR` named. DEP-20 (Node 20 or newer, built-in modules, `host/cloud/` only) and DEP-21 (Firebase JS SDK 13.4.0, gstatic, pinned) already say what L18 asked for and are unchanged | L18 |
+| `MORNING.md` | edit | A line under Firebase item (4) links `cloud/MORNING-CLOUD.md` and marks its IAM condition text as not verified; two "Doc nits" bullets merged to stay at 79 lines | Coordinator |
+
+**Filesystem-spec ids changed in this batch.** none
+
+**Protected files touched.** none
+
+**Verified.** `tools/fake_world.sh` on main was read (`git show main:tools/fake_world.sh`) and embedded as it is. `harness.mjs` on lane/L18 was read for the Java 21 check and the two variable names. `cloud/MORNING-CLOUD.md` exists on lane/L18.
+
+**Not verified.** Nothing was run. The IAM condition text in `cloud/MORNING-CLOUD.md` (`resource.name` condition on the `worldfs` database): L18's own text says to check that the condition editor accepts it, and nobody has. The licences of Java and of the emulator jar. Whether files in `tests/cloud/` outside `emu/` need Java.
+
+**Left open.** `cloud/MORNING-CLOUD.md` lands with L18's merge; the link in MORNING.md points at a file not on main yet.
+
+**Docs updated.** the files above · **Docs that now need updating.** none known
+
+**Bugs.** none new · **Decisions.** none new
+
+---
+
+## 2026-12-09 03:48 IST — Merge 50045e0: merge: lane L5 rules SEC fixes (SEC-01 02 04 05 06), fail-closed rules, move set follows FS-54
+
+| Field | Value |
+| --- | --- |
+| Commit | 50045e0 (merge to main) |
+| Files | 19 files, +1327 −309 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** Rules fail closed: SEC-01, 02, 04, 05 and 06 closed, and the move set follows FS-54. Why: D-110 and D-109.
+
+## 2026-12-09 03:54 IST — D-118 (EHOSTUNREACH, closes OP-10); .pos unknown (D-117, FS-124); wfs rm in ui-design (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), coordinator's four rulings |
+| Models | Opus: approved 60c6e31 and 3ca670b (merge batch post8) · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | the commit holding this entry, on lane/L10 after 3ca670b |
+| Tests | not run: documentation only. No code, no `tests/contracts` file, no `docs/constraints.md` was touched |
+
+**Goal.** Record the OP-10 ruling, extend the unknown-height rule to `.pos`, put the form into content.md, and mention `wfs rm` in ui-design.md.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/decisions.md` | edit | D-118 appended; an Extension paragraph appended to D-117 (and its Status line marked) instead of rewriting it, because entries are append-only | Rulings 1 and 2 |
+| `docs/filesystem-spec.md` | edit | FS-125 added under 8.2; the 8.1 row reads "No collision-free path; no grasp found" (FS-100, FS-125); FS-124 covers `.size` and `.pos`; OP-10 closed; OP-11 (`.pose` z) added; section 13 row lists D-118 | Rulings 1 and 2 |
+| `docs/content.md` | edit | Section 5: `.pos` and `.size` rows carry the `unknown` form and an example line each | Ruling 3 (content.md wins formats, D-115) |
+| `docs/glossary.md` | edit | `EHOSTUNREACH` row names both failures | D-118 |
+| `docs/ui-design.md` | edit | Commands table 2.1: one row for `wfs rm <object>` | Ruling 4 |
+| `docs/handover.md` | edit | Next action 14 covers `.pos` as well as `.size` | Ruling 2 |
+| `MORNING.md` | edit | D-118; OP-10 closed; OP-11 mentioned. 79 lines | Coordinator |
+
+**Filesystem-spec ids changed in this batch.** FS-124 (adds `.pos`), FS-125 (new). OP-10 closed, OP-11 new.
+
+**Protected files touched.** none
+
+**`wfs.1` not written.** L11 owns `qnx/tools/man/wfs.1`. Its worktree (`D:/Development/AI ML/WorldFS-wt/L11`) already has an `rm` entry in that file and a `wfs rm` function in `qnx/tools/wfs`, both uncommitted at the time of looking. `main` still has a `wfs.1` without `rm`. Writing a second copy would only conflict.
+
+**Verified.** content.md 4.2 has both "No path" and "No grasp" with `EHOSTUNREACH`, and a separate "Too big for the gripper" row with `ERANGE`. L11's worktree files were read as above.
+
+**Not verified.** Nothing was run. Whether the code and tests already return `EHOSTUNREACH` for a failed grasp search was not checked. FS-125's last sentence (too wide for the gripper stays `ERANGE`) is my reading of content.md 4.2, not part of the ruling.
+
+**Left open.** OP-11: `.pose` z when the height is unknown. OP-7 and OP-8. `wfs rm` is on L11's worktree, not committed. D-116's note that `wfs rm` does not exist is true of main and of L11's branch, not of its worktree.
+
+**Docs updated.** the files above · **Docs that now need updating.** `qnx/tools/man/wfs.1` (L11, in progress)
+
+**Bugs.** none new · **Decisions.** D-118; D-117 extended
+
+## 2026-12-09 04:01 IST — Merge ae5e7f9: merge: lane L12 host chain tests 1-5 green, real arm capsules, header deps in Makefile
+
+| Field | Value |
+| --- | --- |
+| Commit | ae5e7f9 (merge to main) |
+| Files | 7 files, +943 −1 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** Five host chain tests (static scene, uncommanded jump, arm occlusion, noise and dropout, three gears keep their names), real arm capsules in the chain, header dependencies in the Makefile. Why: Tests that cross modules from perception to the tree.
+
+---
+
+## 2026-12-09 04:24 IST — Merge 2b6c475: merge: lane L4 coproc_proto split in three, height_unknown flag (scene version 2), timing shm name in shm.h
+
+| Field | Value |
+| --- | --- |
+| Commit | 2b6c475 (merge to main) |
+| Files | 19 files, +1029 −504 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** `height_unknown` (scene block version 2), `coproc_proto.c` split into `coproc_label.c`, `coproc_detect.c` and `coproc_common.c`, and the timing shm name in `shm.h`. Protected file `shm.h`. Why: The depth-less real camera gives no height, and the scene must say so instead of a placeholder number (D-117).
+
+## 2026-12-09 04:25 IST — The night's records pass: D-117 extension, D-119, handover, attribution, merge entries (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), the coordinator's records pass after post8's three commits |
+| Models | Opus: approved 5d02294 (post8) · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | the commit holding this entry, on lane/L10 after 5d02294 |
+| Tests | not run: documentation only. No code, no `tests/contracts` file, no `docs/constraints.md` was touched |
+
+**Goal.** Close OP-11, record D-119 and D-120, bring the handover and the logs up to date with what is on main, and add the config rows L1 sent.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/decisions.md` | edit | D-117 Extension 2 (`.pose` z shows `unknown`); D-119 appended (fragile mass cap, 0.5 kg); D-120 appended (demo Scene 7 packs order 1044; stub answers are hand-written); header says latest entry D-120 | OP-11 ruling; D-119; D-120 |
+| `docs/filesystem-spec.md` | edit | FS-124 covers `.size`, `.pos` and `.pose`; OP-11 closed; OP-12 added (errno and sentence for a fragile object over the cap); section 13 row | Coordinator |
+| `docs/handover.md` | edit | Snapshot (main 2b6c475), lanes L1 to L19 with ahead counts and tips, next actions 4, 7, 8, 10, 14 and 15, section 12 rewritten from the contents of main, section 15 goal, section 16 log row, timeline row for 2026-12-09 | Coordinator |
+| `docs/models.md` | edit | Attribution rows: the merges since c5298da, the lanes still ahead of main (with tips), the L10 rows | Coordinator |
+| `docs/diff.md` | edit | One entry for each merge on main's first parent since c5298da (19, up to 2b6c475), inserted in time order | Coordinator |
+| `docs/bugs.md` | edit | BUG-006, 007, 009, 010 marked fixed in 0053e78 (merged 50045e0); BUG-011: L5 part fixed, L8 boot glue part open | 50045e0 |
+| `docs/config-thresholds.md` | edit | Rows for `WFS_FRAGILE_MASS_MAX_KG`, `WFS_RULE_TEXT_LEN`, `WFS_SEG_GRIP_SQUEEZE_M` (0.010) and `WFS_ARM_PARK_Q`; `WFS_RULE_TEXT_LEN` removed from 9c; change-log row | L1's list; lands with post8 |
+| `docs/testing.md` | edit | The results tree lists `results/host/` and its files | L9 |
+| `docs/demo.md` | edit | Scene 7 asks `wfs ask "pack order 1044"`; the expected output is three `mv` lines into `/world/orders/1044/` (gear.2, oil-bottle, vial); a note on the Scene 5 overlap | D-120 |
+| `docs/prompts.md` | edit | The coproc_proto reference names the merged commits 940ae0e and 2b6c475; the sentence about the trailing newline had its `\n` and `\r\n` spans broken into line breaks by an earlier edit, and is restored | L4 merges; repair |
+| `MORNING.md` | edit | Main hash, clean-clone result, lanes, bugs, OP-12, D-119. 79 lines | Coordinator |
+
+**Filesystem-spec ids changed in this batch.** FS-124 (adds `.pose`). OP-11 closed, OP-12 new. D-120 changes no spec id.
+
+**Protected files touched.** none
+
+**Verified.** Merge dates, file counts and commit lists came from `git log` and `git diff --shortstat` on main's first parent. The lane tips and ahead counts came from `git rev-list --count main..<branch>` at the time written; they move. The five rules fixes in bugs.md follow the commit message of 0053e78, which was read. The `results-host` target and the four defines of L1's list were read on lane/L9 and lane/L1, not on main.
+
+**Not verified.** Nothing was run, and no test result was read for any merge after c4b5db0. The "Why" lines of the new merge entries come from commit subjects and decision ids, not from the reviews. L1's rows (D-119, config) are described as landing with post8, as the coordinator said; they are not on main. 1.10 kg and the 2.2x margin are the coordinator's relay of L1's simulation. The replay stub on main (`data/cache/agent.json`, `stub: true`) was read with `git show`, not run: it holds "pack order 1044" = gear.2, oil-bottle, vial. The handover's per-module status in section 12 is from file names on main, not from running anything.
+
+**Left open.** OP-12 (errno and sentence for the fragile cap), OP-7, OP-8, OP-1 (P1). Scene 5 of `docs/demo.md` as written packs both 1044 and 1043, so oil-bottle and vial would already be moved before Scene 7; the coordinator has to choose (D-120 and the demo note say so). Post8 and post7b had not landed on main when this was written (main was 2b6c475); the handover must be touched again after they do. `results-host` and `results/host/summary.md` are on lane/L9, not on main.
+
+**Docs updated.** the files above · **Docs that now need updating.** content.md 4.2 (a row for the fragile cap, once its sentence is ruled), spec 8.1 (the same)
+
+**Bugs.** none new · **Decisions.** D-119; D-120; D-117 extended again
+
+## 2026-12-09 04:46 IST — Merge e46b50c: merge: lane L19 camera SEC-39..43 hardening, vision eval on rendered frames with hosted DETECT recording
+
+| Field | Value |
+| --- | --- |
+| Commit | e46b50c (merge to main) |
+| Files | 34 files, +9807 −69 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** Camera segment hardening from the L13 review (SEC-39 to SEC-43) and a vision eval on rendered frames with known truth, with a hosted DETECT recording kept for offline replay (25 files under `data/camera`). Why: Close the camera-side security findings and measure the vision step against known truth.
+
+## 2026-12-09 04:48 IST — Merge 5905d34: merge: lane L17 coprocessor hosted mode (Gemini LABEL and DETECT, Claude ASK), SEC-10..12 19..22 30
+
+| Field | Value |
+| --- | --- |
+| Commit | 5905d34 (merge to main) |
+| Files | 17 files, +4016 −37 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** Coprocessor hosted mode: Gemini for LABEL and DETECT, Claude for ASK, `record.py` writing real answers into the replay cache, the DETECT verb, a second-bind refusal with connection and request-time caps (SEC-10, SEC-11), patterns ending in `\Z` (SEC-12), and the transport, mass, fragile and manifest fixes from the L13 review (SEC-19 to SEC-22, SEC-30). `docs/prompts.md` gains the RP-5 DETECT prompt. Why: The hosted coprocessor (D-98, D-102, D-103) and the SEC findings against the coprocessor server.
+
+## 2026-12-09 05:03 IST — Merge 788a68e: merge: lane L9 parallel host-test build, model pin, eol=lf for hooks, devctl.h allowed, laptop README
+
+| Field | Value |
+| --- | --- |
+| Commit | 788a68e (merge to main) |
+| Files | 8 files, +75 −17 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** Host tests compile in parallel (`NPROC` jobs, default 4), the arm model is pinned to 526cc497 and recorded in `docs/assets.md` (SEC-27), `.gitattributes` marks the hooks and `qnx/tools` scripts `eol=lf`, `tools/check_includes.sh` allows `devctl.h` for the armdrv devctl command codes, and the README gains a block for running the host side on a laptop with no QNX. `tests/contracts/c_tool_guards.sh` is among the files changed. Why: Build time, the model pin (SEC-27), line endings, and a way to run without QNX.
+
+## 2026-12-09 05:09 IST — Merge e9a6c05: merge: lane L9 make results-host writes results/host (unit, py, summary with commit, machine, counts)
+
+| Field | Value |
+| --- | --- |
+| Commit | e9a6c05 (merge to main) |
+| Files | 3 files, +99 −29 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** `make results-host` writes `unit.txt`, `py.txt` and `summary.md` into `results/host/` (the summary records the commit, whether the tree was clean, the machine and the counts), through `tools/run_tests.sh`. `tests/contracts/c_tool_guards.sh` is among the files changed. Why: The host-only results had no place of their own; the QNX `results/` files stay for `make test`.
+
+## 2026-12-09 05:11 IST — Records: D-121, D-122, accepted residuals SEC-20 and SEC-49, merge entries (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), two coordinator rulings and two accepted residuals, on top of 5dc3b9c |
+| Models | Opus: rulings and approvals · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | the commit holding this entry, on lane/L10 after 5dc3b9c |
+| Tests | not run: documentation only. No code, no `tests/contracts` file, no `docs/constraints.md`, no `CLAUDE.md` was touched |
+
+**Goal.** Record D-121 (scenes 5 and 7 agree) and D-122 (`EFBIG` for a fragile object over the mass cap, closes OP-12), add SEC-20 and SEC-49 as accepted residuals, and keep the merge entries and the handover level with main.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/decisions.md` | edit | D-121 and D-122 appended; D-120's status carries "`gear.2` superseded by D-121" and an Extension; D-114 gets an Extension for its `pack.sh` bullet; header says latest entry D-122 | Rulings |
+| `docs/demo.md` | edit | Scene 5 packs order 1043 only (three CSV lines, `gear.2`, `.status` of 1043); Scene 7 packs 1044 with `gear.3`, `oil-bottle`, `vial` and has a story-line row; the D-120 conflict note is removed; the gear sentence in the scene table and the `orders.csv` checklist line match | D-121 |
+| `docs/datasets.md` | edit | 7.5 shows the header plus three lines for order 1043 | D-121 |
+| `docs/features.md` | edit | AT-W2 reads "Every tote the CSV names matches its pick list" | D-121 |
+| `docs/content.md` | edit | 4.2 gains the row "Fragile, over the fragile mass cap" (`EFBIG`) | D-122 |
+| `docs/filesystem-spec.md` | edit | 8.1 gains a row and 8.2 gains FS-126; OP-12 closed; section 13 row lists D-122 | D-122 |
+| `docs/glossary.md`, `docs/config-thresholds.md` | edit | The `EFBIG` row and the `WFS_FRAGILE_MASS_MAX_KG` row name the new refusal | D-122 |
+| `docs/bugs.md` | edit | BUG-030 (SEC-20) and BUG-031 (SEC-49) added as accepted residuals; BUG-015 (coprocessor part), 016 and 017 marked fixed (73844b8, 2d420a0, merged 5905d34); a line break inside BUG-029's Test field restored to `\n` | Coordinator; the merge |
+| `docs/handover.md`, `docs/models.md`, `MORNING.md` | edit | Brought up to date with main e9a6c05; action 16 added; attribution rows for e46b50c, 5905d34, 788a68e, e9a6c05 and this pass. MORNING.md stays at 79 lines | Standing instruction |
+| `docs/diff.md` | edit | Merge entries for e46b50c, 5905d34, 788a68e and e9a6c05, and this entry | Standing instruction |
+
+**Filesystem-spec ids changed in this batch.** FS-126 (new). OP-12 closed.
+
+**Protected files touched.** none
+
+**Verified.** The merge list, dates and file counts came from `git log` and `git diff --shortstat` on main's first parent. The SEC-20 and SEC-49 descriptions come from reading `host/coproc/hosted.py` (`post_json`, `_read_body`) and grepping `host/dashboard/bridge.py` on main. A dry `git merge-tree` of this lane against main showed no conflict.
+
+**Not verified.** Nothing was run. SEC-20's header-phase reading is from the code, not a reproduction; SEC-49's report was not read, only the coordinator's relay and the grep. No result file covers the merges after c4b5db0. That the fixes named for SEC-10, 11 and 12 work is taken from commit subjects on main, not from a test run. In D-122 the `{limit_g}` placeholder (the cap in grams, 500 today) is L10's reading of the ruling's literal "500 g".
+
+**Left open.** `data/orders.csv` and `data/cache/agent.json` were not edited (action 16); L17's Scene 7 golden test follows the stub's gear. The place of the fragile-mass check in the order of FS-110 is not ruled. Scene 8 types `cat gear.2/.seen`, by which time `gear.2` is in tote 1043 (unchanged by D-121). OP-1 (P1), OP-7, OP-8. L1's config rows (6672ddb) are not on main yet.
+
+**Docs updated.** the files above · **Docs that now need updating.** none known
+
+**Bugs.** BUG-030, BUG-031 · **Decisions.** D-121, D-122
+
+## 2026-12-09 05:19 IST — Records follow-ups to 7b94fe1: FS-110 order, scene 8, D-121 and D-122 extensions (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), three coordinator follow-ups on top of 7b94fe1 |
+| Models | Opus: approved 7b94fe1 and the rulings · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | the commit holding this entry, on lane/L10 after 7b94fe1 |
+| Tests | not run: documentation only. No code, no `tests/contracts` file, no `docs/constraints.md`, no `CLAUDE.md`, nothing under `data/` was touched |
+
+**Goal.** Confirm `{limit_g}`, set the place of the fragile-mass check in the fixed order, and change scene 8's path and move.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/filesystem-spec.md` | edit | FS-110 says the fragile-mass check (FS-126) comes immediately after the payload-limit check (FS-97), both `EFBIG` | D-122 extension |
+| `docs/decisions.md` | edit | Extension to D-122 (`{limit_g}` confirmed; the order; `docs/constraints.md` 3.1 not updated) and to D-121 (scene 8; action 16 to L17) | Rulings |
+| `docs/demo.md` | edit | Scene 8 types `cat /world/orders/1043/gear.2/.seen` twice and `mv /world/orders/1043/gear.2 /world/orders/1044/` | D-121 extension |
+| `docs/handover.md`, `docs/models.md` | edit | Action 15 and 16 text, a log row, an attribution row, main e9a6c05 | Standing instruction |
+
+**Filesystem-spec ids changed in this batch.** FS-110 (one sentence added).
+
+**Protected files touched.** none
+
+**Verified.** The text of `docs/constraints.md` 3.1 step 4 was read (read only). Main was e9a6c05 when written.
+
+**Not verified.** Nothing was run. Whether L5's `checks.c` already puts the fragile-mass check after the payload check was not read. L16's dry script was not read; scene 8 follows the coordinator's message.
+
+**Left open.** `docs/constraints.md` 3.1 step 4 still reads `payload -> graspable -> clear to lift` and must become `payload -> fragile mass -> graspable -> clear to lift`; that file is outside the records lane, and `docs/checklist.md` B8 compares against it. Action 16 (`data/orders.csv`, the stub) is with L17. OP-1 (P1), OP-7, OP-8.
+
+**Docs updated.** the files above · **Docs that now need updating.** `docs/constraints.md` 3.1 (not by this lane)
+
+**Bugs.** none · **Decisions.** D-121 and D-122 extended
 
 ---
 
