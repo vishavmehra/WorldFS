@@ -40,6 +40,34 @@
                                         * join when their height ranges come within this: two
                                         * voxels, the gap a sampled vertical face can leave */
 #endif
+/* Shape decision under depth noise (fit.c). Each moves to config.h with the other constants. */
+#ifndef WFS_FIT_NOISE_K
+#define WFS_FIT_NOISE_K          0.5   /* CONFIG-REQUEST: a top face is round when its outline is
+                                        * closer to a circle than to a rectangle by more than
+                                        * this many top-face height spreads (the depth noise the
+                                        * fit measures). The 25 mm vial's two outlines differ by
+                                        * 1.1 mm at 1 mm noise, where the measured spread is
+                                        * 1.3 to 1.4 mm */
+#endif
+#ifndef WFS_FIT_BOX_CLEAR
+#define WFS_FIT_BOX_CLEAR        1.5   /* CONFIG-REQUEST: a box whose residual is this many times
+                                        * under the round shapes' is a box whatever the outline
+                                        * says: 25 mm cubes sit at 0.2 to 0.5 of it at 0 to 1 mm
+                                        * noise, a misread gear or vial at 0.75 to 0.9 */
+#endif
+#ifndef WFS_FIT_NOISY_M
+#define WFS_FIT_NOISY_M          0.0005 /* CONFIG-REQUEST: a top face whose heights spread more
+                                         * than this is read through depth noise (under 0.1 mm
+                                         * without noise, about 1.3 mm at 1 mm) */
+#endif
+#ifndef WFS_FIT_RIM_FULL
+#define WFS_FIT_RIM_FULL         (WFS_FIT_RIM_BINS * 9 / 10) /* CONFIG-REQUEST: outline bins
+                                         * that make an outline complete */
+#endif
+#ifndef WFS_FIT_RIM_MIN
+#define WFS_FIT_RIM_MIN          16    /* CONFIG-REQUEST: outline points needed to compare a
+                                        * circle with a rectangle */
+#endif
 
 #define WFS_GEOM_PI 3.14159265358979323846   /* c11 has no M_PI */
 
@@ -83,6 +111,9 @@ typedef struct {
     wfs_pose_t pose;
     double     residual_m;
     double     res_box_m, res_cyl_m, res_sph_m;   /* INFINITY when that shape could not be fit */
+    double     noise_m;                            /* spread of the top face's heights */
+    double     rim_circ_m, rim_rect_m;             /* outline residual to a circle / a rectangle,
+                                                    * INFINITY when the outline is too short */
     int32_t    support;                            /* index of the plane the cluster stands on */
 } wfs_fit_t;
 
