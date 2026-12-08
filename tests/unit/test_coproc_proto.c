@@ -1,4 +1,4 @@
-// SOURCES: qnx/eyes/coproc_proto.c
+// SOURCES: qnx/eyes/coproc_common.c qnx/eyes/coproc_label.c qnx/eyes/coproc_detect.c
 /* tests/unit/test_coproc_proto.c -- the coprocessor line protocol, QNX side (docs/prompts.md 7).
  *
  * The GOLDEN_* lines are the exact bytes host/coproc/server.py accepts and answers for the demo

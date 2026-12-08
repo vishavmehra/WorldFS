@@ -1,4 +1,4 @@
-// SOURCES: qnx/eyes/coproc_proto.c
+// SOURCES: qnx/eyes/coproc_common.c qnx/eyes/coproc_label.c qnx/eyes/coproc_detect.c
 /* tests/unit/test_coproc_hostile.c -- hostile replies to the coprocessor line protocol.
  * The coprocessor is untrusted input (docs/prompts.md 0.3): every case below is a line a broken
  * or malicious peer could send. Each must come back BAD with the output left zeroed, or, where

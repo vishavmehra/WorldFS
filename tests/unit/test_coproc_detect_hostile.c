@@ -1,4 +1,4 @@
-// SOURCES: qnx/eyes/coproc_proto.c
+// SOURCES: qnx/eyes/coproc_common.c qnx/eyes/coproc_label.c qnx/eyes/coproc_detect.c
 /* tests/unit/test_coproc_detect_hostile.c -- every refusal of the DETECT replies: a DETS head
  * or a DET line that a broken or malicious peer could send. Each must come back BAD with the
  * output left zeroed. The good lines are in test_coproc_detect.c. */
