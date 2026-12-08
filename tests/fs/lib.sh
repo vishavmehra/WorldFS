@@ -20,6 +20,9 @@
 #   WFS_PROC      command: <stop|start|restart> <process>, for example restart wfs-scene
 #   WFS_FAR_PLACE a path of a place beyond the arm's reach (FS-99), if the scene has one
 #   WFS_LOG_FAULT command that makes the audit log unwritable (FS-123)
+#   WFS_NOBIN_RESET command: load a scene that has no bin place (FS-60); the demo scene has one
+#   WFS_PLANT_REMOVE command: take one object out of the camera's view for good (FS-69), for
+#                 example by moving it far away; testing.md 12 has no such helper yet
 #   WFS_FS_SMOKE  any value: sleeps do nothing (the host smoke test; results mean nothing)
 
 W=${WFS_ROOT:-/world}
@@ -149,8 +152,12 @@ mass_g() { awk '{ if ($2 == "kg") printf "%d\n", $1 * 1000 + 0.5; else printf "%
 posefile() { if [ -f "$1/.pose" ]; then echo .pose; else echo .pos; fi; }
 obj_xy() { if [ -f "$1/.pos" ]; then awk '{ print $1, $2 }' "$1/.pos"; else awk '{ sub(/^x=/, "", $1); sub(/^y=/, "", $2); print $1, $2 }' "$1/.pose"; fi; }
 in_rect() { awk -v x="$1" -v y="$2" -v a="$3" -v b="$4" -v c="$5" -v d="$6" -v t="$7" 'BEGIN { exit !(x >= a - t && x <= b + t && y >= c - t && y <= d + t) }'; }
-log_lines() { cat "$W/.wfs/log" 2>/dev/null | wc -l | awk '{ print $1 }'; }
-log_new() { cat "$W/.wfs/log" 2>/dev/null | tail -n +$(($1 + 1)); }      # log_new LINES_BEFORE
+# The log is 0440 operator:supervisor (spec 6), so read it as ops when users are available.
+logcat() { if [ -n "$WFS_AS_USER" ]; then "$WFS_AS_USER" ops "cat $W/.wfs/log" 2>/dev/null; else cat "$W/.wfs/log" 2>/dev/null; fi; }
+log_lines() { logcat | wc -l | awk '{ print $1 }'; }
+log_new() { logcat | tail -n +$(($1 + 1)); }      # log_new LINES_BEFORE
+# Does a new log line match the extended regex? log_has 'regex' "$new"
+log_has() { printf '%s\n' "$2" | grep -Eq "$1"; }
 joints() { plant joints 2>/dev/null; }
 # Same numbers within 0.01 (the unit of c_refuse_no_motion). PLACEHOLDER: assumes plant.py joints
 # prints one number per joint, in degrees.
