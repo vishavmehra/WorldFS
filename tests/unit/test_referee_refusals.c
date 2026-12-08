@@ -1,5 +1,5 @@
 // SOURCES: qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c
-// SOURCES: qnx/referee/rules.c qnx/referee/why.c
+// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c
 // SOURCES: qnx/referee/payload.c qnx/plan/kin.c qnx/plan/ik.c
 // SOURCES: qnx/common/math3d.c qnx/common/matn.c
 /* tests/unit/test_referee_refusals.c -- one constructed scene per refusal row of content.md 4.2
@@ -262,14 +262,20 @@ static void test_rules(void) {
     REFUSED(EACCES, WFS_CHECK_RULES, 3,
             "Rule 3 in /world/.wfs/rules: deny move name=gear on name=1042.\n");
     CHECK_EQ_INT(go(GEAR, BENCH), 0);                  /* the deny names the tote only */
-    world();                           /* a label that is not sure of itself skips class= */
+    world();                           /* a label that is not sure of itself still fires deny */
     rules("deny move class=gear\n");
     go(GEAR, TOTE);
     REFUSED(EACCES, WFS_CHECK_RULES, 1, "Rule 1 in /world/.wfs/rules: deny move class=gear.\n");
+    /* SEC-01: an uncertain label used to skip class= and so slip past a deny. It now fails
+     * closed and the sentence says why (PLACEHOLDER wording, see why.h). */
     O_gear->confidence = 0.4f;
-    CHECK_EQ_INT(go(GEAR, TOTE), 0);
-    O_gear->confidence = 0.5f;                         /* exactly at the limit counts */
-    CHECK_EQ_INT(go(GEAR, TOTE), EACCES);
+    go(GEAR, TOTE);
+    REFUSED(EACCES, WFS_CHECK_RULES, 1,
+            "Rule 1 in /world/.wfs/rules: deny move class=gear. The label of gear is uncertain, "
+            "so the rule applies to be safe.\n");
+    O_gear->confidence = 0.5f;                         /* exactly at the limit counts as sure */
+    go(GEAR, TOTE);
+    REFUSED(EACCES, WFS_CHECK_RULES, 1, "Rule 1 in /world/.wfs/rules: deny move class=gear.\n");
     world();
     rules("deny move name=gear unless group=packers\n");
     go(GEAR, TOTE);                    /* no lookup supplied: group names never match */

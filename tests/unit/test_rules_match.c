@@ -1,6 +1,7 @@
-// SOURCES: qnx/referee/rules.c
+// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c
 /* tests/unit/test_rules_match.c -- site rules matcher: first deny wins, unless, limit, slow,
- * keep, closed zones, and the label-confidence gate on class= conditions. */
+ * keep, closed zones, and the label-confidence gate on class= conditions (an uncertain label
+ * fails closed since SEC-01; the other SEC cases are in test_rules_security.c). */
 #include "../../qnx/referee/rules.h"
 #include "ut.h"
 
@@ -177,7 +178,11 @@ static void test_label_confidence_gate(void) {
     wfs_rules_thing_t solvent = thing("solvent", "solvent", "shelf/lower", 0);
     solvent.confidence = 0.49;                            /* just under WFS_LABEL_CONF_MIN */
     rules_match(&g_tab, &w, &solvent, &tote, 0, &eff);
-    CHECK_EQ_INT(eff.deny_line, 0);
+    /* Was 0: the rule was skipped for an uncertain label, and a mislabelled solvent slipped past
+     * the deny rule. SEC-01 (Opus decision): an uncertain label fails closed, the rule fires and
+     * says why. The other side of the gate, the 0.5 line below, is unchanged. */
+    CHECK_EQ_INT(eff.deny_line, 1);
+    CHECK_EQ_INT(eff.deny_uncertain, 1);
     solvent.confidence = 0.5;                             /* exactly at the limit counts */
     rules_match(&g_tab, &w, &solvent, &tote, 0, &eff);
     CHECK_EQ_INT(eff.deny_line, 1);

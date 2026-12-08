@@ -1,12 +1,16 @@
-/* qnx/referee/rules.c -- site rules parser and matcher. Pure: text in, table out. */
+/* qnx/referee/rules.c -- site rules parser and boot loader. Pure: text in, table out. The matcher
+ * is in rules_match.c. */
 #include "rules.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "config.h"
+
+_Static_assert(WFS_RULE_TEXT_LEN > WFS_RULE_LINE_MAX, "a rule text must hold any accepted line");
 
 /* ---- Parsing helpers --------------------------------------------------------------------- */
 
@@ -22,6 +26,55 @@ static int val_ok(const char *v) {
         }
     }
     return 1;
+}
+
+/* SEC-04: a value written in a form that parses but can never match is refused at load, so a
+ * typo is an error with a line number and not a rule that silently does nothing. Lower case only;
+ * no trailing '/', no "//", no "." or ".." component. A path (zone, on=) may start with one '/'
+ * but not with the /world prefix; class= and name= hold no '/'. v is 1..47 characters (val_ok). */
+static int form_ok(const char *v, int is_path) {
+    size_t n = strlen(v);
+    for (size_t i = 0; i < n; i++) {
+        if (v[i] >= 'A' && v[i] <= 'Z') {
+            return 0;
+        }
+    }
+    if (n == 0 || v[n - 1] == '/' || strstr(v, "//") != NULL) {
+        return 0;
+    }
+    if (!is_path) {
+        return strchr(v, '/') == NULL && strcmp(v, ".") != 0 && strcmp(v, "..") != 0;
+    }
+    const char *c = (v[0] == '/') ? v + 1 : v;
+    for (int first = 1; *c != '\0'; first = 0) {
+        const char *e = strchr(c, '/');
+        size_t cl = (e != NULL) ? (size_t)(e - c) : strlen(c);
+        if ((cl == 1 && c[0] == '.') || (cl == 2 && c[0] == '.' && c[1] == '.') ||
+            (first && cl == 5 && memcmp(c, "world", 5) == 0)) {
+            return 0;
+        }
+        c += cl;
+        if (*c == '/') {
+            c++;
+        }
+    }
+    return 1;
+}
+
+/* SEC-05: all digits, and the whole value fits uint32_t. strtoul would saturate or wrap
+ * (uid=4294967296 became root on LP64), so strtoull with every outcome checked. */
+static int parse_u32(const char *v, uint32_t *out) {
+    char *end = NULL;
+    if (!isdigit((unsigned char)v[0])) {
+        return -1;
+    }
+    errno = 0;
+    unsigned long long x = strtoull(v, &end, 10);
+    if (end == v || *end != '\0' || errno == ERANGE || x > UINT32_MAX) {
+        return -1;
+    }
+    *out = (uint32_t)x;
+    return 0;
 }
 
 static int all_digits(const char *v) {
@@ -96,6 +149,10 @@ static int parse_cond(const char *tok, wfs_rule_cond_t *c, int allow_on, int *co
         *code = RULES_ERR_COND;
         return -1;
     }
+    if (!form_ok(v, c->key == RULE_KEY_ON)) {
+        *code = RULES_ERR_FORM;
+        return -1;
+    }
     memcpy(c->val, v, strlen(v) + 1);
     return 0;
 }
@@ -118,7 +175,10 @@ static int parse_unless(const char *tok, wfs_rule_t *r, int *code) {
     }
     if (all_digits(v)) {
         r->unless_is_num = 1;
-        r->unless_num = (uint32_t)strtoul(v, NULL, 10);
+        if (parse_u32(v, &r->unless_num) != 0) {
+            *code = RULES_ERR_RANGE;
+            return -1;
+        }
     } else {
         memcpy(r->unless_val, v, strlen(v) + 1);
     }
@@ -175,7 +235,10 @@ static int parse_limit(char **t, int n, wfs_rule_t *r, int *code) {
         *code = RULES_ERR_OP;
         return -1;
     }
-    if (parse_cond(t[2], &r->dest, 1, code) != 0 || r->dest.key != RULE_KEY_ON) {
+    if (parse_cond(t[2], &r->dest, 1, code) != 0) {
+        return -1;                       /* parse_cond's own reason stands */
+    }
+    if (r->dest.key != RULE_KEY_ON) {
         *code = RULES_ERR_COND;
         return -1;
     }
@@ -227,6 +290,10 @@ static int parse_zone(char **t, int n, wfs_rule_t *r, int *code) {
     }
     if (!val_ok(t[1])) {
         *code = RULES_ERR_COND;
+        return -1;
+    }
+    if (!form_ok(t[1], 1)) {
+        *code = RULES_ERR_FORM;
         return -1;
     }
     memcpy(r->zone, t[1], strlen(t[1]) + 1);
@@ -307,7 +374,7 @@ static int parse_line(const char *s, size_t n, uint32_t lineno, wfs_rules_t *out
     size_t used = 0;     /* the line again with single spaces, for the why sentence */
     for (int i = 0; i < nt; i++) {
         size_t tl = strlen(tok[i]);
-        if (used + tl + 1 >= sizeof r->text) {
+        if (used + (i > 0 ? 1u : 0u) + tl >= sizeof r->text) {     /* room for the NUL */
             return RULES_ERR_TOO_LONG;
         }
         if (i > 0) {
@@ -349,13 +416,48 @@ int rules_parse(const char *text, size_t len, wfs_rules_t *out, wfs_rules_error_
         pos = end + 1;
     }
     if (code != RULES_OK) {
+        uint32_t bad_line = (code == RULES_ERR_TOO_BIG) ? 0 : lineno;
         if (err != NULL) {
-            err->line = (code == RULES_ERR_TOO_BIG) ? 0 : lineno;
+            err->line = bad_line;
             err->code = code;
         }
+        memset(out, 0, sizeof *out);     /* nothing half-loaded; failed, never "no rules" */
+        out->failed = 1;
+        out->fail_line = bad_line;
+        out->fail_code = code;
         return -1;
     }
     return 0;
+}
+
+static void set_file(wfs_rules_t *out, const char *file) {
+    size_t n = (file != NULL) ? strlen(file) : 0;
+    if (n >= sizeof out->fail_file) {
+        n = sizeof out->fail_file - 1;
+    }
+    if (n > 0) {
+        memcpy(out->fail_file, file, n);
+    }
+    out->fail_file[n] = '\0';
+}
+
+int rules_load(const char *file, const char *text, size_t len, wfs_rules_t *out) {
+    if (out == NULL) {
+        return -1;
+    }
+    int rc = rules_parse(text, len, out, NULL);
+    set_file(out, file);
+    return rc;
+}
+
+void rules_load_unreadable(const char *file, wfs_rules_t *out) {
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof *out);
+    out->failed = 1;
+    out->fail_code = RULES_ERR_UNREADABLE;
+    set_file(out, file);
 }
 
 const char *rules_error_text(int code) {
@@ -371,6 +473,8 @@ const char *rules_error_text(int code) {
     case RULES_ERR_TOO_MANY:  return "too many rules";
     case RULES_ERR_CHAR:      return "unexpected character";
     case RULES_ERR_TOO_BIG:   return "rules text too big";
+    case RULES_ERR_FORM:      return "value can never match; write it like bench/left";
+    case RULES_ERR_UNREADABLE: return "the file could not be read";
     default:                  return "unknown error";
     }
 }
@@ -382,105 +486,4 @@ const wfs_rule_t *rules_find_line(const wfs_rules_t *t, uint32_t line) {
         }
     }
     return NULL;
-}
-
-/* ---- Matching ---------------------------------------------------------------------------- */
-
-static const char *strip_slash(const char *p) {
-    while (*p == '/') {
-        p++;
-    }
-    return p;
-}
-
-static int cond_match(const wfs_rule_cond_t *c, const wfs_rules_thing_t *x) {
-    switch (c->key) {
-    case RULE_KEY_ANY:
-        return 1;
-    case RULE_KEY_CLASS:
-        /* Documented behaviour (config-thresholds, label-confidence row): a class rule is skipped
-         * when the label is uncertain. Open question, see MORNING.md: this lets a mislabelled
-         * solvent slip past a deny rule. Pinned by test_label_confidence_gate. */
-        return x->confidence >= WFS_LABEL_CONF_MIN && x->cls != NULL &&
-               strcmp(x->cls, c->val) == 0;
-    case RULE_KEY_NAME:
-        return x->name != NULL && strcmp(x->name, c->val) == 0;
-    case RULE_KEY_FRAGILE:
-        return (x->fragile != 0) == (c->num != 0);
-    case RULE_KEY_CONTAINER:
-        return (x->container != 0) == (c->num != 0);
-    case RULE_KEY_ON:
-        return x->path != NULL && strcmp(strip_slash(x->path), strip_slash(c->val)) == 0;
-    default:
-        return 0;
-    }
-}
-
-static int unless_holds(const wfs_rule_t *r, const wfs_rules_caller_t *w) {
-    if (r->unless_kind == RULE_UNLESS_NONE || w == NULL) {
-        return 0;
-    }
-    if (r->unless_kind == RULE_UNLESS_UID) {
-        return w->uid == r->unless_num;
-    }
-    uint32_t n = (w->ngroups < WFS_IPC_MAX_GROUPS) ? w->ngroups : WFS_IPC_MAX_GROUPS;
-    for (uint32_t i = 0; i <= n; i++) {
-        uint32_t g = (i == 0) ? w->gid : w->groups[i - 1];
-        if (r->unless_is_num) {
-            if (g == r->unless_num) {
-                return 1;
-            }
-        } else if (w->gid_is_named != NULL && w->gid_is_named(w->ctx, g, r->unless_val)) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-static int path_is(const char *a, const char *b) {
-    return a != NULL && strcmp(strip_slash(a), strip_slash(b)) == 0;
-}
-
-void rules_match(const wfs_rules_t *t, const wfs_rules_caller_t *who,
-                 const wfs_rules_thing_t *obj, const wfs_rules_thing_t *dst, int hand_present,
-                 wfs_rules_effect_t *eff) {
-    memset(eff, 0, sizeof *eff);
-    eff->speed_frac = 1.0;
-    for (uint32_t i = 0; t != NULL && i < t->n; i++) {
-        const wfs_rule_t *r = &t->r[i];
-        switch (r->verb) {
-        case RULE_DENY:
-            if (eff->deny_line == 0 && cond_match(&r->subject, obj) &&
-                (r->dest.key == RULE_KEY_ANY || cond_match(&r->dest, dst)) &&
-                !unless_holds(r, who)) {
-                eff->deny_line = r->line;
-            }
-            break;
-        case RULE_ZONE:   /* closed zone: nothing goes in, nothing comes out */
-            if (eff->deny_line == 0 && (!r->when_hand || hand_present) &&
-                (path_is(dst->path, r->zone) || path_is(obj->path, r->zone))) {
-                eff->deny_line = r->line;
-            }
-            break;
-        case RULE_LIMIT:
-            if (cond_match(&r->dest, dst) && (eff->limit_line == 0 || r->value < eff->limit_kg)) {
-                eff->limit_line = r->line;
-                eff->limit_kg = r->value;
-            }
-            break;
-        case RULE_SLOW:
-            if (cond_match(&r->subject, obj) && r->value < eff->speed_frac) {
-                eff->slow_line = r->line;
-                eff->speed_frac = r->value;
-            }
-            break;
-        case RULE_KEEP:
-            if (cond_match(&r->subject, obj)) {
-                eff->upright = 1;
-            }
-            break;
-        default:
-            break;
-        }
-    }
 }

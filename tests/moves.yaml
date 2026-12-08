@@ -17,8 +17,8 @@
 # refusal needs a state the scene does not have, `setup` says so (keys in tests/gen_moves.py):
 # mode observe, stopped, scene_age_s, unseen, unsettled, busy, locked, hand_present, rules,
 # rules_add, mass, resize, chmod, limit, on_top, fell. A resize is "the camera reads this object
-# wider"; no truth object is wider than the 0.08 m gripper. A fell puts a real object on the
-# plant's floor (z = -1), out of the arm's reach.
+# at another size" (wider than the 0.08 m gripper, or tall and thin); no truth object is either.
+# A fell puts a real object on the plant's floor (z = -1), out of the arm's reach.
 #
 # Fields: id, scene, group, cmd (as typed; /world paths), expect (ok or an errno name),
 # check (refusals: the FIRST failing check, design-doc 11.2 names), rule (the site-rule line
@@ -41,9 +41,13 @@
 # already holds two or more objects. The scenes have no container OBJECT, so moving a loaded
 # container itself is covered by test_referee_allow.c, not here. "Discard" is rm -r or wfs rm,
 # a move to /world/bin (FS-59). "Relabel" is mv inside one parent (FS-56): no referee, no motion.
-# A move onto an object (stacking) is allowed by design-doc 11.2 check 13; FS-54 says ENOTDIR
-# for a destination that is not a place or container object. The stacking entries (capacity,
-# stability, one rule) follow 11.2.
+# A move onto an object (stacking) is refused by the tree with ENOTDIR before the referee ever
+# sees it: FS-54 says a destination must be a place or a container object, and the filesystem
+# spec is the contract (it wins over design-doc 11.2 check 13). So no entry here stacks, and
+# tests/gen_moves.py rejects a destination that is an object but not a container. The stability
+# entries are objects read as tall and thin (a resize), put on a shelf; the capacity entries
+# include one read 175 mm square, for a tote opening of 180 mm, which only the 5 mm container rim
+# margin refuses.
 
 - id: M-001
   scene: demo
@@ -950,12 +954,13 @@
 - id: M-150
   scene: demo
   group: rules
-  cmd: mv /world/shelf/upper/gear /world/shelf/lower/vial
+  cmd: mv /world/shelf/upper/gear.2 /world/orders/1044
   expect: EACCES
   check: rules
-  rule: 4
+  rule: 9
   no_motion: true
-  note: nothing goes on the fragile vial
+  setup: {rules_add: [deny   move   name=gear]}
+  note: 'a rule added to the site file: nothing named gear moves. It covers gear.2, the second gear, too (SEC-02)'
 - id: M-151
   scene: demo
   group: rules
@@ -1115,21 +1120,13 @@
 - id: M-169
   scene: demo
   group: capacity
-  cmd: mv /world/shelf/upper/gear /world/bench/ball-bearing
+  cmd: mv /world/shelf/upper/sensor-box /world/orders/1043
   expect: ENOSPC
   check: capacity
   no_motion: true
-  note: 'a 60 mm gear on a 33 mm ball bearing: there is no room on its top'
+  setup: {resize: {object: sensor-box, size: [0.175, 0.175, 0.04]}}
+  note: read 175 mm square, it would fit a 180 mm tote opening to the wall but not the 5 mm rim the referee keeps from every wall of a container (WFS_CONTAINER_RIM_M)
 - id: M-170
-  scene: demo
-  group: capacity
-  cmd: mv /world/shelf/upper/sensor-box /world/bench/ball-bearing
-  expect: ENOSPC
-  check: capacity
-  as: root
-  no_motion: true
-  note: 'a 50 x 70 mm box on a 33 mm ball bearing: no room'
-- id: M-171
   scene: scene_03
   group: capacity
   cmd: mv /world/orders/1043/apple /world/bin
@@ -1138,24 +1135,31 @@
   no_motion: true
   setup: {limit: {place: bin, kg: 0.01}}
   note: also over the place's load limit; capacity (10) answers before load (11)
-- id: M-172
+- id: M-171
   scene: scene_21
   group: capacity
   cmd: mv /world/shelf/upper/apple /world/bin
   expect: ENOSPC
   check: capacity
   no_motion: true
-- id: M-173
+- id: M-172
   scene: scene_31
   group: capacity
   cmd: mv /world/orders/1044/apple /world/orders/1042
   expect: ENOSPC
   check: capacity
   no_motion: true
-- id: M-174
+- id: M-173
   scene: scene_34
   group: capacity
   cmd: mv /world/orders/1043/apple /world/bin
+  expect: ENOSPC
+  check: capacity
+  no_motion: true
+- id: M-174
+  scene: scene_35
+  group: capacity
+  cmd: mv /world/bench/apple /world/orders/1042
   expect: ENOSPC
   check: capacity
   no_motion: true
@@ -1248,48 +1252,57 @@
 - id: M-185
   scene: demo
   group: stability
-  cmd: mv /world/shelf/lower/vial /world/bench/ball-bearing
+  cmd: mv /world/shelf/upper/gear /world/shelf/lower
   expect: ENOSPC
   check: stability
   no_motion: true
-  note: a sphere gives nothing to rest on
+  setup: {resize: {object: gear, size: [0.012, 0.012, 0.18]}}
+  note: read as tall and thin, 20 mm across and about 170 mm high; it needs 0.15 of its height as support on every side and has less
 - id: M-186
-  scene: scene_09
+  scene: scene_01
   group: stability
-  cmd: mv /world/shelf/upper/vial /world/bench/apple
+  cmd: mv /world/shelf/lower/bracket /world/shelf/upper
   expect: ENOSPC
   check: stability
   no_motion: true
+  setup: {resize: {object: bracket, size: [0.02, 0.02, 0.16]}}
+  note: read as tall and thin, 20 mm across and about 170 mm high; it needs 0.15 of its height as support on every side and has less
 - id: M-187
-  scene: scene_12
+  scene: scene_02
   group: stability
-  cmd: mv /world/bin/ball-bearing /world/shelf/upper/apple
+  cmd: mv /world/shelf/lower/sensor-box /world/shelf/upper
   expect: ENOSPC
   check: stability
   no_motion: true
+  setup: {resize: {object: sensor-box, size: [0.02, 0.02, 0.16]}}
+  note: read as tall and thin, 20 mm across and about 170 mm high; it needs 0.15 of its height as support on every side and has less
 - id: M-188
-  scene: scene_14
+  scene: scene_03
   group: stability
-  cmd: mv /world/orders/1043/vial /world/shelf/lower/ball-bearing
+  cmd: mv /world/shelf/upper/gear /world/shelf/lower
   expect: ENOSPC
   check: stability
   no_motion: true
+  setup: {resize: {object: gear, size: [0.012, 0.012, 0.18]}}
+  note: read as tall and thin, 20 mm across and about 170 mm high; it needs 0.15 of its height as support on every side and has less
 - id: M-189
-  scene: scene_21
+  scene: scene_04
   group: stability
-  cmd: mv /world/bin/vial /world/shelf/upper/apple
+  cmd: mv /world/shelf/upper/sensor-box /world/shelf/lower
   expect: ENOSPC
   check: stability
   no_motion: true
+  setup: {resize: {object: sensor-box, size: [0.02, 0.02, 0.16]}}
+  note: read as tall and thin, 20 mm across and about 170 mm high; it needs 0.15 of its height as support on every side and has less
 - id: M-190
-  scene: scene_09
+  scene: scene_05
   group: stability
-  cmd: mv /world/shelf/upper/vial /world/shelf/upper/vial.2
+  cmd: mv /world/shelf/upper/vial /world/shelf/lower
   expect: ENOSPC
   check: stability
   no_motion: true
-  setup: {rules: none}
-  note: the support is a fragile vial; no rule file in force
+  setup: {resize: {object: vial, size: [0.012, 0.012, 0.18]}}
+  note: read as tall and thin, 20 mm across and about 170 mm high; it needs 0.15 of its height as support on every side and has less
 - id: M-191
   scene: demo
   group: reach

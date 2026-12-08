@@ -50,8 +50,20 @@ int why_format_unstable(char *buf, size_t len, const char *obj, const char *plac
                         double over_m, double margin_m);
 int why_format_load_limit(char *buf, size_t len, const char *place, double now_kg,
                           double limit_kg, const char *obj, double adds_kg);
-/* rule_text is the stored, whitespace-collapsed rule line; no trailing full stop. */
+/* rule_text is the stored, whitespace-collapsed rule line, up to 255 characters; no trailing
+ * full stop. When buf is too short the rule text is cut and ends in "...", so the sentence
+ * still ends in a full stop and a newline. */
 int why_format_rule(char *buf, size_t len, unsigned line, const char *rule_text);
+/* PLACEHOLDER: no sentence in content.md 4.2 for a class rule that fired because the label of
+ * the moved object is uncertain (SEC-01: an uncertain label counts as a match). Same shape as
+ * why_format_rule plus one sentence. */
+int why_format_rule_unsure(char *buf, size_t len, unsigned line, const char *rule_text,
+                           const char *name);
+/* PLACEHOLDER: no sentence in content.md 4.2 for a rules file that did not load (SEC-06; the
+ * referee then refuses every move). file is the name given to rules_load(), line is 1-based or
+ * 0 when the whole file is at fault, reason is rules_error_text(code). */
+int why_format_rules_failed(char *buf, size_t len, const char *file, unsigned line,
+                            const char *reason);
 
 /* ---- Tree and planner rows of content.md 4.2, here so every sentence lives in one file --- */
 
