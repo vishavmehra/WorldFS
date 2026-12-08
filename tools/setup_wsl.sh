@@ -21,7 +21,9 @@ dpkg -s qemu-system-x86 >/dev/null 2>&1 && echo 'PASS qemu-system-x86 installed'
 dpkg -s qemu-utils >/dev/null 2>&1 && echo 'PASS qemu-utils installed' || echo 'FAIL qemu-utils not installed'
 test -c /dev/kvm && echo 'PASS /dev/kvm exists' || echo 'FAIL /dev/kvm missing'
 test -r /dev/kvm && test -w /dev/kvm && echo 'PASS /dev/kvm readable and writable' || echo \"FAIL /dev/kvm not readable and writable for \$(id -un)\"
-id -nG | tr ' ' '\n' | grep -qx kvm && echo 'PASS user is in the kvm group' || echo 'FAIL user is not in the kvm group'
+if [ \"\$(id -u)\" = 0 ]; then echo 'PASS running as root (kvm group not needed)'
+elif id -nG | tr ' ' '\n' | grep -qx kvm; then echo 'PASS user is in the kvm group'
+else echo 'FAIL user is not in the kvm group'; fi
 "
 out=$(wsl.exe -d "$DISTRO" --exec sh -c "$REMOTE" 2>&1 | tr -d '\0\r')
 echo "$out"
