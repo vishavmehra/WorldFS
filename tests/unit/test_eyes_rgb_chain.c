@@ -291,10 +291,13 @@ static void run(const char *what, int noise) {
         CHECK_EQ_INT(o->t_first_ns, T0_NS);
         CHECK_EQ_INT(o->t_seen_ns, T0_NS + (FRAMES - 1) * FRAME_NS);
         CHECK(o->uid == 1000 && o->gid == 100 && o->mode == 0664);
-        /* The height was not measured and the scene says nothing else about it. */
-        CHECK_NEAR(o->size[2], FRAME_RGB_HEIGHT_UNKNOWN, 0.0);
+        /* The height was not seen: the scene says so, holds the bound WFS_OBJ_MAX_M for it and
+         * keeps the bottom exact (the centre is half the bound above it). */
+        CHECK_EQ_INT(o->height_unknown, 1);
+        CHECK_NEAR(o->size[2], WFS_OBJ_MAX_M, 0.0);
+        CHECK_NEAR(o->pose.p[2] - 0.5 * o->size[2], Z0, 1e-9);
         CHECK(o->size[0] > 0.0 && o->size[1] == o->size[0]);
-        CHECK_NEAR(o->pose.p[2], Z0, 0.0);
+        CHECK(o->mass_kg > 0.0);                    /* a ceiling from the bound, not an estimate */
         /* Where: the tracker must hold what frame_rgb said, to within the noise, and that is
          * within frame_rgb's own distance of the true footprint. */
         const double dev = hypot(o->pose.p[0] - g_clean[i][0], o->pose.p[1] - g_clean[i][1]);
@@ -322,6 +325,12 @@ static void run(const char *what, int noise) {
     for (int i = 0; i < N_KEPT; i++) {
         const wfs_name_entry_t *e = names_find(&back, FIRST_ID + (uint32_t)i);
         CHECK(e != NULL && strcmp(e->name, want_name[i]) == 0);
+    }
+    if (!noise) {
+        printf("  mass ceilings of the five (kg): %.3f %.3f %.3f %.3f %.3f\n",
+               by_id(FIRST_ID)->mass_kg, by_id(FIRST_ID + 1)->mass_kg,
+               by_id(FIRST_ID + 2)->mass_kg, by_id(FIRST_ID + 3)->mass_kg,
+               by_id(FIRST_ID + 4)->mass_kg);
     }
     printf("  %-12s: %d objects named, tracker %.2f mm from frame_rgb's own answer (bound %.2f mm),"
            " %.2f mm from the true footprint; box touching the bottom: %u dropped per frame\n",

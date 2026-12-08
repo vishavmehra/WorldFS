@@ -148,6 +148,7 @@ static void test_soak(void) {
             CHECK(d->centre[1] >= desk.y0 && d->centre[1] <= desk.y1);
             CHECK_NEAR(d->centre[2], z0, 0.0);
             CHECK(d->size[0] > 0.0 && d->size[0] == d->size[1] && d->size[2] == 0.0);
+            CHECK_EQ_INT(d->height_unknown, 1);
             CHECK_EQ_INT(d->shape, SHAPE_BOX);
             CHECK(d->confidence >= (float)WFS_LABEL_CONF_MIN && d->confidence <= 1.0f);
             CHECK(d->label[WFS_CLASS_LEN - 1] == '\0' && d->label[0] == 'b');

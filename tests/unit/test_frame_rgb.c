@@ -47,7 +47,8 @@ static void test_hand_worked(void) {
     CHECK_EQ_INT(frame_rgb_detect(&rec, 0.0, &desk, &b, 1, &d, 1, &st), 1);
     CHECK_NEAR(d.centre[0], 0.35 - (299.5 - 238.75) * 0.70 / 538.0, 1e-9);
     CHECK_NEAR(d.centre[1], -0.05 - (329.5 - 322.25) * 0.70 / 540.0, 1e-9);
-    CHECK_NEAR(d.centre[2], 0.0, 0.0);
+    CHECK_NEAR(d.centre[2], 0.0, 0.0);              /* the bottom: the desk it stands on */
+    CHECK_EQ_INT(d.height_unknown, 1);              /* and the height was not seen */
     CHECK_NEAR(d.size[0], 60.0 * 0.70 / 540.0, 1e-9);
     CHECK_NEAR(d.size[1], d.size[0], 0.0);
     CHECK_EQ_INT(st.n_kept, 1);
@@ -119,6 +120,10 @@ static void test_contact_boxes(void) {
                 CHECK_NEAR(out[i].centre[0], h[0], 1e-9);
                 CHECK_NEAR(out[i].centre[1], h[1], 1e-9);
                 CHECK_NEAR(out[i].size[0], hypot(r[0] - l[0], r[1] - l[1]), 1e-9);
+                CHECK_NEAR(out[i].size[1], out[i].size[0], 0.0);
+                /* centre[2] is the bottom, the surface the box stands on, whatever its height. */
+                CHECK_NEAR(out[i].centre[2], z0, 0.0);
+                CHECK_EQ_INT(out[i].height_unknown, 1);
                 /* Against the true desk point: never worse than the pixel grid allows. */
                 const double e = hypot(out[i].centre[0] - truth[i][0],
                                        out[i].centre[1] - truth[i][1]);
@@ -185,7 +190,7 @@ static void test_objects(void) {
                     CHECK(d.size[0] >= objs[oi].w - 0.0005);
                     min_margin = fmin(min_margin, d.size[0] - objs[oi].w);
                     over[oi] = fmax(over[oi], d.size[0] / objs[oi].w - 1.0);
-                    CHECK_NEAR(d.size[2], FRAME_RGB_HEIGHT_UNKNOWN, 0.0);
+                    CHECK_EQ_INT(d.height_unknown, 1);
                 }
             }
         }
@@ -226,7 +231,7 @@ static void test_fields_and_depth_flag(void) {
         CHECK_NEAR(d[i].centre[2], 0.0, 0.0);           /* on the desk */
         CHECK_NEAR(d[i].size[0], d[i].size[1], 0.0);    /* a square footprint is assumed */
         CHECK(d[i].size[0] > 0.0);
-        CHECK_NEAR(d[i].size[2], FRAME_RGB_HEIGHT_UNKNOWN, 0.0);
+        CHECK_EQ_INT(d[i].height_unknown, 1);           /* size[2] is then not read */
         CHECK_EQ_INT(d[i].shape, SHAPE_BOX);
         CHECK(d[i].color_rgb[0] == 0 && d[i].color_rgb[1] == 0 && d[i].color_rgb[2] == 0);
     }

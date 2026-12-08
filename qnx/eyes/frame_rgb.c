@@ -40,10 +40,11 @@ static void write_det(wfs_detection_t *d, const wfs_coproc_det_t *b, const plane
     memset(d, 0, sizeof *d);
     d->centre[0] = f->pos[0];
     d->centre[1] = f->pos[1];
-    d->centre[2] = z0;
+    d->centre[2] = z0;                          /* the BOTTOM: the surface it stands on */
     d->size[0] = f->width_m;
     d->size[1] = f->width_m;                    /* depth is not seen: a square footprint */
-    d->size[2] = FRAME_RGB_HEIGHT_UNKNOWN;
+    d->size[2] = 0.0;                           /* not read: height_unknown */
+    d->height_unknown = 1;                      /* the camera gave no depth, so no height */
     d->shape = SHAPE_BOX;
     set_class(d->label, sizeof d->label, b->label);
     d->confidence = (float)fmin(b->conf, 1.0);

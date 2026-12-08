@@ -10,7 +10,8 @@
  *   position  The point where the bottom-centre of the box meets the desk (z = z0). That is the
  *             contact point of the object's NEAR bottom edge, not the middle of its footprint:
  *             the true centre is farther from the camera by about half the object's depth,
- *             which one camera cannot see. centre[2] is z0, the desk height. For a box whose
+ *             which one camera cannot see. centre[2] is z0: the height of the surface the object
+ *             stands on, which is the BOTTOM of the object (see "height" below). For a box whose
  *             bottom-centre is a point on the desk the error is only the pixel grid's: 0.8 to
  *             2.9 mm worst case in the test's four desk cameras, 6.7 mm for one 0.12 m above
  *             the desk. For a whole object the contact is also shifted by the perspective of
@@ -23,18 +24,17 @@
  *             wide; the worst case is a tall object seen from nearly overhead and well off the
  *             camera's axis (the test prints the figures per camera). The depth is not seen at
  *             all and is set equal to the width, an assumption (a square footprint).
- *             The HEIGHT IS UNKNOWN: size[2] is exactly FRAME_RGB_HEIGHT_UNKNOWN (0.0).
+ *   height    Not seen. Every detection has height_unknown = 1 (tracker.h): centre[2] is the
+ *             height of the object's bottom, not of its middle, and size[2] is not read (this
+ *             module leaves it 0.0). The tracker takes the object to be WFS_OBJ_MAX_M tall and
+ *             marks the scene object height_unknown; shm.h says what every reader must then do.
+ *             A sphere never carries the flag; this module only writes boxes.
  *   label     From the box, through sanitize_label(): lower case, a-z 0-9 and single hyphens,
  *             at most WFS_CLASS_LEN - 1 characters. "../x" becomes "x" and "../.." becomes "",
  *             which the tracker reads as "no model named it". So the class is always one the
  *             name table accepts; it is still the glue's job to make the NAME with
  *             sanitize_make_name() (numbered, unique, never reserved).
  *   colour    {0, 0, 0}: this module sees no pixels. The glue may fill it from the decoded JPEG.
- *
- * INTERFACE NOTE FOR THE SCENE (not handled by this lane): neither wfs_detection_t, the tracker
- * nor wfs_object_t has a flag for "size not measured", and D-104 says `.size` must say so rather
- * than show a made-up number. size[2] == 0 is the marker this module uses; whoever prints `.size`
- * (lane L6) and builds the mass prior (volume 0 gives mass 0) must read it that way.
  *
  * Both this header and frame.h define a type called wfs_detection_t. This one is the tracker's
  * (scene/tracker.h); frame.h's is the depth path's richer record. One translation unit cannot
@@ -53,9 +53,6 @@
 #include "coproc_proto.h"   /* wfs_coproc_det_t: one DET line */
 #include "framerec.h"
 #include "plane_ray.h"
-
-/* size[2] of a detection whose height was not measured. */
-#define FRAME_RGB_HEIGHT_UNKNOWN  0.0
 
 #define FRAME_RGB_OK          0
 #define FRAME_RGB_ERR_ARGS   (-1)   /* NULL, bad count or rectangle, or unusable intrinsics/pose */
@@ -96,9 +93,13 @@ int frame_has_depth(const framerec_t *rec);
  * or pose in rec that plane_pixel_ray refuses; and FRAME_RGB_ERR_DEPTH for a record that has
  * depth.
  *
+ * z0 is the height of the surface the objects stand on: the desk top, or the floor of a tote. It
+ * is the plane the box bottoms are cast onto and it becomes centre[2], the object's bottom. This
+ * function does not decide which surface a box stands on: one call places every box on one.
+ *
  * Every written detection: centre = (footprint x, footprint y, z0); shape SHAPE_BOX; size =
- * {width, width, FRAME_RGB_HEIGHT_UNKNOWN}; colour {0,0,0}; label and confidence from the box
- * (confidence clamped to 1). */
+ * {width, width, 0.0}; height_unknown = 1 (so size[2] is not read); colour {0,0,0}; label and
+ * confidence from the box (confidence clamped to 1). */
 int frame_rgb_detect(const framerec_t *rec, double z0, const wfs_desk_rect_t *desk,
                      const wfs_coproc_det_t *boxes, int n_boxes, wfs_detection_t *out, int max_out,
                      frame_rgb_stats_t *stats);
