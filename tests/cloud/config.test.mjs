@@ -27,6 +27,7 @@ test('hosting headers: a CSP naming only self and the Google hosts the sign-in n
   assert.deepEqual(csp['default-src'], ["'none'"]);
   assert.deepEqual(csp['script-src'], ["'self'", 'https://www.gstatic.com', 'https://apis.google.com']);
   assert.deepEqual(csp['connect-src'], ["'self'", 'https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com']);
+  assert.deepEqual(csp['font-src'], ["'self'"]);
   assert.deepEqual(csp['frame-src'], ['https://omnicult-app.firebaseapp.com']);
   assert.deepEqual(csp['frame-ancestors'], ["'none'"]);
   assert.ok(!/unsafe-inline|unsafe-eval|\*/.test(h['Content-Security-Policy']));

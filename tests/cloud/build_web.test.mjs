@@ -119,10 +119,35 @@ test('SEC-37: common.js and fonts/*.woff2 are copied byte for byte; a file the p
   assert.deepEqual(localRefs('<script src="x/y.js"></script><img src="/abs.png"><a href="#top"><a href="http://h/z"><script src="q.js?v=1">', 'a{b:url("data:x")}'), ['x/y.js']);
 });
 
-test('SEC-37: the hosted Content-Security-Policy is the dashboard\'s own tight one, plus only the sign-in hosts; no font-src, no unsafe-*', () => {
-  const csp = JSON.parse(readFileSync(join(ROOT, 'cloud', 'firebase.json'), 'utf8')).hosting[0].headers[0].headers.find((h) => h.key === 'Content-Security-Policy').value;
-  assert.ok(!/font-src|unsafe-|\*/.test(csp), csp);
-  assert.match(csp, /^default-src 'none'/);
+test('SEC-37: a built page with fonts is served with font-src \'self\' and nothing broader; no unsafe-*, no wildcard, no data:', async () => {
+  const { makeServer } = await import('../../host/cloud/serve_local.mjs');
+  const dash = mkdtempSync(join(tmpdir(), 'wfs-dash-'));
+  const put = (rel, data) => { mkdirSync(dirname(join(dash, rel)), { recursive: true }); writeFileSync(join(dash, rel), data); };
+  put('index.html', '<link rel="stylesheet" href="style.css">\n<script src="app.js" defer></script>\n');
+  put('style.css', "@font-face { font-family: F; src: url('fonts/a.woff2') format('woff2'); }");
+  put('app.js', 'void 0;\n');
+  const woff = Buffer.from([0x77, 0x4f, 0x46, 0x32, 0, 1, 2, 3]);
+  put('fonts/a.woff2', woff);
+  const b = build();
+  const outDir = buildWeb({ outDir: b.outDir, envFile: join(b.dir, 'web.env'), dashDir: dash });
+  const parse = (v) => Object.fromEntries(v.split(';').map((d) => d.trim().split(/\s+/)).map(([k, ...x]) => [k, x]));
+  for (const connect of [[], ['http://127.0.0.1:8080']]) {                       // the deployed headers, and a rehearsal's
+    const srv = makeServer({ dir: outDir, connect }).listen(0, '127.0.0.1');
+    await new Promise((r) => srv.once('listening', r));
+    try {
+      const base = `http://127.0.0.1:${srv.address().port}`;
+      const font = await fetch(`${base}/fonts/a.woff2`);
+      assert.equal(font.status, 200);
+      assert.equal(font.headers.get('content-type'), 'font/woff2');
+      assert.ok(Buffer.from(await font.arrayBuffer()).equals(woff));
+      for (const res of [font, await fetch(`${base}/`)]) {
+        const csp = res.headers.get('content-security-policy');
+        assert.deepEqual(parse(csp)['font-src'], ["'self'"], csp);             // exactly self: no host, no data:, no https:
+        assert.match(csp, /^default-src 'none'/);
+        assert.ok(!/unsafe-|\*|data:/.test(csp), csp);                          // img-src's blob: is the camera frame; nothing else is loosened
+      }
+    } finally { srv.close(); }
+  }
 });
 
 test('a rehearsal build points the page at loopback emulators only; a deploy build never carries an emulator entry', async () => {

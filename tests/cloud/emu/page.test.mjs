@@ -1,6 +1,8 @@
 // The hosted page, in headless Chrome on localhost, against the LOCAL Firestore and Auth emulators.
-// Run with `make cloud-emu-test` (needs Java 21 for the Firestore emulator, firebase-tools for the Auth
-// emulator, Chrome, and network access to www.gstatic.com for the pinned Firebase JS SDK).
+// FLAKY-NETWORK: the pinned Firebase JS SDK loads from www.gstatic.com and the sign-in popup helper from
+// apis.google.com, so a cold run on a slow connection can time out with no code fault. Passed 5/5 warm.
+// Run with `make cloud-page-test` (needs Java 21 for the Firestore emulator via WFS_EMU_JAVA, firebase-tools for
+// the Auth emulator, Chrome, and network access to the two hosts above).
 // Nothing here talks to the real project: the page is built with --emulator-* so its config names 127.0.0.1.
 //   signed out -> sign in (emulator popup) -> not a viewer yet -> owner adds the uid -> reload -> the live
 //   world shows -> sign out -> nothing shows

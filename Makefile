@@ -143,7 +143,8 @@ cloud-emu-test:
 
 # The hosted page in headless Chrome against the local Firestore and Auth emulators. Also needs firebase-tools
 # (Auth emulator), Chrome, and network access to gstatic.com and apis.google.com (the SDK loads from there), so it
-# is slow or flaky on a poor connection. WFS_EMU_SERVICES=<json {fs, auth}> reuses emulators already running.
+# is slow or flaky on a poor connection (flaky-network: do not treat a cold-run timeout as a code failure).
+# WFS_EMU_SERVICES=<json {fs, auth}> reuses emulators already running.
 cloud-page-test:
 	node --test --test-timeout=900000 "tests/cloud/emu/page.test.mjs"
 

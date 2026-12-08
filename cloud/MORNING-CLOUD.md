@@ -27,4 +27,7 @@ Run from the repo root. Each step lists what it creates and how to undo it.
    Camera frames go only while the bridge state says `frame.source` is `simulated`; otherwise none leave the machine.
    Undo: stop the mirror; step 3 undo removes all of the data.
 
+Optional, not needed to deploy: `make cloud-emu-test` rehearses the rules and mirror on a local emulator. It needs Java 21; set `WFS_EMU_JAVA`
+to that `java` executable (no default is assumed).
+
 Not done by me and not needed tonight: App Check, billing, the existing `kalam` database and the other sites and buckets.
