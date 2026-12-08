@@ -5,20 +5,24 @@
 #include "crop.h"
 #include "frame.h"
 #include "math3d.h"
+#include "../plan/arm_capsules.gen.h"
 #include "../plan/kin.h"
 
+_Static_assert(WFS_FRAME_ARM_NCAPS == WFS_ARM_NCAPSULES, "frame.h WFS_FRAME_ARM_NCAPS");
+
 int frame_arm_capsules(const double q[WFS_ARM_NJOINTS], wfs_capsule_t *caps, int cap) {
-    if (q == NULL || caps == NULL || cap < WFS_KIN_NFRAMES - 1) {
+    if (q == NULL || caps == NULL || cap < WFS_FRAME_ARM_NCAPS) {
         return 0;
     }
     wfs_pose_t f[WFS_KIN_NFRAMES];
     kin_compute_frames(q, f);
-    for (int i = 0; i + 1 < WFS_KIN_NFRAMES; i++) {
-        math3d_copy_v3(f[i].p, caps[i].a);
-        math3d_copy_v3(f[i + 1].p, caps[i].b);
-        caps[i].r = WFS_FRAME_ARM_R_M;
+    for (int i = 0; i < WFS_FRAME_ARM_NCAPS; i++) {
+        const wfs_arm_capsule_def_t *def = &WFS_ARM_CAPSULES[i];
+        math3d_apply_pose(&f[def->frame], def->a, caps[i].a);
+        math3d_apply_pose(&f[def->frame], def->b, caps[i].b);
+        caps[i].r = def->r;
     }
-    return WFS_KIN_NFRAMES - 1;
+    return WFS_FRAME_ARM_NCAPS;
 }
 
 /* Pixel box of a cluster's points, and the crop rectangle round it. */
@@ -83,8 +87,8 @@ static int find_clusters(const wfs_frame_in_t *in, wfs_frame_scratch_t *s, wfs_f
                                        1, s->pts, (size_t)in->w * (size_t)in->h);
     out->npoints = (uint32_t)n;
     if (in->arm_q != NULL) {
-        wfs_capsule_t caps[WFS_KIN_NFRAMES - 1];
-        const int nc = frame_arm_capsules(in->arm_q, caps, WFS_KIN_NFRAMES - 1);
+        wfs_capsule_t caps[WFS_FRAME_ARM_NCAPS];
+        const int nc = frame_arm_capsules(in->arm_q, caps, WFS_FRAME_ARM_NCAPS);
         const size_t kept = armmask_remove_points(s->pts, n, caps, (size_t)nc);
         out->n_arm_removed = (uint32_t)(n - kept);
         n = kept;

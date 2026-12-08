@@ -8,6 +8,7 @@
 
 #include "../../qnx/eyes/crop.h"
 #include "../../qnx/eyes/frame.h"
+#include "../../qnx/plan/arm_capsules.gen.h"
 #include "../../qnx/plan/kin.h"
 #include "../synth/scene.h"
 #include "math3d.h"
@@ -169,7 +170,7 @@ static void test_frame_edge(void) {
     const wfs_pose_t cam = bench_camera();
     for (int side = -1; side <= 1; side += 2) {
         const synth_prim_t prims[2] = { GROUND,
-            { SHAPE_CYLINDER, { 0.03, 0.03, 0.06 }, { 0.50, side * 0.585, 0.03 }, 0.0 } };
+            { SHAPE_CYLINDER, { 0.03, 0.03, 0.06 }, { 0.50, side * 0.70, 0.03 }, 0.0 } };
         render(prims, 2, &cam);
         const wfs_frame_in_t in = input_of(&cam, g_rgb, 1);
         CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out), WFS_FRAME_OK);
@@ -219,23 +220,29 @@ static void test_bad_arguments(void) {
 
 static void test_arm_capsules(void) {
     const double q[WFS_ARM_NJOINTS] = { 0.3, -0.5, 0.2, -1.6, 0.1, 1.4, 0.5 };
-    wfs_capsule_t caps[WFS_ARM_NJOINTS + 1];
-    CHECK_EQ_INT(frame_arm_capsules(q, caps, WFS_ARM_NJOINTS + 1), WFS_ARM_NJOINTS + 1);
-    CHECK_EQ_INT(frame_arm_capsules(q, caps, WFS_ARM_NJOINTS), 0);          /* room for 8 needed */
-    CHECK_EQ_INT(frame_arm_capsules(NULL, caps, WFS_ARM_NJOINTS + 1), 0);
-    CHECK_EQ_INT(frame_arm_capsules(q, NULL, WFS_ARM_NJOINTS + 1), 0);
+    wfs_capsule_t caps[WFS_FRAME_ARM_NCAPS];
+    CHECK_EQ_INT(frame_arm_capsules(q, caps, WFS_FRAME_ARM_NCAPS), WFS_FRAME_ARM_NCAPS);
+    CHECK_EQ_INT(frame_arm_capsules(q, caps, WFS_FRAME_ARM_NCAPS - 1), 0);   /* room needed */
+    CHECK_EQ_INT(frame_arm_capsules(NULL, caps, WFS_FRAME_ARM_NCAPS), 0);
+    CHECK_EQ_INT(frame_arm_capsules(q, NULL, WFS_FRAME_ARM_NCAPS), 0);
+    /* each capsule is the table entry carried by its frame: length and radius are unchanged by
+     * the rigid motion, and the end points sit where kin says the frame is */
+    wfs_pose_t f[WFS_KIN_NFRAMES];
+    kin_compute_frames(q, f);
+    for (int i = 0; i < WFS_FRAME_ARM_NCAPS; i++) {
+        const wfs_arm_capsule_def_t *def = &WFS_ARM_CAPSULES[i];
+        double pa[3], pb[3];
+        math3d_apply_pose(&f[def->frame], def->a, pa);
+        math3d_apply_pose(&f[def->frame], def->b, pb);
+        CHECK_NEAR(math3d_dist_v3(caps[i].a, pa), 0.0, 1e-12);
+        CHECK_NEAR(math3d_dist_v3(caps[i].b, pb), 0.0, 1e-12);
+        CHECK_NEAR(math3d_dist_v3(caps[i].a, caps[i].b), math3d_dist_v3(def->a, def->b), 1e-9);
+        CHECK_NEAR(caps[i].r, def->r, 1e-12);
+    }
+    /* the hand moves with the tool: the finger capsules end near the tool point */
     wfs_pose_t tool;
     kin_compute_tool(q, &tool);
-    for (int i = 0; i < 3; i++) {
-        CHECK_NEAR(caps[0].a[i], 0.0, 1e-12);                               /* starts at the base */
-        CHECK_NEAR(caps[WFS_ARM_NJOINTS].b[i], tool.p[i], 1e-9);            /* ends at the tool */
-    }
-    for (int i = 0; i + 1 < WFS_ARM_NJOINTS + 1; i++) {                     /* a chain */
-        for (int k = 0; k < 3; k++) {
-            CHECK_NEAR(caps[i].b[k], caps[i + 1].a[k], 1e-12);
-        }
-        CHECK_NEAR(caps[i].r, WFS_FRAME_ARM_R_M, 1e-12);
-    }
+    CHECK(math3d_dist_v3(caps[WFS_FRAME_ARM_NCAPS - 1].b, tool.p) < 0.15);
 }
 
 int main(void) {

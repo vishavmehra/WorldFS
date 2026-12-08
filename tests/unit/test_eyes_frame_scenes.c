@@ -175,11 +175,11 @@ static double now_ms(void) {
 
 static void run_scene(uint64_t seed, int nobj, int levels, const double *arm_q, int time_it) {
     synth_scene_spec_t sp = { seed, nobj, levels, nobj > 3 ? 0.08 : 0.15, 0.0, NULL, 0, 0.0 };
-    wfs_capsule_t caps[WFS_ARM_NJOINTS + 1];
+    wfs_capsule_t caps[WFS_FRAME_ARM_NCAPS];
     if (arm_q != NULL) {
-        sp.narm = frame_arm_capsules(arm_q, caps, WFS_ARM_NJOINTS + 1);
+        sp.narm = frame_arm_capsules(arm_q, caps, WFS_FRAME_ARM_NCAPS);
         sp.arm = caps;
-        sp.arm_scale = 0.5;                  /* the arm itself is slimmer than its mask */
+        sp.arm_scale = 1.0;                  /* the arm as the planner knows it */
         sp.row_y = -0.15;                    /* objects on the far side from the arm */
     }
     CHECK_EQ_INT(synth_scene_build(&sp, &g_scene), 0);

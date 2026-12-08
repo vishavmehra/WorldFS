@@ -14,7 +14,7 @@
 
 #define WFS_FRAME_MAX_DETS   WFS_MAX_OBJECTS         /* detections per frame: the scene's limit */
 #define WFS_FRAME_VOX_CAP    (1u << 17)               /* CONFIG-REQUEST: voxel table entries    */
-#define WFS_FRAME_ARM_R_M    0.20                     /* CONFIG-REQUEST: PLACEHOLDER, see below */
+#define WFS_FRAME_ARM_NCAPS  11                       /* = WFS_ARM_NCAPSULES; frame.c asserts it */
 
 #define WFS_FRAME_OK          0
 #define WFS_FRAME_ERR_ARGS   (-1)    /* null pointer, bad size, or a frame over the camera size */
@@ -74,14 +74,10 @@ int frame_find_objects(const wfs_frame_in_t *in, wfs_frame_scratch_t *scratch,
 size_t frame_crop_png(const wfs_detection_t *det, const uint8_t *rgb, int w, int h,
                       int rgb_stride, uint8_t *out, size_t out_sz);
 
-/* The arm as capsules in the bench frame for joint angles q: WFS_ARM_NJOINTS + 1 of them, one
- * per segment between neighbouring frames of kin_compute_frames. Returns the count, or 0 when
- * cap is too small.
- * PLACEHOLDER: every capsule has radius WFS_FRAME_ARM_R_M. Measured against the generated
- * enclosing capsules of lane L2 (lane/L2 qnx/plan/arm_capsules.gen.h, not yet on main) over
- * 3000 random poses, 0.20 m covers every one of their surface samples; it is far wider than
- * the real links, so it can hide an object next to the arm. Replace the body with L2's table
- * when that lands: this is the only place that knows the arm's shape. */
+/* The arm as capsules in the bench frame for joint angles q: the table of
+ * plan/arm_capsules.gen.h (every link, the hand and both fingers) placed on the frames of
+ * kin_compute_frames. Returns WFS_FRAME_ARM_NCAPS, or 0 when q or caps is NULL or cap is
+ * smaller. This is the only place in eyes/ that knows the arm's shape. */
 int frame_arm_capsules(const double q[WFS_ARM_NJOINTS], wfs_capsule_t *caps, int cap);
 
 #endif /* WFS_FRAME_H */
