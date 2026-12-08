@@ -25,19 +25,17 @@ State: tau reports the torque the actuators and qfrc_applied put on each joint a
 tick is the plant's own counter (ticks since reset); hdr.req_id echoes the command's.
 
 Frames: when a TCP client is connected, a frame record is produced every 1/WFS_CAM_FPS seconds
-of SIMULATED time, so frame timing is deterministic too. In realtime mode rendering runs on its
-own thread from a snapshot, so a slow render never delays a state reply.
+of SIMULATED time, so frame timing is deterministic too. Lock-step renders inline (FramePump).
+Realtime hands a (seq, t_ns, qpos) snapshot to a separate render process (render_proc.RenderPump)
+that owns its own model and the TCP server, so a slow render never delays a state reply.
 
 Usage: python host/plant/plant.py --scene data/demo_scene.xml --lockstep
 """
 import argparse
-import copy
 import hashlib
 import math
 import os
-import queue
 import sys
-import threading
 import time
 
 import mujoco
@@ -45,6 +43,7 @@ import numpy as np
 
 import bridges
 import cfg
+import render_proc
 import scene
 from bridges import ArmCmd, ArmState
 
@@ -183,17 +182,15 @@ class Plant:
 
 
 class FramePump:
-    """Produces a frame record every 1/WFS_CAM_FPS of simulated time while a client is connected."""
+    """Renders a frame record every 1/WFS_CAM_FPS of simulated time while a client is connected.
+    Inline, so use it only where nothing is timing the loop: lock-step and tests."""
 
-    def __init__(self, plant, server, threaded):
+    def __init__(self, plant, server):
         self.plant, self.server = plant, server
         self._period_s = 1.0 / cfg.get("WFS_CAM_FPS")
         self._next_s = 0.0
         self._seq = 0
-        self._cam = None   # created on first use, on the thread that renders
-        self._jobs = queue.Queue(maxsize=1) if threaded else None
-        if threaded:
-            threading.Thread(target=self._worker, daemon=True).start()
+        self._cam = None   # created on first use
 
     def tick(self):
         p = self.plant
@@ -202,26 +199,11 @@ class FramePump:
         self._next_s += self._period_s
         if self.server.client_count() == 0:
             return
-        job = (self._seq, int(round(p.sim_time_s * 1e9)), copy.copy(p.data))
-        self._seq += 1
-        if self._jobs is None:
-            self._emit(job)
-        else:
-            try:
-                self._jobs.put_nowait(job)
-            except queue.Full:
-                pass   # the renderer is behind: drop this frame rather than stall the plant
-
-    def _emit(self, job):
         import camera
         if self._cam is None:
-            self._cam = camera.Camera(self.plant.model)
-        seq, t_ns, snap = job
-        self.server.broadcast(self._cam.capture(snap, seq, t_ns))
-
-    def _worker(self):
-        while True:
-            self._emit(self._jobs.get())
+            self._cam = camera.Camera(p.model)
+        self.server.broadcast(self._cam.capture(p.data, self._seq, int(round(p.sim_time_s * 1e9))))
+        self._seq += 1
 
 
 # ---- run loops ------------------------------------------------------------------------------
@@ -251,6 +233,8 @@ def run_realtime(plant, link, pump=None):
         link.send_state(plant.state(cmd.req_id if cmd else 0))
         if pump:
             pump.tick()
+        # At 1 kHz the slack left after the work is under a millisecond, so this loop spins.
+        # Sleeping for 0.2 to 0.5 ms of it measured no better (Windows host, 10 s runs).
         deadline = t0 + plant.tick * plant.dt
         if time.perf_counter() - deadline > 0.05:   # fell far behind: skip, do not burst
             t0 = time.perf_counter() - plant.tick * plant.dt
@@ -284,11 +268,19 @@ def main(argv=None):
         print(f"plant: {e}", file=sys.stderr)
         return 1
     link = bridges.ArmLink(a.bind, a.cmd_port, a.state_port)
-    server = None if a.no_render else bridges.FrameServer(a.bind, a.camera_port)
-    pump = FramePump(plant, server, threaded=not lockstep) if server else None
+    pump = None
+    if not a.no_render and lockstep:
+        pump = FramePump(plant, bridges.FrameServer(a.bind, a.camera_port))
+        frame_port = pump.server.port
+    elif not a.no_render:
+        try:
+            pump = render_proc.RenderPump(plant, a.scene, a.bind, a.camera_port)
+            frame_port = pump.port
+        except RuntimeError as e:   # frames are optional; the arm is not
+            print(f"plant: no frames: {e}", file=sys.stderr)
     print(f"plant: {a.scene}, {'lockstep' if lockstep else 'realtime'}, udp cmd "
           f"{a.bind}:{link.port} -> state port {a.state_port}, frames tcp "
-          f"{server.port if server else 'off'}", file=sys.stderr)
+          f"{frame_port if pump else 'off'}", file=sys.stderr)
     try:
         if lockstep:
             while True:
@@ -297,6 +289,9 @@ def main(argv=None):
             run_realtime(plant, link, pump)
     except KeyboardInterrupt:
         pass
+    finally:
+        if isinstance(pump, render_proc.RenderPump):
+            pump.close()
     return 0
 
 

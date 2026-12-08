@@ -1,0 +1,86 @@
+.TH WFS 1 "2026-12-08" "WorldFS" "User Commands"
+.SH NAME
+wfs \- command helper for the WorldFS workspace
+.SH SYNOPSIS
+.B wfs
+.I command
+[args]
+.SH DESCRIPTION
+.B wfs
+is a helper for the WorldFS filesystem at /world.
+Paths may be given with or without the /world prefix.
+The arm is simulated in this build.
+.SH COMMANDS
+.TP
+.B status
+One-screen summary.
+.TP
+.BI ls " [place]"
+List objects with state and position.
+.TP
+.BI mv " object place"
+Move an object; waits until the camera confirms.
+.TP
+.BI plan " object place"
+Check a move without doing it.
+.TP
+.B why
+Reason for the last refusal.
+.TP
+.B watch
+Follow events.
+.TP
+.BI mode " [observe|simulate|act]"
+Show or set the mode.
+.TP
+.B stop
+Emergency stop. Nothing will move until
+.BR clear .
+.TP
+.B clear
+Release the emergency stop.
+.TP
+.B timing
+Control-loop lateness.
+.TP
+.B help
+Show the usage text.
+.SH OUTPUT
+A move reports its stages in this order:
+.IR checking ,
+.IR planning ,
+.IR moving ,
+.IR verifying ,
+and
+.IR done .
+A refused move prints
+.B REFUSED
+at the checking stage, followed by the reason from
+.IR /world/.wfs/why .
+A failed move prints
+.B FAILED
+at the moving stage, followed by the reason.
+.SH MESSAGES
+.TP
+Not mounted
+wfs: WorldFS is not mounted at /world
+.TP
+Unknown command
+wfs: unknown command '{x}'. Try: wfs help
+.TP
+Missing argument
+usage: wfs mv <object> <place>
+.TP
+Stop set
+stopped. Nothing will move until: wfs clear
+.TP
+Stop cleared
+cleared.
+.TP
+Mode shown
+mode: act
+.TP
+Mode set
+mode: simulate (was act)
+.SH SEE ALSO
+.BR worldfs (7)

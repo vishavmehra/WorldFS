@@ -269,7 +269,7 @@ Real entries go below, newest last. Number from BUG-001.
 | --- | --- |
 | Found | 2026-12-08 by lane L1 subagent (model not recorded in its report) |
 | Severity | S2 |
-| Status | open |
+| Status | open (mitigated, D-93) |
 | Area | plan |
 | Commit seen on | 7a1e0d8 (damped least squares inverse kinematics) |
 | Test | tests/unit/test_ik_roundtrip.c |
@@ -279,7 +279,7 @@ Real entries go below, newest last. Number from BUG-001.
 **Actual.** Per the L1 report: one of 5 seeds gave 999 of 1000 reached. The one miss ended about 0.68 mm from the target. The host-test output recorded after the L1 merge (results/host/2026-12-08-2300-after-L1.txt) shows "ik roundtrip: 1000 of 1000 reached the target" with worst error 0.0005 m. That run does not reproduce the miss in the report; the seed set of the report run is not recorded.
 
 **Reproduce.**
-1. Run the round-trip test with the seed set used in the L1 report (not recorded; L1 to supply it).
+1. Run tests/unit/test_ik_roundtrip.c. Seed sets are g_lcg in that file: seeds 1-5 (the first sweep) and seeds 1-120 (the mitigation sweep). Seed 83 case 930 is the reproducer, at 4.5 mm.
 Happens: 1 of 5 seeds per the L1 report; not seen in the after-L1 run
 
 **Evidence.** L1 report, round-trip sweep. results/host/2026-12-08-2300-after-L1.txt.
@@ -291,7 +291,7 @@ Happens: 1 of 5 seeds per the L1 report; not seen in the after-L1 run
 
 **Cause.** unknown
 
-**Fix.** none yet
+**Fix.** Mitigated by D-93: step retry with 4x damping, 64 restarts. 18 misses become 1 in 120,000 targets (LCG seeds 1 to 120). Seed 83 case 930 still misses at 4.5 mm. Fix not complete.
 
 **Guard.** tests/unit/test_ik_roundtrip.c (to be extended with the failing seed)
 
@@ -404,7 +404,7 @@ Happens: always for detours at fragile speed (L2 measurement)
 
 **Cause.** The fragile speed profile is slow enough that a detour exceeds the sample budget.
 
-**Fix.** In progress: via-point blending (lane L2). Not yet committed.
+**Fix.** Lane L2 is working on via-point blending. Not yet committed.
 
 **Guard.** none yet; a planner test should fail when a fragile detour returns ERR_TRAJ.
 
@@ -454,7 +454,7 @@ Keep this table in step with section 6.
 
 | ID | Title | Sev | Status | Area | Found | Fixed in |
 | --- | --- | --- | --- | --- | --- | --- |
-| BUG-001 | IK misses a target near a singular pose | S2 | open | plan | 2026-12-08 | — |
+| BUG-001 | IK misses a target near a singular pose | S2 | open (mitigated, D-93) | plan | 2026-12-08 | — |
 | BUG-002 | Plant stalls the realtime loop when rendering frames | S1 | investigating | plant | 2026-12-08 | — |
 | BUG-003 | RRT planning may exceed its budget if collision checks are slow | S2 | open (host measured) | plan | 2026-12-08 | — |
 | BUG-004 | Fragile moves can overflow the trajectory buffer | S2 | investigating | plan | 2026-12-08 | — |

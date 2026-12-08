@@ -1050,6 +1050,187 @@ Why:       The user's instruction. L11 is written now and run only on QNX; L12 a
 Consequences: L11 results are unverified until QNX exists. L13 findings go to Opus, not into code.
 Revisit if: The user changes the agent count.
 
+
+## D-86 — Own baseline JPEG decoder for wfs-eyes
+Date:      2026-12-08
+Status:    accepted
+Area:      perception
+Context:   The colour image arrives as JPEG. Lane L14 writes the decoder. technical-doc 6.4 names a 16-bit PNG depth path; the plant sends raw uint16 depth (camera.py), not PNG.
+Options:   A. QNX's image library (unverified in SDP 8.0). B. Our own baseline decoder, pure C, host-tested against Pillow.
+Decision:  B. QNX's image library stays a later alternative (VERIFY).
+Why:       Nothing unverified sits on the demo path, and the decoder is testable on the host today.
+Consequences: The decoder must be maintained; technical-doc 6.4 needs the raw-depth update (doc update pending).
+Revisit if: SDP 8.0 is verified to ship a suitable library, or the decoder fails a real camera frame.
+
+## D-87 — One sanitiser gates every coprocessor label
+Date:      2026-12-08
+Status:    accepted
+Area:      perception
+Context:   The reply parser returns labels as received. Labels become file names.
+Options:   Not recorded in the brief.
+Decision:  The parser returns labels verbatim. The wfs-eyes glue passes every label through sanitize_make_name before it becomes a name.
+Why:       One reviewed, protected sanitiser is the single gate; the parser stays simple and cannot bypass it.
+Consequences: Any new path that turns a label into a name must also go through sanitize_make_name.
+Revisit if: A second name source appears.
+
+## D-88 — Object size convention and the coprocessor extents
+Date:      2026-12-08
+Status:    accepted
+Area:      architecture
+Context:   wfs_object_t.size stores shape dimensions. The model prompt reads bounding extents as dimensions.
+Options:   Not recorded in the brief.
+Decision:  wfs_object_t.size stays box w,d,h; cylinder r,r,h; sphere r,r,r. The coprocessor LABEL line carries full bounding extents (cylinder 2r,2r,h). coproc_proto converts between them.
+Why:       The object record keeps its geometry form; the model gets the extents it expects.
+Consequences: Conversion lives in one place (coproc_proto); a second conversion would double-count.
+Revisit if: The coprocessor prompt changes its dimension convention.
+
+## D-89 — Colour naming by HSV rules, one rule for all callers
+Date:      2026-12-08
+Status:    accepted
+Area:      perception
+Context:   Lane's choice (L3 report). L6 used a nearest-RGB rule in props_color_name.
+Options:   A. Nearest RGB. B. HSV rules with thresholds.
+Decision:  B. All 11 words are reachable. Thresholds are CONFIG-REQUESTs in color.h. Pink is pale red or purple; brown is dark red or orange; cyan reads as blue. Pixels at depth edges (8-neighbour step over 15 mm) are skipped. props_color_name is replaced by color_name_rgb, so there is one colour rule.
+Why:       HSV separates hue from lightness, so a dark red is not called brown by accident; one rule avoids two colour names for one object.
+Consequences: L6's colour function changes when its replacement lands.
+Revisit if: Real camera colours fall outside the thresholds.
+
+## D-90 — Dashboard ownership moves to lane L15; fake numbers are marked
+Date:      2026-12-08
+Status:    accepted
+Area:      scope
+Context:   The user saw the fake dashboard and wants a demo-grade look. Lane L1 built the first version, merged at b5290e3.
+Options:   Not recorded in the brief.
+Decision:  Ownership moves from lane L1 to lane L15 (design pass) after the merge at b5290e3. In fake mode, every measurement-like number carries the word FAKE on its own line.
+Why:       A separate design pass improves the look; the FAKE marking stops invented numbers passing as measurements.
+Consequences: L15 changes the dashboard's look, not its loopback or display-only rules (D-83).
+Revisit if: The redesign breaks the display-only rule.
+
+## D-91 — Night runs 15 or more lanes at the user's request
+Date:      2026-12-08
+Status:    accepted
+Area:      process
+Context:   The user asked at 23:29 IST: "make 15 subagents and give them heavy work".
+Options:   Not recorded in the brief.
+Decision:  The night runs 15 or more lanes: L11 filesystem scripts, L12 chain test, L13 security review, L14 JPEG decoder and frame record, L15 dashboard pass, L16 photoreal scene assets.
+Why:       The user's instruction; each lane has a separate deliverable and merge gate.
+Consequences: More merges to check; the merge order in D-71 is extended by each approval, not reordered.
+Revisit if: The user changes the count.
+
+## D-92 — Payload limit: the flat limit binds for this arm
+Date:      2026-12-08
+Status:    accepted
+Area:      safety
+Context:   Lane L5 measured the payload path on the host.
+Options:   Not recorded in the brief.
+Decision:
+ - The flat limit binds for this arm. Measured on the host: the torque limit is at least 3.000 kg over a 227-point reachable grid, and the uncapped minimum is 3.25 kg over 200k configurations. The torque path stays as a guard if the arm limits change.
+ - With busy = 0 the busy sentence prints "(job 0)": content.md has no no-job wording (open).
+Why:       Lane's measurement (L5 report). The flat limit is the tighter bound, so the torque path cannot make the result less safe.
+Consequences: "(job 0)" is user-visible until content.md gains the no-job wording.
+Revisit if: The arm limits change, or content.md adds the no-job sentence.
+
+## D-93 — IK step damping and 64 restarts
+Date:      2026-12-08
+Status:    accepted
+Area:      motion
+Context:   Lane L1 measured the IK path on the host; BUG-001 was open.
+Options:   Not recorded in the brief.
+Decision:
+ - Step acceptance: a step that does not shrink the error is retried with 4x damping.
+ - WFS_IK_RESTARTS 64, measured on the host: the unreachable worst case is 18 ms against 15 ms before.
+ - BUG-001 is mitigated: 18 misses become 1 in 120,000 targets (LCG seeds 1 to 120). Seed 83 case 930 still misses.
+Why:       Retrying with more damping recovers most near-singular steps; 64 restarts lower the miss rate at a measured time cost.
+Consequences: The worst case is 18 ms on the host, over the 15 ms earlier figure; QNX time is not measured.
+Revisit if: The planning budget cannot absorb 18 ms, or seed 83 case 930 matters in the demo.
+
+## D-94 — Demo scene visuals: realistic meshes for display only
+Date:      2026-12-08
+Status:    accepted
+Area:      scope
+Context:   Lane L16 makes the demo scene look real. Physics, perception and the 50-scene set must not change.
+Options:   Not recorded in the brief.
+Decision:
+ - Realistic meshes for visual geoms only. Collision stays the primitive shapes, so physics, perception truths and the 50-scene set are unchanged.
+ - Unbranded objects only: no trademark may appear in the video.
+ - Assets come from scripts (Blender headless or Python) or from Google Scanned Objects (CC BY 4.0, per datasets.md), with download sizes stated first. Large files stay out of git.
+Why:       Visual realism costs nothing in the physics the tests check; scripted or licensed sources keep the assets reproducible and legal.
+Consequences: Asset downloads are a user-visible size cost; the video must avoid brand names.
+Revisit if: A download is too large for the machine, or a licence changes.
+
+## D-95 — QNX bring-up needs the user's SDP installation and a WSL2 Ubuntu host
+Date:      2026-12-08
+Status:    accepted
+Area:      process
+Context:   The user made a QNX account at 23:41 IST. On this machine WSL has only the docker-desktop distro, which has no /dev/kvm.
+Options:   Not recorded in the brief.
+Decision:
+ - Installing SDP 8.0 is the user's step, because it needs their licence acceptance.
+ - The recommended QEMU host is an Ubuntu distro in WSL2.
+Why:       The licence must be accepted by the user; QEMU needs /dev/kvm for timing, which the docker-desktop distro lacks.
+Consequences: No QNX build or QEMU run happens until the user installs SDP and Ubuntu is set up.
+Revisit if: The user installs QNX another way, or KVM becomes available in the current distro.
+
+
+## D-96 — Views fail with EROFS for every change
+Date:      2026-12-08
+Status:    accepted
+Area:      filesystem
+Context:   FS-89 says views are read-only, but the rows that cover changes inside them named EPERM or no error. A user removing an entry from a view sees `rm` print "Read-only file system" only if the errno is EROFS.
+Options:   A. Keep each fixed row as it was. B. Make every change inside a view fail with EROFS, and keep the fixed-directory rows for the view directory itself.
+Decision:  B. Inside a view (below /world/by-class/ or /world/by-color/), every change fails with EROFS: create, symlink, mkdir, rmdir, unlink, rename from or into, chmod, chown. link() keeps EMLINK everywhere (FS-65, FS-93). The view directory itself keeps the fixed-directory rows (rmdir EPERM, FS-29). Amended in FS-25, FS-29, FS-54, FS-62, FS-63 and FS-89.
+Why:       FS-89's "views are read-only" is the rule a user meets, and the errno should say so.
+Consequences: Section 8.1 is not changed; tests/contracts/c_errno_map.c is unaffected.
+Revisit if: A tool needs a different errno inside a view.
+
+## D-97 — A stop is never refused: estop write accepted when stale
+Date:      2026-12-08
+Status:    accepted
+Area:      safety
+Context:   FS-117 refuses all writes with ESTALE when the scene is stale. FS-81 says any write of 1 to estop is accepted.
+Options:   A. FS-117 wins: a stale scene refuses the stop. B. FS-81 wins: a write of 1 is accepted.
+Decision:  B. FS-117 is amended: "except a write of 1 to estop (FS-81)".
+Why:       A stop must never be refused, and a stale scene is the case where a stop matters most.
+Consequences: An estop write can succeed while every other write fails with ESTALE.
+Revisit if: A stop path is found that a stale scene can make unsafe.
+
+## D-98 — Hosted providers: Gemini for vision, Claude for language
+Date:      2026-12-08
+Status:    accepted
+Area:      AI
+Context:   The user has Google, Claude, Nebius and Firebase accounts, but no NVIDIA key. datasets.md 5.5 names Gemini as the common-sense fallback.
+Options:   A. NVIDIA for common sense, as earlier docs said. B. Gemini for vision and common sense, Claude for language.
+Decision:  B. Vision (LABEL naming plus physical common sense) is the Gemini API. Language (ASK) is the Claude Messages API, model claude-opus-5-5 with server-side refusal fallback. HTTP uses the standard library per DEP-13, so no new package. NVIDIA, Nebius and Firebase are not used. Lane L17 implements it.
+Why:       Accounts the user already holds, no new dependency, and a named fallback in datasets.md.
+Consequences: The NVIDIA rows in datasets.md and the setup list are marked not used. Keys go into .env as WFS_VLM_* and WFS_LLM_*; the user supplies them.
+Revisit if: The user provides an NVIDIA key or the Gemini fallback fails the demo.
+
+## D-99 — Control-file choices where the spec is silent (lane L6)
+Date:      2026-12-08
+Status:    accepted
+Area:      filesystem
+Context:   Lane L6 needed errno choices for control-file writes that the spec does not cover.
+Options:   Not recorded in the brief.
+Decision:
+ - EACCES for non-operator writes and for writes to read-only control files.
+ - EINVAL for malformed or oversize control writes, and for a NUL in rules.
+ - Empty rules mean zero rules. Trailing blanks are accepted. Absolute plan paths are accepted.
+ - Log read access is decided by the glue.
+Why:       Lane's choice (L6 report), made so each refusal has one errno and one meaning.
+Consequences: These choices are not in the spec until a later amendment; they are recorded here.
+Revisit if: The spec is amended to cover them.
+
+## D-100 — Pure cores of ctrl, armdrv and safety move to main
+Date:      2026-12-08
+Status:    accepted
+Area:      process
+Context:   Lane L1 (ctrl, armdrv) and lane L6 (safety) kept their pure logic on the draft branch.
+Options:   A. Keep everything on the draft branch until QNX exists. B. Move the pure cores to main now.
+Decision:  B. The pure cores move to main with host tests and Opus line review. Glue stays on draft/qnx-unverified.
+Why:       Pure logic runs on the host, so host tests can verify it now; glue needs QNX and stays unverified.
+Consequences: Main carries pure protected-module code before QNX verification; the glue remains draft.
+Revisit if: A pure core is found to depend on a QNX behaviour.
+
 ---
 
 # 8. Worked example: recording a decision well

@@ -1,0 +1,4 @@
+# mingw32-make py-test PYTHON="D:/Development/AI ML/WorldFS/.venv/Scripts/python.exe" on main a239261 (after merge of lane/L4 coprocessor protocol)
+........................................................................ [ 98%]
+.                                                                        [100%]
+73 passed in 16.47s

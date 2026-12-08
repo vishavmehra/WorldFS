@@ -145,7 +145,7 @@ def test_frame_over_tcp(world):
             if server.client_count():
                 break
             time.sleep(0.02)
-        plant.FramePump(p, server, threaded=False).tick()   # sim time 0: the first frame is due
+        plant.FramePump(p, server).tick()   # sim time 0: the first frame is due
         head = b""
         while len(head) < bridges.FRAME_HDR_SIZE:
             head += c.recv(bridges.FRAME_HDR_SIZE - len(head))

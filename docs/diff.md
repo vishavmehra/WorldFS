@@ -329,6 +329,171 @@ Section 6 (summary by day) gives the build story.
 
 **Bugs.** None · **Decisions.** D-32 to D-56.
 
+
+## 2026-12-08 22:34 IST — Merge 1ea6841: merge: lane L10 phase 0 records (decisions D-32..D-56, MORNING.md, results)
+
+| Field | Value |
+| --- | --- |
+| Commit | 1ea6841 (merge to main) |
+| Files | 6 files, +401 −4 lines (against the first parent) |
+| Tests | none (records) |
+
+**What and why.** Phase 0 records: decisions D-32 to D-56, MORNING.md, results. Why: the decisions must be on main before lanes merge.
+
+
+## 2026-12-08 22:50 IST — Merge 4fe0f74: merge: lane L1 maths and kinematics (math3d.c, matn, FK, Jacobian, DLS IK, gener
+
+| Field | Value |
+| --- | --- |
+| Commit | 4fe0f74 (merge to main) |
+| Files | 21 files, +6665 −17 lines (against the first parent) |
+| Tests | host-test 12 passed |
+
+**What and why.** Maths, kinematics, FK, Jacobian, damped-least-squares IK, generated arm model. Why: frozen interfaces become code (D-49).
+
+
+## 2026-12-08 23:06 IST — Merge 4ced217: merge: lane L10 records (D-57..D-71, BUG-001..003, after-L1 results, MORNING pla
+
+| Field | Value |
+| --- | --- |
+| Commit | 4ced217 (merge to main) |
+| Files | 5 files, +340 −11 lines (against the first parent) |
+| Tests | none (records) |
+
+**What and why.** Records D-57 to D-71, BUG-001 to BUG-003, after-L1 results, MORNING placeholders. Why: the log must match merged code.
+
+
+## 2026-12-08 23:15 IST — Merge 6440676: merge: lane L6 tree logic (sanitize, perm, props, resolve, queue, events, audit,
+
+| Field | Value |
+| --- | --- |
+| Commit | 6440676 (merge to main) |
+| Files | 32 files, +4927 −0 lines (against the first parent) |
+| Tests | host-test 24 passed |
+
+**What and why.** Tree logic and eyes sanitising, the name and config modules. Why: the filesystem core, with the single label gate (D-87, D-82).
+
+
+## 2026-12-08 23:16 IST — Merge a935ef1: merge: lane L3 perception geometry (backproject, armmask, plane, cluster, fit; s
+
+| Field | Value |
+| --- | --- |
+| Commit | a935ef1 (merge to main) |
+| Files | 17 files, +2498 −0 lines (against the first parent) |
+| Tests | host-test 31 passed |
+
+**What and why.** Perception geometry: backproject, armmask, plane, cluster, fit; synthetic renderer. Why: scene truth for tracking (D-80).
+
+
+## 2026-12-08 23:17 IST — Merge ab133c0: merge: lane L4 tracking, relations, scene model, mass prior, seqlock + version g
+
+| Field | Value |
+| --- | --- |
+| Commit | ab133c0 (merge to main) |
+| Files | 24 files, +3643 −0 lines (against the first parent) |
+| Tests | host-test 39 passed; py-test 51 passed |
+
+**What and why.** Tracking, relations, scene model, mass prior, seqlock and version gate, coprocessor replay. Why: the scene block and its guard (D-59, D-69).
+
+
+## 2026-12-08 23:28 IST — Merge b5290e3: merge: lane L1 dashboard (display only, loopback only)
+
+| Field | Value |
+| --- | --- |
+| Commit | b5290e3 (merge to main) |
+| Files | 23 files, +1425 −0 lines (against the first parent) |
+| Tests | host-test 39 passed; py-test 72 passed |
+
+**What and why.** Dashboard, display only and loopback only. Why: a view of the state, not a control (D-83).
+
+
+## 2026-12-08 23:31 IST — Merge f5cd7c9: merge: lane L10 records batch 2 (D-72..D-85, BUG-004/005, results after L6/L3/L4
+
+| Field | Value |
+| --- | --- |
+| Commit | f5cd7c9 (merge to main) |
+| Files | 8 files, +519 −52 lines (against the first parent) |
+| Tests | none (records) |
+
+**What and why.** Records batch 2: D-72 to D-85, BUG-004 and BUG-005, results, MORNING. Why: keep the log in step with merges.
+
+
+## 2026-12-08 23:31 IST — Merge d949f8e: merge: lane L3 colour names, mean object colour, PNG crop encoder
+
+| Field | Value |
+| --- | --- |
+| Commit | d949f8e (merge to main) |
+| Files | 10 files, +1029 −2 lines (against the first parent) |
+| Tests | host-test 42 passed; py-test 72 passed |
+
+**What and why.** Colour names by HSV rules and mean object colour, PNG crop encoder. Why: one colour rule for all callers (D-89).
+
+
+## 2026-12-08 23:50 IST — Merge 0f8c7ff: merge: lane L5 referee (15 checks, payload torque model, rules, placement, stabi
+
+| Field | Value |
+| --- | --- |
+| Commit | 0f8c7ff (merge to main) |
+| Files | 24 files, +4379 −0 lines (against the first parent) |
+| Tests | host-test 53 passed |
+
+**What and why.** Referee: 15 checks, payload torque model, rules, placement, stability, why, errno map. Why: the judge of every request (D-77, D-92).
+
+
+## 2026-12-08 23:54 IST — Merge a239261: merge: lane L4 coprocessor line protocol (C side) and stub colour words
+
+| Field | Value |
+| --- | --- |
+| Commit | a239261 (merge to main) |
+| Files | 7 files, +1113 −8 lines (against the first parent) |
+| Tests | host-test 55 passed; py-test 73 passed |
+
+**What and why.** Coprocessor line protocol (C side) and stub colour words. Why: replay mode of D-43 with the D-64 additions.
+
+
+## 2026-12-09 00:01 IST — Merge b8d3b00: merge: lane L1 IK step acceptance and 64 restarts (BUG-001 mitigated)
+
+| Field | Value |
+| --- | --- |
+| Commit | b8d3b00 (merge to main) |
+| Files | 3 files, +167 −23 lines (against the first parent) |
+| Tests | host-test 56 passed |
+
+**What and why.** IK step acceptance with 4x damping and 64 restarts. Why: mitigates BUG-001 (D-93).
+
+
+## 2026-12-09 00:06 IST — Merge d14b70c: merge: lane L2 planner (collision, RRT-Connect, quintic trajectory, grasp, self-
+
+| Field | Value |
+| --- | --- |
+| Commit | d14b70c (merge to main) |
+| Files | 25 files, +3691 −0 lines (against the first parent) |
+| Tests | host-test 67 passed |
+
+**What and why.** Planner: collision, RRT-Connect, quintic trajectory, grasp, self-collision, whole move. Why: the path from request to trajectory (D-63, D-81).
+
+
+## 2026-12-09 00:14 IST — Merge eca5859: merge: lane L7 host plant, demo scene, scene loader, 50-scene set (seed 20261208
+
+| Field | Value |
+| --- | --- |
+| Commit | eca5859 (merge to main) |
+| Files | 117 files, +16660 −0 lines (against the first parent) |
+| Tests | host-test 67 passed; py-test 115 passed |
+
+**What and why.** Host plant, demo scene, scene loader, 50-scene set. Why: the simulated world and its test set (D-65, D-66, D-68).
+
+
+## 2026-12-09 00:18 IST — Merge c5298da: merge: lane L9 tools (contracts c_pure_files, c_single_door; run_tests host mode
+
+| Field | Value |
+| --- | --- |
+| Commit | c5298da (merge to main) |
+| Files | 25 files, +844 −1 lines (against the first parent) |
+| Tests | host-test 69 passed; py-test 115 passed |
+
+**What and why.** Tools: contracts c_pure_files and c_single_door, run_tests host mode, man pages, cookbook. Why: the checks that keep the layout honest (D-70).
+
 ---
 
 # 6. Summary by day

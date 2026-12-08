@@ -1,0 +1,4 @@
+# mingw32-make py-test PYTHON="D:/Development/AI ML/WorldFS/.venv/Scripts/python.exe" on main eca5859 (after merge of lane/L7 host plant)
+........................................................................ [ 62%]
+...........................................                              [100%]
+115 passed in 91.48s (0:01:31)
