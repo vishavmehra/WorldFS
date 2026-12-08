@@ -35,6 +35,8 @@
 #define WFS_PLANE_CELL_M         0.05  /* CONFIG-REQUEST: move to config.h */
 #define WFS_PLANE_FILL           0.8   /* CONFIG-REQUEST: move to config.h */
 #define WFS_PLANE_SCORE_PTS      16384 /* CONFIG-REQUEST: move to config.h */
+#define WFS_FIT_TOP_BAND_FRAC    0.25  /* CONFIG-REQUEST: move to config.h; top band of an object,
+                                        * as a fraction of WFS_PLANE_TOL_M, that sets its height */
 
 #define WFS_GEOM_PI 3.14159265358979323846   /* c11 has no M_PI */
 
