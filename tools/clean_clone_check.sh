@@ -11,9 +11,10 @@
 #                         it stands in for "create a venv and pip install", which is never run here
 #   WFS_MODEL_LIMIT_MB    skip the model download above this size and reuse the source repo's copy
 #   WFS_CHECK_STEPS       steps to run, default "clone models test-host py-test demo-host"
+#   WFS_CHECK_OUT         report file (default results/host/clean_clone.txt)
 unset MAKELEVEL MAKEFLAGS MFLAGS     # a sub-make would print "Entering directory" lines
 ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 2
-OUT="$ROOT/results/host/clean_clone.txt"
+OUT="${WFS_CHECK_OUT:-$ROOT/results/host/clean_clone.txt}"
 STEPS="${WFS_CHECK_STEPS:-clone models test-host py-test demo-host}"
 LIMIT_MB="${WFS_MODEL_LIMIT_MB:-200}"
 
@@ -149,20 +150,25 @@ if want py-test; then
 fi
 
 # ---- demo-host smoke ----
-win_tree() {   # $1 = Windows pids; prints them and every descendant (Windows only)
+win_tree() {   # $1 = Windows pids; prints "pid:start" for them and every descendant (Windows only)
     WFS_ROOTS="$1" powershell.exe -NoProfile -Command '
 $set = @{}; foreach ($r in ($env:WFS_ROOTS -split " ")) { if ($r) { $set[[int]$r] = 1 } }
 $all = Get-CimInstance Win32_Process
 do { $n = 0
   foreach ($p in $all) { if ($set.ContainsKey([int]$p.ParentProcessId) -and -not $set.ContainsKey([int]$p.ProcessId)) { $set[[int]$p.ProcessId] = 1; $n++ } }
 } while ($n -gt 0)
-$set.Keys' 2>/dev/null | tr -d '\r'
+$all | Where-Object { $set.ContainsKey([int]$_.ProcessId) } | ForEach-Object { "{0}:{1}" -f $_.ProcessId, $_.CreationDate.Ticks }' 2>/dev/null | tr -d '\r'
 }
-win_alive() {  # $1 = Windows pids; prints "pid name" for each that still exists
+# The start time is compared too: Windows reuses a pid within seconds, and a new process that
+# took the number of a finished one must not count as a survivor.
+win_alive() {  # $1 = "pid:start" pairs from win_tree; prints "pid name" for each still running
     [ -n "$1" ] || return 0
     WFS_PIDS="$1" powershell.exe -NoProfile -Command '
-$ids = @($env:WFS_PIDS -split " " | Where-Object { $_ } | ForEach-Object { [int]$_ })
-Get-Process -Id $ids -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.ProcessName)" }' 2>/dev/null | tr -d '\r'
+$cur = @{}; Get-CimInstance Win32_Process | ForEach-Object { $cur[[int]$_.ProcessId] = $_ }
+foreach ($e in ($env:WFS_PIDS -split " ")) {
+  if (-not $e) { continue }
+  $id, $t = $e -split ":"; $p = $cur[[int]$id]
+  if ($p -and $p.CreationDate.Ticks -eq [int64]$t) { "{0} {1}" -f $id, $p.Name } }' 2>/dev/null | tr -d '\r'
 }
 smoke_demo() {
     set -- $("$PY" -c "import socket
