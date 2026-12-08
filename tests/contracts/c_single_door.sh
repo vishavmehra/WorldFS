@@ -13,8 +13,14 @@ if [ ! -d qnx ]; then
 fi
 
 # Only *.c and *.sh; headers are exempt because ipc.h names the device in comments.
+# The helper qnx/tools/wfs has no extension, so it is scanned by name. qnx/tools/man/ is docs, not scanned.
 hits=$(grep -rn --include='*.c' --include='*.sh' '/dev/arm0' qnx | \
        grep -vE '^qnx/(ctrl|safety|armdrv)/' || true)
+if [ -f qnx/tools/wfs ]; then
+    wfs_hits=$(grep -n '/dev/arm0' qnx/tools/wfs | sed 's|^|qnx/tools/wfs:|' || true)
+    if [ -n "$wfs_hits" ]; then hits="$hits
+$wfs_hits"; fi
+fi
 if [ -n "$hits" ]; then
     echo "$hits"
     echo "c_single_door: FAIL"
