@@ -20,7 +20,7 @@ Status: 2026-12-09 02:35 IST. Main c4b5db0. Lanes L1 to L19 running. Cloud mirro
 - QNX build and QEMU run: no SDP 8.0 yet (user step). No cloud resource exists yet: L18 waits for Opus to approve its resource list.
 
 ## DECISIONS made on your behalf
-D-32 to D-114, see docs/decisions.md. New today: cloud mirror (D-101, no bucket D-112), Gemini direct (D-102), keys by reference (D-103), real camera (D-104), operator-only .class (D-105), UI gate (D-106), rules fail closed (D-110), rehearsed demo script (D-114).
+D-32 to D-115, see docs/decisions.md. New today: cloud mirror (D-101, no bucket D-112), Gemini direct (D-102), keys by reference (D-103), real camera (D-104), operator-only .class (D-105), UI gate (D-106), rules fail closed (D-110), rehearsed demo script (D-114), spec and content.md reconciled (D-115).
 
 ## User to-do
 - (1) Sign in at the QNX download page and get the Linux QNX Software Center installer (into Windows Downloads).
@@ -33,14 +33,14 @@ D-32 to D-114, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 ## Decisions waiting for you
 - (a) SEC-01: decided fail closed (D-110, Opus): an uncertain label no longer escapes "deny move class=solvent". Overrule if you disagree.
 - (b) constraints.md still says "No database" and "No framework or build step for the dashboard". D-101 (cloud mirror, Firebase SDK in the hosted page) needs your amendment.
-- (c) Status, events and timing formats differ between content.md and filesystem-spec 6.1 to 6.3.
+- (c) Spec and content.md are reconciled (D-115). Open in the spec: OP-7 (no kinds for low, short, stale, fresh) and OP-8 (status health lines, timing work-time keys).
 - (d) FS-6 allows 48 characters; the name buffer holds 47.
-- (e) content.md "gear-2" example (should be gear.2, D-73) and its EFBIG for graspable (D-74).
+- (e) content.md "gear-2" example (should be gear.2, D-73). Its EFBIG for graspable is fixed (D-115).
 - (f) Missing content.md sentences: "would tip", locked, vanished object, fragile support, and the desk refusal (D-104).
 - (g) Features C7 and AT-C7 (`echo cog > gear/.class`) must now run as operator (D-105).
 
 ## BUGS open
-- BUG-001 IK near-singular (mitigated, D-93). BUG-002 plant realtime stall (S1, render now in its own process). BUG-003 RRT budget (host only). BUG-004 fragile detour overflows the trajectory buffer. BUG-005 ESTALE fallback values differ. BUG-024 py-test red (fix merged, unconfirmed). BUG-026 the demo move fails in physics (S1).
+- BUG-001 IK near-singular (mitigated, D-93). BUG-002 plant realtime stall (S1, render now in its own process). BUG-003 RRT budget (host only). BUG-004 fragile detour overflows the trajectory buffer. BUG-005 ESTALE fallback values differ. BUG-024 py-test red (fix merged, unconfirmed). BUG-026 the demo move fails in physics (S1). BUG-028 no refused event kind in `events.h`.
 - BUG-006 to BUG-023: 18 security findings SEC-01 to SEC-18 from L13, each with an owner lane. An L6 commit cites SEC-29, so the L13 report may hold more than the 18 recorded here.
 
 ## VERIFY IN QNX 8.0 checklist
@@ -68,7 +68,7 @@ D-32 to D-114, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 
 ## Doc nits
 - datasets.md (arm licence BSD-3-Clause vs Apache-2.0, D-48); glossary 12 (D-55); technical-doc 4.2 (D-36); trapezoid vs quintic (D-50).
-- Doc updates waiting for you: `docs/prompts.md` section 7 for D-64; the demo-scene facts in D-66; the colour list and suffix in D-72 and D-73.
+- Doc updates waiting for you: the demo-scene facts in D-66; the colour list and suffix in D-72 and D-73.
 
 ## Progress log
 - 2026-12-08 22:30 IST: Phase 0 done (62b6d19, e643432; tag phase0). Ten lanes dispatched.
