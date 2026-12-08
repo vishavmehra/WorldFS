@@ -263,7 +263,115 @@ Find the first "no". The bug is there or just before it.
 
 Real entries go below, newest last. Number from BUG-001.
 
-*(No entries yet. The first real one is likely to come from experiment A on 2026-12-09.)*
+## BUG-001 — IK misses a target near a singular pose
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-08 by lane L1 subagent (model not recorded in its report) |
+| Severity | S2 |
+| Status | open |
+| Area | plan |
+| Commit seen on | 7a1e0d8 (damped least squares inverse kinematics) |
+| Test | tests/unit/test_ik_roundtrip.c |
+
+**Expected.** Every reachable target is reached within WFS_IK_POS_TOL_M = 0.5 mm (D-62).
+
+**Actual.** Per the L1 report: one of 5 seeds gave 999 of 1000 reached. The one miss ended about 0.68 mm from the target. The host-test output recorded after the L1 merge (results/host/2026-12-08-2300-after-L1.txt) shows "ik roundtrip: 1000 of 1000 reached the target" with worst error 0.0005 m. That run does not reproduce the miss in the report; the seed set of the report run is not recorded.
+
+**Reproduce.**
+1. Run the round-trip test with the seed set used in the L1 report (not recorded; L1 to supply it).
+Happens: 1 of 5 seeds per the L1 report; not seen in the after-L1 run
+
+**Evidence.** L1 report, round-trip sweep. results/host/2026-12-08-2300-after-L1.txt.
+
+**Attempts.**
+| # | Date | By | Hypothesis | Change | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2026-12-08 | L1 | Singular pose with damping at its floor | Restarts (D-62, WFS_IK_RESTARTS = 32) | Miss rate reduced; one miss remains in the report run |
+
+**Cause.** unknown
+
+**Fix.** none yet
+
+**Guard.** tests/unit/test_ik_roundtrip.c (to be extended with the failing seed)
+
+**Lesson.** A pass count of 1000 of 1000 can hide one seed's miss; record the seed set with every sweep.
+
+---
+
+## BUG-002 — Plant stalls the realtime loop when rendering frames
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-08 by lane L7 on the Windows host |
+| Severity | S1 |
+| Status | investigating |
+| Area | plant |
+| Commit seen on | unknown (L7 task 1 build) |
+| Test | none yet |
+
+**Expected.** The plant keeps state replies within WFS_ARM_LINK_TIMEOUT_MS = 10 ms, and ticks at 1 kHz in realtime mode.
+
+**Actual.** Measured by L7 on the Windows host:
+- a colour plus depth render inside the physics loop takes 74 to 157 ms per frame, against a 66 ms budget at 15 fps;
+- the max gap between state replies is 15.7 ms without frames and 62 ms with frames, against WFS_ARM_LINK_TIMEOUT_MS = 10;
+- the tick rate is about 930 per s without frames and 818 per s with frames.
+
+**Reproduce.**
+1. Start the plant in realtime mode with frame rendering on.
+2. Measure the gap between state replies.
+Happens: always (on the measured host)
+
+**Evidence.** L7 report, 2026-12-08. Numbers as measured on the Windows host; not measured on QNX.
+
+**Attempts.**
+| # | Date | By | Hypothesis | Change | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2026-12-08 | L7 | Rendering blocks the physics loop | Render in the loop (baseline) | Stall measured |
+
+**Cause.** Rendering runs inside the physics loop. Effect: the arm link to wfs-armdrv would trip in realtime mode.
+
+**Fix.** Planned: a renderer in a separate process, plus better pacing (L7 task 3). Not yet committed.
+
+**Guard.** none yet; a timing test should fail if a reply gap exceeds the link timeout.
+
+**Lesson.** A render that is fast on its own can still stall a loop it shares a thread with.
+
+---
+
+## BUG-003 — RRT planning may exceed its budget if collision checks are slow
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-08 by lane L2 (planning note) |
+| Severity | S2 |
+| Status | open |
+| Area | plan |
+| Commit seen on | not yet (L2 in progress) |
+| Test | none yet |
+
+**Expected.** Planning fits WFS_PLAN_BUDGET_MS.
+
+**Actual.** Not measured. If one is_free check costs more than about 50 µs, the planner may not fit the budget (L2 note).
+
+**Reproduce.**
+1. Measure one is_free call once the collision checks are complete.
+Happens: unknown until measured
+
+**Evidence.** L2 note. No measurement yet.
+
+**Attempts.**
+| # | Date | By | Hypothesis | Change | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 | | | | | |
+
+**Cause.** unknown
+
+**Fix.** none yet
+
+**Guard.** none yet
+
+**Lesson.** Budget risks stay open until someone measures them.
 
 ---
 
@@ -273,7 +381,9 @@ Keep this table in step with section 6.
 
 | ID | Title | Sev | Status | Area | Found | Fixed in |
 | --- | --- | --- | --- | --- | --- | --- |
-| | | | | | | |
+| BUG-001 | IK misses a target near a singular pose | S2 | open | plan | 2026-12-08 | — |
+| BUG-002 | Plant stalls the realtime loop when rendering frames | S1 | investigating | plant | 2026-12-08 | — |
+| BUG-003 | RRT planning may exceed its budget if collision checks are slow | S2 | open | plan | 2026-12-08 | — |
 
 ---
 
