@@ -130,3 +130,9 @@ demo-host:
 	PYTHON="$(PYTHON)" sh tools/demo_host.sh start
 
 .PHONY: demo-host
+
+# Cloud mirror tests (host/cloud, Node >= 20 built-ins only, no network).
+cloud-test:
+	node --test "tests/cloud/*.test.mjs"
+
+.PHONY: cloud-test
