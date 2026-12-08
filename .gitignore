@@ -31,3 +31,7 @@ scratch/
 Thumbs.db
 # third-party arm model, fetched by a script (docs/assets.md 4.1); large meshes stay out of git
 host/plant/models/
+# service-account keys and local secret files (SEC-23)
+*firebase-adminsdk*.json
+*service-account*.json
+.secret.local

@@ -1,7 +1,8 @@
 #!/bin/sh
 # WorldFS pre-commit guard. See docs/constraints.md.
 fail=0
-staged=$(git diff --cached --name-only)
+# --no-renames: a moved protected file must show up under its old and new name.
+staged=$(git diff --cached --name-only --no-renames)
 
 # 1. Protected files
 for f in qnx/ctrl/loop.c qnx/ctrl/law.c qnx/armdrv/main.c qnx/armdrv/limits.c \
@@ -20,12 +21,18 @@ for f in qnx/ctrl/loop.c qnx/safety/monitor.c qnx/armdrv/limits.c; do
 done
 
 # 3. Linux-only calls in qnx/
-git diff --cached -U0 -- qnx/ | grep -nE '^\+.*\b(epoll_|inotify_|timerfd_|signalfd|eventfd|io_uring)' \
+git diff --cached --no-renames -U0 -- qnx/ | grep -nE '^\+.*\b(epoll_|inotify_|timerfd_|signalfd|eventfd|io_uring)' \
   && { echo "LINUX-ONLY call added under qnx/"; fail=1; }
 
-# 4. Secrets
+# 4. Secrets: key prefixes, then PEM private keys and more key shapes, then service-account JSON
 git diff --cached -U0 | grep -nE '^\+.*(nvapi-|AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9]{20,}|API_KEY *= *[^$ ]{12,})' \
   && { echo "POSSIBLE SECRET in diff"; fail=1; }
+git diff --cached --no-renames -U0 | grep -nE '^\+.*(sk-ant-[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16})' \
+  && { echo "POSSIBLE SECRET in diff"; fail=1; }
+sa=$(echo "$staged" | grep -i '\.json$' | while IFS= read -r f; do
+  git show ":$f" 2>/dev/null | grep -q '"private_key"' && git show ":$f" 2>/dev/null | grep -q '"client_email"' && echo "$f"
+done)
+[ -n "$sa" ] && { echo "SERVICE-ACCOUNT KEY in staged file: $sa"; fail=1; }
 
 # 5. Large files
 for f in $staged; do
