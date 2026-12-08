@@ -90,7 +90,7 @@ static void test_shape(void) {
     CHECK_NEAR(0.5 * (out[718].q[0] + out[719].q[0]), 0.5, 1e-6);
     double T = 1.437;
     CHECK_NEAR(out[718].qd[0], 1.875 / T, 1e-4);
-    double tau = 1.0 / 1437.0;                                       /* s'' = 60 tau - 180 tau^2 + 120 tau^3 */
+    double tau = 1.0 / 1437.0;              /* s'' = 60 tau - 180 tau^2 + 120 tau^3 */
     CHECK_NEAR(out[1].qdd[0], (60.0 * tau - 180.0 * tau * tau + 120.0 * tau * tau * tau) / (T * T),
                1e-9);
 }

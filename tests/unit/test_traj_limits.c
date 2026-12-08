@@ -51,8 +51,10 @@ static int check_one(const wfs_traj_wp_t *wp, int n_wp, double speed_frac) {
     for (int k = 0; k < n; k++) {
         const wfs_traj_sample_t *s = &g_out[k];
         for (int j = 0; j < WFS_ARM_NJOINTS; j++) {
-            if (fabs(s->qd[j]) > speed_frac * WFS_TRAJ_SPEED_FRAC * WFS_ARM_QD_MAX[j] + SLACK) bad++;
-            if (fabs(s->qdd[j]) > speed_frac * WFS_TRAJ_ACC_FRAC * WFS_ARM_QDD_MAX[j] + SLACK) bad++;
+            double v_lim = speed_frac * WFS_TRAJ_SPEED_FRAC * WFS_ARM_QD_MAX[j];
+            double a_lim = speed_frac * WFS_TRAJ_ACC_FRAC * WFS_ARM_QDD_MAX[j];
+            if (fabs(s->qd[j]) > v_lim + SLACK) bad++;
+            if (fabs(s->qdd[j]) > a_lim + SLACK) bad++;
             if (s->q[j] < WFS_ARM_Q_MIN[j] || s->q[j] > WFS_ARM_Q_MAX[j]) bad++;
             if (k + 1 < n) {
                 const wfs_traj_sample_t *t = &g_out[k + 1];
@@ -60,7 +62,7 @@ static int check_one(const wfs_traj_wp_t *wp, int n_wp, double speed_frac) {
                 double fd_speed = (t->q[j] - s->q[j]) / dt;
                 double mean_qd = 0.5 * (s->qd[j] + t->qd[j]);
                 if (fabs(jerk) > WFS_ARM_QDDD_MAX[j] + SLACK) bad++;
-                if (fabs(fd_speed) > speed_frac * WFS_TRAJ_SPEED_FRAC * WFS_ARM_QD_MAX[j] + SLACK) bad++;
+                if (fabs(fd_speed) > v_lim + SLACK) bad++;
                 if (fabs(fd_speed - mean_qd) > 1e-4) bad++;
             }
         }
