@@ -73,6 +73,8 @@ acc_err EROFS "a view entry" unlink "$W/by-class/$cls/gear"
 # file stays. NEEDS: the wfs helper, for this part only.
 if have wfs; then
     wfs rm "$G/.mass" >/dev/null 2>&1 && BAD="$BAD [wfs rm of a property file exited 0]"
+else
+    echo "  SKIP FS-62 wfs part: wfs not on PATH"      # indented: a note, not a second result line
 fi
 [ -n "$cls" ] || BAD="$BAD [gear has no .class to name its view]"
 [ -f "$G/.mass" ] || BAD="$BAD [the .mass file went]"

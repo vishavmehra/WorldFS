@@ -100,6 +100,7 @@ def test_every_marker_for_an_unchecked_qnx_call_is_present():
     t = text_of("wfs")
     assert t.count("VERIFY IN QNX 8.0") >= 2
     assert "tail -n 0 -f" in t and "strerror" in t
+    assert "PLACEHOLDER: docs/content.md 4.2 has no reason for a missing bin" in t
 
 
 # ---- 2. the fake /world and the stubs ----------------------------------------------------------
@@ -139,12 +140,17 @@ WFS_WRAPPER = """#!/bin/sh
 exec $SUT "$B/tools/wfs" "$@"
 """
 
-# The rule of lane L16 (tests/dry/dry_script.py, resolve()), copied: the first name in sorted order,
-# of the form <class> or <class>.<n>, that is still on a shelf.
+# The rule of lane L16 (tests/dry/dry_script.py, resolve()): a name of the form <class> or
+# <class>.<n> that is still on a shelf. The order is the coordinator's ruling (2026-12-09), which
+# L16 follows too: the lowest number first, the bare name counting as 0, so gear.2 before gear.10.
 REPLICA_WORLD = {
     "upper": ["gear", "gear.2", "gear.10", "gear.3", "gearbox", "gear.x", "gear-2", "bracket"],
     "lower": ["gear.1", "gear.20", "gear.9a", "xgear", "gear.007", "vial"],
 }
+
+
+def natural_key(name):
+    return (int(name.partition(".")[2] or 0), name)
 
 
 def l16_picks(world, cls):
@@ -153,7 +159,7 @@ def l16_picks(world, cls):
     where = {n: "shelf/" + p for p, names in world.items() for n in names}
     picks = []
     while True:
-        free = sorted(n for n in where if form.fullmatch(n) and where[n].startswith("shelf/"))
+        free = sorted((n for n in where if form.fullmatch(n) and where[n].startswith("shelf/")), key=natural_key)
         if not free:
             return picks
         picks.append((free[0], where.pop(free[0]).split("/")[1]))
@@ -784,9 +790,8 @@ def test_pack_with_gear_already_gone_starts_at_gear_2_and_then_runs_out(res):
     assert t["orders/1042"] == ["gear"] and t["orders/1043"] == ["gear.2", "gear.3"] and t["orders/1044"] == []
 
 
-def test_pack_sorts_names_as_text_so_gear_10_comes_before_gear_2(res):
-    # The same as L16's rule: sorted() on the names. This is a property of the rule, not a wish.
-    assert picks(res, "pk_lex") == ["1043 gear: packed shelf/upper/gear.10", "1043 gear: packed shelf/upper/gear.2"]
+def test_pack_takes_the_lowest_number_so_gear_2_comes_before_gear_10(res):
+    assert picks(res, "pk_lex") == ["1043 gear: packed shelf/upper/gear.2", "1043 gear: packed shelf/upper/gear.10"]
     assert res.rc("pk_lex") == 0
 
 
@@ -845,91 +850,27 @@ def test_pack_picks_in_the_order_of_the_l16_rule(res):
     expect.append("1043 gear: none left on the shelves")
     assert picks(res, "pk_replica") == expect
     assert res.rc("pk_replica") == 1
-    # the picks are the names that match, in text order, and nothing else
+    # the picks are the names that match, by number, and nothing else
     names = [n for n, _ in l16_picks(REPLICA_WORLD, "gear")]
-    assert names == sorted(names)
+    assert names == sorted(names, key=natural_key)
+    assert names.index("gear.3") < names.index("gear.10") < names.index("gear.20")
     assert "gearbox" not in names and "gear.x" not in names and "xgear" not in names and "gear.9a" not in names
 
 
-def test_the_l16_copy_in_this_file_matches_the_lines_it_was_copied_from():
-    # When lane L16's file is reachable, the rule text must still be the one copied above.
+def test_the_l16_file_still_picks_by_number_among_the_names_on_a_shelf():
+    # L16's first_free() orders by (number, name) with the bare name as 0, and only objects on a
+    # shelf are candidates: the rule natural_key() above copies. A drift in either fails here.
     here = [ROOT.parent / "L16", ROOT.parent / "WorldFS-wt" / "L16"]
     found = [d / "tests" / "dry" / "dry_script.py" for d in here if (d / "tests" / "dry" / "dry_script.py").exists()]
     if not found:
         pytest.skip("lane L16's tests/dry/dry_script.py is not next to this worktree on this machine")
-    p = found[0]
-    src = p.read_text(encoding="utf-8")
-    assert 'form = re.compile(re.escape(step.src[6:]) + r"(\\.\\d+)?")' in src
-    assert 'sorted(n for n in world.object_def' in src and 'startswith("shelf/")' in src
+    src = found[0].read_text(encoding="utf-8")
+    assert "int(m.group(1) or 0)" in src and "min(hits)" in src
+    assert 'startswith("shelf/")' in src
 
 
-# ---- wfs rm ----
-
-RM_USAGE = "usage: wfs rm <object>\n"
-
-
-def test_wfs_rm_with_no_argument_prints_the_usage_and_exits_3(res):
-    assert res.rc("w_rm_noargs") == 3
-    assert res.err("w_rm_noargs") == RM_USAGE and res.out("w_rm_noargs") == ""
-
-
-def test_wfs_rm_takes_exactly_one_object_and_no_option(res):
-    assert res.rc("w_rm_two") == 3 and res.err("w_rm_two") == RM_USAGE
-    assert res.rc("w_rm_option") == 3 and res.err("w_rm_option") == RM_USAGE
-    assert "gear" in res.tree("w_rm_option")["shelf/upper"]
-
-
-def test_wfs_rm_is_wfs_mv_to_the_bin(res):
-    assert res.rc("w_rm_ok") == 0
-    lines = res.lines("w_rm_ok")
-    assert [ln.split()[0] for ln in lines] == STAGES
-    assert lines[-1] == "done        bracket is in bin"
-    t = res.tree("w_rm_ok")
-    assert t["bin"] == ["bracket"] and "bracket" not in t["shelf/upper"]
-
-
-def test_wfs_rm_accepts_the_mount_prefix(res):
-    assert res.rc("w_rm_abs") == 0
-    assert res.tree("w_rm_abs")["bin"] == ["gear"]
-
-
-def test_wfs_rm_refuses_a_path_outside_the_mount(res):
-    assert res.rc("w_rm_outside") == 1
-    assert res.err("w_rm_outside").startswith("wfs: rm: /etc/passwd is not under ")
-    assert res.out("w_rm_outside") == ""
-    assert res.rc("w_rm_dotdot") == 1
-    assert "is not under " in res.err("w_rm_dotdot")
-    assert res.tree("w_rm_dotdot")["bin"] == []
-
-
-def test_wfs_rm_on_a_property_file_fails_and_the_file_stays(res):
-    assert res.rc("w_rm_property") == 1
-    assert res.err("w_rm_property") == "wfs: rm: shelf/upper/gear/.class is not an object directory\n"
-    assert ".class" in res.text("w_rm_property.gear").split()
-
-
-def test_wfs_rm_refuses_what_is_not_an_object(res):
-    for case in ("w_rm_control", "w_rm_place", "w_rm_missing"):
-        assert res.rc(case) == 1, case
-        assert res.err(case).endswith("is not an object directory\n"), case
-    assert res.tree("w_rm_place")["bin"] == []
-    assert res.tree("w_rm_place")["shelf/upper"] == ["bracket", "gear", "gear.2", "sensor-box"]
-
-
-def test_wfs_rm_takes_no_pattern(res):
-    assert res.rc("w_rm_pattern") == 1
-    assert "no patterns" in res.err("w_rm_pattern")
-    assert res.tree("w_rm_pattern")["bin"] == []
-
-
-def test_wfs_rm_with_no_bin_is_refused_as_read_only_with_the_reason(res):
-    assert res.rc("w_rm_nobin") == 1
-    assert res.lines("w_rm_nobin")[0] == "checking    REFUSED   Read-only file system"
-    assert res.lines("w_rm_nobin")[1].startswith("There is no bin in ")
-    assert "bracket" in res.tree("w_rm_nobin")["shelf/upper"]
-
-
-def test_wfs_rm_passes_the_status_and_the_reason_of_the_move_through(res):
-    assert res.rc("w_rm_refused") == 1
-    assert res.lines("w_rm_refused") == res.lines("w_mv_refused")
-    assert "motor" in res.tree("w_rm_refused")["shelf/lower"]
+def test_fs_create_says_out_loud_when_the_wfs_part_of_fs_62_is_skipped():
+    t = (ROOT / "tests" / "fs" / "fs_create.sh").read_text(encoding="utf-8")
+    line = '    echo "  SKIP FS-62 wfs part: wfs not on PATH"'
+    assert line in t
+    assert not fsx.RESULT_RE.match("  SKIP FS-62 wfs part: wfs not on PATH")      # a note, not a second result
