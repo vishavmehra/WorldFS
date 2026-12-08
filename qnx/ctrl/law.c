@@ -92,8 +92,10 @@ static void torque_law(const wfs_arm_state_t *s, const wfs_traj_sample_t *t,
 int law_compute(const wfs_arm_state_t *s, const wfs_traj_sample_t *t, uint32_t mode,
                 uint32_t tick, const wfs_arm_cmd_t *prev, const law_payload_t *held,
                 double grip_force_n, wfs_arm_cmd_t *out) {
+    /* A negative force is a caller bug, not a request for none: clamping it to 0 would make the
+     * gripper let go of what it holds. It is bad input like a NaN (this test is false for both). */
     if (!law_state_finite(s) || !law_sample_finite(t) || !payload_ok(held) ||
-        !isfinite(grip_force_n)) {
+        !(grip_force_n >= 0.0) || !isfinite(grip_force_n)) {
         return hold_command(tick, prev, out);
     }
     wfs_hdr_init(&out->hdr, WFS_MSG_ARM_CMD, tick);
@@ -105,7 +107,7 @@ int law_compute(const wfs_arm_state_t *s, const wfs_traj_sample_t *t, uint32_t m
         position_law(t, out);
     }
     out->grip_target_m = clamp(t->grip_m, WFS_ARM_GRIP_MIN_M, WFS_ARM_GRIP_MAX_M);
-    out->grip_force_n = clamp(grip_force_n, 0.0, WFS_ARM_GRIP_FORCE_N);
+    out->grip_force_n = grip_force_n > WFS_ARM_GRIP_FORCE_N ? WFS_ARM_GRIP_FORCE_N : grip_force_n;
     if (!cmd_finite(out)) {              /* finite inputs can still overflow: inf - inf is NaN */
         return hold_command(tick, prev, out);
     }

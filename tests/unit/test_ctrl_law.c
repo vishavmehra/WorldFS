@@ -321,8 +321,15 @@ static void test_grip_force(void) {
         CHECK(WFS_ARM_GRIP_FORCE_FRAGILE_N < WFS_ARM_GRIP_FORCE_N);      /* they really differ */
         law_compute(&s, &t, mode, 1, NULL, NULL, 1e6, &c);               /* too hard: the limit */
         CHECK_NEAR(c.grip_force_n, WFS_ARM_GRIP_FORCE_N, 0.0);
-        CHECK_EQ_INT(law_compute(&s, &t, mode, 1, NULL, NULL, -3.0, &c), 0);
-        CHECK_NEAR(c.grip_force_n, 0.0, 0.0);                            /* never negative */
+        /* A negative force is a caller bug, not "no force": clamped to 0 the gripper would let go
+         * of what it holds. Bad input like a NaN: hold with a prev, nothing safe without. */
+        CHECK_EQ_INT(law_compute(&s, &t, mode, 5, &prev, NULL, -3.0, &c), 1);
+        CHECK_NEAR(c.grip_force_n, 12.0, 0.0);
+        CHECK_EQ_INT(law_compute(&s, &t, mode, 5, NULL, NULL, -3.0, &c), 2);
+        CHECK_NOT_SENDABLE(c);
+        CHECK_EQ_INT(law_compute(&s, &t, mode, 5, NULL, NULL, -1e-12, &c), 2);   /* just below 0 */
+        CHECK_EQ_INT(law_compute(&s, &t, mode, 5, NULL, NULL, 0.0, &c), 0);      /* 0 is a value */
+        CHECK_NEAR(c.grip_force_n, 0.0, 0.0);
         /* a NaN force is bad input: hold with a prev, nothing safe without */
         CHECK_EQ_INT(law_compute(&s, &t, mode, 5, &prev, NULL, NAN, &c), 1);
         CHECK_NEAR(c.grip_force_n, 12.0, 0.0);

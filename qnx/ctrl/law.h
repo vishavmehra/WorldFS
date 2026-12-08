@@ -42,15 +42,16 @@ int law_sample_finite(const wfs_traj_sample_t *t);
 /* The command for this tick. mode is WFS_ARM_MODE_*; prev is the command sent on the previous
  * tick (NULL on the first); held is the payload in the gripper or NULL; grip_force_n is the
  * closing force the caller wants, WFS_ARM_GRIP_FORCE_N or WFS_ARM_GRIP_FORCE_FRAGILE_N for a
- * fragile object (the trajectory carries no force). The law clamps it into
- * [0, WFS_ARM_GRIP_FORCE_N]. tick is stored in the command.
+ * fragile object (the trajectory carries no force). Above WFS_ARM_GRIP_FORCE_N the law clamps
+ * it down to that. A negative force or a NaN is a caller bug and is bad input (see 1 and 2): a
+ * force of 0 would make the gripper let go of what it holds. tick is stored in the command.
  *
  * Returns
  *   0  a normal command in out.
  *   1  HOLD. The state, the sample, the payload or the grip force holds a NaN, an infinity, or
- *      the mass is negative (or a finite input overflowed to a NaN). out repeats prev unchanged
- *      apart from the tick: the driver already accepted prev, so it is finite, inside the
- *      limits and a zero step.
+ *      the mass or the grip force is negative (or a finite input overflowed to a NaN). out
+ *      repeats prev unchanged apart from the tick: the driver already accepted prev, so it is
+ *      finite, inside the limits and a zero step.
  *   2  NO SAFE COMMAND. Same bad input, but there is no prev to repeat (the first tick, a
  *      restart of wfs-ctrl, or a prev that is itself not finite or has no valid mode). Any
  *      command built from nothing would be a lie: a zero pose drives the arm there, an open
