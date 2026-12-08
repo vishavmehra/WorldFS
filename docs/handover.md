@@ -52,11 +52,11 @@ If a memory tool (Mem0, mempalace, Cognee, Agent memory, Beads) disagrees with t
 | Hackathon category | ✅ | Robotics & Medical |
 | Design doc (Claude doc, online) | ✅ | "WorldFS: the physical world as a QNX filesystem" |
 | Documentation pack | ✅ | 34 of 34 files written, each at least 500 lines (see section 8). Not yet reviewed by the user |
-| Git repository | ⏳ | Folder exists; `git init` not done |
+| Git repository | ✅ | Initialised. Phase 0 commits on `main` (tag `phase0` at 62b6d19). No remote yet |
 | QNX SDP 8.0 installed | ⏳ | Not confirmed |
 | QNX boots in QEMU on this laptop | ⏳ | Not tried |
 | MuJoCo installed on host | ⏳ | Not tried |
-| Any code | ⏳ | None |
+| Any code | 🟡 | Phase 0 only: scaffolding, shared headers, host tests (62b6d19, e643432). No feature code |
 | Any feature | ⏳ | 0 of 75 P0; 0 of 15 core |
 | API keys | ⏳ | None created |
 | Video | ⏳ | Nothing recorded |
@@ -107,7 +107,7 @@ Deadline: **2026-12-15 14:00 US Eastern = 2026-12-16 00:30 IST.** Our target: su
 | 13 | NVIDIA developer key | Hosted common sense | ⏳ | Optional |
 | 14 | Local detector weights | Local naming | ⏳ | Optional |
 | 15 | `git init`, first commit, remote | Everything | ⏳ | Public repo needed by the deadline |
-| 16 | Pre-commit hook installed | Protecting files | ⏳ | See `constraints.md` |
+| 16 | Pre-commit hook installed | Protecting files | ✅ | Active on `main` (`tools/pre-commit`); lane variant in `tools/hooks-lane/` |
 | 17 | Devpost registration for this hackathon | Submitting | ⏳ | Confirm |
 | 18 | YouTube account for the video | Submitting | ⏳ | |
 
@@ -336,7 +336,7 @@ Current half-done tasks: none.
 
 | System | Exists on disk | Builds for QNX | Runs in QEMU | Host unit tests | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `common/` | ⏳ | ⏳ | — | ⏳ | |
+| `common/` | ✅ | ⏳ | — | ✅ | Headers on `main`. Layout test 113 checks, 0 failed (host). Not built for QNX: no `qcc` |
 | `wfs-tree` | ⏳ | ⏳ | ⏳ | ⏳ | |
 | `wfs-referee` | ⏳ | ⏳ | ⏳ | ⏳ | |
 | `wfs-plan` | ⏳ | ⏳ | ⏳ | ⏳ | |
