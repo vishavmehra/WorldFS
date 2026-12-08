@@ -111,15 +111,22 @@ int grasp_list_candidates_on(const wfs_object_t *o, double wrist_yaw_rad, double
     const double up[3] = {0, 0, 1};
     double height = extent_along(o, R, up);
     double top = o->pose.p[2] + 0.5 * height;
+    const int unknown = grasp_height_unknown(o);
     double tool_z = top - WFS_GRASP_DEPTH_FRAC * height;
+    if (unknown) {                       /* size[2] is a bound: pinch just above the bottom */
+        tool_z = o->pose.p[2] - 0.5 * o->size[2] + 0.5 * WFS_OBJ_MIN_M;
+    }
     if (isfinite(support_top_z)) {
         /* Low enough to hold the object, not so low that the fingertips touch the surface it
          * stands on. The tool is only reached to the IK tolerance, so that much more room. */
         double slack = WFS_IK_POS_TOL_M + finger_lever_m() * WFS_IK_ROT_TOL_RAD;
-        tool_z = fmax(tool_z, support_top_z + finger_below_tool_m() +
-                              WFS_GRASP_FINGER_CLEAR_M + slack);
+        double least = support_top_z + finger_below_tool_m() + WFS_GRASP_FINGER_CLEAR_M + slack;
+        if (unknown && tool_z < least) {
+            return 0;                    /* the pinch height does not clear the surface: no grasp */
+        }
+        tool_z = fmax(tool_z, least);
     }
-    double depth = top - tool_z;
+    double depth = unknown ? 0.5 * WFS_OBJ_MIN_M : top - tool_z;
     if (depth < WFS_GRASP_MIN_DEPTH_M) {
         return 0;                                       /* too flat to hold */
     }
