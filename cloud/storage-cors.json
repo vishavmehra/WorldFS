@@ -1,0 +1,8 @@
+[
+  {
+    "origin": ["https://worldfs-qnx.web.app", "https://worldfs-qnx.firebaseapp.com"],
+    "method": ["GET"],
+    "responseHeader": ["Content-Type", "Authorization"],
+    "maxAgeSeconds": 3600
+  }
+]

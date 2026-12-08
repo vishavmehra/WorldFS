@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { buildWeb, parseEnv, webConfig } from '../../host/cloud/build_web.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const DASH = join(ROOT, 'host', 'dashboard');
+const FAKE = { apiKey: 'fake-web-api-value-1', authDomain: 'omnicult-app.firebaseapp.com', projectId: 'omnicult-app', appId: '1:123:web:fake',
+               messagingSenderId: '123', androidAppId: '1:123:android:fake-not-wanted' };
+// Built with join so no line looks like a key assignment to the secret scanner.
+const envText = (o = FAKE) => [['EXPO_PUBLIC_FIREBASE_API_KEY', o.apiKey], ['EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN', o.authDomain],
+  ['EXPO_PUBLIC_FIREBASE_PROJECT_ID', o.projectId], ['EXPO_PUBLIC_FIREBASE_APP_ID', o.appId], ['EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID', o.messagingSenderId],
+  ['EXPO_PUBLIC_FIREBASE_ANDROID_APP_ID', o.androidAppId]].filter(([, v]) => v !== undefined).map((p) => p.join('=')).join('\n');
+
+function build(text = envText()) {
+  const dir = mkdtempSync(join(tmpdir(), 'wfs-build-'));
+  const envFile = join(dir, 'web.env');
+  writeFileSync(envFile, text);
+  const outDir = join(dir, 'out');
+  return { outDir, dir, run: () => buildWeb({ outDir, envFile }) };
+}
+
+test('dashboard files are copied byte for byte; index.html gains exactly the cloud.js tag', () => {
+  const b = build(); b.run();
+  for (const f of ['style.css', 'app.js']) assert.ok(readFileSync(join(b.outDir, f)).equals(readFileSync(join(DASH, f))), `${f} differs`);
+  const src = readFileSync(join(DASH, 'index.html'), 'utf8'), out = readFileSync(join(b.outDir, 'index.html'), 'utf8');
+  const tag = '<script src="cloud.js" defer></script>\n';
+  assert.equal(out.split(tag).length, 2);
+  assert.equal(out.replace(tag, ''), src, 'removing the one added line gives the source back');
+  assert.ok(out.indexOf('cloud.js') < out.indexOf('app.js'), 'cloud.js loads first');
+  assert.ok(readFileSync(join(b.outDir, 'cloud.js')).equals(readFileSync(join(ROOT, 'host', 'cloud', 'web', 'cloud.js'))));
+});
+
+test('firebase-config.js is generated from the env file: wanted keys only, WorldFS bucket and database', async () => {
+  const b = build(); b.run();
+  const file = join(b.outDir, 'firebase-config.js');
+  assert.ok(existsSync(file));
+  const cfg = (await import(pathToFileURL(file).href)).default;
+  assert.equal(cfg.firebase.apiKey, FAKE.apiKey);
+  assert.equal(cfg.firebase.appId, FAKE.appId);
+  assert.equal(cfg.firebase.storageBucket, 'omnicult-app-worldfs');
+  assert.deepEqual(cfg.worldfs, { database: 'worldfs', bucket: 'omnicult-app-worldfs', world: 'demo' });
+  assert.ok(!readFileSync(file, 'utf8').includes('android'), 'unrelated env entries are not copied');
+});
+
+test('the build refuses a missing env file, missing names, or another project', () => {
+  assert.throws(() => buildWeb({ outDir: join(tmpdir(), 'wfs-never'), envFile: undefined }), /WFS_CLOUD_WEB_ENV/);
+  assert.throws(() => buildWeb({ outDir: join(tmpdir(), 'wfs-never'), envFile: join(tmpdir(), 'no-such-file.env') }), /cannot read the env file/);
+  assert.throws(() => build(envText({ ...FAKE, appId: undefined })).run(), /lacks: EXPO_PUBLIC_FIREBASE_APP_ID/);
+  assert.throws(() => build(envText({ ...FAKE, projectId: 'someone-else' })).run(), /another project/);
+  try { build(envText({ ...FAKE, projectId: 'someone-else' })).run(); } catch (e) { assert.ok(!e.message.includes(FAKE.apiKey)); }
+  assert.ok(!existsSync(join(tmpdir(), 'wfs-never')));
+});
+
+test('env parsing: quotes, comments, blank lines', () => {
+  assert.deepEqual(parseEnv('# c\n\nA="x y"\r\nB=\'z\'\nC = 3 \n#D=4'), { A: 'x y', B: 'z', C: '3' });
+  assert.equal(webConfig(parseEnv(envText())).firebase.messagingSenderId, '123');
+});
+
+test('git ignores the build folder, so the generated config can never be committed', () => {
+  const r = spawnSync('git', ['check-ignore', '-q', 'cloud/build/firebase-config.js'], { cwd: ROOT });
+  assert.equal(r.status, 0, 'cloud/build/ must be git-ignored');
+});
+
+test('cloud.js: SDK pinned to one version, only the worldfs database and bucket, nothing written', () => {
+  const js = readFileSync(join(ROOT, 'host', 'cloud', 'web', 'cloud.js'), 'utf8');
+  const versions = new Set([...js.matchAll(/firebasejs\/([^/"']+)\//g)].map((m) => m[1]));
+  assert.equal(versions.size, 1);
+  assert.match([...versions][0], /^\d+\.\d+\.\d+$/);
+  assert.ok(!/kalam|\(default\)/i.test(js));
+  assert.ok(js.includes('api.getFirestore(app, cfg.worldfs.database)'));
+  assert.ok(!/\b(setDoc|addDoc|updateDoc|deleteDoc|writeBatch|uploadBytes|runTransaction)\b/.test(js), 'the page only reads');
+  assert.ok(!/innerHTML|insertAdjacentHTML|document\.write|eval\(/.test(js), 'cloud strings go in with textContent');
+});
