@@ -12,6 +12,7 @@ import pytest
 from test_coproc_hosted_fakes import (CLASSES, ROOT, VLM_KEY, block_network,  # noqa: F401
                                       gem_ok, http_error, hosted, make_cfg, net)
 import detect  # noqa: E402
+import prompts  # noqa: E402
 import server as srv  # noqa: E402
 from replay import CacheError  # noqa: E402
 
@@ -172,7 +173,8 @@ KEY = "a" * 64
     {"entries": {KEY: {"w": 640, "h": 480, "dets": [], "extra": 1}}},
     {"entries": {KEY: {"w": 0, "h": 480, "dets": []}}},
     {"entries": {KEY: {"w": 640, "h": 480, "dets": [{**GEAR, "box": [0, 0, 641, 10]}]}}},
-    {"entries": {KEY: {"w": 640, "h": 480, "dets": [GEAR] * 17}}}])
+    {"entries": {KEY: {"w": 640, "h": 480, "dets": [GEAR] * 17}}},
+    {"entries": {KEY: {"w": 640, "h": 480, "dets": [{**GEAR, "label": "hand"}]}}}])
 def test_a_malformed_cache_file_is_an_error_not_a_silent_miss(tmp_path, doc):
     write_detect(tmp_path, {}, **doc)
     with pytest.raises(CacheError):
@@ -197,7 +199,9 @@ def test_the_hosted_request_is_one_inline_jpeg_and_the_detection_prompt(net):
     parts = seen.body["contents"][0]["parts"]
     assert parts[0]["inlineData"]["mimeType"] == "image/jpeg"
     assert parts[0]["inlineData"]["data"] == base64.b64encode(JPEG).decode()
-    assert parts[1]["text"] == detect.DETECT_USER and "box_2d" in detect.DETECT_USER
+    assert parts[1]["text"] == prompts.DETECT_USER.format(
+        classes="gear, bracket, ball-bearing, vial, tote")
+    assert seen.body["systemInstruction"]["parts"][0]["text"] == prompts.DETECT_SYSTEM
     cfg = seen.body["generationConfig"]
     assert cfg["responseMimeType"] == "application/json" and cfg["temperature"] == 0
 
@@ -305,8 +309,8 @@ def test_never_more_than_sixteen_det_lines(serve, net):
     net.push(gem_ok(json.dumps([item(f"p-{i}", conf=i / 100) for i in range(30)])))
     c = serve()
     lines = c.detect(lines=17)
-    assert lines[0] == "DETS 42 16\n" and lines[1].startswith("DET 42 0 p-29 0.29 ")
-    assert lines[16].startswith("DET 42 15 p-14 ") and c.call("PING\n").startswith("PONG")
+    assert lines[0] == "DETS 42 16\n" and lines[1].startswith("DET 42 0 unknown 0.29 ")
+    assert lines[16].startswith("DET 42 15 unknown 0.14 ") and c.call("PING\n").startswith("PONG")
 
 
 def test_a_failed_hosted_call_answers_from_the_cache_then_none(serve, net, tmp_path, capsys):
@@ -397,3 +401,77 @@ def test_main_gives_the_server_a_detect_source_for_each_mode(tmp_path, monkeypat
     (tmp_path / "detect.json").write_text("{bad", encoding="utf-8")
     assert srv.main(["--cache-dir", str(tmp_path), "--port", "0"]) == 1
     assert "cache error: detect.json" in capsys.readouterr().out
+
+
+# ---- follow-ups from the first live run: class labels and things that are not objects ---------
+
+def test_the_class_names_in_the_prompt_are_the_table_without_unknown(net):
+    net.push(gem_ok("[]"))
+    hosted.Hosted(make_cfg(), hosted.load_classes()).detect(JPEG, W, H)
+    text = net.seen[0].body["contents"][0]["parts"][1]["text"]
+    line = text.splitlines()[0]
+    names = hosted.load_classes()
+    assert line == "Classes: " + ", ".join(n for n in names if n != "unknown")
+    assert "gear" in line and "tote" in line and "unknown" not in line
+
+
+def test_the_default_class_table_is_the_one_in_data():
+    table = hosted.load_classes()
+    assert {"gear", "tote", "unknown"} <= set(table) and table["unknown"].fragile
+    assert table["gear"].density == 7800 and table["vial"].fragile
+
+
+def test_labels_outside_the_table_become_unknown_as_label_does(net):
+    net.push(gem_ok(json.dumps([
+        item("gear", box=(0, 0, 100, 100)), item("blue-bin", box=(0, 100, 100, 200)),
+        item("Orange Cylinder", box=(0, 200, 100, 300)), item("ball bearing", box=(0, 300, 100, 400)),
+        item("Tote", box=(0, 400, 100, 500)), item("unknown", box=(0, 500, 100, 600)),
+        item("../etc/passwd", box=(0, 600, 100, 700)), item("red-ball", box=(0, 700, 100, 800))])))
+    table = hosted.load_classes()
+    dets = hosted.Hosted(make_cfg(), table).detect(JPEG, W, H)
+    assert [d["label"] for d in dets] == ["gear", "unknown", "unknown", "ball-bearing", "tote",
+                                          "unknown", "unknown", "unknown"]
+    assert all(d["label"] in table for d in dets)      # so the table's fragile flag applies to all
+    assert table["unknown"].fragile                      # and an unknown thing is handled gently
+
+
+@pytest.mark.parametrize("label", [
+    "robot-arm", "Robot Arm", "robotic arm", "arm", "hand", "left hand", "Hands", "human-hand",
+    "gripper", "gripper-finger", "fingers", "person", "people", "human", "face"])
+def test_things_that_are_not_stock_are_dropped(label):
+    assert parse([item(label), item("gear")]) == [
+        {"label": "gear", "conf": 0.9, "box": [128, 48, 384, 240]}]
+    assert detect.fit([{"label": label, "conf": 0.9, "box": [1, 1, 5, 5]}], W, H) == []
+
+
+def test_a_word_that_only_contains_a_non_object_word_is_kept():
+    assert [d["label"] for d in parse([item("harmless"), item("carmine-vial"), item("facet")])] == [
+        "harmless", "carmine-vial", "facet"]
+
+
+def test_a_dropped_non_object_does_not_take_one_of_the_sixteen_places():
+    items = [item("hand", conf=1.0)] * 5 + [item(f"p-{i}", conf=0.5) for i in range(16)]
+    assert len(parse(items)) == 16 and not any(d["label"] == "hand" for d in parse(items))
+
+
+def test_the_server_never_sends_an_arm_or_a_hand(serve, net):
+    """A mocked reply with robot-arm and hand among a real gear: only the gear is a file."""
+    net.push(gem_ok(json.dumps([
+        item("robot-arm", box=(0, 0, 1000, 400), conf=0.99),
+        item("hand", box=(500, 500, 900, 900), conf=0.98),
+        item("Gear", box=(100, 200, 500, 600), conf=0.9)])))
+    c = serve()
+    assert c.detect(lines=2) == ["DETS 42 1\n", "DET 42 0 gear 0.90 128 48 384 240\n"]
+    assert c.call("PING\n").startswith("PONG")
+
+
+def test_a_reply_of_only_non_objects_is_dets_0(serve, net):
+    net.push(gem_ok(json.dumps([item("person"), item("face")])))
+    assert serve().detect() == ["DETS 42 0\n"]
+
+
+def test_a_cached_entry_with_a_hand_is_refused_when_the_file_loads(tmp_path):
+    key = hashlib.sha256(JPEG).hexdigest()
+    write_detect(tmp_path, {key: {"w": W, "h": H, "dets": [{**GEAR, "label": "person"}]}})
+    with pytest.raises(CacheError):
+        detect.DetectCache(tmp_path)

@@ -4,6 +4,7 @@ rows that found nothing stay as guards. The "upstream" is a fake HTTP server on 
 test starts itself: nothing leaves the machine, and the keys are made-up strings."""
 import contextlib
 import json
+import re
 import socket
 import ssl
 import tempfile
@@ -50,7 +51,15 @@ class Upstream(threading.Thread):
                 if not d:
                     return
                 buf += d
-            head = buf.split(b"\r\n\r\n")[0].decode("latin1")
+            head, _, rest = buf.partition(b"\r\n\r\n")
+            m = re.search(rb"(?i)content-length:\s*(\d+)", head)
+            need = int(m.group(1)) - len(rest) if m else 0
+            while need > 0:                  # read the whole request first: closing on unread
+                d = c.recv(65536)            # bytes would reset the connection under the client
+                if not d:
+                    return
+                need -= len(d)
+            head = head.decode("latin1")
             mode = head.split()[1].split("/")[1]
             self.hits.append(head)
             if mode == "ok":
@@ -309,14 +318,15 @@ def test_sec21_the_limit_is_read_from_the_c_header(tmp_path):
     header.write_text("#define SOMETHING_ELSE 3\n", encoding="utf-8")
     with pytest.raises(hosted.ConfigError):
         hosted.mass_max_kg(header)
-    assert hosted.mass_max_kg(tmp_path / "absent.h") == hosted.MASS_MAX_FALLBACK_KG
+    with pytest.raises(hosted.ConfigError, match="cannot read absent.h"):
+        hosted.mass_max_kg(tmp_path / "absent.h")      # no copy of the number to fall back on
 
 
-@pytest.mark.skipif(not (ROOT / "qnx" / "eyes" / "coproc_proto.h").exists(),
-                    reason="this branch has no coproc_proto.h yet; the check runs after the merge")
-def test_sec21_the_fallback_equals_the_real_header():
-    assert hosted.mass_max_kg(ROOT / "qnx" / "eyes" / "coproc_proto.h") == \
-        hosted.MASS_MAX_FALLBACK_KG
+def test_sec21_the_default_is_the_real_header_and_there_is_no_fallback_constant():
+    assert hosted.PROTO_H == ROOT / "qnx" / "eyes" / "coproc_proto.h" and hosted.PROTO_H.is_file()
+    text = hosted.PROTO_H.read_text(encoding="utf-8")
+    assert f"#define WFS_COPROC_MASS_MAX_KG  {hosted.mass_max_kg():g}" in text
+    assert not hasattr(hosted, "MASS_MAX_FALLBACK_KG")
 
 
 # ---- l17_probe rows that found nothing: kept as guards ----------------------------------------

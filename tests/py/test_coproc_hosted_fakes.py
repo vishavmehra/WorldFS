@@ -21,7 +21,7 @@ LLM_KEY = "sk-ant-SECRET-key-0123456789"
 # The same rows as data/class_properties.csv (density kg/m3, fill factor, fragile) for these classes.
 CLASSES = {"gear": hosted.ClassRow(7800, 0.70, False), "bracket": hosted.ClassRow(2700, 0.30, False),
            "ball-bearing": hosted.ClassRow(7800, 1.0, False), "vial": hosted.ClassRow(2500, 0.24, True),
-           "unknown": hosted.ClassRow(1000, 0.50, True)}
+           "tote": hosted.ClassRow(950, 0.08, False), "unknown": hosted.ClassRow(1000, 0.50, True)}
 PNG = hosted.PNG_MAGIC + b"fake crop bytes"
 SIZES = ("0.060", "0.060", "0.020")
 

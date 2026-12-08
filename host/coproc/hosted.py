@@ -50,7 +50,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import detect
-from prompts import RP1_SYSTEM, RP1_USER, RP3_SYSTEM, RP3_USER
+from prompts import DETECT_SYSTEM, DETECT_USER, RP1_SYSTEM, RP1_USER, RP3_SYSTEM, RP3_USER
 from replay import LABEL_RE, ROOT, config_int, valid_command
 
 CLASS_TABLE = ROOT / "data" / "class_properties.csv"
@@ -93,8 +93,6 @@ MAX_LISTING = 1 << 16
 # mass under half a gram is sent as "-", and so is one over the C side's own limit, which is read
 # from coproc_proto.h the way config_int reads config.h (SEC-21).
 MASS_MIN_KG = 0.0005
-MASS_MAX_FALLBACK_KG = 50.0        # used only when coproc_proto.h is absent (a branch without L4's
-                                   # header); test_coproc_hosted_probes checks it equals the header
 # A model's mass is believed only within this factor of the class-table prior, either way (SEC-22).
 MASS_PRIOR_FACTOR = 3.0
 MODEL_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}\Z")
@@ -272,8 +270,8 @@ def mass_max_kg(path=None):
     path = Path(path or PROTO_H)
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError:
-        return MASS_MAX_FALLBACK_KG
+    except (OSError, ValueError):
+        raise ConfigError(f"cannot read {path.name}") from None
     m = re.search(r"^#define\s+WFS_COPROC_MASS_MAX_KG\s+([0-9]+(?:\.[0-9]+)?)", text, re.M)
     if not m:
         raise ConfigError("WFS_COPROC_MASS_MAX_KG not found in coproc_proto.h")
@@ -421,13 +419,15 @@ def gemini_request(cfg, png, shape, sizes, color):
     return url, {"x-goog-api-key": cfg.vlm_key, "Content-Type": "application/json"}, body
 
 
-def detect_request(cfg, jpeg):
-    """(url, headers, body) for one DETECT: one inline JPEG and the detection prompt."""
+def detect_request(cfg, jpeg, classes):
+    """(url, headers, body) for one DETECT: one inline JPEG, the detection prompt (RP-5) and the
+    class names the model must pick from."""
+    names = ", ".join(c for c in classes if c != "unknown")
     body = {
-        "systemInstruction": {"parts": [{"text": detect.DETECT_SYSTEM}]},
+        "systemInstruction": {"parts": [{"text": DETECT_SYSTEM}]},
         "contents": [{"parts": [
             {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(jpeg).decode()}},
-            {"text": detect.DETECT_USER}]}],
+            {"text": DETECT_USER.format(classes=names)}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0,
                              "maxOutputTokens": GEMINI_MAX_TOKENS}}
     url = f"{cfg.vlm_base}/v1beta/models/{cfg.vlm_model}:generateContent"
@@ -521,6 +521,13 @@ def mass_prior_kg(row, shape, sizes):
     return volume * row.density * row.fill
 
 
+def class_label(raw, classes):
+    """The class of the table that a model's label names, else "unknown" (LABEL and DETECT)."""
+    label = re.sub(r"[ _]+", "-", raw.strip().lower())
+    known = len(label) <= config_int("WFS_LABEL_MAX") and LABEL_RE.match(label) and label in classes
+    return label if known else "unknown"
+
+
 def parse_label(provider, text, classes, shape="box", sizes=("0", "0", "0"), mass_max=None):
     """RP-1 reply text -> {"label", "conf", "fragile", "mass_kg"} or ModelError("invalid").
     The label is always a class of the table, else "unknown". Other keys, material and any colour
@@ -540,10 +547,7 @@ def parse_label(provider, text, classes, shape="box", sizes=("0", "0", "0"), mas
     # conf out of 0..1 is rejected, not clamped: 91 (percent) would clamp to a sure thing.
     if not _is_number(conf) or not 0 <= conf <= 1 or not isinstance(fragile, bool):
         raise bad
-    label = re.sub(r"[ _]+", "-", doc["label"].strip().lower())
-    known = len(label) <= config_int("WFS_LABEL_MAX") and LABEL_RE.match(label) and label in classes
-    if not known or label == "unknown":
-        label = "unknown"
+    label = class_label(doc["label"], classes)
     row = classes[label]
     fragile = fragile or row.fragile             # the model can add fragility, never remove it
     mass_max = mass_max_kg() if mass_max is None else mass_max
@@ -633,11 +637,14 @@ class Hosted:
         if (not jpeg.startswith(detect.JPEG_MAGIC) or len(jpeg) > detect.MAX_JPEG
                 or not (1 <= w <= detect.MAX_DIM and 1 <= h <= detect.MAX_DIM)):
             raise ModelError("gemini", "invalid")
-        resp = self._call("gemini", detect_request(self.cfg, jpeg))
+        resp = self._call("gemini", detect_request(self.cfg, jpeg, self.classes))
         try:
-            return detect.parse_detections(gemini_text("gemini", resp), w, h)
+            dets = detect.parse_detections(gemini_text("gemini", resp), w, h)
         except detect.BadReply:
             raise ModelError("gemini", "invalid") from None
+        for d in dets:                  # the same table guard as LABEL: any other label is unknown
+            d["label"] = class_label(d["label"], self.classes)
+        return dets
 
     def ask(self, sentence, user="alex", groups="mover", listing=""):
         sentence, listing = _ascii(sentence).strip(), _ascii(listing).strip()
