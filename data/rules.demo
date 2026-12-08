@@ -1,0 +1,8 @@
+# Demo site rules, copied from docs/design-doc.md 11.3. One rule per line; # starts a comment.
+# The grammar is defined only by these examples; the referee's parser is the authority.
+deny   move   class=solvent        unless group=supervisor
+deny   place  any                  on fragile=1
+limit  place  on=shelf/upper       load<=2000
+keep   class=vial                  upright
+slow   fragile=1                   speed<=0.25
+zone   bench/left                  closed when hand_present
