@@ -77,11 +77,8 @@ body.stopped #view { border-color: var(--stop); outline: 2px solid var(--stop); 
 body.stale #cam { opacity: 0.45; }
 body.down #cam, body.down .chip { visibility: hidden; }
 
-/* no camera link: an intentional state, never a drawing */
-#view.nolink { background-image: linear-gradient(var(--line) 1px, transparent 1px),
-                                 linear-gradient(90deg, var(--line) 1px, transparent 1px);
-               background-size: 64px 64px; background-position: center; }
-body.down #view.nolink { background-image: none; }
+/* no camera link: an intentional state, never a drawing. A plain well, no decorative grid
+   (it read as a simulator viewport, which is the one thing this pane must not look like). */
 #nocam { position: absolute; inset: 0; display: grid; place-content: center; text-align: center;
          gap: var(--s1); }
 #nocam div { padding: var(--s3) 40px; background: var(--bg); border: 1px solid var(--line);
@@ -216,6 +213,8 @@ body.strip #conn { color: var(--warn); }
   h1, #status, #clock { font-size: 18px; line-height: 28px; }
   #caption { margin-left: 0; flex-basis: 100%; }
   footer { flex-wrap: wrap; }
+  #last { flex: 1 1 100%; }                     /* the event gets its own line; the note wraps below */
+  #last-text { white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
