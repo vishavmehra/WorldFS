@@ -62,8 +62,17 @@ typedef struct {
  * too small. */
 int coproc_format_ping(char *out, size_t out_sz);
 
+/* Converts wfs_object_t.size (shm.h: box w,d,h; cylinder r,r,h; sphere r,r,r) to the full
+ * bounding extents the LABEL line carries (decision D-88): box unchanged, cylinder 2r,2r,h,
+ * sphere 2r,2r,2r. shape is a wfs_shape_e value (the field is a uint32_t). out may be the same
+ * array as size. Returns 0, or -1 if shape is unknown or a size is negative or not finite; then
+ * out is {0,0,0}. The glue calls this, then coproc_format_label(), so the conversion lives
+ * in one place. */
+int coproc_sizes_from_shape(uint32_t shape, const double size[3], double out[3]);
+
 /* Writes the request line "LABEL <id> <cls> <sx> <sy> <sz> <color> <png_len>\n" (sizes in
- * metres, "%.3f"). The caller sends png_len bytes of PNG after it.
+ * metres, "%.3f", full bounding extents: see coproc_sizes_from_shape). The caller sends
+ * png_len bytes of PNG after it.
  * Returns the length written, or -1 if: out_sz is too small; id is above
  * WFS_COPROC_ID_MAX; cls is not one of box, cylinder, sphere, other (the shape words the
  * server accepts); color is not 1..WFS_COPROC_COLOR_MAX characters of [a-z0-9-]; a size is

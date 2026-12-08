@@ -11,7 +11,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_FIELDS   8      /* more than any reply has; a longer line is "extra fields" */
+#include "shm.h"
+
+#define MAX_FIELDS  8      /* more than any reply has; a longer line is "extra fields" */
 #define NUM_TOK_MAX  24     /* longest number token looked at: "%.2f" is 4, "1e309" is 5 */
 #define ID_DIGITS    9      /* WFS_COPROC_ID_MAX has 9 digits */
 #define VER_DIGITS   6
@@ -299,6 +301,28 @@ static int is_colour_word(const char *s) {
         }
     }
     return 1;
+}
+
+int coproc_sizes_from_shape(uint32_t shape, const double size[3], double out[3]) {
+    double s[3];
+
+    if (out == NULL) {
+        return -1;
+    }
+    for (int i = 0; i < 3; i++) {   /* copy first: out may alias size */
+        s[i] = size != NULL ? size[i] : -1.0;
+    }
+    for (int i = 0; i < 3; i++) {
+        if (shape > SHAPE_SPHERE || !isfinite(s[i]) || s[i] < 0.0) {
+            out[0] = out[1] = out[2] = 0.0;
+            return -1;
+        }
+    }
+    /* Radii become diameters; a cylinder's third number is already its full height. */
+    out[0] = shape == SHAPE_BOX ? s[0] : 2.0 * s[0];
+    out[1] = shape == SHAPE_BOX ? s[1] : 2.0 * s[1];
+    out[2] = shape == SHAPE_SPHERE ? 2.0 * s[2] : s[2];
+    return 0;
 }
 
 int coproc_format_label(char *out, size_t out_sz, uint32_t id, const char *cls,
