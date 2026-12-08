@@ -3,6 +3,7 @@ device parsing. Synthetic images only; no real camera, no outside network."""
 import io
 import itertools
 import random
+import socket
 import sys
 import threading
 import time
@@ -115,6 +116,107 @@ def test_splitter_buffer_stays_small_on_pure_garbage():
 def test_jpeg_size_rejects_non_jpeg():
     with pytest.raises(ValueError):
         sources.jpeg_size(b"not a jpeg at all")
+
+
+def sof(w, h, nf=3, marker=0xC0):
+    """A frame-header segment, marker included."""
+    body = bytes([8]) + h.to_bytes(2, "big") + w.to_bytes(2, "big") + bytes([nf]) \
+        + b"".join(bytes([i + 1, 0x11, 0]) for i in range(nf))
+    return bytes([0xFF, marker]) + (len(body) + 2).to_bytes(2, "big") + body
+
+
+def mini(*parts):
+    return b"\xff\xd8" + b"".join(parts) + b"\xff\xd9"
+
+
+# SEC-39: the splitter must not rescan the whole buffer on every feed
+
+class _CountingSearch:
+    """Stands in for sources._ENTROPY_MARKER and counts the bytes each search has to look at."""
+
+    def __init__(self, real):
+        self.real, self.scanned = real, 0
+
+    def search(self, buf, pos=0):
+        hit = self.real.search(buf, pos)
+        self.scanned += (hit.start() if hit else len(buf)) - pos
+        return hit
+
+
+def scan_start(j):
+    return j[:j.index(b"\xff\xda") + 14]          # everything up to the start of the scan data
+
+
+def test_splitter_work_is_linear_in_the_bytes_fed(monkeypatch):
+    count = _CountingSearch(sources._ENTROPY_MARKER)
+    monkeypatch.setattr(sources, "_ENTROPY_MARKER", count)
+    stream = scan_start(IMGS[0]) + b"\x11" * 1_500_000 + b"\xff\xd9"   # no marker in 1.5 MB
+    sp = sources.JpegSplitter()
+    got = []
+    for i in range(0, len(stream), 1500):
+        got += sp.feed(stream[i:i + 1500])
+    assert got == [stream]
+    assert count.scanned <= 3 * len(stream), count.scanned      # was about len(stream)**2 / 3000
+
+
+def test_splitter_cap_is_2_mib_and_a_huge_scan_is_dropped_without_hurting_the_next_image():
+    assert sources.MAX_JPEG_BYTES == 2 << 20                    # SEC-43: the one cap, shared
+    sp = sources.JpegSplitter()
+    got = []
+    for _ in range(48):
+        got += sp.feed(b"\x11" * 65536)                         # no SOI yet: nothing is kept
+    assert got == [] and len(sp._buf) <= 2
+    got += sp.feed(scan_start(IMGS[0]))
+    for _ in range(48):                                         # an image that never ends: 3 MiB
+        got += sp.feed(b"\x11" * 65536)
+    got += sp.feed(IMGS[1])
+    assert got == [IMGS[1]] and len(sp._buf) <= 2
+
+
+def test_splitter_resets_between_images():
+    stream = b"".join(IMGS * 3)
+    assert split_all([stream]) == IMGS * 3
+    assert split_all([stream[i:i + 7] for i in range(0, len(stream), 7)]) == IMGS * 3
+
+
+# SEC-40: the size comes from the same marker walk that finds the end of the image
+
+def test_jpeg_size_treats_d0_and_01_as_standalone_markers():
+    for lone in (b"\xff\xd0", b"\xff\xd7", b"\xff\x01"):
+        j = mini(lone, sof(640, 480))
+        assert sources.JpegSplitter().feed(j) == [j]
+        assert sources.jpeg_size(j) == (640, 480)
+
+
+def test_jpeg_size_cannot_be_steered_by_a_fake_sof_behind_an_rst_marker():
+    real, fake = sof(7000, 5000), sof(640, 480)
+    head = b"\xff\xd8\xff\xd0" + real
+    # the old code read the FFC0 after the D0 as a length and landed at index 65476
+    pad = 65476 - len(head) - 4
+    j = head + b"\xff\xef" + (pad + 2).to_bytes(2, "big") + bytes(pad) + fake + b"\xff\xd9"
+    assert j.index(fake) == 65476 and sources.JpegSplitter().feed(j) == [j]
+    with pytest.raises(ValueError, match="more than one"):
+        sources.jpeg_size(j)
+
+
+def test_jpeg_size_refuses_two_frame_headers_odd_ones_and_incomplete_images():
+    with pytest.raises(ValueError, match="more than one"):
+        sources.jpeg_size(mini(sof(64, 64), sof(64, 64, marker=0xC2)))
+    for bad in (mini(), mini(b"\xff\xe0\x00\x04ab"),                   # no frame header
+                mini(b"\xff\xc0\x00\x06\x08\x00\x40\x00"),             # a short SOF
+                mini(sof(0, 64)), mini(sof(64, 0)),
+                mini(sof(64, 64)[:-1]),                                # length that does not add up
+                mini(sof(64, 64))[:-2],                                # no EOI: not a whole image
+                b"\xff\xd8" + sof(64, 64)):
+        with pytest.raises(ValueError):
+            sources.jpeg_size(bad)
+
+
+def test_jpeg_size_caps_the_pixel_count_at_16_mp():
+    assert sources.jpeg_size(mini(sof(4000, 4000))) == (4000, 4000)
+    for w, h in ((4001, 4000), (7000, 5000), (65535, 65535)):
+        with pytest.raises(ValueError, match="pixels"):
+            sources.jpeg_size(mini(sof(w, h)))
 
 
 # ---- folder -------------------------------------------------------------------------------
@@ -244,7 +346,9 @@ def test_ffmpeg_source_reads_a_pipe_in_ragged_chunks(tmp_path, monkeypatch):
 @pytest.mark.parametrize("url", ["http://8.8.8.8/x", "http://1.1.1.1:8080/video",
                                  "ftp://127.0.0.1/x", "file:///c:/x.jpg", "http://0.0.0.0/",
                                  "http://[::ffff:8.8.8.8]/", "http://user:pw@127.0.0.1/x",
-                                 "http:///nohost", "not a url", "http://224.0.0.1/"])
+                                 "http:///nohost", "not a url", "http://224.0.0.1/",
+                                 "http://169.254.1.1/x", "http://169.254.169.254/latest",
+                                 "http://[fe80::1]/x"])
 def test_url_refuses_non_lan_and_odd_urls(url):
     with pytest.raises(sources.SourceError):
         sources.check_lan_url(url)
@@ -252,16 +356,19 @@ def test_url_refuses_non_lan_and_odd_urls(url):
 
 @pytest.mark.parametrize("url", ["http://127.0.0.1:8080/video", "http://localhost/x",
                                  "http://192.168.1.20:8080/shot.jpg", "http://10.0.0.5/x",
-                                 "http://172.16.4.2/x", "http://169.254.1.1/x", "http://[::1]/x"])
+                                 "http://172.16.4.2/x", "http://[::1]/x"])
 def test_url_accepts_loopback_and_lan(url):
     assert sources.check_lan_url(url) == url
 
 
 class _Handler(BaseHTTPRequestHandler):
+    hosts = []                      # the Host header of every request, cleared per test
+
     def log_message(self, *a):
         pass
 
     def do_GET(self):
+        _Handler.hosts.append(self.headers.get("Host"))
         if self.path == "/still.jpg":
             self.send_response(200)
             self.send_header("Content-Type", "image/jpeg")
@@ -297,6 +404,7 @@ class _Handler(BaseHTTPRequestHandler):
 def http_server():
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     srv.hits = 0
+    _Handler.hosts.clear()
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}"
     srv.shutdown()
@@ -322,6 +430,43 @@ def test_url_refuses_redirects_and_wrong_content(http_server):
         next(sources.UrlSource(http_server + "/elsewhere", fps=10).frames())
     with pytest.raises(sources.SourceError, match="content type"):
         next(sources.UrlSource(http_server + "/text", fps=10).frames())
+
+
+def fake_dns(monkeypatch, answers):
+    """socket.getaddrinfo for one made-up name: answers[n] is the address for the nth lookup of
+    it (the last one repeats). Returns the list of lookups made."""
+    real, calls = socket.getaddrinfo, []
+
+    def fake(host, port, *a, **kw):
+        if host != "cam.lan.example":
+            return real(host, port, *a, **kw)
+        calls.append(host)
+        ips = answers[min(len(calls), len(answers)) - 1]
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in ips]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake)
+    return calls
+
+
+def test_url_resolves_once_and_keeps_connecting_to_the_checked_address(http_server, monkeypatch):
+    # SEC-42: the second lookup (a DNS rebind) would send every later open to 127.0.0.2
+    calls = fake_dns(monkeypatch, [["127.0.0.1"], ["127.0.0.2"]])
+    port = http_server.rsplit(":", 1)[1]
+    src = sources.UrlSource(f"http://cam.lan.example:{port}/still.jpg", fps=50)
+    got = [g[0] for g in itertools.islice(src.frames(), 3)]
+    src.close()
+    assert got == [IMGS[0], IMGS[1], IMGS[0]]
+    assert len(calls) == 1
+    assert set(_Handler.hosts) == {f"cam.lan.example:{port}"}   # the name, for virtual hosts
+
+
+def test_url_refuses_a_name_with_any_address_off_the_lan(monkeypatch):
+    fake_dns(monkeypatch, [["127.0.0.1", "8.8.8.8"]])
+    with pytest.raises(sources.SourceError, match="8.8.8.8"):
+        sources.UrlSource("http://cam.lan.example:8080/x")
+    fake_dns(monkeypatch, [["169.254.7.7"]])
+    with pytest.raises(sources.SourceError, match="169.254.7.7"):
+        sources.UrlSource("http://cam.lan.example:8080/x")
 
 
 def test_open_source_dispatch(tmp_path):
