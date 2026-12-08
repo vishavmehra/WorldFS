@@ -1,0 +1,555 @@
+"""Hosted mode: the coprocessor answers LABEL and ASK from hosted models (docs/prompts.md 1, 7).
+
+Two providers, chosen in decision D-98, both over plain HTTPS with the standard library only
+(DEP-13: no new package):
+
+  LABEL  Gemini API, generateContent with one inline PNG and a JSON reply.
+         POST https://generativelanguage.googleapis.com/v1beta/models/<model>:generateContent
+         header x-goog-api-key; body systemInstruction, contents[].parts[] (inlineData with
+         mimeType and data, then text), generationConfig (responseMimeType, temperature,
+         maxOutputTokens). Reply text at candidates[0].content.parts[].text, finishReason STOP.
+         Sources: aistudio.google.com/docs/image-understanding.md?generate-content=true,
+         .../docs/robotics-spatial.md?generate-content=true (camelCase REST example),
+         .../api-reference/generate-content/generate-content.md (fields, finishReason values).
+  ASK    Claude Messages API, non-streaming.
+         POST https://api.anthropic.com/v1/messages with anthropic-version 2026-10-21, the
+         server-side fallback beta header and "fallbacks": "default", max_tokens 16000. No
+         temperature, top_p, top_k, thinking field or prefill (all rejected by this model).
+         stop_reason is read before content; "refusal" is a decline. Sources: the claude-api
+         skill, curl/examples.md and shared/model-migration.md (refusal fallbacks).
+
+Everything a model says is untrusted input. It is parsed, checked against a schema, cut to a
+length, mapped onto a closed vocabulary and range-checked before it becomes a cache-format entry
+({"label", "conf", "fragile", "mass_kg"} or {"cmds"} / {"cannot"}). The C side checks again.
+
+Failure (timeout, HTTP error, local rate limit, refusal, bad reply, no credential) never reaches
+the wire as an error: HostedAnswers answers from the replay cache, else the protocol's "unknown"
+reply. One log line per failure names the provider and the HTTP status, nothing else.
+Keys come from the environment, or BY REFERENCE: WFS_VLM_KEY_FILE / WFS_VLM_KEY_VAR (and the LLM
+pair) name an env-style file and the variable to read from it. They are never printed, logged,
+cached or put in an error; only "key: loaded from file" or "key: missing" is ever logged.
+"""
+import base64
+import csv
+import json
+import math
+import os
+import re
+import shutil
+import socket
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from prompts import RP1_SYSTEM, RP1_USER, RP3_SYSTEM, RP3_USER
+from replay import LABEL_RE, ROOT, config_int, valid_command
+
+CLASS_TABLE = ROOT / "data" / "class_properties.csv"
+GEMINI_BASE = "https://generativelanguage.googleapis.com"
+ANTHROPIC_BASE = "https://api.anthropic.com"
+ANTHROPIC_VERSION = "2026-10-21"
+ANTHROPIC_BETA = "server-side-fallback-2026-07-01"
+DEFAULT_VLM_MODEL = "gemini-robotics-er-2-preview"   # datasets.md 5.2; confirmed live by Opus
+DEFAULT_LLM_MODEL = "claude-opus-5-5"
+# Models the skill says to send "fallbacks" for; on the others the parameter may be rejected.
+FALLBACK_MODELS = {"claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5",
+                   "claude-sonnet-5-5"}
+CLAUDE_MAX_TOKENS = 16000          # thinking counts toward it; non-streaming, so not higher
+GEMINI_MAX_TOKENS = 8192           # same: reasoning tokens count toward the output cap
+GEMINI_REFUSAL = {"SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII",
+                  "IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT"}
+COLORS = ("black", "white", "grey", "red", "orange", "yellow", "green", "blue", "purple",
+          "pink", "brown")         # decision D-72
+SHAPES = ("box", "cylinder", "sphere", "other")
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+MAX_PNG = 1 << 20                  # the server's payload cap, repeated so this file stands alone
+MAX_RESPONSE = 1 << 20
+MAX_KEY_FILE = 1 << 16             # bytes read from a key file
+MAX_LABEL_REPLY = 300              # bytes; docs/prompts.md 1.2 "under 300 bytes"
+MAX_ASK_REPLY = 4096
+MAX_CMD_CHARS = 256
+MAX_REASON_CHARS = 100
+MAX_SENTENCE = 300
+MAX_LISTING = 1 << 16
+MAX_MASS_KG = 1000.0
+MODEL_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+KEY_RE = re.compile(r"^[\x21-\x7e]{8,512}$")
+TOKEN_RE = re.compile(r"^[A-Za-z0-9._~+/=-]{8,4096}$")
+DECLINED = "the model declined this request"
+
+
+class ConfigError(Exception):
+    """A setting is malformed. The text never contains a setting's value."""
+
+
+class ModelError(Exception):
+    """One hosted call failed. str() is the whole log line: provider, kind, HTTP status."""
+
+    def __init__(self, provider, kind, status=None):
+        super().__init__(f"{provider} {kind}" + (f" {status}" if status else ""))
+        self.provider, self.kind, self.status = provider, kind, status
+
+
+def log_failure(err):
+    sys.stderr.write(f"hosted: {err}\n")
+    sys.stderr.flush()
+
+
+# ---- environment -------------------------------------------------------------------------------
+
+def parse_env_text(text):
+    """KEY=value lines -> {key: value}. Skips comments and blank lines, strips an optional
+    'export ', quotes and ' # comment' tails. The first line for a key wins."""
+    out = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        key, sep, val = line.partition("=")
+        key, val = key.strip(), val.strip()
+        if not sep or not re.fullmatch(r"[A-Za-z_]\w*", key) or key in out:
+            continue
+        q = re.match(r"""^(["'])(.*?)\1""", val)
+        out[key] = q.group(2) if q else re.split(r"\s+#", val, maxsplit=1)[0].strip()
+    return out
+
+
+def load_dotenv(path, environ=None):
+    """Sets variables from a .env file; never overrides one that already exists. Returns how
+    many it set; prints nothing, so no value can leak."""
+    environ = os.environ if environ is None else environ
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return 0
+    new = {k: v for k, v in parse_env_text(text).items() if k not in environ}
+    environ.update(new)
+    return len(new)
+
+
+def _number(env, name, default, lo, hi, cast):
+    raw = env.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        v = cast(raw)
+    except ValueError:
+        raise ConfigError(f"{name} must be a number") from None
+    if not lo <= v <= hi:
+        raise ConfigError(f"{name} must be between {lo} and {hi}")
+    return v
+
+
+def _provider(env, name, want):
+    got = env.get(name, "").strip().lower() or want
+    if got != want:
+        raise ConfigError(f"{name} must be {want} in this build (decision D-98)")
+    return got
+
+
+def _key(env, prefix):
+    """(key, source) for WFS_<prefix>_*: the key itself in WFS_<prefix>_API_KEY, else read BY
+    REFERENCE: the variable named in WFS_<prefix>_KEY_VAR, from the env-style file named in
+    WFS_<prefix>_KEY_FILE. source is "env", "file" or "missing". Neither the key, the file's
+    contents nor its path is ever put in a message."""
+    direct, kfile, kvar = (env.get(f"WFS_{prefix}_{n}", "").strip()
+                           for n in ("API_KEY", "KEY_FILE", "KEY_VAR"))
+    if bool(kfile) != bool(kvar):
+        raise ConfigError(f"WFS_{prefix}_KEY_FILE and WFS_{prefix}_KEY_VAR go together")
+    if not direct and kfile:
+        if not re.fullmatch(r"[A-Za-z_]\w*", kvar):
+            raise ConfigError(f"WFS_{prefix}_KEY_VAR is not a variable name")
+        path = Path(os.path.expanduser(kfile))
+        try:
+            with open(path if path.is_absolute() else ROOT / path, encoding="utf-8") as f:
+                direct = parse_env_text(f.read(MAX_KEY_FILE)).get(kvar, "").strip()
+        except (OSError, ValueError):
+            direct = ""
+        src = "file"
+    else:
+        src = "env"
+    if direct and not KEY_RE.match(direct):
+        raise ConfigError(f"WFS_{prefix}_API_KEY or its key file holds a malformed key")
+    return (direct, src) if direct else ("", "missing")
+
+
+def _base(env, name, default):
+    base = env.get(name, "").strip().rstrip("/") or default
+    if not base.startswith("https://"):
+        raise ConfigError(f"{name} must start with https://")
+    return base
+
+
+@dataclass(frozen=True)
+class Config:
+    vlm_model: str
+    vlm_base: str
+    llm_model: str
+    llm_base: str
+    timeout_s: float
+    max_per_min: int
+    vlm_key: str = field(default="", repr=False)    # repr=False: a traceback must not show keys
+    llm_key: str = field(default="", repr=False)
+    vlm_key_src: str = "missing"                    # "env", "file" or "missing"
+    llm_key_src: str = "missing"
+
+    @classmethod
+    def from_env(cls, env=None):
+        env = os.environ if env is None else env
+        _provider(env, "WFS_VLM_PROVIDER", "gemini")
+        _provider(env, "WFS_LLM_PROVIDER", "anthropic")
+        vlm_model = env.get("WFS_VLM_MODEL", "").strip() or DEFAULT_VLM_MODEL
+        llm_model = env.get("WFS_LLM_MODEL", "").strip() or DEFAULT_LLM_MODEL
+        for name, m in (("WFS_VLM_MODEL", vlm_model), ("WFS_LLM_MODEL", llm_model)):
+            if not MODEL_RE.match(m):
+                raise ConfigError(f"{name} is malformed")
+        vlm_key, vlm_src = _key(env, "VLM")
+        llm_key, llm_src = _key(env, "LLM")
+        return cls(vlm_model=vlm_model, llm_model=llm_model,
+                   vlm_base=_base(env, "WFS_VLM_BASE_URL", GEMINI_BASE),
+                   llm_base=_base(env, "WFS_LLM_BASE_URL", ANTHROPIC_BASE),
+                   timeout_s=_number(env, "WFS_MODEL_TIMEOUT_S", 20.0, 1, 120, float),
+                   max_per_min=_number(env, "WFS_MODEL_MAX_PER_MIN", 20, 1, 600, int),
+                   vlm_key=vlm_key, llm_key=llm_key, vlm_key_src=vlm_src, llm_key_src=llm_src)
+
+    def secrets(self):
+        return [s for s in (self.vlm_key, self.llm_key) if s]
+
+    def key_lines(self):
+        """One line per key, safe to log: where it came from, never what it is."""
+        word = {"file": "loaded from file", "env": "loaded from environment",
+                "missing": "missing"}
+        return [f"{p}: key: {word[src]}" for p, src in (("gemini", self.vlm_key_src),
+                                                       ("anthropic", self.llm_key_src))]
+
+    def problems(self, which=None):
+        """{'gemini': text or None, 'anthropic': text or None}: why a provider cannot be used."""
+        which = which or shutil.which
+        gem = cla = None
+        if not self.vlm_key:
+            gem = "key: missing (set WFS_VLM_API_KEY, or WFS_VLM_KEY_FILE and WFS_VLM_KEY_VAR)"
+        if not self.llm_key and not which("ant"):
+            cla = ("no Claude credential (set WFS_LLM_API_KEY, or WFS_LLM_KEY_FILE and "
+                   "WFS_LLM_KEY_VAR, or sign in with ant)")
+        return {"gemini": gem, "anthropic": cla}
+
+
+def load_classes(path=None):
+    """The class names of data/class_properties.csv: the only labels a model may give."""
+    path = Path(path or CLASS_TABLE)
+    try:
+        with open(path, newline="", encoding="utf-8") as f:
+            rows = [r for r in csv.reader(ln for ln in f if ln.strip() and not ln.startswith("#"))]
+    except (OSError, ValueError, csv.Error) as e:
+        raise ConfigError(f"cannot read {path.name}: {type(e).__name__}") from None
+    if not rows or rows[0][:1] != ["class"]:
+        raise ConfigError(f"{path.name}: header must start with class")
+    classes = {r[0].strip() for r in rows[1:] if r and LABEL_RE.match(r[0].strip())}
+    if "unknown" not in classes:
+        raise ConfigError(f"{path.name}: no unknown row")
+    return frozenset(classes)
+
+
+# ---- rate limit and transport -------------------------------------------------------------------
+
+class TokenBucket:
+    """per_min calls a minute, burst of per_min. No thread of its own; the lock is only for the
+    server's connection threads."""
+
+    def __init__(self, per_min, clock=time.monotonic):
+        self.cap, self.rate, self.clock = float(per_min), per_min / 60.0, clock
+        self.tokens, self.t, self.lock = self.cap, clock(), threading.Lock()
+
+    def take(self):
+        with self.lock:
+            now = self.clock()
+            self.tokens = min(self.cap, self.tokens + (now - self.t) * self.rate)
+            self.t = now
+            if self.tokens >= 1.0:
+                self.tokens -= 1.0
+                return True
+            return False
+
+    def wait_s(self):
+        with self.lock:
+            return max(0.0, (1.0 - self.tokens) / self.rate)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_a, **_k):
+        return None    # a redirect would carry the key to another host
+
+
+_opener = None
+
+
+def _get_opener():
+    global _opener
+    if _opener is None:
+        _opener = urllib.request.build_opener(
+            urllib.request.HTTPSHandler(context=ssl.create_default_context()), _NoRedirect)
+    return _opener
+
+
+def post_json(provider, url, headers, body, timeout):
+    """POSTs body as JSON. Returns the parsed reply (a dict) or raises ModelError. No error
+    text from urllib is kept: it could name the URL, and the only thing worth knowing is the
+    HTTP status."""
+    req = urllib.request.Request(url, data=json.dumps(body).encode("ascii"), headers=headers,
+                                 method="POST")
+    try:
+        with _get_opener().open(req, timeout=timeout) as r:
+            raw = r.read(MAX_RESPONSE + 1)
+    except urllib.error.HTTPError as e:
+        status = e.code
+        e.close()
+        raise ModelError(provider, "http", status) from None
+    except (TimeoutError, socket.timeout):
+        raise ModelError(provider, "timeout") from None
+    except urllib.error.URLError as e:
+        slow = isinstance(e.reason, (TimeoutError, socket.timeout))
+        raise ModelError(provider, "timeout" if slow else "network") from None
+    except OSError:
+        raise ModelError(provider, "network") from None
+    try:
+        doc = json.loads(raw) if len(raw) <= MAX_RESPONSE else None
+    except ValueError:
+        doc = None
+    if not isinstance(doc, dict):
+        raise ModelError(provider, "invalid")
+    return doc
+
+
+# ---- request builders (pure) --------------------------------------------------------------------
+
+def gemini_request(cfg, png, shape, sizes, color):
+    """(url, headers, body) for one LABEL. sizes is three numeric strings from the request line."""
+    measured = RP1_USER.replace("[image]\n", "", 1).format(**{
+        "class": shape, "sx": sizes[0], "sy": sizes[1], "sz": sizes[2],
+        "color": color if color in COLORS else "unknown"})   # a colour outside D-72 is dropped
+    body = {
+        "systemInstruction": {"parts": [{"text": RP1_SYSTEM}]},
+        "contents": [{"parts": [
+            {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(png).decode()}},
+            {"text": measured}]}],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0,
+                             "maxOutputTokens": GEMINI_MAX_TOKENS}}
+    url = f"{cfg.vlm_base}/v1beta/models/{cfg.vlm_model}:generateContent"
+    return url, {"x-goog-api-key": cfg.vlm_key, "Content-Type": "application/json"}, body
+
+
+def claude_request(cfg, auth, user, groups, listing, sentence, max_cmds):
+    """(url, headers, body) for one ASK. auth is the credential header from claude_auth()."""
+    headers = {"Content-Type": "application/json", "anthropic-version": ANTHROPIC_VERSION, **auth}
+    body = {"model": cfg.llm_model, "max_tokens": CLAUDE_MAX_TOKENS,
+            "system": RP3_SYSTEM.format(max_cmds=max_cmds),
+            "messages": [{"role": "user", "content": RP3_USER.format(
+                user=user, groups=groups, tree_listing=listing, sentence=sentence)}]}
+    if cfg.llm_model in FALLBACK_MODELS:
+        headers["anthropic-beta"] = ANTHROPIC_BETA
+        body["fallbacks"] = "default"
+    return f"{cfg.llm_base}/v1/messages", headers, body
+
+
+def claude_auth(cfg, which=None, run=None):
+    """The credential header: WFS_LLM_API_KEY, else the `ant` sign-in, else ModelError."""
+    which, run = which or shutil.which, run or subprocess.run   # looked up late: tests patch them
+    if cfg.llm_key:
+        return {"x-api-key": cfg.llm_key}
+    ant = which("ant")
+    if ant:
+        try:
+            # cwd is a neutral folder: another program called "ant" must not find a build file.
+            r = run([ant, "auth", "print-credentials", "--access-token"], capture_output=True,
+                    text=True, timeout=15, check=False, cwd=tempfile.gettempdir())
+            token = r.stdout.strip() if r.returncode == 0 else ""
+        except (OSError, subprocess.SubprocessError):
+            token = ""
+        if TOKEN_RE.match(token):
+            return {"Authorization": f"Bearer {token}"}
+    raise ModelError("anthropic", "no Claude credential")
+
+
+# ---- reply readers (pure) -----------------------------------------------------------------------
+
+def _dict(x):
+    return x if isinstance(x, dict) else {}
+
+
+def gemini_text(provider, resp):
+    """The reply text, or ModelError: refusal when blocked, invalid when anything is off."""
+    if _dict(resp.get("promptFeedback")).get("blockReason"):
+        raise ModelError(provider, "refusal")
+    cands = resp.get("candidates")
+    if not isinstance(cands, list) or not cands:
+        raise ModelError(provider, "invalid")
+    cand = _dict(cands[0])
+    reason = cand.get("finishReason")
+    if reason in GEMINI_REFUSAL:
+        raise ModelError(provider, "refusal")
+    parts = _dict(cand.get("content")).get("parts")
+    texts = [p.get("text") for p in parts if isinstance(p, dict)] if isinstance(parts, list) else []
+    if reason != "STOP" or not texts or not all(isinstance(t, str) for t in texts):
+        raise ModelError(provider, "invalid")
+    return "".join(texts)
+
+
+def claude_text(provider, resp):
+    """stop_reason first, content second. A refusal means the whole fallback chain declined."""
+    stop = resp.get("stop_reason")
+    if stop == "refusal":
+        raise ModelError(provider, "refusal")
+    content = resp.get("content")
+    if stop != "end_turn" or not isinstance(content, list):
+        raise ModelError(provider, "invalid")
+    texts = [b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+    if not texts or not all(isinstance(t, str) for t in texts):
+        raise ModelError(provider, "invalid")
+    return "".join(texts)
+
+
+def _reject_constant(_name):
+    raise ValueError("NaN or Infinity")
+
+
+def _is_number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def parse_label(provider, text, classes):
+    """RP-1 reply text -> {"label", "conf", "fragile", "mass_kg"} or ModelError("invalid").
+    The label is always a class of the table, else "unknown". Other keys, material and any colour
+    the model adds, are not forwarded."""
+    bad = ModelError(provider, "invalid")
+    if len(text.encode("utf-8", "replace")) > MAX_LABEL_REPLY:
+        raise bad
+    try:
+        doc = json.loads(text.strip(), parse_constant=_reject_constant)
+    except ValueError:
+        raise bad from None
+    if not isinstance(doc, dict) or not isinstance(doc.get("label"), str):
+        raise bad
+    conf, fragile, mass = doc.get("conf"), doc.get("fragile"), doc.get("mass_kg")
+    # conf out of 0..1 is rejected, not clamped: 91 (percent) would clamp to a sure thing.
+    if not _is_number(conf) or not 0 <= conf <= 1 or not isinstance(fragile, bool):
+        raise bad
+    label = re.sub(r"[ _]+", "-", doc["label"].strip().lower())
+    known = len(label) <= config_int("WFS_LABEL_MAX") and LABEL_RE.match(label) and label in classes
+    if not known or label == "unknown":
+        label, fragile = "unknown", True        # the table's own unknown row is fragile too
+    if not _is_number(mass) or not 0 < mass <= MAX_MASS_KG:
+        mass = None                              # a guess nobody can use is dropped, not fatal
+    return {"label": label, "conf": float(conf), "fragile": fragile,
+            "mass_kg": None if mass is None else round(float(mass), 3)}
+
+
+def clean_reason(text):
+    """A CANNOT reason from a model: plain printable ASCII, one line, short."""
+    s = " ".join(re.sub(r"[^A-Za-z0-9 .,'()/_-]", " ", text).split())[:MAX_REASON_CHARS].strip()
+    return s or "the request cannot be done with these commands"
+
+
+def parse_ask(provider, text, max_cmds):
+    """RP-3 reply text -> {"cmds": [...]} or {"cannot": "..."}, or ModelError("invalid").
+    Every command line must be one of the four whitelisted forms or the whole reply is thrown
+    away (docs/prompts.md 1.3)."""
+    bad = ModelError(provider, "invalid")
+    if len(text) > MAX_ASK_REPLY:
+        raise bad
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        raise bad
+    m = re.match(r"^CANNOT:\s*(.*)$", lines[0])
+    if m:
+        if len(lines) != 1:
+            raise bad
+        return {"cannot": clean_reason(m.group(1))}
+    if len(lines) > max_cmds or not all(len(c) <= MAX_CMD_CHARS and valid_command(c)
+                                        for c in lines):
+        raise bad
+    return {"cmds": lines}
+
+
+# ---- the two calls ------------------------------------------------------------------------------
+
+def _ascii(s):
+    return s.encode("ascii", "replace").decode("ascii")
+
+
+def _size_text(s):
+    try:
+        v = float(s)
+    except ValueError:
+        v = -1.0
+    if not 0 <= v <= 10:
+        raise ModelError("gemini", "invalid")
+    return f"{v:.3f}"
+
+
+class Hosted:
+    """Raw hosted answers: every method returns a cache-format entry or raises ModelError."""
+
+    def __init__(self, cfg, classes, clock=time.monotonic, wait_on_rate=False, sleep=time.sleep):
+        self.cfg, self.classes = cfg, classes
+        self.buckets = {p: TokenBucket(cfg.max_per_min, clock) for p in ("gemini", "anthropic")}
+        self.wait_on_rate, self.sleep = wait_on_rate, sleep
+
+    def _call(self, provider, request):
+        url, headers, body = request
+        bucket = self.buckets[provider]
+        while not bucket.take():
+            if not self.wait_on_rate:       # a live server never queues behind the limit
+                raise ModelError(provider, "rate limit")
+            self.sleep(bucket.wait_s())
+        return post_json(provider, url, headers, body, self.cfg.timeout_s)
+
+    def label(self, png, shape, color, sizes):
+        if not self.cfg.vlm_key:
+            raise ModelError("gemini", "not configured")
+        if shape not in SHAPES or not png.startswith(PNG_MAGIC) or len(png) > MAX_PNG:
+            raise ModelError("gemini", "invalid")
+        sizes = [_size_text(s) for s in sizes]
+        resp = self._call("gemini", gemini_request(self.cfg, png, shape, sizes, color))
+        return parse_label("gemini", gemini_text("gemini", resp), self.classes)
+
+    def ask(self, sentence, user="alex", groups="mover", listing=""):
+        sentence, listing = _ascii(sentence).strip(), _ascii(listing).strip()
+        if not sentence or len(sentence) > MAX_SENTENCE or len(listing) > MAX_LISTING:
+            raise ModelError("anthropic", "invalid")
+        auth = claude_auth(self.cfg)
+        req = claude_request(self.cfg, auth, user, groups, listing, sentence,
+                             config_int("WFS_ASK_MAX_CMDS"))
+        resp = self._call("anthropic", req)
+        return parse_ask("anthropic", claude_text("anthropic", resp),
+                         config_int("WFS_ASK_MAX_CMDS"))
+
+
+class HostedAnswers:
+    """What the server's reply builders call, in place of replay.Cache. Same two methods, the
+    same entry shapes; hosted first, then the replay cache, then the protocol's 'unknown'."""
+
+    def __init__(self, hosted, cache, log=log_failure):
+        self.hosted, self.cache, self.log = hosted, cache, log
+
+    def label(self, png, shape, color, sizes=("0", "0", "0")):
+        try:
+            return self.hosted.label(png, shape, color, sizes)
+        except ModelError as e:
+            self.log(e)
+        return self.cache.label(png, shape, color)
+
+    def ask(self, sentence, user="alex", groups="mover", listing=""):
+        try:
+            return self.hosted.ask(sentence, user, groups, listing)
+        except ModelError as e:
+            self.log(e)
+            if e.kind == "refusal":
+                return self.cache.ask(sentence) or {"cannot": DECLINED}
+        return self.cache.ask(sentence)
