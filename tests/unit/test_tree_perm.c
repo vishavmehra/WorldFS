@@ -28,12 +28,13 @@ typedef struct {
 } row_t;
 
 static const row_t rows[] = {
-    /* what                    uid       groups                  ng owner     ogid    mode   want  */
+    /* what, uid, groups, ng, owner uid, owner gid, mode, want, expected errno */
  { "owner reads", U_STOCK, { G_STOCK }, 1, U_STOCK, G_STOCK, 0640, PERM_R, 0 },
  { "owner writes", U_STOCK, { G_STOCK }, 1, U_STOCK, G_STOCK, 0640, PERM_W, 0 },
  { "owner cannot x 0640", U_STOCK, { G_STOCK }, 1, U_STOCK, G_STOCK, 0640, PERM_X, EACCES },
  { "owner rw", U_STOCK, { G_STOCK }, 1, U_STOCK, G_STOCK, 0640, PERM_R | PERM_W, 0 },
- { "owner rwx on 0640", U_STOCK, { G_STOCK }, 1, U_STOCK, G_STOCK, 0640, PERM_R | PERM_W | PERM_X, EACCES },
+    { "owner rwx on 0640", U_STOCK, { G_STOCK }, 1, U_STOCK, G_STOCK, 0640,
+      PERM_R | PERM_W | PERM_X, EACCES },
  { "group reads", U_VISH, { G_STOCK }, 1, U_STOCK, G_STOCK, 0640, PERM_R, 0 },
  { "group cannot write", U_VISH, { G_STOCK }, 1, U_STOCK, G_STOCK, 0640, PERM_W, EACCES },
  { "group writes 0660", U_VISH, { G_STOCK }, 1, U_STOCK, G_STOCK, 0660, PERM_W, 0 },
