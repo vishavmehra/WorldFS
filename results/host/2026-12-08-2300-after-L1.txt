@@ -1,0 +1,35 @@
+# mingw32-make host-test on main 4fe0f74 (after merge of lane/L1)
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_common_layout.exe tests/unit/test_common_layout.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_ik_edge.exe tests/unit/test_ik_edge.c qnx/plan/kin.c qnx/plan/ik.c qnx/common/matn.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_ik_roundtrip.exe tests/unit/test_ik_roundtrip.c qnx/plan/kin.c qnx/plan/ik.c qnx/common/matn.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_kin_fk.exe tests/unit/test_kin_fk.c qnx/plan/kin.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_kin_jacobian.exe tests/unit/test_kin_jacobian.c qnx/plan/kin.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_math3d_basic.exe tests/unit/test_math3d_basic.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_math3d_conv.exe tests/unit/test_math3d_conv.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_math3d_eig.exe tests/unit/test_math3d_eig.c qnx/common/math3d.c -lm -pthread
+gcc -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit -o build/host/test_matn_basic.exe tests/unit/test_matn_basic.c qnx/common/matn.c -lm -pthread
+tests/unit/test_common_layout.c: 113 checks, 0 failed
+tests/unit/test_ik_edge.c: 39 checks, 0 failed
+ik roundtrip: 1000 of 1000 reached the target; 830 on the first attempt
+ik roundtrip: iterations mean 107.7 max 4844; most attempts 25; worst error 0.0005 m, 0.00475 rad
+tests/unit/test_ik_roundtrip.c: 4000 checks, 0 failed
+tests/unit/test_kin_fk.c: 9410 checks, 0 failed
+tests/unit/test_kin_jacobian.c: 4204 checks, 0 failed
+tests/unit/test_math3d_basic.c: 5449 checks, 0 failed
+tests/unit/test_math3d_conv.c: 28089 checks, 0 failed
+  generic           400 cases, 0 failed
+  diagonal           80 cases, 0 failed
+  repeated-pair     100 cases, 0 failed
+  triple             40 cases, 0 failed
+  near-degenerate    80 cases, 0 failed
+  rank-deficient     60 cases, 0 failed
+  scaled-1e-6       120 cases, 0 failed
+  scaled-1e3        120 cases, 0 failed
+tests/unit/test_math3d_eig.c: 18012 checks, 0 failed
+tests/unit/test_matn_basic.c: 6389 checks, 0 failed
+c_no_linux_calls: PASS
+c_rt_forbidden_calls: qnx/ctrl/loop.c absent on this branch
+c_rt_forbidden_calls: qnx/safety/monitor.c absent on this branch
+c_rt_forbidden_calls: qnx/armdrv/limits.c absent on this branch
+c_rt_forbidden_calls: PASS
+host-test: 12 passed, 0 failed
