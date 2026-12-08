@@ -35,6 +35,11 @@
                                         * has drawn an all-inlier trio of the best plane before
                                         * it stops short of WFS_PLANE_ITERS */
 #endif
+#ifndef WFS_CLUSTER_ZGAP_M
+#define WFS_CLUSTER_ZGAP_M       0.01  /* CONFIG-REQUEST: move to config.h; two touching columns
+                                        * join when their height ranges come within this: two
+                                        * voxels, the gap a sampled vertical face can leave */
+#endif
 
 #define WFS_GEOM_PI 3.14159265358979323846   /* c11 has no M_PI */
 
@@ -53,8 +58,9 @@ typedef struct { double n[3]; double d; uint32_t inliers; } wfs_plane_t;
 /* One cluster of the output point array: out[first .. first + count). lo/hi: bounding box. */
 typedef struct { uint32_t first; uint32_t count; float lo[3]; float hi[3]; } wfs_cluster_t;
 
-/* One occupied voxel of the hash table. key is 3 x 21 bits of integer grid coordinates. */
-typedef struct { uint64_t key; int32_t cluster; uint32_t count; } wfs_voxel_t;
+/* One occupied cell of the hash table: a WFS_VOXEL_M column of the plane. key is 2 x 21 bits of
+ * integer grid coordinates; zlo, zhi are the lowest and highest point above the cell. */
+typedef struct { uint64_t key; int32_t cluster; uint32_t count; float zlo, zhi; } wfs_voxel_t;
 
 /* Caller-owned scratch for cluster_find_objects. vox_cap is a power of two and should be at
  * least twice the number of occupied voxels expected; queue has vox_cap entries and holds each
