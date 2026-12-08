@@ -158,6 +158,7 @@ A small program for things that are awkward with plain tools. It adds nothing th
 | `wfs status` | One-screen summary | `cat /world/.wfs/status` |
 | `wfs ls [place]` | A friendlier listing with state and position | `ls -l` plus several `cat`s |
 | `wfs mv <src> <dst>` | A move with live progress | `mv` |
+| `wfs rm <object>` | Discard one object: the same as a move to `/world/bin/`. No `-r`, no pattern (D-116) | `mv <object> /world/bin/` |
 | `wfs why` | The last refusal's reason | `cat /world/.wfs/why` |
 | `wfs plan <src> <dst>` | A dry run: would it work, and how | Write to `plan`, read it back |
 | `wfs watch` | Follow events | `tail -f /world/.wfs/events` |

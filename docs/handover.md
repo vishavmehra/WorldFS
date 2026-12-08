@@ -192,7 +192,7 @@ In order. Do not skip ahead. Rows 1 to 3 are the user's.
 | 11 | Verify the glue on QNX: build with `qcc`, check every VERIFY marker, boot QEMU | Opus | A QNX shell prompt and each VERIFY marker answered |
 | 12 | Add the `refused` event kind to `qnx/tree/events.h` and `events.c` with a host test (BUG-028, FS-111). Line format: content.md 7.1, `refused bench/motor EFBIG` | Sonnet (lane L6); Opus reviews | `refused` is in `event_kind_e` and a host test formats that line |
 | 13 | Make `.class` print the object's `cls`, not the shape word, and change `tests/unit/test_tree_props.c` to match (BUG-029) | Sonnet (lane L6); Opus reviews | `.class` of the demo gear reads `gear` in the host test |
-| 14 | When the scene object's `height_unknown` is 1 (scene block version 2, lane/L4 d3a632f), make `.size` show `unknown` for the height (FS-124, D-117), with a host test. L11 adds `wfs rm` (D-116) | Sonnet (lane L6; `wfs rm` is L11); Opus reviews | `.size` reads `0.060 0.060 unknown` for such an object in the host test |
+| 14 | When the scene object's `height_unknown` is 1 (scene block version 2, lane/L4 d3a632f), make `.size` and `.pos` show `unknown` for the height (FS-124, D-117), with a host test. L11 adds `wfs rm` (D-116) | Sonnet (lane L6; `wfs rm` is L11); Opus reviews | `.size` reads `0.060 0.060 unknown` and `.pos` reads `x y unknown` for such an object in the host test |
 
 **If action 9 answers "no":** stop and tell the user before anything else. The fallback is `wfs mv` plus programs that call `rename` directly, and the demo script changes.
 

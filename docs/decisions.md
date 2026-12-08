@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/decisions.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active. Latest entry D-117, 2026-12-09 |
+| Status | Active. Latest entry D-118, 2026-12-09 |
 | Owner / authority | The user makes decisions. Agents record them |
 | Edit policy | **Append only.** Never rewrite a past decision. To change one, add a new entry that supersedes it |
 | Related | `design-doc.md`, `technical-doc.md`, `architecture.md`, `constraints.md`, `roadmap.md` |
@@ -1490,7 +1490,7 @@ Revisit if: OP-1 shows that the QNX `rm` walks the tree safely, or the user want
 
 ## D-117 — The scene block is version 2 (height_unknown); `.size` shows "unknown" for an unknown height
 Date:      2026-12-09
-Status:    accepted (coordinator instruction)
+Status:    accepted (coordinator instruction); extended to `.pos` by the Extension below and by D-118
 Area:      filesystem, scene
 Context:   A camera without depth sees where an object stands and how wide it is, not how tall. Lane L4 added an explicit flag, `height_unknown`, to the scene object and bumped `WFS_SCENE_VERSION` to 2 (`qnx/common/shm.h`, lane/L4 commit d3a632f; main still has version 1 at the time of writing). When the flag is 1, `size[2]` holds the largest height the system recognises, not a measurement, and `pose.p[2]` is the bottom plus half of that.
 Options:   A. `.size` prints the placeholder height. B. `.size` prints the word `unknown` for the height.
@@ -1502,6 +1502,22 @@ Consequences:
  - The spec does not say what `.pos` shows for the third value when the flag is set (the centre is not a measurement either). Not ruled; not changed here.
  - Any reader of the scene block must know version 2. A reader that does not must not map it (the existing version gate, D-35).
 Revisit if: a camera with depth makes the flag rare, or the user prefers a different spelling than `unknown`.
+Extension (2026-12-09, coordinator ruling, after the entry above was written): when `height_unknown` is 1, the z of the centre is unknown too, so `.pos` shows `x y unknown` in the same form as `.size`. FS-124 now covers both files, content.md section 5 carries the form as an example line (it wins formats, D-115), and handover next action 14 routes both to L6. This supersedes the bullet above that says `.pos` was not ruled. `.pose` also has a z value and is not ruled (OP-11).
+
+## D-118 — EHOSTUNREACH covers both planning failures, no grasp and no collision-free path (closes OP-10)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling)
+Area:      filesystem, referee
+Context:   content.md 4.2 gives `EHOSTUNREACH` for "No grasp" (`No safe way to grip {obj} was found from {n} candidates.`). Spec 8.1 mapped `EHOSTUNREACH` only to "no collision-free path" (FS-100), and no FS id said which errno a failed grasp search returns (OP-10).
+Options:   A. `EHOSTUNREACH` for both. B. A different errno for no grasp, and a change to content.md 4.2.
+Decision:  A. Spec 8.1 gets FS-125: `EHOSTUNREACH`: the planner found no grasp, or no collision-free path; the `why` names which. The 8.1 table row now reads "No collision-free path; no grasp found", with FS-100 and FS-125. OP-10 is closed.
+Why:       Both are the planner failing to find a way, and the `why` sentence tells them apart (coordinator ruling). content.md 4.2 already gives this errno, so nothing there changes.
+Consequences:
+ - An object too wide for the gripper is a different refusal and stays `ERANGE` (FS-99, D-74; content.md 4.2 "Too big for the gripper"). FS-125 says so, because both sound like grasp problems. That distinction is my reading of content.md 4.2's separate rows; it was not part of the ruling.
+ - A program that reads only the errno cannot tell the two planning failures apart. It must read `why` (FS-112).
+ - glossary.md's `EHOSTUNREACH` row now names both.
+ - Whether the code and the tests already do this was not checked.
+Revisit if: a program needs to tell the two failures apart without reading text.
 
 ---
 

@@ -695,6 +695,47 @@ Section 6 (summary by day) gives the build story.
 
 ---
 
+## 2026-12-09 03:54 IST — D-118 (EHOSTUNREACH, closes OP-10); .pos unknown (D-117, FS-124); wfs rm in ui-design (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), coordinator's four rulings |
+| Models | Opus: approved 60c6e31 and 3ca670b (merge batch post8) · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | the commit holding this entry, on lane/L10 after 3ca670b |
+| Tests | not run: documentation only. No code, no `tests/contracts` file, no `docs/constraints.md` was touched |
+
+**Goal.** Record the OP-10 ruling, extend the unknown-height rule to `.pos`, put the form into content.md, and mention `wfs rm` in ui-design.md.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/decisions.md` | edit | D-118 appended; an Extension paragraph appended to D-117 (and its Status line marked) instead of rewriting it, because entries are append-only | Rulings 1 and 2 |
+| `docs/filesystem-spec.md` | edit | FS-125 added under 8.2; the 8.1 row reads "No collision-free path; no grasp found" (FS-100, FS-125); FS-124 covers `.size` and `.pos`; OP-10 closed; OP-11 (`.pose` z) added; section 13 row lists D-118 | Rulings 1 and 2 |
+| `docs/content.md` | edit | Section 5: `.pos` and `.size` rows carry the `unknown` form and an example line each | Ruling 3 (content.md wins formats, D-115) |
+| `docs/glossary.md` | edit | `EHOSTUNREACH` row names both failures | D-118 |
+| `docs/ui-design.md` | edit | Commands table 2.1: one row for `wfs rm <object>` | Ruling 4 |
+| `docs/handover.md` | edit | Next action 14 covers `.pos` as well as `.size` | Ruling 2 |
+| `MORNING.md` | edit | D-118; OP-10 closed; OP-11 mentioned. 79 lines | Coordinator |
+
+**Filesystem-spec ids changed in this batch.** FS-124 (adds `.pos`), FS-125 (new). OP-10 closed, OP-11 new.
+
+**Protected files touched.** none
+
+**`wfs.1` not written.** L11 owns `qnx/tools/man/wfs.1`. Its worktree (`D:/Development/AI ML/WorldFS-wt/L11`) already has an `rm` entry in that file and a `wfs rm` function in `qnx/tools/wfs`, both uncommitted at the time of looking. `main` still has a `wfs.1` without `rm`. Writing a second copy would only conflict.
+
+**Verified.** content.md 4.2 has both "No path" and "No grasp" with `EHOSTUNREACH`, and a separate "Too big for the gripper" row with `ERANGE`. L11's worktree files were read as above.
+
+**Not verified.** Nothing was run. Whether the code and tests already return `EHOSTUNREACH` for a failed grasp search was not checked. FS-125's last sentence (too wide for the gripper stays `ERANGE`) is my reading of content.md 4.2, not part of the ruling.
+
+**Left open.** OP-11: `.pose` z when the height is unknown. OP-7 and OP-8. `wfs rm` is on L11's worktree, not committed. D-116's note that `wfs rm` does not exist is true of main and of L11's branch, not of its worktree.
+
+**Docs updated.** the files above · **Docs that now need updating.** `qnx/tools/man/wfs.1` (L11, in progress)
+
+**Bugs.** none new · **Decisions.** D-118; D-117 extended
+
+---
+
 # 6. Summary by day
 
 One line per day, added at the end of each day. This becomes the build story.

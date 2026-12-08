@@ -186,8 +186,8 @@ Formats are a contract.
 
 | File | Format | Example |
 | --- | --- | --- |
-| `.pos` | `x y z` in metres, three decimals, space-separated | `0.412 -0.180 0.335` |
-| `.size` | `x y z` in metres, three decimals | `0.060 0.060 0.020` |
+| `.pos` | `x y z` in metres, three decimals, space-separated. When the camera could not measure the height, z is the word `unknown` | `0.412 -0.180 0.335`; height unknown: `0.412 -0.180 unknown` |
+| `.size` | `x y z` in metres, three decimals. When the camera could not measure the height, z is the word `unknown` | `0.060 0.060 0.020`; height unknown: `0.060 0.060 unknown` |
 | `.mass` | `<kg, three decimals> kg (<estimated|measured>)` | `0.310 kg (estimated)` |
 | `.class` | One word | `gear` |
 | `.color` | One lower-case colour word | `grey` |

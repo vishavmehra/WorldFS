@@ -171,7 +171,7 @@ The exact behaviour of each is in `filesystem-spec.md`.
 | `EFBIG` | File too large | Too heavy for the arm |
 | `ENOSPC` | No space left on device | No room, or it would be unstable, or over a load limit |
 | `ERANGE` | Result too large | Out of the arm's reach |
-| `EHOSTUNREACH` | No route to host | No collision-free path |
+| `EHOSTUNREACH` | No route to host | No collision-free path, or no safe grasp (D-118) |
 | `ENOTEMPTY` | Directory not empty | Something is on top of it |
 | `EBUSY` | Device or resource busy | Already being moved, or the queue is full |
 | `ESTALE` | Stale file handle | The scene is too old to trust |
