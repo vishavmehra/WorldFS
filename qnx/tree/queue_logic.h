@@ -3,7 +3,8 @@
  * A blocked rename is a "job". Each job owns one reply slot, created at submit. Only a terminal
  * transition (queue_finish) consumes the slot, and it hands back the reply token exactly once.
  * After that the job no longer exists, so a second reply attempt finds nothing and gets an
- * error. Job ids count up and are never reused, so a stale id can never hit a newer job.
+ * error. Job ids count up and skip 0 and any id a live job holds, so a stale id cannot hit a
+ * newer job (the counter wraps after 2^32 submissions; SEC-29).
  *
  *   parked -> planning -> moving -> verifying -> done
  *   any live state -> refused | failed | cancelled   (done only from verifying: I-1)
@@ -50,7 +51,7 @@ typedef struct {
     uint8_t  orphaned;         /* the client is gone                             */
     uint8_t  _pad[2];
     int32_t  prio;             /* caller priority: larger goes first (FS-115)    */
-    uint32_t seq;              /* arrival order                                  */
+    uint64_t seq;              /* arrival order; 64 bits, so it never wraps      */
     uint32_t object_id;        /* the object being moved, 0 if none              */
     int64_t  client;
 } queue_job_t;
@@ -58,7 +59,7 @@ typedef struct {
 typedef struct {
     queue_job_t job[WFS_QUEUE_MAX];
     uint32_t next_id;
-    uint32_t next_seq;
+    uint64_t next_seq;
     uint32_t readers;          /* parked stream readers, at most WFS_PARKED_MAX  */
 } wfs_queue_t;
 

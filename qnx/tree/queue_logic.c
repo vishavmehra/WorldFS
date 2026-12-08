@@ -21,13 +21,25 @@ void queue_init(wfs_queue_t *q) {
     q->readers = 0;
 }
 
+/* The next job id. 0 means a free slot, so it is never handed out: after 2^32 submissions the
+ * counter wraps (SEC-29) and a job given id 0 would lose its reply. An id a live job still holds
+ * is skipped too. At most WFS_QUEUE_MAX ids are live, so the loop ends within that many steps. */
+static uint32_t fresh_id(wfs_queue_t *q) {
+    for (;;) {
+        uint32_t id = q->next_id++;
+        if (id != 0 && find_idx(q, id) < 0) {
+            return id;
+        }
+    }
+}
+
 int queue_submit(wfs_queue_t *q, int64_t client, int prio, uint32_t object_id, uint32_t *job_id) {
     if (job_id == NULL) {
         return QUEUE_E_ARG;
     }
     for (size_t i = 0; i < WFS_QUEUE_MAX; i++) {
         if (q->job[i].id == 0) {
-            q->job[i] = (queue_job_t){ .id = q->next_id++, .state = JOB_PARKED, .prio = prio,
+            q->job[i] = (queue_job_t){ .id = fresh_id(q), .state = JOB_PARKED, .prio = prio,
                                        .seq = q->next_seq++, .object_id = object_id,
                                        .client = client };
             *job_id = q->job[i].id;
