@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/decisions.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active. Latest entry D-108, 2026-12-09 |
+| Status | Active. Latest entry D-114, 2026-12-09 |
 | Owner / authority | The user makes decisions. Agents record them |
 | Edit policy | **Append only.** Never rewrite a past decision. To change one, add a new entry that supersedes it |
 | Related | `design-doc.md`, `technical-doc.md`, `architecture.md`, `constraints.md`, `roadmap.md` |
@@ -1233,7 +1233,7 @@ Revisit if: A pure core is found to depend on a QNX behaviour.
 
 ## D-101 — Cloud mirror: one-way, read-only, and never the source of truth
 Date:      2026-12-09
-Status:    accepted (in progress: lane L18; no cloud resource exists yet)
+Status:    accepted (in progress: lane L18; no cloud resource exists yet). The Storage clause is superseded by D-112
 Area:      architecture
 Context:   The user directed on 2026-12-09: "start using firebase ai for auth, storage, vision models and database and claude for text". constraints.md section 2 says "No database" and design-doc section 25 lists a database and a cloud service as out of scope. D-98 said Firebase is not used. The user's other live apps share the Firebase project `omnicult-app`, so a mistake could damage them.
 Options:   A. Refuse and keep everything local. B. Make the cloud the source of truth. C. A one-way, read-only mirror of the `/world` files for a hosted dashboard that needs a sign-in.
@@ -1361,6 +1361,94 @@ Why:       Colour names come from region averages (D-89), so a blurred or blocky
 Consequences: A pixel-exact match with other decoders is not claimed. Output differs at colour edges.
 Revisit if: Naming misreads small or thin coloured parts, or a real camera frame shows visible colour bleed.
 
+## D-109 — Stacking: FS-54 wins over design-doc 11.2 check 13 in P0
+Date:      2026-12-09
+Status:    accepted
+Area:      filesystem
+Context:   design-doc 11.2 check 13 asks the referee whether an object will rest stably where it is put, which reads as if an object may rest on another object. FS-54 says the destination parent must be a place or a container object, otherwise `ENOTDIR`.
+Options:   A. Let the referee judge stacking on any object. B. The tree refuses a destination that is an object but not a container, before the referee is asked.
+Decision:  B for P0. A destination that is an object but not a container gets `ENOTDIR` from `wfs-tree`, before the referee. The referee's stability check applies to surfaces and containers.
+Why:       The filesystem spec is the contract (filesystem-spec header), and one refusal point keeps the tree honest (principle 2).
+Consequences:
+ - Nothing stacks on a plain object in P0. The demo's ball-bearing row (demo.md 1.2, "nothing stacks on a sphere") now ends in `ENOTDIR`, not a stability sentence. Check the wording in content.md.
+ - design-doc 11.2 check 13 is narrower than its table reads. design-doc is not edited here.
+Revisit if: Stacking on objects becomes a P1 feature.
+
+## D-110 — Rules fail closed (security findings SEC-01, 02, 04, 05, 06)
+Date:      2026-12-09
+Status:    accepted (Opus decision from the L13 review)
+Area:      safety
+Context:   Lane L13 found that a `class=` deny rule is skipped for a low-confidence or NaN label (SEC-01), and several other ways a rule can silently not apply (SEC-02, 04, 05, 06). config-thresholds said class rules skip labels below WFS_LABEL_CONF_MIN. MORNING.md had asked the user for a decision and recommended fail closed.
+Options:   A. Keep failing open: an unsure label skips the rule. B. Fail closed everywhere a rule cannot be applied with certainty.
+Decision:  B.
+ - An uncertain or NaN label fails closed for deny, limit and slow rules.
+ - A closed zone covers its subtree, matched on path components, not on a string prefix.
+ - The rules parser rejects non-canonical paths.
+ - A rules file that fails to load means the referee refuses every move, with a `why` that names the file and line. This is different from an empty file, which means zero rules (D-99).
+ - `WFS_RULE_TEXT_LEN` goes from 96 to 256. It is a CONFIG-REQUEST; `config.h` is changed only in the batch pass.
+Why:       A refusal that should not have happened costs one retry; an approval that should not have happened moves the arm (principle 3, keep the arm safe).
+Consequences:
+ - Lane L5 changes the parser and the rule matching; lane L8 changes the boot glue. Both add tests. BUG-006 to BUG-011 track the work.
+ - config-thresholds.md and the rules documentation must say that a low-confidence label no longer skips a rule (L10 updates them when L5 lands).
+ - Some legitimate moves will be refused until the label is confirmed. That is the intended trade.
+Revisit if: Refusals from low-confidence labels make the demo unusable. Then raise the confidence of the labels, not the rule's tolerance.
+
+## D-111 — Perception uses the site's known support places as priors
+Date:      2026-12-09
+Status:    accepted
+Area:      perception
+Context:   Lane L12's chain test showed that plane discovery alone never finds the 12 cm shelf tops or the tote floors.
+Options:   A. Discover every support plane from depth alone. B. Start from the site's known place layout (footprint and height) as support-plane priors, and discover only as the fallback.
+Decision:  B.
+Why:       Discovery alone never finds those planes (L12's chain test), and on a fixed bench the layout is known.
+Consequences: `wfs-eyes` needs the place layout at start-up. Where it is read from is the glue's choice and is not recorded yet.
+Revisit if: The camera watches a place that is not in the layout (the real desk, D-104, is the first case).
+
+## D-112 — Cloud mirror: no Storage bucket; resources only after the user approves (amends D-101)
+Date:      2026-12-09
+Status:    accepted
+Area:      architecture
+Context:   D-101 named a Storage bucket (`omnicult-app-worldfs`) for camera frames. In this shared project a bucket can only be gated by "any signed-in user", and that would expose the frames to the users of the user's other apps.
+Options:   A. Keep the bucket. B. No bucket: mirror the camera frame as a Firestore document, readable only through the viewers rule.
+Decision:  B.
+ - The mirror uses Firestore (database `worldfs`) and a Firebase Hosting site (`worldfs-qnx`). Both are new and touch nothing that exists.
+ - Cloud resources are created only after the user approves them. The steps are in `cloud/MORNING-CLOUD.md`, written by lane L18.
+Why:       The viewers rule can name who may read a frame; a bucket in this project cannot (D-101's isolation goal).
+Consequences:
+ - D-101's Storage clause and its open question about real-camera frames in Storage are closed: frames, if mirrored, go to Firestore behind the viewers rule.
+ - A Firestore document has a size limit, so a mirrored frame must be small. L18 chooses how.
+ - If the user approves, two authorised domains must be added in the Firebase Console (MORNING.md).
+Revisit if: The viewers rule cannot be made to work, or the frames are not worth mirroring.
+
+## D-113 — The depth-less plane code is `plane_ray`, and a camera below the desk is refused
+Date:      2026-12-09
+Status:    accepted
+Area:      perception
+Context:   Lane L14 needs a footprint for objects seen by a camera with no depth (D-104). Lane L3 owns `qnx/eyes/plane.c`.
+Options:   A. Add the code to `plane.c`. B. A new file with its own name.
+Decision:  B. The files are `qnx/eyes/plane_ray.c` and `plane_ray.h`. `PLANE_E_BELOW` refuses a camera that is not above the desk.
+Why:       Ownership: one lane per file.
+Consequences: Two plane files exist in `qnx/eyes/`. A reader should look in `plane_ray.*` for the desk footprint.
+Revisit if: The two plane files are merged under one owner.
+
+## D-114 — The demo script was rehearsed against the referee, and its contradictions were fixed
+Date:      2026-12-09
+Status:    accepted
+Area:      scope
+Context:   Lane L16 ran every `mv`, `cp` and `rm` of the demo through the referee in script order (report; commit 9318cdb). It found that scene 4b, `pack.sh` rows 5.1 and 5.4, and the scene 7 fallback contradicted the scene.
+Options:   Not recorded in the brief.
+Decision:  demo.md is amended as follows.
+ - Scene 3 is `mv /world/shelf/upper/gear /world/orders/1042/`, matching CLAUDE.md.
+ - The shelf holds `gear`, `gear.2` and `gear.3`.
+ - Scene 4b (`gear.2` into 1042) is refused with `ENOSPC`, because tote 1042 is full after scene 3.
+ - `pack.sh` packs the first free instance of each order line's class: `gear.2` into 1043 and `gear.3` into 1044. The point to make on camera: it is an ordinary shell script using `ls` and `mv`.
+ - The solvent is 100 mm tall, so sam's scene-7 move fits.
+Why:       A script that contradicts its own scene fails on camera. A paper rehearsal against the real referee finds that before QNX exists.
+Consequences:
+ - This is a paper rehearsal of the referee's answers. It does not show that the moves succeed in physics: the dry run of the demo move currently fails (BUG-026). Do not claim otherwise.
+ - The `pack.sh` text in demo.md is intended, not yet run.
+Revisit if: The dry run in physics shows that a scene needs a different order or a different object.
+
 ---
 
 # 8. Worked example: recording a decision well
@@ -1418,6 +1506,7 @@ Some decisions exist mainly so that a public sentence is true. If one of these i
 | "Starts read-only and stopped" | D-30 | Remove from the safety description |
 | "Nothing on QNX talks to the cloud; the hosted view is a read-only copy" | D-101 | Remove from the architecture text and the video |
 | "A real camera, a simulated arm" | D-104 | Remove the desk segment from the video |
+| "A rules file that cannot be read stops every move" | D-110 | Remove from the safety description |
 
 Before reversing any decision in the left-hand "depends on" column, search the README, `demo.md` and `submission.md` for the sentence.
 
