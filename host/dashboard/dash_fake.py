@@ -4,12 +4,16 @@ scenario(t) returns what WorldSource.read() would return at second t of a loopin
 script, as the same text the real tree serves, so the real parsers run on it. The loop
 visits every state the page designs for (ui-design 3.5) so the page can be checked without
 QNX, a plant or a camera. The page labels all of it FAKE DATA.
+
+Camera frames: the fake stream cycles whatever frame_*.jpg files sit in fake/. With fewer than
+two there is no stream (one file is only the neutral grid card), and the page shows its own
+'no camera link' state rather than a drawing.
 """
+import glob
 import os
 
 PERIOD = 40.0
 FRAME_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake")
-N_FRAMES = 14
 HOLD_S = 4.0
 BASE = 10 * 3600 + 40 * 60          # clock starts at 10:40:00
 
@@ -28,13 +32,18 @@ def clock(sec):
     return "%02d:%02d:%02d" % (s // 3600, s // 60 % 60, s % 60)
 
 
-def frame_index(t):
-    t %= PERIOD
-    if t < 4.0 or t >= 36.0:
-        return 0
-    if t < 12.0:
-        return 1 + int((t - 4.0) / 8.0 * 10.999)
-    return N_FRAMES - 1
+def frame_files():
+    return sorted(glob.glob(os.path.join(FRAME_DIR, "frame_*.jpg")))
+
+
+def has_stream():
+    """True when there are rendered frames to cycle, not just the neutral card."""
+    return len(frame_files()) >= 2
+
+
+def late_us(t):
+    """Invented worst lateness at second t: a small, repeatable wobble so the trace has a shape."""
+    return 44 + (int(t % PERIOD) * 7) % 9          # never below the invented p99_us of 44
 
 
 def _tree(t):
@@ -84,19 +93,20 @@ def scenario(t):
            "holding position" if stopped else "idle at home")
     status = (
         "WorldFS 0.1.0   mode: act   stop: %s\n"
-        "arm     %-27s loop 1000 Hz  worst late 41 us  overruns 0\n"
+        "arm     %-27s loop 1000 Hz  worst late %d us  overruns 0\n"
         "scene   %d objects, %s s old       camera %d fps\n"
         "queue   0 waiting\n"
         "last    %s\n"
         "tree=healthy referee=healthy plan=healthy ctrl=healthy armdrv=healthy\n"
         "safety=healthy scene=healthy eyes=%s ask=absent\n"
-    ) % ("STOPPED" if stopped else "clear", arm, n_obj, "2.4" if stale else "0.07",
+    ) % ("STOPPED" if stopped else "clear", arm, late_us(t), n_obj, "2.4" if stale else "0.07",
          0 if stale else 15, _last(t), eyes)
     shown = [e for e in EVENTS if e[0] <= t][-6:]
     why = ("motor is about 3.1 kg (estimated, treated as 4.7 kg). The arm's limit is 3.0 kg.\n"
            if t >= 15.0 else "")
-    raw = {"status": status, "timing": "period_us 1000\nsamples 600000\nmedian_us 18\n"
-           "p99_us 44\nmax_us 41\noverruns 0\n", "why": why, "tree": tree,
+    timing = ("period_us 1000\nsamples 600000\nmedian_us 18\np99_us 44\nmax_us %d\noverruns 0\n"
+              % late_us(t))
+    raw = {"status": status, "timing": timing, "why": why, "tree": tree,
            "events": ["%s %s" % (clock(s), txt) for s, txt in shown], "clock": clock(t)}
     if 15.0 <= t < 15.0 + HOLD_S:            # the real source finds this by watching for a change
         raw["banner"] = {"kind": "refused", "text": why.strip(), "age_s": t - 15.0,
@@ -104,6 +114,12 @@ def scenario(t):
     return raw
 
 
+def frame_index(t, n):
+    """Which of n frames to show at second t: all of them, in order, once per loop."""
+    return int(t % PERIOD / PERIOD * n) % n
+
+
 def frame_bytes(t):
-    with open(os.path.join(FRAME_DIR, "frame_%02d.jpg" % frame_index(t)), "rb") as f:
+    files = frame_files()
+    with open(files[frame_index(t, len(files))], "rb") as f:
         return f.read()

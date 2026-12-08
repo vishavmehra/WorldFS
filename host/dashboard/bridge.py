@@ -4,6 +4,9 @@
     python host/dashboard/bridge.py --world /world [--frames HOST:PORT]
     python host/dashboard/bridge.py --fake              # scripted demo stream, no QNX needed
 
+Pages: / is the full dashboard; /strip.html is the control-loop timing strip, exactly the bottom
+tenth of the 1920x1080 recording (demo.md section 2).
+
 Standard library only. Listens on 127.0.0.1 and nowhere else; there is no option to change that.
 It only reads: no route writes to the tree, talks to the arm driver, or sends to the plant.
 """
@@ -27,6 +30,8 @@ DEFAULT_STALE_S = 2.0
 CONFIG_H = os.path.join(HERE, "..", "..", "qnx", "common", "config.h")
 PAGE = {"/": ("index.html", "text/html; charset=utf-8"),
         "/index.html": ("index.html", "text/html; charset=utf-8"),
+        "/strip.html": ("strip.html", "text/html; charset=utf-8"),     # bottom tenth of the video
+        "/common.js": ("common.js", "text/javascript; charset=utf-8"),
         "/app.js": ("app.js", "text/javascript; charset=utf-8"),
         "/style.css": ("style.css", "text/css; charset=utf-8")}
 HOSTS = ("127.0.0.1", "localhost", "[::1]")
@@ -102,7 +107,8 @@ class Dashboard:
     def state(self, t=None):
         t = self._t(t)
         raw = dash_fake.scenario(t) if self.fake else (self.source.read() if self.source else None)
-        out = {"fake": self.fake, "connected": raw is not None, "clock": time.strftime("%H:%M:%S"),
+        clock = dash_fake.clock(t % dash_fake.PERIOD) if self.fake else time.strftime("%H:%M:%S")
+        out = {"fake": self.fake, "connected": raw is not None, "clock": clock,
                "mode": None, "stop": None, "scene_age_s": None, "stale": False,
                "stale_limit_s": self.stale_s, "scene_objects": None, "arm": None, "loop": None,
                "queue": None, "tree": [], "last_event": None, "event": None, "banner": None,
@@ -133,8 +139,9 @@ class Dashboard:
         return out
 
     def _frame_info(self, t, connected):
-        if self.fake:
-            return {"available": connected, "age_s": 0.0 if connected else None}
+        if self.fake:                    # no rendered frames installed = no camera stream
+            live = connected and dash_fake.has_stream()
+            return {"available": live, "age_s": 0.0 if live else None}
         jpeg, age = self.frames.latest() if self.frames else (None, None)
         return {"available": jpeg is not None, "age_s": None if age is None else round(age, 2)}
 
