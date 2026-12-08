@@ -56,13 +56,47 @@ static size_t count_inliers(const wfs_pt_t *pts, size_t n, size_t step, const wf
     return cnt;
 }
 
-/* Candidates are scored on at most about WFS_PLANE_SCORE_PTS points, so the cost of the 200
- * trials does not grow with the image; only the few full passes after it do. */
+/* Like count_inliers, but gives up with 0 as soon as the plane cannot reach `need` inliers
+ * even if every point left were one. Same winner as counting in full: only a count of at
+ * least `need` is ever used. */
+static size_t count_inliers_reaching(const wfs_pt_t *pts, size_t n, size_t step,
+                                     const wfs_plane_t *pl, size_t need) {
+    size_t cnt = 0, left = (n + step - 1) / step;
+    for (size_t i = 0; i < n; i += step) {
+        cnt += fabs(plane_get_height(pl, &pts[i])) <= WFS_PLANE_TOL_M;
+        left--;
+        if (cnt + left < need) {
+            return 0;
+        }
+    }
+    return cnt;
+}
+
+/* Trials still worth making once the best plane holds `w` of the scored points: enough that
+ * a trio of inliers of a plane that good has been drawn with probability
+ * WFS_PLANE_CONFIDENCE. Never more than WFS_PLANE_ITERS. */
+static int trials_for(double w) {
+    const double p3 = w * w * w;
+    if (!(p3 < 1.0 - 1e-9)) {
+        return 1;
+    }
+    if (!(p3 > 1e-9)) {
+        return WFS_PLANE_ITERS;
+    }
+    const double need = ceil(log(1.0 - WFS_PLANE_CONFIDENCE) / log(1.0 - p3));
+    return need < WFS_PLANE_ITERS ? (int)need : WFS_PLANE_ITERS;
+}
+
+/* Candidates are scored on at most about WFS_PLANE_SCORE_PTS points, so the cost of the trials
+ * does not grow with the image; only the few full passes after it do. The search stops early
+ * once the best plane so far makes another draw unlikely to beat it. */
 static int ransac_best(const wfs_pt_t *pts, size_t n, uint64_t *rng, wfs_plane_t *best) {
     const double cos_max = cos(WFS_PLANE_NORMAL_DEG * WFS_GEOM_PI / 180.0);
     const size_t step = n / WFS_PLANE_SCORE_PTS + 1;
+    const double scored = (double)((n + step - 1) / step);
     size_t best_cnt = 0;
-    for (int it = 0; it < WFS_PLANE_ITERS; it++) {
+    int trials = WFS_PLANE_ITERS;
+    for (int it = 0; it < trials; it++) {
         size_t i = rng_next(rng) % n, j, k;
         do { j = rng_next(rng) % n; } while (j == i);
         do { k = rng_next(rng) % n; } while (k == i || k == j);
@@ -70,10 +104,11 @@ static int ransac_best(const wfs_pt_t *pts, size_t n, uint64_t *rng, wfs_plane_t
         if (plane_from_points(&pts[i], &pts[j], &pts[k], cos_max, &c) != 0) {
             continue;
         }
-        size_t cnt = count_inliers(pts, n, step, &c);
+        size_t cnt = count_inliers_reaching(pts, n, step, &c, best_cnt + 1);
         if (cnt > best_cnt) {
             best_cnt = cnt;
             *best = c;
+            trials = trials_for((double)cnt / scored);
         }
     }
     return best_cnt > 0 ? 0 : -1;
@@ -128,8 +163,9 @@ static int has_support_area(const wfs_pt_t *pts, size_t n, const wfs_plane_t *pl
         if (fabs(plane_get_height(pl, &pts[i])) > WFS_PLANE_TOL_M) {
             continue;
         }
-        int cx = (int)floor((pts[i].x - x0) / WFS_PLANE_CELL_M);
-        int cy = (int)floor((pts[i].y - y0) / WFS_PLANE_CELL_M);
+        /* x - x0 and y - y0 are >= 0, so truncating is flooring */
+        int cx = (int)((pts[i].x - x0) / WFS_PLANE_CELL_M);
+        int cy = (int)((pts[i].y - y0) / WFS_PLANE_CELL_M);
         if (cx < GRID_N && cy < GRID_N) {               /* beyond 3.2 m is ignored */
             occ[cy][cx] = 1;
         }

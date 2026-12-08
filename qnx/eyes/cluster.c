@@ -11,8 +11,9 @@
 #define KEY_EMPTY  UINT64_MAX
 #define SLOT_NONE  UINT32_MAX
 
-/* wfs_voxel_t.cluster while clustering: a value >= 0 is the kept cluster's index. */
-enum { VOX_UNSEEN = -1, VOX_DROPPED = -2, VOX_PENDING = -3 };
+/* wfs_voxel_t.cluster once labelled: a value >= 0 is the kept cluster's index. While the voxels
+ * are being joined the field holds the union-find parent instead. */
+enum { VOX_UNSEEN = -1, VOX_DROPPED = -2 };
 
 static int above_support(const wfs_plane_t *planes, int np, const wfs_pt_t *p) {
     for (int i = 0; i < np; i++) {
@@ -27,13 +28,24 @@ static uint64_t pack_key(int64_t ix, int64_t iy, int64_t iz) {
     return ((uint64_t)ix << 42) | ((uint64_t)iy << 21) | (uint64_t)iz;
 }
 
+/* Grid index of coordinate v (metres): floor(v / WFS_VOXEL_M), by truncation and a step down for
+ * negatives, which is cheaper than a floor() call per coordinate. -1 when the index would not fit
+ * the 21-bit key, or v is not a number. */
+static int grid_index(double v, int64_t *idx) {
+    const double g = v * (1.0 / WFS_VOXEL_M);
+    if (!(g > -(double)KEY_OFF && g < (double)(KEY_MAX - KEY_OFF))) {
+        return -1;
+    }
+    int64_t i = (int64_t)g;
+    *idx = (i - (g < (double)i)) + KEY_OFF;
+    return 0;
+}
+
 /* -1 if the point is outside the 21-bit grid (about 5 km at 5 mm), which no real frame is. */
 static int point_key(const wfs_pt_t *p, uint64_t *key) {
-    const double inv = 1.0 / WFS_VOXEL_M;
-    int64_t ix = (int64_t)floor(p->x * inv) + KEY_OFF;
-    int64_t iy = (int64_t)floor(p->y * inv) + KEY_OFF;
-    int64_t iz = (int64_t)floor(p->z * inv) + KEY_OFF;
-    if (ix < 0 || iy < 0 || iz < 0 || ix > KEY_MAX || iy > KEY_MAX || iz > KEY_MAX) {
+    int64_t ix, iy, iz;
+    if (grid_index(p->x, &ix) != 0 || grid_index(p->y, &iy) != 0 ||
+        grid_index(p->z, &iz) != 0) {
         return -1;
     }
     *key = pack_key(ix, iy, iz);
@@ -77,48 +89,75 @@ static uint32_t vox_insert(wfs_cluster_ws_t *ws, uint64_t key) {
     return i;
 }
 
-/* Breadth-first over touching voxels. Returns the points in the component; the voxels it
- * visited are queue[*qs .. *qe), left PENDING for the caller to label. */
-static uint32_t grow_component(wfs_cluster_ws_t *ws, uint32_t start, uint32_t *qe) {
-    uint32_t head = *qe, total = 0;
-    ws->queue[(*qe)++] = start;
-    ws->vox[start].cluster = VOX_PENDING;
-    while (head < *qe) {
-        uint32_t cur = ws->queue[head++];
-        uint64_t key = ws->vox[cur].key;
-        int64_t ix = (int64_t)((key >> 42) & KEY_MAX), iy = (int64_t)((key >> 21) & KEY_MAX);
-        int64_t iz = (int64_t)(key & KEY_MAX);
-        total += ws->vox[cur].count;
-        for (int dx = -1; dx <= 1; dx++) {
+/* Voxels are joined with a union-find kept in wfs_voxel_t.cluster (the parent slot), always
+ * hanging the higher slot under the lower one, so a component's root is its lowest slot. */
+static uint32_t uf_find(wfs_voxel_t *v, uint32_t s) {
+    while ((uint32_t)v[s].cluster != s) {
+        v[s].cluster = v[(uint32_t)v[s].cluster].cluster;          /* path halving */
+        s = (uint32_t)v[s].cluster;
+    }
+    return s;
+}
+
+static void uf_join(wfs_voxel_t *v, uint32_t a, uint32_t b) {
+    a = uf_find(v, a);
+    b = uf_find(v, b);
+    if (a != b) {
+        v[a > b ? a : b].cluster = (int32_t)(a < b ? a : b);
+    }
+}
+
+/* Joins every voxel to its touching neighbours (26 of them, each pair looked at once from its
+ * lower end: 13 look-ups per voxel). */
+static void join_touching(wfs_cluster_ws_t *ws) {
+    for (uint32_t s = 0; s < ws->vox_cap; s++) {
+        if (ws->vox[s].key == KEY_EMPTY) {
+            continue;
+        }
+        ws->vox[s].cluster = (int32_t)s;
+    }
+    for (uint32_t s = 0; s < ws->vox_cap; s++) {
+        if (ws->vox[s].key == KEY_EMPTY) {
+            continue;
+        }
+        const uint64_t key = ws->vox[s].key;
+        const int64_t ix = (int64_t)((key >> 42) & KEY_MAX), iy = (int64_t)((key >> 21) & KEY_MAX);
+        const int64_t iz = (int64_t)(key & KEY_MAX);
+        for (int dx = 0; dx <= 1; dx++) {
             for (int dy = -1; dy <= 1; dy++) {
                 for (int dz = -1; dz <= 1; dz++) {
-                    int64_t nx = ix + dx, ny = iy + dy, nz = iz + dz;
-                    if ((dx | dy | dz) == 0 || nx < 0 || ny < 0 || nz < 0 ||
+                    const int64_t nx = ix + dx, ny = iy + dy, nz = iz + dz;
+                    if ((dx == 0 && (dy < 0 || (dy == 0 && dz <= 0))) || ny < 0 || nz < 0 ||
                         nx > KEY_MAX || ny > KEY_MAX || nz > KEY_MAX) {
-                        continue;
+                        continue;                      /* behind us, or off the grid */
                     }
-                    uint32_t s = vox_find(ws, pack_key(nx, ny, nz));
-                    if (s != SLOT_NONE && ws->vox[s].cluster == VOX_UNSEEN) {
-                        ws->vox[s].cluster = VOX_PENDING;
-                        ws->queue[(*qe)++] = s;
+                    const uint32_t t = vox_find(ws, pack_key(nx, ny, nz));
+                    if (t != SLOT_NONE) {
+                        uf_join(ws->vox, s, t);
                     }
                 }
             }
         }
     }
-    return total;
 }
 
 /* Labels every component; returns how many candidates (by point count) were kept. */
 static int label_components(wfs_cluster_ws_t *ws, wfs_cluster_t *clusters, int max_clusters) {
+    join_touching(ws);
+    for (uint32_t s = 0; s < ws->vox_cap; s++) {           /* point totals gather at the roots */
+        if (ws->vox[s].key != KEY_EMPTY) {
+            const uint32_t r = uf_find(ws->vox, s);
+            if (r != s) {
+                ws->vox[r].count += ws->vox[s].count;
+            }
+        }
+    }
     int ncand = 0;
-    uint32_t qe = 0;
-    for (uint32_t s = 0; s < ws->vox_cap; s++) {
-        if (ws->vox[s].key == KEY_EMPTY || ws->vox[s].cluster != VOX_UNSEEN) {
+    for (uint32_t s = 0; s < ws->vox_cap; s++) {           /* roots, lowest slot first, in the */
+        if (ws->vox[s].key == KEY_EMPTY || (uint32_t)ws->vox[s].cluster != s) {   /* BFS order */
             continue;
         }
-        uint32_t qs = qe;
-        uint32_t total = grow_component(ws, s, &qe);
+        const uint32_t total = ws->vox[s].count;
         int id = VOX_DROPPED;
         if (total >= WFS_CLUSTER_MIN_PTS && total <= WFS_CLUSTER_MAX_PTS && ncand < max_clusters) {
             id = ncand++;
@@ -129,29 +168,47 @@ static int label_components(wfs_cluster_ws_t *ws, wfs_cluster_t *clusters, int m
                 clusters[id].hi[a] = -1e30f;
             }
         }
-        for (uint32_t q = qs; q < qe; q++) {
-            ws->vox[ws->queue[q]].cluster = id;
+        ws->vox[s].count = (uint32_t)(id - VOX_DROPPED);   /* the root's count holds its label, */
+                                                          /* shifted to be >= 0 */
+    }
+    for (uint32_t s = 0; s < ws->vox_cap; s++) {           /* every voxel takes its root's label */
+        if (ws->vox[s].key != KEY_EMPTY) {
+            const uint32_t r = uf_find(ws->vox, s);
+            if (r != s) {
+                ws->vox[s].count = ws->vox[r].count;
+            }
+        }
+    }
+    for (uint32_t s = 0; s < ws->vox_cap; s++) {
+        if (ws->vox[s].key != KEY_EMPTY) {
+            ws->vox[s].cluster = (int32_t)ws->vox[s].count + VOX_DROPPED;
         }
     }
     return ncand;
 }
 
-/* Index of the kept cluster this point belongs to, or -1. */
-static int cluster_of(const wfs_cluster_ws_t *ws, const wfs_plane_t *planes, int np,
-                      const wfs_pt_t *p) {
-    uint64_t key;
-    if (!above_support(planes, np, p) || point_key(p, &key) != 0) {
-        return -1;
+/* Index of the kept cluster point i belongs to, or -1. When `cached`, the first pass left the
+ * point's voxel slot in ws->queue[i], so nothing is recomputed. */
+static int cluster_of(const wfs_cluster_ws_t *ws, const wfs_plane_t *planes, int np, int cached,
+                      size_t i, const wfs_pt_t *p) {
+    uint32_t s;
+    if (cached) {
+        s = ws->queue[i];
+    } else {
+        uint64_t key;
+        if (!above_support(planes, np, p) || point_key(p, &key) != 0) {
+            return -1;
+        }
+        s = vox_find(ws, key);
     }
-    uint32_t s = vox_find(ws, key);
     return s == SLOT_NONE ? -1 : ws->vox[s].cluster;
 }
 
 /* Raw point count and bounding box of each kept cluster. */
 static void tally_points(const wfs_cluster_ws_t *ws, const wfs_pt_t *pts, size_t n,
-                         const wfs_plane_t *planes, int np, wfs_cluster_t *clusters) {
+                         const wfs_plane_t *planes, int np, int cached, wfs_cluster_t *clusters) {
     for (size_t i = 0; i < n; i++) {
-        int id = cluster_of(ws, planes, np, &pts[i]);
+        const int id = cluster_of(ws, planes, np, cached, i, &pts[i]);
         if (id < 0) {
             continue;
         }
@@ -198,22 +255,26 @@ int cluster_find_objects(const wfs_pt_t *pts, size_t n, const wfs_plane_t *plane
     for (uint32_t i = 0; i < ws->vox_cap; i++) {
         ws->vox[i].key = KEY_EMPTY;
     }
+    const int cached = n <= ws->vox_cap;     /* the queue is free after the first pass: use it */
     for (size_t i = 0; i < n; i++) {                           /* voxel downsample */
         uint64_t key;
-        if (!above_support(planes, nplanes, &pts[i]) || point_key(&pts[i], &key) != 0) {
-            continue;
+        uint32_t s = SLOT_NONE;
+        if (above_support(planes, nplanes, &pts[i]) && point_key(&pts[i], &key) == 0) {
+            s = vox_insert(ws, key);
+            if (s == SLOT_NONE) {
+                return -1;
+            }
+            ws->vox[s].count++;
         }
-        uint32_t s = vox_insert(ws, key);
-        if (s == SLOT_NONE) {
-            return -1;
+        if (cached) {
+            ws->queue[i] = s;
         }
-        ws->vox[s].count++;
     }
     int ncand = label_components(ws, clusters, max_clusters);
-    tally_points(ws, pts, n, planes, nplanes, clusters);
+    tally_points(ws, pts, n, planes, nplanes, cached, clusters);
     filter_and_place(clusters, ncand);
     for (size_t i = 0; i < n; i++) {                           /* copy points, grouped */
-        int id = cluster_of(ws, planes, nplanes, &pts[i]);
+        int id = cluster_of(ws, planes, nplanes, cached, i, &pts[i]);
         if (id >= 0 && clusters[id].count > 0) {
             out[clusters[id].first++] = pts[i];
         }

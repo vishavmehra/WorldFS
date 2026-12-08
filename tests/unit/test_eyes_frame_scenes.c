@@ -33,7 +33,7 @@ static synth_scene_t       g_scene;
 static const double ARM_Q[WFS_ARM_NJOINTS] = { 0.9, 0.2, 0.0, -1.9, 0.0, 2.0, 0.785 };
 
 static double g_worst_mm, g_sum_mm;
-static int    g_objects, g_by_shape[3];
+static int    g_objects, g_by_shape[3], g_scenes, g_dets;
 
 static wfs_frame_in_t input_of(const synth_scene_t *s, const double *arm_q, uint64_t seed) {
     wfs_frame_in_t in;
@@ -191,6 +191,8 @@ static void run_scene(uint64_t seed, int nobj, int levels, const double *arm_q, 
     render(&g_scene);
     const wfs_frame_in_t in = input_of(&g_scene, arm_q, seed);
     CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out), WFS_FRAME_OK);
+    g_scenes++;
+    g_dets += (int)g_out.ndets;
     check_scene(&g_scene, &in, &g_out, seed);
     if (arm_q != NULL) {
         const int arm_px = count_ids_from(g_scene.obj0 + g_scene.nobj + 1);
@@ -230,8 +232,9 @@ int main(void) {
         run_scene(seed, 6, 2, ARM_Q, 0);
     }
     CHECK(g_by_shape[0] > 5 && g_by_shape[1] > 5 && g_by_shape[2] > 5);
-    printf("test_eyes_frame_scenes: %d objects (%d box, %d cylinder, %d sphere), centre error "
-           "mean %.2f mm, worst %.2f mm\n", g_objects, g_by_shape[0], g_by_shape[1],
-           g_by_shape[2], g_objects ? g_sum_mm / g_objects : 0.0, g_worst_mm);
+    printf("test_eyes_frame_scenes: %d scenes, %d detections for %d objects (%d box, %d cylinder, "
+           "%d sphere), centre error mean %.3f mm, worst %.3f mm\n", g_scenes, g_dets,
+           g_objects, g_by_shape[0], g_by_shape[1], g_by_shape[2],
+           g_objects ? g_sum_mm / g_objects : 0.0, g_worst_mm);
     return UT_DONE();
 }

@@ -29,6 +29,13 @@
 
 /* The algorithm constants (WFS_PLANE_*, WFS_FIT_*) are in config.h section 4. */
 
+/* Not in config.h yet; this lane may not edit it, so the define sits here until it moves. */
+#ifndef WFS_PLANE_CONFIDENCE
+#define WFS_PLANE_CONFIDENCE     0.999 /* CONFIG-REQUEST: move to config.h; chance that a search
+                                        * has drawn an all-inlier trio of the best plane before
+                                        * it stops short of WFS_PLANE_ITERS */
+#endif
+
 #define WFS_GEOM_PI 3.14159265358979323846   /* c11 has no M_PI */
 
 /* ---- Types -------------------------------------------------------------------------------- */
@@ -50,7 +57,8 @@ typedef struct { uint32_t first; uint32_t count; float lo[3]; float hi[3]; } wfs
 typedef struct { uint64_t key; int32_t cluster; uint32_t count; } wfs_voxel_t;
 
 /* Caller-owned scratch for cluster_find_objects. vox_cap is a power of two and should be at
- * least twice the number of occupied voxels expected; queue has vox_cap entries. */
+ * least twice the number of occupied voxels expected; queue has vox_cap entries and holds each
+ * point's voxel slot while clustering (when there are no more points than that). */
 typedef struct {
     wfs_voxel_t *vox;
     uint32_t    *queue;
