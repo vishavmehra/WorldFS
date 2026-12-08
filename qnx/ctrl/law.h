@@ -55,9 +55,9 @@ int law_sample_finite(const wfs_traj_sample_t *t);
  *      restart of wfs-ctrl, or a prev that is itself not finite or has no valid mode). Any
  *      command built from nothing would be a lie: a zero pose drives the arm there, an open
  *      gripper drops what it holds. out is all zero (header included) with mode
- *      LAW_MODE_NONE, which wfs-armdrv refuses as ARMDRV_LIM_BAD_MSG on two counts. THE LOOP SENDS NOTHING THIS TICK
- *      and raises a fault to wfs-safety, which owns the stop. A result of 2 is never stored as
- *      the next prev.
+ *      LAW_MODE_NONE, which wfs-armdrv refuses as ARMDRV_LIM_BAD_MSG on two counts. THE LOOP
+ *      SENDS NOTHING THIS TICK and raises a fault to wfs-safety, which owns the stop. A result
+ *      of 2 is never stored as the next prev.
  * Whatever the input, out is finite. */
 int law_compute(const wfs_arm_state_t *s, const wfs_traj_sample_t *t, uint32_t mode,
                 uint32_t tick, const wfs_arm_cmd_t *prev, const law_payload_t *held,
