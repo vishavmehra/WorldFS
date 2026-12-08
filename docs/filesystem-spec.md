@@ -115,14 +115,14 @@ This document fixes the behaviour of every operation, once.
 ## 2.3 `mkdir`
 
 - **FS-24** `mkdir` inside a place that is a surface MUST create a zone with a default region (the largest free rectangle), owned by the caller, mode from the request masked by `0775`.
-- **FS-25** `mkdir` inside an object, a container, a view, `lost+found` or `.wfs` MUST fail with `EPERM`.
+- **FS-25** `mkdir` inside an object, a container, `lost+found` or `.wfs` MUST fail with `EPERM`. `mkdir` inside a view (any depth below `/world/by-class/` or `/world/by-color/`) MUST fail with `EROFS` (D-96).
 - **FS-26** `mkdir` requires write permission on the parent place.
 
 ## 2.4 `rmdir`
 
 - **FS-27** `rmdir` on an empty zone MUST remove it.
 - **FS-28** `rmdir` on a non-empty zone MUST fail with `ENOTEMPTY`.
-- **FS-29** `rmdir` on an object, a configured place, a view or a control directory MUST fail with `EPERM`. (Objects are discarded with `rm`, which here means unlink of the object directory; see 4.3.)
+- **FS-29** `rmdir` on an object, a configured place, a view directory itself or a control directory MUST fail with `EPERM`. `rmdir` of a directory inside a view MUST fail with `EROFS` (D-96). (Objects are discarded with `rm`, which here means unlink of the object directory; see 4.3.)
 
 ---
 
@@ -195,7 +195,7 @@ This document fixes the behaviour of every operation, once.
 - **FS-51** On failure during execution, MUST leave the object at a stable location, re-observe, and return the failure errno with the tree showing the true state.
 - **FS-52** The destination path's final component, if it differs from the object's name, MUST also rename the object (move and relabel in one call), subject to FS-6 and FS-10.
 - **FS-53** If the destination names an existing object, MUST fail with `EEXIST`. (There is no "overwrite" of matter.)
-- **FS-54** The destination parent MUST be a place or a container object; otherwise `ENOTDIR`.
+- **FS-54** The destination parent MUST be a place or a container object; otherwise `ENOTDIR`. A `rename` whose source or destination lies inside a view MUST fail with `EROFS` (D-96).
 - **FS-55** Moving an object into itself or its own contents MUST fail with `EINVAL`.
 
 ## 4.2 `rename` — same parent (relabel)
@@ -209,13 +209,13 @@ This document fixes the behaviour of every operation, once.
 - **FS-59** MUST behave as a move to `/world/bin`, with the same checks and blocking.
 - **FS-60** If no `bin` place exists, MUST fail with `EROFS`.
 - **FS-61** `unlink` on a user symbolic link MUST remove the link only.
-- **FS-62** `unlink` on a property, view entry or control file MUST fail with `EPERM`.
+- **FS-62** `unlink` on a property or control file MUST fail with `EPERM`. `unlink` of an entry inside a view MUST fail with `EROFS` (D-96).
 
 Note: standard `rm` refuses directories without `-r`. Because objects are directories, the documented commands are `rm -r <object>` or `wfs rm <object>`. `wfs-tree` treats `unlink`/`rmdir` on an object directory as discard **only** when the object is empty; discarding a loaded container requires emptying it or moving it to the bin with `mv`. *(Open point OP-1: confirm how the QNX `rm` utility walks our tree; adjust so `rm -r tote` cannot discard contents one by one unintentionally.)*
 
 ## 4.4 Creation
 
-- **FS-63** `open` with `O_CREAT` for a non-existent name inside `/world` (outside `.wfs`) MUST fail with `EPERM`.
+- **FS-63** `open` with `O_CREAT` for a non-existent name inside `/world` (outside `.wfs` and outside views) MUST fail with `EPERM`. Inside a view it MUST fail with `EROFS` (D-96).
 - **FS-64** `mknod` for anything but a zone directory MUST fail with `EPERM`.
 - **FS-65** Hard `link` MUST fail with `EMLINK`.
 - **FS-66** These refusals MUST be audit-logged.
@@ -336,7 +336,7 @@ Values shown are illustrative of the format, not measurements.
 - **FS-86** `/world/by-class/<class>/` MUST contain one symbolic link per object of that class, named as the object, pointing to its current path.
 - **FS-87** `/world/by-color/<color>/` likewise.
 - **FS-88** Views MUST be computed on each read.
-- **FS-89** Views are read-only: any create, rename or unlink inside them MUST fail with `EROFS`.
+- **FS-89** Views are read-only: any change inside them MUST fail with `EROFS`. The changes covered are create, symlink, mkdir, rmdir, unlink, rename from or into, chmod and chown (D-96). `link()` keeps `EMLINK` everywhere (FS-65). The view directory itself keeps the fixed-directory rows (FS-29).
 
 ---
 
@@ -398,7 +398,7 @@ Values shown are illustrative of the format, not measurements.
 - **FS-114** At most one physical move executes at a time.
 - **FS-115** Waiting moves MUST be ordered by caller priority, then arrival.
 - **FS-116** A move planned while another was ahead of it MUST be re-checked against the current scene before execution, and re-planned once if needed.
-- **FS-117** If the scene's last frame is older than the staleness limit, all writes MUST fail with `ESTALE`; reads continue.
+- **FS-117** If the scene's last frame is older than the staleness limit, all writes MUST fail with `ESTALE`, except a write of 1 to `estop` (FS-81); reads continue.
 - **FS-118** After `wfs-tree` restarts, names, owners, modes and IDs MUST be as before.
 - **FS-119** A client killed while blocked in `rename` MUST NOT leave the arm holding an object: the move completes to a stable placement, and the outcome is logged.
 
