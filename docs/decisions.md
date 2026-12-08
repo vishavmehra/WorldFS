@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/decisions.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active. Latest entry D-114, 2026-12-09 |
+| Status | Active. Latest entry D-115, 2026-12-09 |
 | Owner / authority | The user makes decisions. Agents record them |
 | Edit policy | **Append only.** Never rewrite a past decision. To change one, add a new entry that supersedes it |
 | Related | `design-doc.md`, `technical-doc.md`, `architecture.md`, `constraints.md`, `roadmap.md` |
@@ -1448,6 +1448,25 @@ Consequences:
  - This is a paper rehearsal of the referee's answers. It does not show that the moves succeed in physics: the dry run of the demo move currently fails (BUG-026). Do not claim otherwise.
  - The `pack.sh` text in demo.md is intended, not yet run.
 Revisit if: The dry run in physics shows that a scene needs a different order or a different object.
+
+## D-115 — filesystem-spec and content.md reconciled: content.md wins on wording and formats, the spec wins on errno and behaviour
+Date:      2026-12-09
+Status:    accepted
+Area:      filesystem
+Context:   The two documents disagreed in several places. Lane L11 (filesystem scripts) listed ten conflicts; L10 could not find that list in git, so the rulings below are the coordinator's and the amendments were found by comparing the two documents, the code on main (`qnx/tree/props.c`, `events.h`, `audit.h`) and L11's script comments.
+Options:   A. Keep both texts and let each reader choose. B. Settle each difference by one rule, and amend the loser.
+Decision:  B, by these rulings (relayed by the coordinator).
+ - content.md wins on wording and formats: the property files (`.pos`, `.size`, `.mass`, `.class`, `.color`, `.conf`, `.fragile`, `.state`, `.seen`; the spec keeps `.pose`, `.shape`, `.confidence`), the status, events and timing formats (content.md 6.1, 7.1, 6.6), the audit line (content.md 7.2 replaces FS-121) and the `why` sentences (D-75; filesystem-spec 8.3 now points to content.md 4.2).
+ - filesystem-spec wins on errno and behaviour: views give `EROFS` (D-96; FS-25, 29, 54, 62, 63, 89); FS-44 stays `EACCES`; moving into itself is `EINVAL` (FS-55); a parent that is not a place is `ENOTDIR` (FS-54); a not-graspable object is `ERANGE` (D-74); the payload limit is `EFBIG`; a stop is accepted while the camera is stale (D-97, FS-117).
+ - The `refused` event kind is added to content.md 7.1, and content.md 4.2's `EFBIG` for "Too big for the gripper" is corrected to `ERANGE`.
+Why:       content.md is the single source for what the user sees (D-75), and the spec is the contract for what the filesystem does (D-74). The code on main (`props.c`, `events.c`, `audit.c`) already follows content.md for the property, event and audit formats.
+Consequences:
+ - The amendments are listed by FS id in `diff.md`. The specification version stays 1 (section 13 of the spec says so); whether to bump it is the user's call.
+ - Open, recorded as OP-7 and OP-8 in the spec: the kinds `low`, `short`, `stale`, `fresh` are in no content.md table and no code; `status` has no line for process health or the degraded flag; `timing` has no key for work time.
+ - `qnx/tree/events.h` has no `refused` kind yet, so FS-111 is not met in code (BUG-028).
+ - technical-doc 3.6 now shows the content.md audit line. flow.md, features.md (W4) and testing.md still use the old capital event names `LOW`, `SHORT`, `LEAVE`, `REFUSED`: not changed here.
+ - L11's full list of ten conflicts was not seen. Any conflict outside the rulings above is not settled by this record.
+Revisit if: The user wants the spec's formats, or the audit line with uid and pid, back; or L11's list shows a conflict these rulings miss.
 
 ---
 

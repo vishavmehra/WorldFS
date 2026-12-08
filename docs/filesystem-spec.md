@@ -178,7 +178,7 @@ This document fixes the behaviour of every operation, once.
 | sticky | — | Only an object's owner (or the place's owner, or `operator`) may remove it |
 
 - **FS-43** Moving an object requires `w` on the object, `w` on the source parent and `w` on the destination parent.
-- **FS-44** If the source parent has the sticky bit, the caller MUST also own the object or the parent, or be in `operator`.
+- **FS-44** If the source parent has the sticky bit, the caller MUST also own the object or the parent, or be in `operator`. Otherwise the refusal is `EACCES` (FS-91), not `EPERM` (D-115).
 - **FS-45** A planned path MUST NOT pass through the volume of any place lacking `x` for the caller. If no other path exists: `EHOSTUNREACH`.
 - **FS-46** Credentials MUST be the caller's real uid, gid and supplementary groups from the message.
 
@@ -248,20 +248,24 @@ Note: standard `rm` refuses directories without `-r`. Because objects are direct
 | File | Format | Example | Writable | Notes |
 | --- | --- | --- | --- | --- |
 | `.class` | `<class>` | `gear` | Yes (`operator` only; D-105) | Sanitised on write. Referee rules decide on it, so an owner may not change it (SEC-03) |
-| `.pose` | `x=<m> y=<m> z=<m> roll=<deg> pitch=<deg> yaw=<deg>` | `x=0.412 y=-0.087 z=0.031 roll=0 pitch=0 yaw=37` | No | Base frame; 3 decimals for metres, integers for degrees |
-| `.size` | `w=<m> d=<m> h=<m>` | `w=0.060 d=0.060 h=0.015` | No | Fitted primitive |
+| `.pos` | `x y z` in metres, three decimals, space-separated | `0.412 -0.180 0.335` | No | Base frame. Format of content.md 5 (D-115) |
+| `.pose` | `x=<m> y=<m> z=<m> roll=<deg> pitch=<deg> yaw=<deg>` | `x=0.412 y=-0.087 z=0.031 roll=0 pitch=0 yaw=37` | No | Spec-only name: the position with the orientation. Base frame; 3 decimals for metres, integers for degrees. Content.md 5 does not list it, so this format stays |
+| `.size` | `x y z` in metres, three decimals | `0.060 0.060 0.020` | No | Full bounding extents of the fitted primitive (D-88). Format of content.md 5 (D-115) |
 | `.shape` | `box` / `cylinder` / `sphere` | `cylinder` | No | |
-| `.mass` | `<grams> source=<prior\|vlm\|measured>` | `140 source=prior` | Yes | A write sets `source=measured` only for `operator`; else rejected |
-| `.color` | `<name>` | `grey` | No | One of 11 basic colour names |
-| `.confidence` | `<0..1>` | `0.93` | No | Label confidence |
-| `.seen` | `<seconds>` | `0.4` | No | Since last confirmation |
-| `.state` | `resting` / `held` / `moving` / `occluded` | `resting` | No | |
-| `.fragile` | `0` / `1` | `0` | Yes (`operator` only; D-105) | The referee reads it, so an owner may not change it (SEC-03) |
+| `.mass` | `<kg, three decimals> kg (<estimated\|measured>)` | `0.310 kg (estimated)` | Yes | Format of content.md 5 (D-115). `estimated` covers the earlier sources `prior` and `vlm`. A write sets `measured` only for `operator`; else rejected |
+| `.color` | `<name>` | `grey` | No | One lower-case word of the 11 basic colour names |
+| `.conf` | `<0..1>`, two decimals | `0.91` | No | Label confidence. Format of content.md 5 (D-115) |
+| `.confidence` | Same text as `.conf` | `0.91` | No | Spec-only name for the same value |
+| `.seen` | `<seconds, one decimal> s` | `0.1 s` | No | Since last confirmation. Format of content.md 5 (D-115) |
+| `.state` | `visible` / `held` / `moving` / `occluded` / `lost` | `visible` | No | `visible` is the spec's earlier `resting` (glossary 3.1); `lost` is new. Format of content.md 5 (D-115) |
+| `.fragile` | `yes` / `no` | `no` | Yes (`operator` only; D-105) | The referee reads it, so an owner may not change it (SEC-03). Format of content.md 5 (D-115) |
 | `.history` | One line per past move, newest last | `2026-12-14T10:22:31Z shelf/upper -> orders/1043 uid=1001` | No | Multi-line; the one exception to 5.1 |
 | `.image.jpg` | JPEG bytes | — | No | Binary; the other exception |
 | `.picklist` (order totes only) | One class per line | `gear` | Yes (`operator`, `supervisor`) | Multi-line |
 | `.status` (order totes only) | `open` / `complete` / `short` | `open` | No | Computed on read |
 | `.min` (bins only) | `<count>` | `2` | Yes | Low-stock threshold |
+
+Amendment (D-115): where content.md section 5 gives a format ("Formats are a contract"), that format is the contract: `.pos`, `.size`, `.mass`, `.class`, `.color`, `.conf`, `.fragile`, `.state`, `.seen`. The rows above for those names changed from the earlier spec text; `.pose`, `.shape` and `.confidence` stay as the spec had them.
 
 Amendment (D-105, security finding SEC-03): `.class` and `.fragile` are writable by `operator` only. The referee's rules and checks decide on them, so an owner who could write them could relabel an object past a deny rule. A caller who is not in `operator` is refused like any other write the caller may not make (FS-76, `EACCES`). The `.mass` rule is unchanged.
 
@@ -299,37 +303,61 @@ Amendment (D-105, security finding SEC-03): `.class` and `.fragile` are writable
 
 ## 6.1 `status` format
 
+The format is that of content.md 6.1 (D-115):
+
 ```
-mode=act safety=armed queue=0 scene_age_ms=42 spec=1
-tree=healthy referee=healthy plan=healthy ctrl=healthy armdrv=healthy
-safety=healthy scene=healthy eyes=healthy ask=absent
+WorldFS 0.1.0   mode: act   stop: clear
+arm     idle at home                loop 1000 Hz  worst late 41 us  overruns 0
+scene   7 objects, 0.07 s old       camera 15 fps
+queue   0 waiting
+last    10:41:07 ok   mv shelf/gear -> orders/1042   8.2 s   by vishav
 ```
+
+The label column is eight characters. `us` stands for microseconds, so the text survives any terminal encoding. Values shown illustrate the format; they are not measurements.
+
+The table in section 6 also asks `status` for each process's health and FS-123 for a degraded flag. Content.md 6.1 does not show a line for either, so their shape is open (OP-8).
 
 ## 6.2 `events` format
 
-`<ISO time> <TYPE> <path> [detail]`
+The format and the kinds are those of content.md 7.1 (D-115). One line per change, for `tail -f`:
 
-| Type | Emitted when |
+```
+<HH:MM:SS.mmm> <kind> <subject> [<detail>]
+```
+
+The time is local time. Kinds are lower case.
+
+| Kind | Emitted when |
 | --- | --- |
-| `APPEAR` | A new object is confirmed |
-| `VANISH` | An object is lost |
-| `MOVE` | An object's position changes without changing parent |
-| `LEAVE` | An object leaves a place |
-| `ARRIVE` | An object arrives in a place |
-| `RENAME` | An object's name changes |
-| `REFUSED` | A write was refused (path and errno name) |
-| `LOW` | A bin fell below its `.min` |
-| `SHORT` | A complete order lost an item |
-| `STOP` / `ARM` | Safety state changed |
-| `STALE` / `FRESH` | Perception stopped or resumed |
+| `appear` | A new object is confirmed |
+| `vanish` | An object is lost |
+| `moved` | An object arrives under a different parent (`moved shelf/gear -> orders/1042`) |
+| `nudged` | An object's position changes without changing parent (`nudged bench/apple 0.04 m`) |
+| `renamed` | An object's name changes |
+| `state` | An object's state word changes |
+| `mode` | The mode is set |
+| `stop` | The emergency stop is set |
+| `clear` | The emergency stop is cleared |
+| `proc` | A process restarted |
+| `refused` | A write was refused: the path, then the errno name (`refused bench/motor EFBIG`) |
+
+These replace the earlier spec kinds `MOVE`, `LEAVE`, `ARRIVE`, `RENAME`, `REFUSED`, `STOP` and `ARM`. The earlier kinds `LOW` (a bin fell below its `.min`), `SHORT` (a complete order lost an item) and `STALE` / `FRESH` (perception stopped or resumed) have no kind in content.md 7.1, and `qnx/tree/events.c` has none. They stay requirements for later and need a lower-case kind in content.md 7.1 first (OP-7).
 
 ## 6.3 `timing` format
 
+The format is that of content.md 6.6 (D-115): `key value` per line, so `awk` can read it.
+
 ```
-period_us=1000 samples=600000 late_med_us=11 late_p999_us=87 late_max_us=143 overruns=0 work_med_us=38 work_max_us=71
+period_us 1000
+samples 600000
+median_us 18
+p99_us 44
+p999_us 71
+max_us 163
+overruns 0
 ```
 
-Values shown are illustrative of the format, not measurements.
+Values shown are illustrative of the format, not measurements. The earlier spec form was one line of `key=value` pairs and also carried `work_med_us` and `work_max_us`; content.md 6.6 has no key for work time (OP-8).
 
 ---
 
@@ -372,25 +400,12 @@ Values shown are illustrative of the format, not measurements.
 
 - **FS-109** The same request in the same scene state MUST return the same errno.
 - **FS-110** When several checks would fail, the errno MUST be that of the first failing check in the fixed order.
-- **FS-111** Every refusal MUST set the caller's `why` text and emit a `REFUSED` event.
-- **FS-112** `why` text MUST name the check, the numbers, and the rule line if a site rule decided it.
+- **FS-111** Every refusal MUST set the caller's `why` text and emit a `refused` event (6.2).
+- **FS-112** `why` text MUST give the fact and the limit with their numbers and units, and the rule number if a site rule decided it. The wording is content.md 4.2 (D-75, D-115); it does not have to name the check.
 
 ## 8.3 `why` sentence patterns
 
-| Check | Pattern |
-| --- | --- |
-| Permission | `Refused: you (uid <n>) lack write on <path> (mode <mode>, owner <owner>:<group>).` |
-| Rule | `Refused by rule <line>: "<rule text>".` |
-| Payload | `Refused: <name> is <x> kg (source: <src>, margin <m>%); limit at that reach is <y> kg.` |
-| Capacity | `Refused: no free <w>x<d> cm footprint in <place> with <c> cm clearance.` |
-| Load | `Refused: <place> carries <x> kg of a <y> kg limit; <name> is <z> kg.` |
-| Stability | `Refused: <name> would not rest stably at the best free position (support margin <x> mm, need <y> mm).` |
-| Stale | `Refused: <name> last confirmed <x> s ago (limit <y> s).` |
-| Reach | `Refused: no joint solution for <waypoint> at x=<..> y=<..> z=<..>.` |
-| Path | `Refused: no collision-free path found in <x> ms.` |
-| Not empty | `Refused: <name> carries <list>, which would not stay put.` |
-| Busy | `Refused: <name> is <state> (held by pid <n> / locked by pid <n>).` |
-| Create | `Refused: matter cannot be created or copied.` |
+The sentences are those of content.md 4.2 (D-75, D-115), and the pattern table that stood here is withdrawn. Each row there names an errno. Where that errno differs from section 8.1, section 8.1 wins (D-74), and content.md 4.2 is corrected to match.
 
 ---
 
@@ -409,7 +424,7 @@ Values shown are illustrative of the format, not measurements.
 # 10. Audit log
 
 - **FS-120** Every create, rename, unlink, link, chmod, chown, mode change, stop, re-arm and rules write MUST be logged, whether allowed or refused.
-- **FS-121** Line format: `<ISO time UTC> uid=<n> pid=<n> op=<op> src=<path> dst=<path> verdict=<ok|ERRNO> [rule=<id>] [dur_ms=<n>]`.
+- **FS-121** Line format is that of content.md 7.2 (D-115): `<ISO date-time with offset> <user> <result> <op> <src> -> <dst> [<duration> s] [<errno name>]`. `<result>` is `ok`, `refused` or `failed`. The line carries the login name, not the uid or pid, and no rule id: the rule number is in the caller's `why` (FS-112).
 - **FS-122** The log MUST be append-only through the filesystem.
 - **FS-123** A log write failure MUST NOT block or fail the operation; it sets a degraded flag in `status`.
 
@@ -460,6 +475,7 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 | Version | Date | Change |
 | --- | --- | --- |
 | 1 | 2026-12-08 | First draft |
+| 1, amended in place | 2026-12-08 to 09 | D-96 and D-97 (FS-25, 29, 54, 62, 63, 89, 117), D-105 (5.2), D-115 (formats and wording reconciled with content.md; see `diff.md`). The version number was not bumped |
 
 - `.wfs/version` reports the specification version the build implements.
 - A behaviour change bumps the version and adds a row here and a decision record.
@@ -476,6 +492,8 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 | OP-4 | Does a zone created by `mkdir` need a way to set its region? | A writable `.region` file, P1 | A7 |
 | OP-5 | What does a file manager do on drag: rename, or copy and delete? | Unknown (U-03) | M1 |
 | OP-6 | Should `.history` be bounded? | Last 100 lines | — |
+| OP-7 | Event kinds `low`, `short`, `stale` and `fresh` are required by feature W4 and flow.md (and stood in the earlier 6.2) but have no kind in content.md 7.1 or in `qnx/tree/events.c` | Add them to content.md 7.1 in lower case, then to the code | W4 |
+| OP-8 | `status` has no line for each process's health or the degraded flag (FS-123); `timing` has no key for work time | Add lines and keys to content.md 6.1 and 6.6 first | — |
 
 ---
 

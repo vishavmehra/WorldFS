@@ -338,12 +338,18 @@ A text file, one line per identity, so that names survive a restart of `wfs-scen
 
 ## 3.6 The audit log
 
-Append-only text, one line per write request.
+Append-only text, one line per write request. The line format is that of content.md 7.2 and filesystem-spec FS-121 (D-115):
 
 ```
-2026-12-14T10:22:31.482Z uid=1001 pid=4411 op=rename src=shelf/gear dst=orders/1042 verdict=ok dur_ms=8420
-2026-12-14T10:22:44.019Z uid=1001 pid=4420 op=rename src=shelf/motor dst=orders/1042 verdict=EFBIG rule=payload
+<ISO date-time with offset> <user> <result> <op> <src> -> <dst> [<duration> s] [<errno name>]
 ```
+
+```
+2026-12-14T10:22:31+05:30 vishav ok      mv shelf/gear -> orders/1042 8.4 s
+2026-12-14T10:22:44+05:30 vishav refused mv shelf/motor -> orders/1042 EFBIG
+```
+
+The earlier form of this section (uid, pid, `verdict=`, `rule=`) is withdrawn. The two lines above are format examples, not captured output.
 
 ---
 
