@@ -1,0 +1,99 @@
+/* qnx/eyes/coproc_proto.h -- the QNX side of the coprocessor line protocol (docs/prompts.md 7).
+ * Pure logic: C standard headers only, no sockets, no allocation. The socket glue (lane L8)
+ * sends what coproc_format_*() writes and hands each received line to coproc_parse_*().
+ *
+ * Every reply is untrusted input (security pass: label sanitising in wfs-eyes). The parser
+ * checks the whole line byte by byte against its length, never reads past len, never trusts a
+ * terminator, and never passes reply text to a format string. A reply that does not fit the
+ * grammar exactly is WFS_COPROC_KIND_BAD and fills nothing but the kind.
+ *
+ * What the parser does NOT do: it does not make the label a legal file name. The label comes
+ * back as printable ASCII without spaces, at most WFS_LABEL_MAX bytes, and may still be "../x"
+ * or "a/b". The glue must pass it through sanitize_make_name() before it names anything.
+ *
+ * The wire strings are pinned to host/coproc/server.py by tests/unit/test_coproc_proto.c, which
+ * uses the exact lines that server emits and accepts.
+ */
+#ifndef WFS_COPROC_PROTO_H
+#define WFS_COPROC_PROTO_H
+#include <stddef.h>
+#include <stdint.h>
+
+#include "config.h"
+
+/* ---- reply kinds. BAD is 0 so a zeroed struct is never mistaken for an answer. ---------- */
+#define WFS_COPROC_KIND_BAD   0   /* did not parse, wrong id, or a field out of range */
+#define WFS_COPROC_KIND_OK    1   /* OK <id> <label> <conf> <fragile> <mass_kg|-> */
+#define WFS_COPROC_KIND_NONE  2   /* NONE <id>: no answer for this object */
+#define WFS_COPROC_KIND_ERR   3   /* ERR <reason>: the server refused the request line */
+
+/* CONFIG-REQUEST: move to config.h. Largest mass_kg a reply may state. The arm lifts
+ * WFS_ARM_PAYLOAD_KG (3 kg) and a model may truthfully say a thing is heavier; the referee
+ * then refuses the move. 50 kg is about 16 times the payload: it keeps every honest estimate
+ * of a bench-top object and rejects garbage such as 1e9. */
+#define WFS_COPROC_MASS_MAX_KG  50.0
+
+/* Wire limits. These mirror host/coproc/server.py (named after the constant there); they are
+ * facts of the protocol, not tunables, and changing one means changing both sides. */
+#define WFS_COPROC_REQ_MAX    1024u              /* MAX_LINE: request line with its newline */
+#define WFS_COPROC_PNG_MAX    (1u << 20)         /* MAX_PAYLOAD: bytes after a LABEL line */
+#define WFS_COPROC_ID_MAX     999999999u         /* INT_RE: at most 9 digits */
+#define WFS_COPROC_COLOR_MAX  24u                /* COLOR_RE: at most 24 characters */
+#define WFS_COPROC_REPLY_MAX  256u               /* longest reply line the parser will look at */
+#define WFS_COPROC_MODE_MAX   15u                /* longest mode word in a PONG */
+
+typedef struct {
+    uint32_t id;                    /* echoed request id; 0 for ERR */
+    int kind;                       /* WFS_COPROC_KIND_* */
+    char label[WFS_LABEL_MAX + 1];  /* OK: the label, NUL-terminated. ERR: the start of the
+                                       reason, for the log only. Never a trusted name. */
+    double conf;                    /* OK: confidence clamped to 0..1 */
+    int fragile;                    /* OK: 0 or 1 */
+    int has_mass;                   /* OK: 1 if the reply gave a mass */
+    double mass_kg;                 /* OK and has_mass: 0 < mass_kg <= WFS_COPROC_MASS_MAX_KG */
+} wfs_coproc_label_t;
+
+typedef struct {
+    char mode[WFS_COPROC_MODE_MAX + 1];   /* "replay", "local" or "hosted" */
+    int rp1, rp3, rp4;                    /* prompt versions the server runs (rule R-7) */
+} wfs_coproc_pong_t;
+
+/* Writes "PING\n". Returns the length written (not counting the NUL), or -1 if out_sz is
+ * too small. */
+int coproc_format_ping(char *out, size_t out_sz);
+
+/* Writes the request line "LABEL <id> <cls> <sx> <sy> <sz> <color> <png_len>\n" (sizes in
+ * metres, "%.3f"). The caller sends png_len bytes of PNG after it.
+ * Returns the length written, or -1 if: out_sz is too small; id is above
+ * WFS_COPROC_ID_MAX; cls is not one of box, cylinder, sphere, other (the shape words the
+ * server accepts); color is not 1..WFS_COPROC_COLOR_MAX characters of [a-z0-9-]; a size is
+ * negative or not finite; png_len is above WFS_COPROC_PNG_MAX; or the line would exceed
+ * WFS_COPROC_REQ_MAX. On -1 the buffer holds an empty string if out_sz > 0. */
+int coproc_format_label(char *out, size_t out_sz, uint32_t id, const char *cls,
+                        const double size_m[3], const char *color, size_t png_len);
+
+/* Parses one reply line to a LABEL request. line need not be NUL-terminated; len is its length
+ * including an optional single trailing "\n" or "\r\n". want_id is the id that was sent.
+ * Accepts exactly:
+ *     OK <id> <label> <conf> <fragile 0|1> <mass_kg|->     fields separated by one space
+ *     NONE <id>
+ *     ERR <reason>
+ * Returns the kind, which is also stored in out->kind. Anything else is WFS_COPROC_KIND_BAD:
+ * an id other than want_id (OK and NONE); an empty, over-long or non-printable line (anything
+ * outside 0x20..0x7E, so NUL, tabs and a stray CR); empty, extra or missing fields; a label
+ * over WFS_LABEL_MAX; a conf that is not a finite number (a finite one is clamped to 0..1);
+ * a fragile other than 0 or 1; a mass that is neither "-" nor finite in
+ * (0, WFS_COPROC_MASS_MAX_KG]. out is zeroed first, so a BAD reply leaves nothing behind. */
+int coproc_parse_label_reply(const char *line, size_t len, uint32_t want_id,
+                             wfs_coproc_label_t *out);
+
+/* Parses "PONG <mode> rp1=<n>,rp3=<n>,rp4=<n>" (the token the server emits, keys in this
+ * order, each n a decimal number of 1..6 digits above 0). Same line rules as above. Returns 0
+ * and fills out, or -1 (out zeroed) for anything else. */
+int coproc_parse_pong(const char *line, size_t len, wfs_coproc_pong_t *out);
+
+/* 1 if the reply names the object and may be applied: kind OK and conf >= WFS_LABEL_CONF_MIN
+ * (docs/prompts.md 1.2). 0 for NULL, NONE, ERR, BAD or a low confidence. */
+int coproc_label_usable(const wfs_coproc_label_t *l);
+
+#endif /* WFS_COPROC_PROTO_H */
