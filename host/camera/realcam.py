@@ -254,6 +254,9 @@ def main(argv=None):
         sources.open_source(a).close()       # fail now, with a clear message, not in the loop
     except (ValueError, sources.SourceError) as e:
         print(f"realcam: {e}", file=sys.stderr)
+        if not Path(a.cal).exists():
+            print("realcam: make the calibration first with host/camera/calibrate.py",
+                  file=sys.stderr)
         return 2
     try:
         hub = ClientHub(a.port)
