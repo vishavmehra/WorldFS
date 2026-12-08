@@ -1,6 +1,6 @@
 # MORNING: WorldFS overnight build, 2026-12-08 to 09
 
-Status: 2026-12-09 02:07 IST. Main f0ea67f. Lanes L1 to L19 running. Cloud mirror, real-camera segment and UI gate are in progress. Opus completes this file at the end.
+Status: 2026-12-09 02:35 IST. Main c4b5db0. Lanes L1 to L19 running. Cloud mirror, real-camera segment and UI gate are in progress. Opus completes this file at the end.
 
 ## VERIFIED tonight
 - Host-test on main (`results/host/`): c5298da 69 passed, 0 failed; py-test 115 passed. Not re-recorded for the merges since. py-test was red from 4d46d80 (BUG-024); the fix is merged (871197f) but no green run is recorded yet.
@@ -8,7 +8,7 @@ Status: 2026-12-09 02:07 IST. Main f0ea67f. Lanes L1 to L19 running. Cloud mirro
 - Live calls on 2026-12-09: Gemini direct HTTP 200 (about 10 s for one frame, measured once); Firebase AI Logic HTTP 401 (App Check); Claude model confirmed. See D-102.
 
 ## WRITTEN BUT NOT VERIFIED
-- The demo move FAILS in physics as of 02:07 IST: the planner refuses it (BUG-026, L16's dry run). Fixes are in flight in L7 and L2; L16 re-checks. The paper rehearsal of the script against the referee (D-114) does not show it works.
+- The demo move FAILS in physics as of 02:35 IST: the planner refuses it (BUG-026, L16's dry run). Fixes are in flight in L7 and L2; L16 re-checks. The paper rehearsal of the script against the referee (D-114) does not show it works.
 - All of `qnx/` compiles on the host only. No QNX build (no `qcc`, SDP 8.0 not installed). L11 scripts have never run. Glue is on draft/qnx-unverified (L8).
 
 ## PLACEHOLDERS
@@ -28,6 +28,7 @@ D-32 to D-114, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 - (3) Rotate the service-account key and the Claude user token you pasted in chat.
 - (4) Approve or decline the Firebase resources: database `worldfs` and hosting site `worldfs-qnx`, both new, touching nothing existing. Steps: `cloud/MORNING-CLOUD.md` (L18 has not landed it yet).
 - (5) If you approve, add the two authorised domains in the Firebase Console.
+- (6) Real camera, optional (L19; full text goes in `data/camera/README.md` on lane/L19): allow desktop apps under Windows Settings, Privacy, Camera; run `python host/camera/snap.py --list-devices`; snap one frame with `snap.py --source ffmpeg --device "<name>" --count 1`; put an A4 sheet on the desk and run `calibrate.py <jpeg> --a4 X0,Y0 --px U,V` (four corners; it refuses above 3 px error); then `realcam.py --source ffmpeg --device "<name>"`.
 
 ## Decisions waiting for you
 - (a) SEC-01: decided fail closed (D-110, Opus): an uncertain label no longer escapes "deny move class=solvent". Overrule if you disagree.
@@ -43,8 +44,7 @@ D-32 to D-114, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 - BUG-006 to BUG-023: 18 security findings SEC-01 to SEC-18 from L13, each with an owner lane. An L6 commit cites SEC-29, so the L13 report may hold more than the 18 recorded here.
 
 ## VERIFY IN QNX 8.0 checklist
-- Every QNX call written in `qnx/`; `resmgr_attach` and rename handling (U-01, U-02); timer tick (U-05).
-- Shared-memory names and sizes on aarch64le (D-35 sizes are host-checked only).
+- Every QNX call in `qnx/`; `resmgr_attach` and rename (U-01, U-02); timer tick (U-05); shm names and sizes on aarch64le (D-35, host-checked only).
 
 ## Lanes and tasks finished
 | lane | task | state |
@@ -59,14 +59,12 @@ D-32 to D-114, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 | L8 | Protected glue: ctrl, armdrv, safety, tree | draft, never merged |
 | L9 | Tools, build scripts, contracts, man pages, WSL and QNX install helpers | merged through 4606138 |
 | L10 | Records | batch 4 here |
-| L11, L12, L13 | Filesystem scripts (NOT RUN), host chain tests, security review | running; L13 reported |
-| L14, L15, L16 | JPEG decoder and camera frames; dashboard remake (judge gate); dry move in physics (fails today) | running |
+| L11, L12, L13 | Filesystem scripts (merged c4b5db0, NOT RUN), host chain tests, security review | L12 running; L13 reported |
+| L14, L15, L16 | JPEG decoder and camera frames (merged 37947d4); dashboard remake (judge gate); dry move in physics (fails today) | L15, L16 running |
 | L17, L18, L19 | Hosted coprocessor; cloud mirror (phase gate); real camera (observe only) | running |
 
-## First five commands in the morning
-1. `git -C "D:/Development/AI ML/WorldFS" log --oneline -10`
-2. `cd "D:/Development/AI ML/WorldFS" && mingw32-make host-test`
-3. `cat "D:/Development/AI ML/WorldFS/results/host/"*.txt`
+## First commands in the morning
+`git -C "D:/Development/AI ML/WorldFS" log --oneline -10`, then `mingw32-make host-test` there, then `cat results/host/*.txt`.
 
 ## Doc nits
 - datasets.md (arm licence BSD-3-Clause vs Apache-2.0, D-48); glossary 12 (D-55); technical-doc 4.2 (D-36); trapezoid vs quintic (D-50).
@@ -76,4 +74,4 @@ D-32 to D-114, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 - 2026-12-08 22:30 IST: Phase 0 done (62b6d19, e643432; tag phase0). Ten lanes dispatched.
 - 23:20 IST. main ab133c0, tag night1-cp1. Merged L6, L3, L4.
 - 23:50 IST. Merged L1 dashboard, L10, L3 colour+crop, then L5 (night1-cp2), L4 proto, L1 IK, L2 planner, L7 plant, L9 tools (night1-cp3). 16 lanes running. User saw the fake dashboard and wants a demo-grade look.
-- 2026-12-09 02:07 IST. Session crashed about 00:42 when VS Code closed; all lanes resumed (BUG-025). User directed: Firebase mirror, Gemini direct, Claude for text, real-camera segment (option A), dashboard gate of three judges at 8/10, Sonnet implements and Opus reviews. New lanes L17 hosted coprocessor, L18 cloud mirror, L19 camera. L13 reported 18 findings. Demo script rehearsed on paper (D-114); the dry run in physics fails (BUG-026). Cloud mirror has no Storage bucket (D-112). Main now f0ea67f.
+- 2026-12-09 02:35 IST. Session crashed about 00:42 when VS Code closed; all lanes resumed (BUG-025). User directed: Firebase mirror, Gemini direct, Claude for text, real-camera segment (option A), dashboard gate of three judges at 8/10, Sonnet implements and Opus reviews. New lanes L17 hosted coprocessor, L18 cloud mirror, L19 camera. L13 reported 18 findings. Demo script rehearsed on paper (D-114); the dry run in physics fails (BUG-026). Cloud mirror has no Storage bucket (D-112). Main now c4b5db0.
