@@ -11,6 +11,7 @@ cd "$(dirname "$0")/.." || exit 2
 
 PIDFILE="build/demo_host.pids"
 CAMERA_PORT="${WFS_CAMERA_PORT:-47003}"
+DASH_PORT="${WFS_DASH_PORT:-8765}"
 
 if [ -n "$PYTHON" ]; then PY="$PYTHON"
 elif [ -f .venv/Scripts/python.exe ]; then PY=.venv/Scripts/python.exe
@@ -56,9 +57,9 @@ start_demo() {
     if [ -f host/dashboard/bridge.py ]; then
         fake=""
         [ "$1" = "fake" ] && fake="--fake"
-        "$PY" host/dashboard/bridge.py --frames "127.0.0.1:$CAMERA_PORT" $fake > build/demo_dashboard.log 2>&1 &
+        "$PY" host/dashboard/bridge.py --frames "127.0.0.1:$CAMERA_PORT" --port "$DASH_PORT" $fake > build/demo_dashboard.log 2>&1 &
         echo $! >> "$PIDFILE"
-        echo "demo-host: dashboard started (pid $!); no /world here, so it shows disconnected"
+        echo "demo-host: dashboard on 127.0.0.1:$DASH_PORT (pid $!); no /world here, so it shows disconnected"
     else
         echo "demo-host: dashboard not on this branch yet"
     fi

@@ -130,3 +130,17 @@ demo-host:
 	PYTHON="$(PYTHON)" sh tools/demo_host.sh start
 
 .PHONY: demo-host
+
+# Lists CONFIG-REQUEST defines and flags conflicts. DIRS="dir1 dir2" scans several trees; paths
+# with a space do not work through DIRS: run sh tools/config_requests.sh "dir with space" directly.
+DIRS ?= .
+config-requests:
+	sh tools/config_requests.sh $(DIRS)
+
+.PHONY: config-requests
+
+# QNX bring-up check: SDP, qcc, mkqnximage, qemu, KVM under WSL, WSL distros. Read-only.
+qnx-check:
+	sh tools/qnx_check.sh
+
+.PHONY: qnx-check
