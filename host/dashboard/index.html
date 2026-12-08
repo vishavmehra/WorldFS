@@ -8,40 +8,75 @@
 <script src="common.js" defer></script>
 <script src="app.js" defer></script>
 </head>
-<body class="dash">
+<body class="dash loading waiting">
 <header>
-  <h1>WorldFS</h1>
-  <p id="status" role="status">
-    <span id="conn" hidden>no connection to WorldFS</span>
-    <span class="kv" id="kv-mode" hidden><span class="k">mode:</span> <span id="mode"></span></span>
-    <span class="kv" id="kv-stop" hidden><span class="k">stop:</span> <span id="stop"></span></span>
-    <span id="scene"></span>
-  </p>
-  <span id="fake">FAKE DATA</span>
-  <p id="caption"></p>
-  <time id="clock"></time>
+  <div class="brand">
+    <h1>WorldFS</h1>
+    <p class="path">/world</p>
+  </div>
+  <div id="safety" data-state="unknown" role="status" aria-label="Emergency stop">
+    <span class="mark" aria-hidden="true"></span>
+    <span id="safety-word" class="word">...</span>
+    <span id="safety-sub" class="sub"></span>
+  </div>
+  <dl id="facts">
+    <div><dt>mode</dt><dd id="mode">-</dd></div>
+    <div><dt>scene</dt><dd><span id="scene">-</span><b class="fk">FAKE</b></dd></div>
+    <div><dt>queue</dt><dd id="queue">-</dd></div>
+  </dl>
+  <div id="id">
+    <span id="fake">FAKE DATA</span>
+    <p id="caption"></p>
+    <time id="clock"></time>
+  </div>
 </header>
 <main>
-  <section id="view" aria-label="Camera view">
-    <img id="cam" alt="Camera view of the bench and the arm" hidden>
-    <div id="nocam" hidden>
-      <div><p class="big">no camera link</p><p class="hint" id="nocam-hint"></p></div>
+  <section id="stage" aria-labelledby="stage-h">
+    <h2 id="stage-h" class="sr">The world</h2>
+    <p id="announce" class="sr" role="status" aria-live="polite" aria-atomic="true"></p>
+    <div id="ribbon" data-kind="down">
+      <p class="top"><span id="r-label">CONNECTING</span><span id="r-timer"></span><b class="fk">FAKE</b></p>
+      <p class="what"><span id="r-obj"></span><span id="r-route"><span id="r-from"></span><i class="arrow" aria-hidden="true"></i><span id="r-to"></span></span></p>
+      <p id="r-metarow" hidden><span id="r-meta"></span><b class="fk">FAKE</b></p>
+      <p id="r-why" hidden><span id="r-code"></span><span id="r-why-text"></span><b class="fk">FAKE</b></p>
     </div>
-    <p class="chip" id="cam-label">camera view</p>
-    <p class="chip" id="arm" hidden></p>
-    <p class="chip" id="view-state" hidden></p>
-    <div id="banner" role="alert">
-      <strong id="banner-kind"></strong> <span id="banner-text"></span> <b class="fk">FAKE</b>
+    <div id="view" data-view="board">
+      <div id="board" hidden></div>
+      <div id="camera" hidden>
+        <div id="frame">
+          <img id="cam" alt="Camera view of the bench and the arm">
+          <div id="boxes"></div>
+        </div>
+      </div>
+      <div id="note" class="msg">
+        <p id="note-title" class="big">connecting to WorldFS</p>
+        <p id="note-text"></p>
+      </div>
+    </div>
+    <div id="viewbar">
+      <div id="stale" hidden><p id="stale-note"></p><b class="fk">FAKE</b></div>
+      <div class="bar">
+        <p class="chip" id="view-src" hidden></p>
+        <b class="fk">FAKE</b>
+        <p class="chip" id="view-age" hidden></p>
+      </div>
     </div>
   </section>
   <section id="treepanel" aria-labelledby="tree-h" tabindex="0">
-    <h2 id="tree-h">/world <b class="fk">FAKE</b></h2>
+    <h2 id="tree-h">Objects <b class="fk">FAKE</b></h2>
     <ul id="tree" role="list" aria-label="Objects by place"></ul>
+  </section>
+  <section id="logpanel" aria-labelledby="log-h" tabindex="0">
+    <h2 id="log-h">Commands <b class="fk">FAKE</b></h2>
+    <ol id="log" aria-label="Recent commands, newest first"></ol>
+    <p id="log-empty" hidden>nothing yet</p>
   </section>
   <section id="timing" aria-labelledby="timing-h">
     <div class="trace-wrap">
       <div class="timing-head">
-        <h2 id="timing-h">loop lateness</h2><span id="scale"></span><b class="fk">FAKE</b>
+        <h2 id="timing-h">Loop lateness</h2>
+        <span id="scale"></span>
+        <span id="measured" class="prov"></span><b class="fk">FAKE</b>
       </div>
       <div class="trace"><canvas id="trace" aria-hidden="true"></canvas></div>
     </div>
@@ -55,16 +90,9 @@
     </dl>
   </section>
   <section id="procs" aria-labelledby="procs-h">
-    <h2 id="procs-h">Processes</h2>
+    <h2 id="procs-h">Processes <b id="procs-sum" class="sum"></b></h2>
     <ul id="lights" role="list"></ul>
   </section>
 </main>
-<footer>
-  <p id="last" aria-live="polite" aria-atomic="true">
-    <span id="last-time"></span> <span id="last-result"></span> <span id="last-text"></span>
-    <b class="fk">FAKE</b>
-  </p>
-  <p id="fakenote"><b class="tag">FAKE DATA</b>a scripted demo stream, not read from WorldFS.</p>
-</footer>
 </body>
 </html>

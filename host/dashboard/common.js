@@ -1,19 +1,29 @@
 /* WorldFS dashboard and strip: what both pages share. Display only: it reads /api/state and
-   nothing else here. Every string from the server goes in with textContent, never as markup:
-   object names come from vision-model labels. No framework, no build step. */
+   loads the vendored fonts, nothing else. Every string from the server goes in with textContent,
+   never as markup: object names come from vision-model labels. No framework, no build step. */
 "use strict";
 var WFS = (function () {
   var POLL_MS = 500;       // state, 2 Hz
   var HIST_N = 120;        // trace window: 120 polls = 60 s
   var Y_FLOOR_US = 100;    // the trace never zooms in below 0 to 100 us, so noise stays small
   var q = location.search; // ?t=17 freezes the fake stream at second 17 (fake mode only)
-  var WORD = { healthy: "ok", restarting: "restarting", starting: "starting", degraded: "degraded",
-               dead: "dead", absent: "absent", unknown: "unknown" };
+  // Lookup tables take keys from the server (process names, health words): no prototype to hit.
+  var WORD = Object.assign(Object.create(null), {
+    healthy: "ok", restarting: "restarting", starting: "starting", degraded: "degraded",
+    dead: "dead", absent: "absent", unknown: "unknown"});
+  var HALF = Object.assign(Object.create(null), { restarting: 1, starting: 1, degraded: 1 });   // up, not yet ready
   var PROCS = ["tree", "referee", "plan", "ctrl", "armdrv", "safety", "scene", "eyes", "ask"];
   var CAPTION = "QNX 8.0 in QEMU.\nSimulated arm and scene.";      // demo.md section 2, always
   var CAPTION_FAKE = "Not QNX.\nA scripted demo stream.";          // the one above would be a lie
+  // Fonts: SIL OFL 1.1, files and licences in fonts/. Loaded from bytes so the stylesheet has no
+  // external reference at all.
+  var FONTS = [
+    ["Archivo", "archivo-var.woff2", { weight: "100 900", stretch: "62% 125%" }],
+    ["JetBrains Mono", "jetbrains-mono-400.woff2", { weight: "400" }],
+    ["JetBrains Mono", "jetbrains-mono-500.woff2", { weight: "500" }],
+    ["JetBrains Mono", "jetbrains-mono-700.woff2", { weight: "700" }]];
   var baseTitle = document.title;
-  var hist = [], lights = {}, lastLoop = null, traceEl = null, colour = {};
+  var hist = [], lights = Object.create(null), traceEl = null, colour = Object.create(null);
 
   function $(id) { return document.getElementById(id); }
   function make(tag, cls, s) {
@@ -35,6 +45,17 @@ var WFS = (function () {
     }
   }
 
+  function loadFonts() {
+    if (!window.FontFace || !document.fonts) { return Promise.resolve(); }
+    return Promise.all(FONTS.map(function (f) {
+      return fetch("fonts/" + f[1], { cache: "force-cache" })
+        .then(function (r) { return r.arrayBuffer(); })
+        .then(function (buf) { return new FontFace(f[0], buf, f[2]).load(); })
+        .then(function (face) { document.fonts.add(face); })
+        .catch(function () { /* the system monospace stack takes over; the page still works */ });
+    }));
+  }
+
   // ---- process lights: nine fixed rows, built once ---------------------------------------
   function buildLights() {
     var ul = $("lights");
@@ -53,9 +74,14 @@ var WFS = (function () {
     list.forEach(function (p) {
       var l = lights[p.name];
       if (!l) { return; }
-      l.li.dataset.state = WORD[p.state] ? p.state : "unknown";
-      text(l.word, WORD[p.state] || "unknown");
+      var known = WORD[p.state] !== undefined;
+      l.li.dataset.state = known ? p.state : "unknown";
+      text(l.word, known ? WORD[p.state] : "unknown");
     });
+    var dead = 0, warn = 0, hp = $("procs");
+    list.forEach(function (p) { if (p.state === "dead") { dead++; } else if (HALF[p.state]) { warn++; } });
+    if (hp) { hp.dataset.health = dead ? "dead" : warn ? "warn" : "ok"; }
+    text($("procs-sum"), dead ? dead + " dead" : warn ? warn + " not ready" : "");
   }
 
   // ---- loop timing: three numbers and a trace of the worst lateness the tree reports ---------
@@ -65,8 +91,8 @@ var WFS = (function () {
     text($("r-period"), periodUs != null ? String(periodUs) : "-");
     text($("r-worst"), worst != null ? String(worst) : "-");
     text($("r-over"), lp && lp.overruns != null ? String(lp.overruns) : "-");
-    if (!up) { hist.length = 0; lastLoop = null; }
-    else if (worst != null) {
+    if (!up) { hist.length = 0; }
+    else if (worst != null && isFinite(worst)) {
       hist.push({ w: worst, o: lp.overruns || 0 });
       if (hist.length > HIST_N) { hist.shift(); }
     }
@@ -121,6 +147,7 @@ var WFS = (function () {
   // ---- one poll ----------------------------------------------------------------------------
   function common(s) {
     var up = !!(s && s.connected), fake = !!(s && s.fake), b = document.body.classList;
+    b.remove("waiting");
     b.toggle("down", !up);
     b.toggle("fake", fake);
     b.toggle("stopped", up && s.stop === "STOPPED");
@@ -128,9 +155,9 @@ var WFS = (function () {
     if ($("conn")) { $("conn").hidden = up; }
     document.title = baseTitle + (fake ? " (FAKE DATA)" : "");
     text($("caption"), fake ? CAPTION_FAKE : CAPTION);
+    text($("measured"), up && s.measured ? "measured " + (s.measured === "host" ? "on host" : "in QEMU") : "");
     renderLights(up ? s.processes : PROCS.map(function (n) { return { name: n, state: "unknown" }; }));
-    lastLoop = up ? s.loop : null;
-    renderLoop(lastLoop, up);
+    renderLoop(up ? s.loop : null, up);
   }
 
   function start(page) {
@@ -139,11 +166,14 @@ var WFS = (function () {
     var cs = getComputedStyle(document.documentElement);
     ["line", "text", "warn"].forEach(function (k) { colour[k] = cs.getPropertyValue("--" + k).trim(); });
     if (traceEl && window.ResizeObserver) { new ResizeObserver(drawTrace).observe(traceEl); }
+    var ready = Promise.race([loadFonts(), new Promise(function (r) { setTimeout(r, 1500); })]);
+    ready.then(function () { document.body.classList.remove("loading"); drawTrace(); });
     function poll() {
       fetch("api/state" + q, { cache: "no-store" })
         .then(function (r) { return r.json(); })
         .catch(function () { return null; })
         .then(function (s) {
+          // The finally re-arms the poll whatever a render throws: one bad frame, not a dead page.
           try { common(s); if (page) { page(s, !!(s && s.connected)); } }
           finally { setTimeout(poll, POLL_MS); }
         });

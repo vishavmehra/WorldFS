@@ -23,6 +23,8 @@ SCRIPTS = ("common.js", "app.js")
 BAD_JS = ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function",
           "method:", "POST", "PUT", "DELETE", "WebSocket", "XMLHttpRequest", "sendBeacon",
           "localStorage", "sessionStorage", "indexedDB", "importScripts", "window.open")
+FONT_FILES = ("archivo-var.woff2", "jetbrains-mono-400.woff2", "jetbrains-mono-500.woff2",
+              "jetbrains-mono-700.woff2")
 
 
 def read(name):
@@ -91,14 +93,34 @@ def fake_srv():
 
 def test_both_pages_and_their_scripts_are_served(fake_srv):
     for path, ctype in (("/strip.html", "text/html"), ("/common.js", "text/javascript"),
-                        ("/", "text/html"), ("/app.js", "text/javascript")):
+                        ("/", "text/html"), ("/app.js", "text/javascript"),
+                        ("/style.css", "text/css")):
         code, hdr, body = get(fake_srv, path)
         assert code == 200 and hdr["Content-Type"].startswith(ctype), path
         assert "default-src 'none'" in hdr["Content-Security-Policy"]
         assert hdr["Cache-Control"] == "no-store" and hdr["X-Content-Type-Options"] == "nosniff"
     assert b"id=\"trace\"" in get(fake_srv, "/strip.html")[2]
-    for path in ("/strip.js", "/fake/frame_00.jpg", "/make_placeholder.py", "/strip.html/../x"):
+    for path in ("/strip.js", "/fake/frame_00.jpg", "/make_placeholder.py", "/strip.html/../x",
+                 "/fonts/", "/fonts/OFL-Archivo.txt", "/fonts/../bridge.py", "/fonts/other.woff2"):
         assert get(fake_srv, path)[0] == 404, path           # only the whitelist is served
+
+
+def test_the_four_vendored_fonts_are_served_and_licensed():
+    srv = serve(fake=True)
+    try:
+        for name in FONT_FILES:
+            code, hdr, body = get(srv, "/fonts/" + name)
+            assert code == 200 and hdr["Content-Type"] == "font/woff2", name
+            assert body[:4] == b"wOF2" and len(body) > 5000, name         # a real WOFF2 file
+        csp = get(srv, "/")[1]["Content-Security-Policy"]
+        assert "font-src 'self'" in csp
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    for lic in ("OFL-Archivo.txt", "OFL-JetBrainsMono.txt"):             # licence beside the fonts
+        with open(os.path.join(DASH, "fonts", lic), encoding="utf-8") as f:
+            assert "SIL OPEN FONT LICENSE" in f.read().upper()
+    assert all(os.path.isfile(os.path.join(DASH, "fonts", n)) for n in FONT_FILES)
 
 
 # ---- display only, offline, no markup from data ---------------------------------------------
@@ -123,15 +145,36 @@ def test_no_page_can_command_anything_or_reach_out():
         src = read(name)
         for bad in BAD_JS:
             assert bad not in src, (name, bad)
-        assert src.count("fetch(") <= 1                                    # one read: api/state
     assert read("app.js").count('"api/frame.jpg"') == 1
 
 
-def test_scripts_only_use_the_two_read_endpoints():
+def test_scripts_only_use_the_read_endpoints_and_the_vendored_fonts():
     urls = set()
     for name in SCRIPTS:
         urls |= set(re.findall(r'"(api/[a-z.]+)', read(name)))
     assert urls == {"api/state", "api/frame.jpg"}
+    calls = re.findall(r"fetch\(([^,)]+)", read("common.js") + read("app.js"))
+    assert sorted(calls) == ['"api/state" + q', '"fonts/" + f[1]']        # the state, and the fonts
+    for name, js in ((n, read(n)) for n in SCRIPTS):                      # no remote script, no worker
+        assert "importScripts" not in js and "Worker(" not in js, name
+
+
+def test_only_the_nine_tokens_are_hex_colours():
+    css = read("style.css")
+    hexes = {h.upper() for h in re.findall(r"#[0-9A-Fa-f]{6}\b", css)}
+    tokens = {v.upper() for v in re.findall(r"--[a-z]+:\s*(#[0-9A-Fa-f]{6})", css)}
+    assert len(tokens) == 9 and hexes == tokens                            # ui-design.md 4.1
+
+
+def test_the_page_never_puts_data_into_markup():
+    app, common = read("app.js"), read("common.js")
+    assert "textContent" in common and "text(" in app
+    # lookup tables keyed by names from the server have no prototype (SEC-09)
+    assert "Object.create(null)" in common
+    assert not re.search(r"\b(WORD|lights|colour)\s*=\s*\{", common)
+    assert not re.search(r"\b(KIND|MOVING|tiles)\s*=\s*\{", app)
+    # the poll is re-armed in a finally, so one bad frame cannot stop the page (SEC-09)
+    assert re.search(r"finally\s*\{\s*setTimeout\(poll, POLL_MS\)", common)
 
 
 # ---- honesty: FAKE on the same line as every number that looks like a measurement ----------
@@ -147,9 +190,14 @@ def test_every_measurement_carries_a_fake_tag_on_its_line():
             assert has_fake_tag(t, t.by_id(ident)["parent"]), (name, ident)
         assert has_fake_tag(t, t.by_id("timing-h")["parent"]), name  # the trace and its scale
     t = Tree(read("index.html"))
-    assert has_fake_tag(t, t.by_id("last"))                      # move durations in the event line
-    assert has_fake_tag(t, t.by_id("banner"))                    # numbers in a refusal sentence
-    assert has_fake_tag(t, t.by_id("tree-h"))                    # masses in the tree
+    assert has_fake_tag(t, t.by_id("scene")["parent"])           # scene age in the header
+    assert has_fake_tag(t, t.by_id("r-label")["parent"])         # move timer and times
+    assert has_fake_tag(t, t.by_id("r-metarow"))                 # the duration under the route
+    assert has_fake_tag(t, t.by_id("r-why"))                     # numbers in a refusal sentence
+    assert has_fake_tag(t, t.by_id("stale"))                     # the scene age in the stale bar
+    assert has_fake_tag(t, t.by_id("view-age")["parent"])        # frame age, and the board's masses
+    assert has_fake_tag(t, t.by_id("tree-h"))                    # masses in the ledger
+    assert has_fake_tag(t, t.by_id("log-h"))                     # event lines
     assert t.by_id("fake")["text"] == "FAKE DATA"                # header badge
 
 
@@ -161,6 +209,16 @@ def test_fake_tag_is_shown_only_by_body_fake_and_never_alone_in_a_state_colour()
     assert 'baseTitle + (fake ? " (FAKE DATA)" : "")' in js          # the tab title says it too
     rule = re.search(r"\.fk,[^{]*\{([^}]*)\}", css).group(1)
     assert "background: var(--text)" in rule and "color: var(--bg)" in rule   # not red, not green
+
+
+def test_measured_where_is_a_label_and_never_a_guarantee():
+    js, py = read("common.js"), read("bridge.py")
+    assert '"measured " + (s.measured === "host" ? "on host" : "in QEMU")' in js
+    t = Tree(read("index.html"))
+    assert t.by_id("measured")["parent"] is t.by_id("timing-h")["parent"]   # beside the numbers
+    for name in PAGES + SCRIPTS + ("bridge.py", "dash_fake.py"):
+        assert not re.search(r"guarantee", read(name), re.I), name
+    assert '("QEMU", "host")' in py                                   # only those two are accepted
 
 
 def test_the_caption_is_true_in_both_modes():
@@ -181,13 +239,14 @@ def test_arm_maker_is_never_named():
 
 def test_accessibility_basics_are_in_the_markup_and_css():
     t = Tree(read("index.html"))
-    assert t.els[0] is not None and 'lang="en"' in read("index.html")
-    last = t.by_id("last")["attrs"]
-    assert last["aria-live"] == "polite" and last["aria-atomic"] == "true"      # the event line
-    assert t.by_id("status")["attrs"]["role"] == "status"                       # header status
-    assert t.by_id("banner")["attrs"]["role"] == "alert"
+    assert 'lang="en"' in read("index.html")
+    ann = t.by_id("announce")["attrs"]
+    assert ann["aria-live"] == "polite" and ann["aria-atomic"] == "true"      # one voice, no timer
+    assert t.by_id("safety")["attrs"]["role"] == "status"                       # the stop plate
     assert t.by_id("treepanel")["attrs"]["tabindex"] == "0"       # a scroller must take focus
+    assert t.by_id("logpanel")["attrs"]["tabindex"] == "0"
     assert t.by_id("tree")["tag"] == "ul" and t.by_id("lights")["tag"] == "ul"  # real lists
+    assert t.by_id("log")["tag"] == "ol"
     for page in PAGES:
         tp = Tree(read(page))
         assert tp.by_id("trace")["attrs"].get("aria-hidden") == "true"          # numbers carry it
@@ -196,18 +255,27 @@ def test_accessibility_basics_are_in_the_markup_and_css():
     assert "animation: none !important" in css and "transition: none !important" in css
     assert not re.search(r"outline:\s*(none|0)", css)                           # focus is visible
     assert 'dot.setAttribute("aria-hidden", "true")' in read("common.js")
+    assert "calm.matches" in read("app.js")                  # the page code also checks the setting
+
+
+def test_the_page_scales_with_the_display():
+    css = read("style.css")
+    assert re.search(r"html \{ font-size: clamp\(14px, [^;]*, 18px\); \}", css)     # 1280 to 1920
+    assert "@media (max-height: 800px)" in css and "@media (max-width: 1100px)" in css
 
 
 def test_colour_is_never_the_only_signal():
-    css, js = read("style.css"), read("common.js")
+    css, js, app = read("style.css"), read("common.js"), read("app.js")
     for state in ("healthy", "restarting", "dead"):                  # shape differs per state
         assert re.search(r'data-state="%s"\] \.dot' % state, css)
     assert "border-radius: 2px" in css                               # dead is a square
     assert "linear-gradient(90deg, var(--warn) 50%" in css           # restarting is half-filled
-    for word in ("restarting", "dead", "absent", "unknown", "ok"):   # and every state has a word
-        assert word + ":" in js.replace("healthy: ", "")  or word in js
-    app = read("app.js")
-    assert '"STOPPED"' in app and '"scene "' in app                  # stop and stale are words too
+    for word in ("ok", "restarting", "dead", "absent", "unknown"):   # and every state has a word
+        assert re.search(r'\b%s: "?%s' % (word, word), js) or word in js
+    assert '"STOPPED"' in app and "ARMED" in app                     # stop and arm are words
+    assert re.search(r'#safety\[data-state="stopped"\][^{]*\{[^}]*background: var\(--stop\)', css)
+    assert re.search(r'#safety\[data-state="armed"\] \.mark', css)    # a dot, not just green
+    assert "The scene is " in app and "STALE" in css                  # stale is a word as well
 
 
 def test_contrast_of_every_pairing_the_pages_use():
@@ -225,7 +293,8 @@ def test_contrast_of_every_pairing_the_pages_use():
     for bg in ("bg", "panel"):
         for fg in ("muted", "accent", "ok", "warn", "stop"):
             assert ratio(tok[fg], tok[bg]) >= 4.5, (fg, bg)
-    assert ratio(tok["bg"], tok["text"]) >= 12                       # the inverted FAKE tag
+    assert ratio(tok["bg"], tok["text"]) >= 12                       # the inverted FAKE tag, paper label
+    assert ratio(tok["bg"], tok["stop"]) >= 4.5                      # STOPPED: dark word on red
     assert ratio(tok["line"], tok["bg"]) < 3                         # lines stay quiet, never text
 
 
@@ -246,7 +315,7 @@ def test_fake_stream_needs_two_frames_and_otherwise_says_no_camera(tmp_path, mon
     monkeypatch.setattr(dash_fake, "FRAME_DIR", str(tmp_path))
     (tmp_path / "frame_00.jpg").write_bytes(b"\xff\xd8" + b"a" * 2000)
     assert dash_fake.has_stream() is False                   # one file is not a stream
-    assert d.state(6)["frame"] == {"available": False, "age_s": None}
+    assert d.state(6)["frame"] == {"available": False, "age_s": None, "source": "simulated"}
     assert dash_fake.frame_bytes(6)[:2] == b"\xff\xd8"       # still served, for the old contract
     for i in (1, 2):
         (tmp_path / ("frame_%02d.jpg" % i)).write_bytes(b"\xff\xd8" + bytes([i]) * 2000)
@@ -276,6 +345,30 @@ def test_fake_lateness_wobbles_but_every_source_agrees():
 def test_the_state_still_has_every_field_the_pages_read(fake_srv):
     s = json.loads(get(fake_srv, "/api/state?t=6")[2])
     for key in ("fake", "connected", "clock", "mode", "stop", "scene_age_s", "stale", "arm", "loop",
-                "tree", "last_event", "event", "banner", "processes", "frame"):
+                "tree", "last_event", "event", "banner", "processes", "frame", "log", "note",
+                "measured", "queue", "scene_objects", "stale_limit_s"):
         assert key in s
     assert set(s["loop"]) == {"hz", "worst_us", "overruns"}   # common.js derives the period
+    assert s["measured"] is None                              # a scripted stream measured nothing
+    assert set(s["frame"]) == {"available", "age_s", "source"}
+    assert all(set(e) == {"time", "kind", "text"} for e in s["log"])
+
+
+def test_every_design_state_is_reachable_in_the_fake_loop():
+    d = bridge.Dashboard(fake=True)
+    at = {t: d.state(t) for t in (0.5, 6, 15.5, 21, 26.5, 31, 33, 37, 39)}
+    assert at[6]["arm"].startswith("moving") and at[6]["stop"] != "STOPPED"     # a move in progress
+    assert at[15.5]["banner"] and "EFBIG" in " ".join(e["text"] for e in at[15.5]["log"])   # a refusal
+    assert at[21]["stop"] == "STOPPED"                                          # emergency stop
+    assert at[26.5]["stale"] is True                                            # stale camera
+    assert any(p["state"] == "dead" for p in at[31]["processes"])               # a dead process
+    assert any(p["state"] == "restarting" for p in at[33]["processes"])         # restarting
+    assert at[37]["connected"] is False                                         # no connection
+    assert at[39]["connected"] is True and at[39]["tree"] == []                 # an empty world
+    assert len(at[15.5]["tree"]) > 0 and at[15.5]["loop"]["hz"] == 1000
+
+
+def test_the_refusal_sentence_is_the_content_md_wording(fake_srv):
+    s = json.loads(get(fake_srv, "/api/state?t=15.8")[2])
+    assert s["banner"]["text"] == ("motor is about 3.1 kg (estimated, treated as 4.7 kg). "
+                                   "The arm's limit is 3.0 kg.")
