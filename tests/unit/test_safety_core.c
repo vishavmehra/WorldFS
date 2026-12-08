@@ -1,8 +1,8 @@
 // SOURCES: qnx/safety/core.c qnx/safety/estop.c qnx/safety/watchdog.c qnx/safety/monitor.c qnx/plan/kin.c qnx/common/math3d.c qnx/common/matn.c
 /* tests/unit/test_safety_core.c -- the stop logic of wfs-safety as one state machine (invariant
  * I-8, FS-81 anyone may stop, FS-85 only the operator group re-arms). LATCHED starts set; the
- * latch clears only in safety_rearm, for an operator, when the latest poll was healthy and
- * wfs-ctrl is beating. Time is an argument everywhere. */
+ * latch clears only in safety_rearm, for an operator, when a fresh check made inside that call
+ * finds the arm healthy and wfs-ctrl is beating. Time is an argument everywhere. */
 #include <errno.h>
 #include <math.h>
 #include <stdint.h>
@@ -41,8 +41,20 @@ static int poll(safety_core_t *c, cls_e k, uint64_t t) {
     return safety_poll(c, make_state(&st, k), t);
 }
 
+/* A re-arm with a freshly read state of kind k, from the given caller. */
+static int rearm_with(safety_core_t *c, cls_e k, uint32_t uid, uint32_t gid,
+                      const uint32_t *groups, uint32_t ngroups, uint64_t t, int *enable) {
+    wfs_arm_state_t st;
+    return safety_rearm(c, make_state(&st, k), uid, gid, groups, ngroups, t, enable);
+}
+
+static int rearm_op_k(safety_core_t *c, cls_e k, uint64_t t, int *enable) {
+    return rearm_with(c, k, 1000, OP, NULL, 0, t, enable);
+}
+
+/* An operator re-arms with a healthy arm. */
 static int rearm_op(safety_core_t *c, uint64_t t, int *enable) {
-    return safety_rearm(c, 1000, OP, NULL, 0, t, enable);
+    return rearm_op_k(c, S_GOOD, t, enable);
 }
 
 /* A core that has a healthy poll and a live controller, still latched from start-up. */
@@ -67,7 +79,7 @@ static void test_start_state(void) {
     CHECK_EQ_INT(n.hb_missed, 0);
     CHECK_EQ_INT(n.polls, 0);
     CHECK_EQ_INT(c.wd.armed, 0);
-    safety_heartbeat(&c, 5, 77);                                /* the tick and the time go through */
+    safety_heartbeat(&c, 5, 77);                                /* the tick and time go through */
     CHECK_EQ_INT(c.wd.armed, 1);
     CHECK_EQ_INT(c.wd.last_tick, 5);
     CHECK_EQ_INT((long long)c.wd.last_ns, 77);
@@ -87,7 +99,7 @@ static void test_never_clears_by_itself(void) {
     CHECK_EQ_INT(c.estop.reason, ESTOP_STARTUP);
     CHECK_EQ_INT(safety_user_stop(&c, T0), 0);
     CHECK_EQ_INT(c.estop.latched, 1);
-    CHECK_EQ_INT(safety_rearm(&c, 1000, 1000, NULL, 0, T0 + 5000 * P, &enable), EPERM);
+    CHECK_EQ_INT(rearm_with(&c, S_GOOD, 1000, 1000, NULL, 0, T0 + 5000 * P, &enable), EPERM);
     CHECK_EQ_INT(enable, 0);
     CHECK_EQ_INT(c.estop.latched, 1);
 }
@@ -112,7 +124,8 @@ static void test_rearm_happy_path(void) {
     CHECK_EQ_INT(c.estop.latched, 0);
 }
 
-/* Every failing condition refuses the operator with EBUSY and leaves the latch set. */
+/* Every failing condition refuses the operator with EBUSY and leaves the latch set. The arm is
+ * judged by a fresh check inside the re-arm. */
 static void test_rearm_refused_per_condition(void) {
     static const cls_e bad[] = { S_NULL, S_FAULT, S_LIMIT, S_SPEED, S_WS, S_NAN };
 
@@ -121,23 +134,70 @@ static void test_rearm_refused_per_condition(void) {
         int enable = 7;
 
         healthy(&c, T0);
-        poll(&c, bad[i], T0 + 1);                               /* the latest poll is judged */
-        CHECK_EQ_INT(rearm_op(&c, T0 + 1, &enable), EBUSY);
+        poll(&c, bad[i], T0 + 1);
+        CHECK_EQ_INT(rearm_op_k(&c, bad[i], T0 + 1, &enable), EBUSY);
         CHECK_EQ_INT(enable, 0);
         CHECK_EQ_INT(c.estop.latched, 1);
-        poll(&c, S_GOOD, T0 + 2);                               /* conditions return: it works */
-        CHECK_EQ_INT(rearm_op(&c, T0 + 2, &enable), 0);
+        CHECK_EQ_INT(rearm_op(&c, T0 + 2, &enable), 0);         /* conditions return: it works */
         CHECK_EQ_INT(enable, 1);
     }
     safety_core_t c;
     int enable;
     safety_init(&c);                                            /* never polled at all */
     safety_heartbeat(&c, 1, T0);
-    CHECK_EQ_INT(rearm_op(&c, T0, &enable), EBUSY);
+    CHECK_EQ_INT(rearm_op(&c, T0, &enable), 0);                 /* a fresh good state is enough */
     healthy(&c, T0);                                            /* controller silent: boundary */
     CHECK_EQ_INT(rearm_op(&c, T0 + N * P - 1, &enable), 0);
     healthy(&c, T0);
     CHECK_EQ_INT(rearm_op(&c, T0 + N * P, &enable), EBUSY);
+    safety_init(&c);                                            /* no heartbeat ever */
+    CHECK_EQ_INT(rearm_op(&c, T0, &enable), EBUSY);
+}
+
+/* Change 2 of the line review: the re-arm judges the arm NOW, not the last poll. A clean last
+ * poll must not let a NULL state, a faulted driver or an out-of-limit arm through. */
+static void test_rearm_judges_a_fresh_check(void) {
+    static const cls_e bad[] = { S_NULL, S_FAULT, S_LIMIT, S_SPEED, S_WS, S_NAN };
+    static const mon_verdict_e verdict[] = { MON_OK, MON_OK, MON_JOINT_LIMIT, MON_JOINT_SPEED,
+                                             MON_WORKSPACE, MON_NOT_FINITE };
+
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        safety_core_t c;
+        safety_snapshot_t n;
+        int enable = 7;
+
+        healthy(&c, T0);                                        /* the last poll was clean */
+        CHECK_EQ_INT(c.last_mon.verdict, MON_OK);
+        CHECK_EQ_INT(rearm_op_k(&c, bad[i], T0, &enable), EBUSY);
+        CHECK_EQ_INT(enable, 0);
+        CHECK_EQ_INT(c.estop.latched, 1);
+        CHECK_EQ_INT(c.estop.reason, ESTOP_STARTUP);            /* the latch is untouched */
+        CHECK_EQ_INT(c.estop.sets, 0);
+        safety_snapshot(&c, T0, &n);                            /* and the fresh result is shown */
+        CHECK_EQ_INT(n.verdict, verdict[i]);
+        CHECK_EQ_INT(rearm_op_k(&c, bad[i], T0, &enable), EBUSY);   /* every time, no memory */
+        CHECK_EQ_INT(rearm_op(&c, T0, &enable), 0);             /* a good state clears it */
+        CHECK_EQ_INT(enable, 1);
+        /* the other way round: a bad last poll does not hold a good fresh check back */
+        healthy(&c, T0);
+        poll(&c, bad[i], T0 + 1);
+        CHECK_EQ_INT(rearm_op(&c, T0 + 1, &enable), 0);
+        CHECK_EQ_INT(c.estop.latched, 0);
+    }
+    /* a state that goes bad after a re-arm is caught by the next poll, as before */
+    safety_core_t c;
+    int enable;
+    healthy(&c, T0);
+    CHECK_EQ_INT(rearm_op(&c, T0, &enable), 0);
+    CHECK_EQ_INT(poll(&c, S_LIMIT, T0 + 1), 1);
+    CHECK_EQ_INT(c.estop.reason, ESTOP_LIMIT);
+    /* not latched: a re-arm with a bad state is a no-op for the latch (the next poll stops it) */
+    healthy(&c, T0);
+    CHECK_EQ_INT(rearm_op(&c, T0, &enable), 0);
+    CHECK_EQ_INT(rearm_op_k(&c, S_LIMIT, T0 + 1, &enable), 0);
+    CHECK_EQ_INT(enable, 0);
+    CHECK_EQ_INT(c.estop.latched, 0);
+    CHECK_EQ_INT(poll(&c, S_LIMIT, T0 + 2), 1);
 }
 
 /* A stop names its cause, the first cause is kept, and only the call that latched returns 1. */
@@ -193,6 +253,31 @@ static void test_heartbeat_stop_and_precedence(void) {
     CHECK_EQ_INT(c.estop.latched, 0);
 }
 
+/* Change 1 of the line review, through the core: a controller stuck alternating tick values
+ * A,B,A,B does not keep the monitor quiet; the heartbeat stop comes N periods after the last
+ * forward step. */
+static void test_stuck_controller_stops_the_arm(void) {
+    safety_core_t c;
+    int enable;
+    uint64_t fed;
+
+    healthy(&c, T0);                                            /* heartbeat 1 at T0 */
+    CHECK_EQ_INT(rearm_op(&c, T0, &enable), 0);
+    safety_heartbeat(&c, 2, T0 + P / 2);                        /* the last forward step */
+    fed = T0 + P / 2;
+    for (uint64_t k = 2; k < 4 * N; k++) {                      /* then 1,2,1,2,... again */
+        safety_heartbeat(&c, (uint32_t)(1 + (k & 1)), T0 + k * (P / 2));
+        if (T0 + k * (P / 2) < fed + N * P) {
+            CHECK_EQ_INT(poll(&c, S_GOOD, T0 + k * (P / 2)), 0);
+        }
+    }
+    CHECK_EQ_INT(c.estop.latched, 0);
+    CHECK_EQ_INT(poll(&c, S_GOOD, fed + N * P - 1), 0);
+    CHECK_EQ_INT(poll(&c, S_GOOD, fed + N * P), 1);
+    CHECK_EQ_INT(c.estop.reason, ESTOP_HEARTBEAT);
+    CHECK_EQ_INT(rearm_op(&c, fed + N * P, &enable), EBUSY);    /* and it cannot be re-armed */
+}
+
 /* FS-81: anyone stops, with no credential at all, from any state; one brake per latch. */
 static void test_user_stop(void) {
     safety_core_t c;
@@ -220,19 +305,20 @@ static void test_rearm_credentials(void) {
     uint32_t other[3] = { 4, 5, 6 };
 
     healthy(&c, T0);
-    CHECK_EQ_INT(safety_rearm(&c, 1000, 1000, other, 3, T0, &enable), EPERM);
-    CHECK_EQ_INT(safety_rearm(&c, 1000, 1000, supp, 2, T0, &enable), EPERM);
-    CHECK_EQ_INT(safety_rearm(&c, 1000, 1000, NULL, 3, T0, &enable), EPERM);
+    CHECK_EQ_INT(rearm_with(&c, S_GOOD, 1000, 1000, other, 3, T0, &enable), EPERM);
+    CHECK_EQ_INT(rearm_with(&c, S_GOOD, 1000, 1000, supp, 2, T0, &enable), EPERM);
+    CHECK_EQ_INT(rearm_with(&c, S_GOOD, 1000, 1000, NULL, 3, T0, &enable), EPERM);
     CHECK_EQ_INT(c.estop.latched, 1);
-    CHECK_EQ_INT(safety_rearm(&c, 1000, 1000, supp, 3, T0, &enable), 0);
+    CHECK_EQ_INT(rearm_with(&c, S_GOOD, 1000, 1000, supp, 3, T0, &enable), 0);
     CHECK_EQ_INT(enable, 1);
     healthy(&c, T0);
-    CHECK_EQ_INT(safety_rearm(&c, 0, 0, NULL, 0, T0, &enable), 0);          /* root */
+    CHECK_EQ_INT(rearm_with(&c, S_GOOD, 0, 0, NULL, 0, T0, &enable), 0);        /* root */
     healthy(&c, T0);
-    CHECK_EQ_INT(safety_rearm(&c, 1000, OP, NULL, 0, T0, &enable), 0);      /* primary group */
+    CHECK_EQ_INT(rearm_with(&c, S_GOOD, 1000, OP, NULL, 0, T0, &enable), 0);    /* primary group */
     healthy(&c, T0);                                            /* EPERM comes before EBUSY */
     poll(&c, S_LIMIT, T0 + 1);
-    CHECK_EQ_INT(safety_rearm(&c, 1000, 1000, NULL, 0, T0 + 1, &enable), EPERM);
+    CHECK_EQ_INT(rearm_with(&c, S_LIMIT, 1000, 1000, NULL, 0, T0 + 1, &enable), EPERM);
+    CHECK_EQ_INT(rearm_with(&c, S_NULL, 1000, 1000, NULL, 0, T0 + 1, &enable), EPERM);
 }
 
 /* Cycles repeat, the counters wrap harmlessly. */
@@ -281,11 +367,11 @@ static void test_snapshot(void) {
 }
 
 /* Random mixes of polls, beats, stops and re-arms against a reference. The latch must go from
- * set to clear only in a re-arm by an operator with a healthy last poll and a live controller. */
+ * set to clear only in a re-arm by an operator with a healthy fresh state and a live controller. */
 static void test_against_a_model(void) {
     safety_core_t c;
     uint64_t s = 2026, t = T0, hb_t = 0;
-    int m_latched = 1, m_ok = 0, hb_armed = 0, cleared = 0;
+    int m_latched = 1, hb_armed = 0, cleared = 0;
     uint32_t tick = 0;
 
     safety_init(&c);
@@ -302,7 +388,6 @@ static void test_against_a_model(void) {
             int late = hb_armed && t > hb_t && (t - hb_t) / P >= N;
             int stop = k != S_GOOD || late;
             CHECK_EQ_INT(poll(&c, k, t), stop && !m_latched);
-            m_ok = k == S_GOOD;
             m_latched = m_latched || stop;
             break;
         }
@@ -317,9 +402,10 @@ static void test_against_a_model(void) {
             break;
         default: {                                              /* a re-arm, operator or not */
             int op = (r >> 4) & 1, enable = -1;
+            cls_e k = (r >> 9) % 3 == 0 ? (cls_e)((r >> 12) % S_COUNT) : S_GOOD;
             int live = hb_armed && !(t > hb_t && (t - hb_t) / P >= N);
-            int err = safety_rearm(&c, op ? 7 : 1000, op ? OP : 1000, NULL, 0, t, &enable);
-            int want = !m_latched ? 0 : (!op ? EPERM : (!(m_ok && live) ? EBUSY : 0));
+            int err = rearm_with(&c, k, op ? 7 : 1000, op ? OP : 1000, NULL, 0, t, &enable);
+            int want = !m_latched ? 0 : (!op ? EPERM : (!(k == S_GOOD && live) ? EBUSY : 0));
             CHECK_EQ_INT(err, want);
             CHECK_EQ_INT(enable, m_latched && want == 0);
             if (m_latched && want == 0) {
@@ -327,7 +413,7 @@ static void test_against_a_model(void) {
                 cleared++;
             }
             if (was && !c.estop.latched) {
-                CHECK(op && m_ok && live);
+                CHECK(op && k == S_GOOD && live);
             }
             break;
         }
@@ -345,8 +431,10 @@ int main(void) {
     test_never_clears_by_itself();
     test_rearm_happy_path();
     test_rearm_refused_per_condition();
+    test_rearm_judges_a_fresh_check();
     test_reasons_and_first_reason();
     test_heartbeat_stop_and_precedence();
+    test_stuck_controller_stops_the_arm();
     test_user_stop();
     test_rearm_credentials();
     test_cycles_and_wrap();

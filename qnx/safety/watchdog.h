@@ -24,9 +24,12 @@ typedef struct {
 
 void watchdog_init(watchdog_t *w);
 
-/* A heartbeat pulse arrived. A repeat of the previous tick value is not fresh and is ignored,
- * so a controller stuck re-sending cannot keep the monitor quiet. The tick counter wraps; any
- * value different from the last one is fresh, so a wrap or a controller restart is not a stall. */
+/* A heartbeat pulse arrived. It is fresh only when its tick moved FORWARD from the last fresh
+ * one, wrap-safe: (int32_t)(tick - last_tick) > 0, so UINT32_MAX -> 0 is forward. A repeat, a
+ * backwards jump and a stuck controller alternating A,B,A,B are ignored: they cannot keep the
+ * monitor quiet. The first heartbeat after init arms the watchdog whatever its tick is.
+ * Limit: a jump of 2^31 or more counts as backwards, and a restarted controller whose counter
+ * starts again at 0 is ignored until its ticks pass the old last_tick (it stays stopped). */
 void watchdog_heartbeat(watchdog_t *w, uint32_t tick, uint64_t now_ns);
 
 /* Whole heartbeat periods that have passed since the last fresh one; saturates at UINT32_MAX.

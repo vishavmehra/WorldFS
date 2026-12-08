@@ -54,11 +54,14 @@ int safety_user_stop(safety_core_t *c, uint64_t now_ns) {
     return estop_set(&c->estop, ESTOP_USER, now_ns);
 }
 
-int safety_rearm(safety_core_t *c, uint32_t uid, uint32_t gid, const uint32_t *groups,
-                 uint32_t ngroups, uint64_t now_ns, int *enable) {
+int safety_rearm(safety_core_t *c, const wfs_arm_state_t *st, uint32_t uid, uint32_t gid,
+                 const uint32_t *groups, uint32_t ngroups, uint64_t now_ns, int *enable) {
     int was_latched = c->estop.latched;
-    int ok = c->have_state && !c->driver_fault && c->last_mon.verdict == MON_OK &&
-             c->wd.armed && !watchdog_expired(&c->wd, now_ns);
+    /* A fresh check, made now: the last poll may be a tick old, and a clean poll says nothing
+     * about the arm at this moment. A NULL state, a faulted driver and an out-of-limit arm all
+     * refuse here, whatever the last poll found. */
+    int arm_ok = check_arm(c, st) == ESTOP_NONE;
+    int ok = arm_ok && c->wd.armed && !watchdog_expired(&c->wd, now_ns);
     int err = estop_rearm(&c->estop, estop_may_rearm(uid, gid, groups, ngroups), ok);
     *enable = err == 0 && was_latched && !c->estop.latched;
     return err;

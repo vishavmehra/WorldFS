@@ -9,7 +9,8 @@
  * Rules (invariant I-8, filesystem-spec FS-81, FS-85):
  *   - the latch starts set; anyone may set it; only the operator group may clear it;
  *   - it clears only on an explicit safety_rearm, never by itself, and only while the arm is
- *     healthy, the driver is up and wfs-ctrl is beating, as of the latest poll;
+ *     healthy, the driver is up and wfs-ctrl is beating, judged by a fresh check made inside
+ *     that call (not by the last poll);
  *   - the first reason since the last re-arm is the one kept.
  */
 #ifndef WFS_SAFETY_CORE_H
@@ -24,8 +25,8 @@
 typedef struct {
     estop_t      estop;
     watchdog_t   wd;
-    mon_result_t last_mon;      /* checks of the latest poll */
-    int          have_state;    /* the latest poll had a state record */
+    mon_result_t last_mon;      /* checks of the latest poll or re-arm */
+    int          have_state;    /* that check had a state record */
     int          driver_fault;  /* that record carried WFS_ARM_F_FAULT */
     uint32_t     polls;         /* wraps; a reader only checks that it changes */
 } safety_core_t;
@@ -54,11 +55,13 @@ int safety_poll(safety_core_t *c, const wfs_arm_state_t *st, uint64_t now_ns);
 /* Someone wrote 1 to .wfs/estop. Returns 1 when this call set the latch. */
 int safety_user_stop(safety_core_t *c, uint64_t now_ns);
 
-/* Someone wrote 0. Returns 0 on success or when nothing was latched, EPERM when the caller is
- * not an operator, EBUSY when a check still fails. *enable is 1 only when the latch went from
- * set to clear (the caller then enables the driver). */
-int safety_rearm(safety_core_t *c, uint32_t uid, uint32_t gid, const uint32_t *groups,
-                 uint32_t ngroups, uint64_t now_ns, int *enable);
+/* Someone wrote 0. st is the state record read now, or NULL when the read failed; it is checked
+ * afresh here, exactly as safety_poll checks it (and c->last_mon is updated from it). Returns 0
+ * on success or when nothing was latched, EPERM when the caller is not an operator, EBUSY when a
+ * check fails: no state, driver fault, a limit, or a silent wfs-ctrl. EPERM comes first. *enable
+ * is 1 only when the latch went from set to clear (the caller then enables the driver). */
+int safety_rearm(safety_core_t *c, const wfs_arm_state_t *st, uint32_t uid, uint32_t gid,
+                 const uint32_t *groups, uint32_t ngroups, uint64_t now_ns, int *enable);
 
 void safety_snapshot(const safety_core_t *c, uint64_t now_ns, safety_snapshot_t *out);
 

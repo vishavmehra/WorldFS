@@ -75,8 +75,8 @@ static void test_repeated_tick_is_not_fresh(void) {
     CHECK_EQ_INT(watchdog_expired(&w, T0 + N * P), 0);
 }
 
-/* Counter wrap: any different value is fresh, so a wrap or a restarted controller is no stall. */
-static void test_tick_wrap_and_restart(void) {
+/* Counter wrap: the tick must move FORWARD, and a wrap counts as forward. */
+static void test_tick_wrap_is_forward(void) {
     watchdog_t w = armed_at(UINT32_MAX - 1, T0);
     uint64_t t = T0;
 
@@ -87,15 +87,69 @@ static void test_tick_wrap_and_restart(void) {
     CHECK_EQ_INT(w.last_tick, 0);
     watchdog_heartbeat(&w, 1, t += P);
     CHECK_EQ_INT((long long)w.last_ns, (long long)t);
-    watchdog_heartbeat(&w, 1000, t += P);
-    watchdog_heartbeat(&w, 3, t += P);                              /* restart: goes back */
-    CHECK_EQ_INT((long long)w.last_ns, (long long)t);
+    CHECK_EQ_INT(w.last_tick, 1);
     CHECK_EQ_INT(watchdog_expired(&w, t + N * P - 1), 0);
     CHECK_EQ_INT(watchdog_expired(&w, t + N * P), 1);
-    /* the very first heartbeat counts even when its tick is 0, the zeroed struct's value */
+    /* a wrap that skips values is still forward */
+    watchdog_t v = armed_at(UINT32_MAX, T0);
+    watchdog_heartbeat(&v, 2, T0 + P);
+    CHECK_EQ_INT((long long)v.last_ns, (long long)(T0 + P));
+    CHECK_EQ_INT(v.last_tick, 2);
+    watchdog_t u = armed_at(UINT32_MAX - 5, T0);
+    watchdog_heartbeat(&u, 5, T0 + P);                              /* a step of 11 */
+    CHECK_EQ_INT(u.last_tick, 5);
+    /* the very first heartbeat counts whatever its tick is, 0 (the zeroed struct) included */
     watchdog_t z = armed_at(0, T0);
     CHECK_EQ_INT(z.armed, 1);
     CHECK_EQ_INT((long long)z.last_ns, (long long)T0);
+    watchdog_t h = armed_at(0x80000000u, T0);
+    CHECK_EQ_INT(h.armed, 1);
+    CHECK_EQ_INT(h.last_tick, 0x80000000u);
+}
+
+/* A backwards jump, an old value replayed, and a stutter do not feed the watchdog. */
+static void test_backwards_is_ignored(void) {
+    watchdog_t w = armed_at(1000, T0);
+
+    watchdog_heartbeat(&w, 3, T0 + P);                              /* a restart: back to 3 */
+    watchdog_heartbeat(&w, 999, T0 + P);                            /* one step back */
+    watchdog_heartbeat(&w, 1000, T0 + P);                           /* a repeat */
+    watchdog_heartbeat(&w, 0, T0 + P);
+    watchdog_heartbeat(&w, 1000u + 0x80000000u, T0 + P);            /* 2^31 away: not forward */
+    CHECK_EQ_INT((long long)w.last_ns, (long long)T0);
+    CHECK_EQ_INT(w.last_tick, 1000);
+    CHECK_EQ_INT(watchdog_expired(&w, T0 + N * P), 1);
+    watchdog_heartbeat(&w, 1001, T0 + N * P);                       /* forward again: fresh */
+    CHECK_EQ_INT(watchdog_expired(&w, T0 + N * P), 0);
+    CHECK_EQ_INT(w.last_tick, 1001);
+    /* the edge of the forward half: 2^31 - 1 is forward, 2^31 is not */
+    watchdog_t e = armed_at(10, T0);
+    watchdog_heartbeat(&e, 10 + 0x80000000u, T0 + 1);
+    CHECK_EQ_INT((long long)e.last_ns, (long long)T0);
+    watchdog_heartbeat(&e, 10 + 0x7FFFFFFFu, T0 + 2);
+    CHECK_EQ_INT((long long)e.last_ns, (long long)(T0 + 2));
+}
+
+/* A stuck controller alternating A,B,A,B, whichever of the two is first, feeds the watchdog at
+ * most once and then lets it expire. */
+static void test_alternating_ticks_expire(void) {
+    for (int a_low = 0; a_low < 2; a_low++) {
+        uint32_t lo = 4000, hi = 4001;
+        watchdog_t w = armed_at(a_low ? lo : hi, T0);
+        uint64_t fed = T0;                                          /* time of the last fresh one */
+
+        for (uint64_t k = 1; k <= 4 * N; k++) {
+            uint32_t tick = ((k + (uint64_t)a_low) & 1) ? hi : lo;  /* every half period */
+            if (a_low && k == 2) {
+                fed = T0 + k * (P / 2);                  /* the one forward step, lo -> hi */
+            }
+            watchdog_heartbeat(&w, tick, T0 + k * (P / 2));
+        }
+        CHECK_EQ_INT((long long)w.last_ns, (long long)fed);
+        CHECK_EQ_INT(watchdog_expired(&w, fed + N * P - 1), 0);
+        CHECK_EQ_INT(watchdog_expired(&w, fed + N * P), 1);
+        CHECK_EQ_INT(watchdog_expired(&w, T0 + 4 * N * (P / 2)), 1);
+    }
 }
 
 /* The period count is a uint32 that saturates; time near the top of uint64 is safe. */
@@ -134,7 +188,8 @@ static void test_corrupt_period_fails_safe(void) {
     CHECK_EQ_INT(watchdog_expired(&w, T0), 0);                      /* not after: no lateness */
 }
 
-/* 50000 random steps against floor((now - last) / P), saturated. */
+/* 50000 random steps against floor((now - last) / P), saturated, with the forward-only rule
+ * written out in 64-bit arithmetic (no signed cast) as the reference. */
 static void test_against_a_model(void) {
     watchdog_t w;
     uint64_t s = 99, t = 1000, last = 0;
@@ -147,9 +202,16 @@ static void test_against_a_model(void) {
         unsigned r = (unsigned)(s >> 33);
         t += (r % 7 == 0) ? (uint64_t)(r % 5) * P + (r % 3) : (r % 4) * (P / 3);
         if ((r >> 4) % 3 == 0) {
-            uint32_t tick = (r >> 8) % 4 == 0 ? last_tick : last_tick + 1 + (r >> 12) % 3;
+            uint32_t tick;
+            switch ((r >> 8) % 5) {
+            case 0:  tick = last_tick; break;                           /* repeat */
+            case 1:  tick = last_tick - 1 - (r >> 12) % 3; break;       /* back, may wrap */
+            case 2:  tick = last_tick + 0x80000000u; break;             /* half a turn away */
+            default: tick = last_tick + 1 + (r >> 12) % 3; break;       /* forward, may wrap */
+            }
             watchdog_heartbeat(&w, tick, t);
-            if (!armed || tick != last_tick) {
+            uint64_t ahead = (uint64_t)(uint32_t)(tick - last_tick);    /* 0 .. 2^32 - 1 */
+            if (!armed || (ahead >= 1 && ahead <= 0x7FFFFFFFu)) {
                 armed = 1;
                 last = t;
                 last_tick = tick;
@@ -166,7 +228,9 @@ int main(void) {
     test_boundary_is_exact();
     test_fresh_heartbeat_moves_the_boundary();
     test_repeated_tick_is_not_fresh();
-    test_tick_wrap_and_restart();
+    test_tick_wrap_is_forward();
+    test_backwards_is_ignored();
+    test_alternating_ticks_expire();
     test_saturation_and_extremes();
     test_time_not_after_last();
     test_corrupt_period_fails_safe();

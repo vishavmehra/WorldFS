@@ -15,7 +15,9 @@ void watchdog_init(watchdog_t *w) {
 }
 
 void watchdog_heartbeat(watchdog_t *w, uint32_t tick, uint64_t now_ns) {
-    if (w->armed && tick == w->last_tick) {
+    /* Fresh only when the tick moved forward. The signed difference makes a counter wrap count
+     * as forward; a repeat, a replayed old value and an A,B,A,B stutter do not feed it. */
+    if (w->armed && (int32_t)(tick - w->last_tick) <= 0) {
         return;
     }
     w->armed = 1;
