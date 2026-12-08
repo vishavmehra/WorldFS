@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/bugs.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active log. As of 2026-12-09: BUG-001 to BUG-005 and BUG-024 come from tests and lane reports; BUG-006 to BUG-023 are the security findings of lane L13 (tag `security`); BUG-025 is a tooling incident; BUG-026 is the demo move failing in physics. Section 4 holds **anticipated** problems, clearly marked as predictions |
+| Status | Active log. As of 2026-12-09: BUG-001 to BUG-005 and BUG-024 come from tests and lane reports; BUG-006 to BUG-023 are the security findings of lane L13 (tag `security`); BUG-025 is a tooling incident; BUG-026 is the demo move failing in physics; BUG-027 is a tooling incident (a lane killed every host-test). Section 4 holds **anticipated** problems, clearly marked as predictions |
 | Owner / authority | Whoever finds a bug logs it. The user sets severity when in doubt |
 | Edit policy | Append-only for entries. Never delete an entry; change its status. Fix the cause, then record what the cause was |
 | Related | `testing.md`, `checklist.md`, `diff.md`, `git-recovery.md`, `handover.md`, `CLAUDE.md` section 5.1 (when to escalate to Opus) |
@@ -878,6 +878,8 @@ Happens: 3 of 3 runs
 
 **Cause.** The test, not the plant: its fixed 1 s wait was shorter than the client's start-up time (per L7's commit message). Why it passed before the render merge is not recorded. Not confirmed by a second run.
 
+**Same bug, other name.** The orchestrator also calls this "the flaky `test_plant_realtime [read]` frame-client start". It is this entry, not a second one: one test, one cause, one fix (2d0dc52). No separate entry is made.
+
 **Fix.** 2d0dc52 (lane L7), merged as 871197f. Close this entry when a py-test run on main is green and recorded in `results/host/`.
 
 **Guard.** The test itself, which now waits for the client's "connected" line instead of a sleep. It must not be loosened or skipped.
@@ -949,6 +951,35 @@ Happens: 3 of 3 runs
 
 ---
 
+## BUG-027 — A lane killed every host-test on the machine and broke the merge gate on main
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 by Opus (orchestrator) |
+| Severity | S2 (a gate stopped working; no product behaviour was wrong) |
+| Status | fixed (rule added to the lane brief) |
+| Area | build |
+| Commit seen on | not applicable |
+| Test | none |
+
+**Expected.** Many lanes run `mingw32-make host-test` at the same time, and the orchestrator's merge runs one on main. Each run finishes or is stopped by its owner.
+
+**Actual.** One lane killed every host-test process on the machine. The merge gate on main broke as a result (the coordinator's report; the brief says "a merge gate"). The brief does not say which lane did it, or the command used, and lane L10 has no log of it.
+
+**Reproduce.** Not attempted. Happens: once, on the night of 2026-12-08 to 09.
+
+**Evidence.** BRIEF-COMMON.md, "Rule added 2026-12-09 02:22 (Opus)": "A lane killed every host-test on the machine once tonight and broke a merge gate."
+
+**Cause.** A lane stopped processes it had not started (the brief's wording: "Never kill a process you did not start"). The exact command is not recorded.
+
+**Fix.** The no-kill rule in BRIEF-COMMON.md: stop only the process id your own command started, or let it finish. Opus added it at 02:22 on 2026-12-09.
+
+**Guard.** The rule in the brief. There is no test for it; it depends on every lane reading the brief.
+
+**Lesson.** On a shared machine, stop a process by the id your own command started, never by name.
+
+---
+
 # 7. Index
 
 Keep this table in step with section 6.
@@ -981,6 +1012,7 @@ Keep this table in step with section 6.
 | BUG-024 | main py-test is red: the frame client gets 0 frames after the render-process merge | S2 | fix-pending-review | plant | 2026-12-09 | 871197f (unconfirmed) |
 | BUG-025 | The session crashed when VS Code closed, and every lane had to be resumed | S4 | fixed | build | 2026-12-09 | — |
 | BUG-026 | The demo move fails in physics: the planner refuses it | S1 | open, fixes in flight | plan | 2026-12-09 | — |
+| BUG-027 | A lane killed every host-test on the machine and broke the merge gate on main | S2 | fixed | build | 2026-12-09 | the no-kill rule in BRIEF-COMMON.md |
 
 ---
 
