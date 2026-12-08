@@ -276,9 +276,8 @@ One row per merged change. Haiku writes it; the facts come from the end-of-task 
 | 2026-12-08 | L6 tree logic, eyes sanitising | `qnx/tree/`, `qnx/eyes/sanitize.c` | — | Sonnet | Opus | merged 6440676 | Merged to main; Opus reviewed |
 | 2026-12-08 | L3 perception | `qnx/eyes/` | — | Sonnet | Opus | merged a935ef1 | Merged to main; Opus reviewed |
 | 2026-12-08 | L4 tracking, relations, scene model, version gate | `qnx/scene/`, `host/coproc/` | — | Sonnet | Opus | merged ab133c0 | Merged to main; Opus reviewed |
-| 2026-12-08 | L1 dashboard | `host/dashboard/` | — | Sonnet | Opus | not recorded | Opus reviewed; merge commit not recorded in the brief |
-| 2026-12-08 | L3 colour names and crop | `qnx/eyes/` colour and PNG crop | — | Sonnet | Opus | merged d949f8e | Merged to main; Opus reviewed |
 | 2026-12-08 | L1 dashboard | `host/dashboard/` | — | Sonnet | Opus | merged b5290e3 | Merged to main; Opus reviewed. Ownership moves to L15 (D-90) |
+| 2026-12-08 | L3 colour names and crop | `qnx/eyes/` colour and PNG crop | — | Sonnet | Opus | merged d949f8e | Merged to main; Opus reviewed |
 | 2026-12-08 | L10 records batch 2 | `docs/`, `MORNING.md`, `results/host/` | — | Haiku | Opus | merged f5cd7c9 | Merged to main; Opus reviewed |
 | 2026-12-08 | L5 referee: payload, rules, placement, stability, why | `qnx/referee/` | — | Sonnet | Opus | merged 0f8c7ff | Merged to main; Opus reviewed |
 
