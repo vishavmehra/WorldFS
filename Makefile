@@ -124,3 +124,9 @@ results-host:
 	PYTHON="$(PYTHON)" sh tools/run_tests.sh --host --out results
 
 .PHONY: results-host
+
+# Host-side demo (coprocessor, dashboard, plant on loopback). Stop with: sh tools/demo_host.sh stop
+demo-host:
+	PYTHON="$(PYTHON)" sh tools/demo_host.sh start
+
+.PHONY: demo-host
