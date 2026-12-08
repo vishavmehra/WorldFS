@@ -262,6 +262,11 @@ One row per merged change. Haiku writes it; the facts come from the end-of-task 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-08 | — (docs) | `CLAUDE.md`, `docs/design-doc.md`, `docs/technical-doc.md`, `docs/features.md`, `docs/datasets.md`, `docs/models.md`, `docs/demo.md` | Opus | Opus | The user (pending) | not committed | Documentation only. No code exists |
 | 2026-12-08 | — (docs) | The remaining 27 files of the pack: `qnx-evidence.md` and, under `docs/`, handover, constraints, mental-model, architecture, flow, filesystem-spec, roadmap, competition-rules, decisions, checklist, testing, config-thresholds, business-case, submission, ui-design, assets, performance, dependencies, env.template, bugs, diff, git-recovery, glossary, content, prompts, user-testing | Opus | Opus | The user (pending) | not committed | Documentation only. Written and self-checked by one model, so not independently reviewed: the user's read is the review |
+| 2026-12-08 | — (Phase 0) | `qnx/common/ipc.h`, `shm.h`, `prio.h`, `arm_limits.gen.h`, `Makefile`, `tests/unit/ut.h`, `tests/unit/test_common_layout.c`, `tests/contracts/c_no_linux_calls.sh`, `c_rt_forbidden_calls.sh` | Opus | Sonnet | Opus | 62b6d19 | Shared headers, Makefile and test harness. Opus plan (D-33); Opus line-by-line review: APPROVE WITH NITS. `config.h` is a separate row below |
+| 2026-12-08 | — (Phase 0) | `README.md`, `LICENSE`, `NOTICE`, `.env.example` | — | Haiku | — | 62b6d19 | Written by Haiku. No review recorded in the end-of-task reports |
+| 2026-12-08 | — (Phase 0) | Shared `.venv` and arm model set-up (not in git: `.venv` and `host/plant/models/` are ignored, D-45, D-47) | — | Haiku | — | not committed | Set-up only; no review recorded |
+| 2026-12-08 | — (Phase 0) | `qnx/common/math3d.h`, `qnx/plan/kin.h`, `qnx/plan/ik.h` | Opus | Opus | — | e643432 | Frozen interfaces for lanes L1 to L5 (D-49) |
+| 2026-12-08 | — (Phase 0) | `qnx/common/config.h`, `tools/pre-commit`, `tools/check_includes.sh` | Opus | Opus | — | 62b6d19 | Extracted verbatim from the docs. `config.h` is protected; no separate review recorded |
 
 Template:
 

@@ -1,0 +1,5 @@
+mingw32-make host-test on main 62b6d19 (Phase 0), run by Opus 2026-12-08:
+tests/unit/test_common_layout.c: 113 checks, 0 failed
+c_no_linux_calls: PASS
+c_rt_forbidden_calls: PASS
+host-test: 4 passed, 0 failed
