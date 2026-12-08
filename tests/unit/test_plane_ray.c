@@ -1,8 +1,8 @@
 // SOURCES: qnx/eyes/plane_ray.c qnx/eyes/backproject.c qnx/common/math3d.c
 /* tests/unit/test_plane_ray.c -- pixel rays and the desk plane (the real-camera path).
  *
- * A synthetic camera: known desk points are projected to pixels by a pinhole written in this
- * file (rotation matrix transposed, divide by depth), and plane_ray.c must recover them from
+ * A synthetic camera: known desk points are projected to pixels by a pinhole written in
+ * plane_cam.h (rotation matrix transposed, divide by depth), and plane_ray.c must recover them from
  * those pixels alone, to within 1 mm. The projection here is independent of the code under
  * test, and one test also cross-checks it against backproject_project_point (lane L3), so the
  * two lanes agree on the camera axes. The classification of grazing, behind and below rays is
@@ -16,82 +16,15 @@
 
 #include "../../qnx/eyes/plane_ray.h"
 #include "math3d.h"
+#include "plane_cam.h"
 #include "ut.h"
 
 #define TOL_M 1e-3        /* the brief: recover desk points to within 1 mm */
 #define Z_DESK 0.0
 
-static const wfs_intrinsics_t K = {540.0, 538.0, 322.25, 238.75};   /* fx != fy, off-centre */
 static double g_worst;
 
-typedef struct { wfs_pose_t pose; double R[3][3]; } cam_t;
-
-/* Camera at (px, py, pz) looking along fwd, rolled by roll radians about its axis. Columns of R
- * are the camera's x (right), y (down) and z (forward) axes in the bench frame. */
-static cam_t make_cam(double px, double py, double pz, const double fwd_in[3], double roll) {
-    cam_t c;
-    double f[3], hint[3] = {0, 0, 1}, right[3], down[3];
-    math3d_copy_v3(fwd_in, f);
-    math3d_normalize_v3(f);
-    if (fabs(f[2]) > 0.999) {
-        math3d_set_v3(hint, 1, 0, 0);
-    }
-    math3d_cross_v3(f, hint, right);
-    math3d_normalize_v3(right);
-    math3d_cross_v3(f, right, down);
-    double r2[3], d2[3];
-    for (int i = 0; i < 3; i++) {
-        r2[i] = cos(roll) * right[i] + sin(roll) * down[i];
-        d2[i] = -sin(roll) * right[i] + cos(roll) * down[i];
-    }
-    for (int i = 0; i < 3; i++) {
-        c.R[i][0] = r2[i];
-        c.R[i][1] = d2[i];
-        c.R[i][2] = f[i];
-    }
-    math3d_quat_from_mat3(c.R, c.pose.q);
-    math3d_set_v3(c.pose.p, px, py, pz);
-    return c;
-}
-
-/* The pinhole, on its own: camera coordinates are R^T (P - o). Returns 0 if P is behind. */
-static int project(const cam_t *c, const double P[3], double *u, double *v, double *zc) {
-    double pc[3];
-    for (int j = 0; j < 3; j++) {
-        pc[j] = 0;
-        for (int i = 0; i < 3; i++) {
-            pc[j] += c->R[i][j] * (P[i] - c->pose.p[i]);
-        }
-    }
-    if (!(pc[2] > 1e-9)) {
-        return 0;
-    }
-    *u = K.fx * pc[0] / pc[2] + K.cx;
-    *v = K.fy * pc[1] / pc[2] + K.cy;
-    *zc = pc[2];
-    return 1;
-}
-
-/* sin of the elevation of the ray from the camera to P (positive: looking up at it). */
-static double elev_sin(const cam_t *c, const double P[3]) {
-    double d[3];
-    math3d_sub_v3(P, c->pose.p, d);
-    return d[2] / math3d_norm_v3(d);
-}
-
 static const double SIN_MIN_EPS = 1e-9;
-
-typedef struct { const char *name; cam_t cam; } named_cam_t;
-
-static void cams(named_cam_t out[5]) {
-    static const double f_a[3] = {1, 0, -0.8}, f_b[3] = {0.3, 0, -1}, f_c[3] = {0, 0, -1};
-    static const double f_d[3] = {1, -0.7, -0.6}, f_e[3] = {1, 0, -0.12};
-    out[0] = (named_cam_t){"39 deg down", make_cam(-0.30, 0.00, 0.45, f_a, 0.0)};
-    out[1] = (named_cam_t){"73 deg down", make_cam(0.20, 0.10, 0.60, f_b, 0.0)};
-    out[2] = (named_cam_t){"top down", make_cam(0.35, -0.05, 0.70, f_c, 0.0)};
-    out[3] = (named_cam_t){"rolled and yawed", make_cam(-0.20, 0.30, 0.40, f_d, 0.26)};
-    out[4] = (named_cam_t){"low", make_cam(-0.30, 0.00, 0.12, f_e, 0.0)};
-}
 
 /* ---- Round trip: desk point -> pixel -> desk point ----------------------------------------- */
 
