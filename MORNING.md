@@ -28,7 +28,8 @@ D-32 to D-117, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 - (1) Sign in at the QNX download page and get the Linux QNX Software Center installer (into Windows Downloads).
 - (2) Create a non-root user in WSL Ubuntu-24.04. The default user is root.
 - (3) Rotate the service-account key and the Claude user token you pasted in chat.
-- (4) Approve or decline the Firebase resources: database `worldfs` and hosting site `worldfs-qnx`, both new, touching nothing existing. Steps: `cloud/MORNING-CLOUD.md` (L18 has not landed it yet).
+- (4) Approve or decline the Firebase resources: database `worldfs` and hosting site `worldfs-qnx`, both new, touching nothing existing.
+  - Steps: `cloud/MORNING-CLOUD.md` (lands with L18's merge). NOT VERIFIED: its IAM condition text was never run; check that the Google Cloud condition editor accepts it.
 - (5) If you approve, add the two authorised domains in the Firebase Console.
 - (6) Real camera, optional (PY = the venv python; full commands in `data/camera/README.md` on lane/L19): enable the camera in Windows Settings > Privacy > Camera; `PY host/camera/snap.py --list-devices`; with the A4 sheet in view snap one frame: `PY host/camera/snap.py --source ffmpeg --device "<name>" --count 1`; `PY host/camera/calibrate.py <frame> --a4 X0,Y0 --px U,V` (four times) `--probe U,V` (it refuses if the RMS is over 3 px); `PY host/camera/realcam.py --source ffmpeg --device "<name>"` on 127.0.0.1:47003 (do not run it together with the plant's frame server).
 
@@ -69,8 +70,7 @@ D-32 to D-117, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 `git -C "D:/Development/AI ML/WorldFS" log --oneline -10`, then `mingw32-make host-test` there, then `cat results/host/*.txt`.
 
 ## Doc nits
-- datasets.md (arm licence BSD-3-Clause vs Apache-2.0, D-48); glossary 12 (D-55); technical-doc 4.2 (D-36); trapezoid vs quintic (D-50).
-- Doc updates waiting for you: the demo-scene facts in D-66; the colour list and suffix in D-72 and D-73.
+- datasets.md (arm licence BSD-3-Clause vs Apache-2.0, D-48); glossary 12 (D-55); technical-doc 4.2 (D-36); trapezoid vs quintic (D-50). Waiting for you: the demo-scene facts in D-66; the colour list and suffix in D-72 and D-73.
 
 ## Progress log
 - 2026-12-08 22:30 IST: Phase 0 done (62b6d19, e643432; tag phase0). Ten lanes dispatched.

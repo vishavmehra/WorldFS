@@ -660,6 +660,41 @@ Section 6 (summary by day) gives the build story.
 
 ---
 
+## 2026-12-09 03:47 IST — user-testing stand-in tree, DEP-23, cloud link (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), coordinator's three items from L9 and L18 |
+| Models | Opus: approved a116c66; 60c6e31 and this commit not yet reviewed · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | the commit holding this entry, on lane/L10 after 60c6e31 |
+| Tests | not run: documentation only. No code, no `tests/contracts` file, no `docs/constraints.md` was touched |
+
+**Goal.** Remove the fixed `/tmp/world` path from the embedded stand-in tree (SEC-28), record the Java need of L18's emulator rehearsals, and link the cloud steps in MORNING.md.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/user-testing.md` | edit | Section 14c embeds `tools/fake_world.sh` as on main (2b1f9b9): `W=$(mktemp -d)`, a source-it comment, and a closing line that prints `$W`. The old copy used `W=/tmp/world` and `rm -rf` on it | L9; SEC-28 |
+| `docs/dependencies.md` | edit | DEP-23 Java 21 or newer (row, detail section, section 10 log row). Optional, host, `tests/cloud/emu/` only; `WFS_EMU_JAVA` and `WFS_EMU_JAR` named. DEP-20 (Node 20 or newer, built-in modules, `host/cloud/` only) and DEP-21 (Firebase JS SDK 13.4.0, gstatic, pinned) already say what L18 asked for and are unchanged | L18 |
+| `MORNING.md` | edit | A line under Firebase item (4) links `cloud/MORNING-CLOUD.md` and marks its IAM condition text as not verified; two "Doc nits" bullets merged to stay at 79 lines | Coordinator |
+
+**Filesystem-spec ids changed in this batch.** none
+
+**Protected files touched.** none
+
+**Verified.** `tools/fake_world.sh` on main was read (`git show main:tools/fake_world.sh`) and embedded as it is. `harness.mjs` on lane/L18 was read for the Java 21 check and the two variable names. `cloud/MORNING-CLOUD.md` exists on lane/L18.
+
+**Not verified.** Nothing was run. The IAM condition text in `cloud/MORNING-CLOUD.md` (`resource.name` condition on the `worldfs` database): L18's own text says to check that the condition editor accepts it, and nobody has. The licences of Java and of the emulator jar. Whether files in `tests/cloud/` outside `emu/` need Java.
+
+**Left open.** `cloud/MORNING-CLOUD.md` lands with L18's merge; the link in MORNING.md points at a file not on main yet.
+
+**Docs updated.** the files above · **Docs that now need updating.** none known
+
+**Bugs.** none new · **Decisions.** none new
+
+---
+
 # 6. Summary by day
 
 One line per day, added at the end of each day. This becomes the build story.
