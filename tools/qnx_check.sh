@@ -24,19 +24,32 @@ else
     line MISSING "qcc" "not on PATH; SDP not installed"
 fi
 
+# mkqnximage: SDP 8.0 utility, used with --type qemu.
+# Source: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/m/mkqnximage.html
 img=$(command -v mkqnximage 2>/dev/null)
 [ -z "$img" ] && [ -n "$QNX_HOST" ] && [ -x "$QNX_HOST/usr/bin/mkqnximage" ] && img="$QNX_HOST/usr/bin/mkqnximage"
 if [ -n "$img" ]; then
-    line PASS "mkqnximage (name to verify)" "$img"
+    line PASS "mkqnximage" "$img"
 else
-    line MISSING "mkqnximage (name to verify)" "not on PATH or under QNX_HOST"
+    line MISSING "mkqnximage" "not on PATH or under QNX_HOST"
 fi
 
-if grep -qi microsoft /proc/version 2>/dev/null; then
-    if [ -e /dev/kvm ]; then line PASS "/dev/kvm (WSL)" "present"
-    else line MISSING "/dev/kvm (WSL)" "absent; QEMU will be slow (performance.md)"; fi
+# KVM is checked inside the Ubuntu-24.04 WSL2 distro, through wsl.exe (read-only; no wsl --install).
+if command -v wsl.exe >/dev/null 2>&1 &&
+   wsl.exe -l -v 2>/dev/null | tr -d '\000\r' | grep -q 'Ubuntu-24.04'; then
+    if MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu-24.04 -u root -- test -c /dev/kvm 2>/dev/null; then
+        line PASS "/dev/kvm (Ubuntu-24.04)" "present"
+    else
+        line MISSING "/dev/kvm (Ubuntu-24.04)" "absent; QEMU will be slow (performance.md)"
+    fi
+    qemu_in=$(MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu-24.04 -- sh -c 'command -v qemu-system-x86_64' 2>/dev/null | tr -d '\000\r')
+    if [ -n "$qemu_in" ]; then
+        line PASS "qemu in Ubuntu-24.04" "$qemu_in"
+    else
+        line MISSING "qemu in Ubuntu-24.04" "not installed yet (informational)"
+    fi
 else
-    line SKIP "/dev/kvm" "not running under WSL"
+    line SKIP "/dev/kvm" "Ubuntu-24.04 WSL distro not found"
 fi
 
 if command -v qemu-system-x86_64 >/dev/null 2>&1; then
