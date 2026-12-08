@@ -1,0 +1,54 @@
+/* qnx/ctrl/law.h -- the control law of wfs-ctrl (pure, PROTECTED).
+ *
+ * Position mode: command the trajectory sample's joint angles; the plant's own servos close
+ * the loop. Torque mode: tau = Kp (q_des - q) + Kd (qd_des - qd) + g(q) (technical-doc 5.15),
+ * clamped to the torque limits and slewed so that wfs-armdrv does not reject the step.
+ * g(q) is kin_compute_gravity() with the payload the gripper holds: the same function the
+ * referee's payload check uses, so the two cannot drift apart.
+ *
+ * No QNX header, no OS call, no allocation, no lock, no clock: time comes in as the tick
+ * argument. It runs in the 1 kHz loop and on the host.
+ */
+#ifndef WFS_CTRL_LAW_H
+#define WFS_CTRL_LAW_H
+
+#include <stdint.h>
+
+#include "ipc.h"
+#include "shm.h"
+
+/* Torque commands change by at most this fraction of what the driver allows per tick, so that
+ * a command at the edge is not rejected by rounding. */
+#define WFS_CTRL_SLEW_MARGIN 0.95   /* CONFIG-REQUEST: move to config.h */
+
+/* What the gripper holds: a point mass, kg, at com_tool, m, in the tool frame (kin.h). The loop
+ * passes it while the move's gripper contact is set (exec_t.held) and NULL otherwise. */
+typedef struct {
+    double mass_kg;
+    double com_tool[3];
+} law_payload_t;
+
+/* True when every entry the law reads is a finite number: the joint angles, speeds and gripper
+ * opening of the state, or of a trajectory sample. */
+int law_state_finite(const wfs_arm_state_t *s);
+int law_sample_finite(const wfs_traj_sample_t *t);
+
+/* The command for this tick. mode is WFS_ARM_MODE_*; prev is the command sent on the previous
+ * tick (NULL on the first); held is the payload in the gripper or NULL. tick is stored in the
+ * command.
+ *
+ * If the state, the sample or the payload holds a NaN, an infinity or a negative mass, the
+ * result is the HOLD command and the return value is 1 (else 0). The hold command repeats prev
+ * unchanged apart from the tick, which the driver already accepted and which is therefore
+ * finite and inside the limits, with no step to reject. With no prev (the first tick) it is
+ * zero torque, or zero clamped into the joint range in position mode, with the gripper open.
+ * Whatever the input, the command is finite. */
+int law_compute(const wfs_arm_state_t *s, const wfs_traj_sample_t *t, uint32_t mode,
+                uint32_t tick, const wfs_arm_cmd_t *prev, const law_payload_t *held,
+                wfs_arm_cmd_t *out);
+
+/* Sample k of a slot; past the end it holds the last sample. A slot with no samples, or with a
+ * corrupt sample count, gives NULL. */
+const wfs_traj_sample_t *law_traj_sample(const wfs_traj_slot_t *slot, uint32_t k);
+
+#endif /* WFS_CTRL_LAW_H */
