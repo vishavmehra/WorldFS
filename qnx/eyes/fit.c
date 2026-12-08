@@ -92,7 +92,7 @@ static void find_top(const wfs_pt_t *pts, uint32_t n, const frame_t *f, top_t *t
         }
         /* Height from the top few tenths only: the band also holds wall points up to
          * WFS_PLANE_TOL_M below the top edge, which would pull a plain mean down. */
-        if (l[2] >= t->hmax - 0.25 * WFS_PLANE_TOL_M) {
+        if (l[2] >= t->hmax - WFS_FIT_TOP_BAND_FRAC * WFS_PLANE_TOL_M) {
             nh++; sh += l[2];
         }
     }

@@ -10,7 +10,9 @@
  * or in a row, never fill such a window; a bench or a shelf board does. */
 #include "geom.h"
 
-#define GRID_N 64          /* coarse grid over the inliers: 64 cells of WFS_PLANE_CELL_M */
+/* Coarse grid over the inliers. 64 cells x WFS_PLANE_CELL_M (5 cm) = 3.2 m, which covers the
+ * camera footprint on the bench; inliers further out are ignored. */
+#define GRID_N 64
 
 /* SplitMix64: tiny, good enough for picking indices, and the same on every machine. */
 static uint64_t rng_next(uint64_t *s) {
