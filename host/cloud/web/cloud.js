@@ -144,6 +144,10 @@
       var app = api.initializeApp(cfg.firebase);
       auth = api.getAuth(app);
       db = api.getFirestore(app, cfg.worldfs.database);               // the named database, never the default
+      if (cfg.emulator) {                                             // only a local rehearsal build (build_web --emulator-*) has this
+        api.connectAuthEmulator(auth, cfg.emulator.auth, { disableWarnings: true });
+        api.connectFirestoreEmulator(db, cfg.emulator.host, cfg.emulator.port);
+      }
       api.onAuthStateChanged(auth, onUser);
     }).catch(function () { setNote("Could not load the sign-in code. Check the network and reload."); });
   }

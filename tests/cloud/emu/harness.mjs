@@ -6,9 +6,9 @@
 // java binary if the one on PATH is older, and WFS_EMU_JAR at the jar if it is not in the
 // firebase-tools cache.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -63,3 +63,27 @@ export function clientToken(uid, provider = 'google.com') {
     auth_time: iat, iat, exp: iat + 3600, firebase: { identities: {}, sign_in_provider: provider } })}.`;
 }
 export const ADMIN = 'owner';                              // the emulator's own bypass-the-rules token
+
+// The Auth emulator is part of firebase-tools (plain Node, no Java). It is only needed by the page rehearsal.
+// Set WFS_FIREBASE_JS if firebase-tools is not under %APPDATA%/npm.
+export async function startAuthEmulator() {
+  const js = process.env.WFS_FIREBASE_JS || join(process.env.APPDATA ?? homedir(), 'npm', 'node_modules', 'firebase-tools', 'lib', 'bin', 'firebase.js');
+  if (!existsSync(js)) throw new Error(`firebase-tools not found at ${js} (set WFS_FIREBASE_JS)`);
+  const dir = mkdtempSync(join(tmpdir(), 'wfs-authemu-'));
+  const [port, hub, logging] = [await freePort(), await freePort(), await freePort()];
+  const at = (p) => ({ host: '127.0.0.1', port: p });
+  writeFileSync(join(dir, 'firebase.json'), JSON.stringify({ emulators: { auth: at(port), ui: { enabled: false }, hub: at(hub), logging: at(logging) } }));
+  const out = [];
+  const child = spawn(process.execPath, [js, 'emulators:start', '--only', 'auth', '--project', 'demo-worldfs'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
+  child.stdout.on('data', (d) => out.push(String(d)));
+  child.stderr.on('data', (d) => out.push(String(d)));
+  let exited = false;
+  child.once('exit', () => { exited = true; });
+  for (let i = 0; ; i += 1) {
+    if (exited) throw new Error(`Auth emulator exited early:\n${out.join('').slice(-1500)}`);
+    try { if ((await (await fetch(`http://127.0.0.1:${port}/`)).json()).authEmulator?.ready) break; } catch { /* not up yet */ }
+    if (i > 1600) { child.kill(); throw new Error(`Auth emulator did not start in 400 s:\n${out.join('').slice(-1500)}`); }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return { url: `http://127.0.0.1:${port}`, stop: () => new Promise((r) => { child.once('exit', () => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ } r(); }); if (exited) r(); else child.kill(); }) };
+}

@@ -13,8 +13,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 
-export function makeServer({ dir = join(ROOT, 'cloud', 'build'), config = join(ROOT, 'cloud', 'firebase.json') } = {}) {
+// `connect` adds origins to connect-src and frame-src for an emulator rehearsal only (loopback http origins, nothing else).
+export function makeServer({ dir = join(ROOT, 'cloud', 'build'), config = join(ROOT, 'cloud', 'firebase.json'), connect = [] } = {}) {
   const headers = Object.fromEntries(JSON.parse(readFileSync(config, 'utf8')).hosting[0].headers[0].headers.map((h) => [h.key, h.value]));
+  for (const o of connect) if (!/^http:\/\/(127\.0\.0\.1|localhost):\d{1,5}$/.test(o)) throw new Error(`rehearsal connect origin must be loopback http: ${o}`);
+  if (connect.length) {                                                // the emulator's sign-in page is framed, and its APIs fetched
+    const o = connect.join(' ');
+    headers['Content-Security-Policy'] = headers['Content-Security-Policy'].replace("connect-src 'self'", `connect-src 'self' ${o}`).replace('frame-src ', `frame-src ${o} `);
+  }
   const base = resolve(dir) + sep;
   return createServer((req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname;

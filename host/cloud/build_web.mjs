@@ -10,7 +10,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { CloudError, TARGETS } from './rest.mjs';
+import { CloudError, TARGETS, firestoreBase } from './rest.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
@@ -50,12 +50,28 @@ export function localRefs(html, css) {
   return [...found];
 }
 
+// A rehearsal build points the page at LOCAL emulators (Firestore host:port, Auth url), both loopback only.
+// It carries no real web config and cannot be deployed to talk to the real project: the config names 127.0.0.1.
+export function emulatorConfig({ firestore, auth }) {
+  const host = firestoreBase({ FIRESTORE_EMULATOR_HOST: firestore }).replace('http://', '');     // throws unless loopback host:port
+  const m = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/.exec(auth ?? '');
+  if (!m) throw new CloudError('the Auth emulator address must be http://127.0.0.1:<port> (loopback only)');
+  const i = host.lastIndexOf(':');
+  return { host: host.slice(0, i), port: Number(host.slice(i + 1)), auth };
+}
+const EMULATOR_WEB = { apiKey: 'emulator-only-not-a-real-key', authDomain: 'localhost', projectId: TARGETS.project, appId: '1:0:web:emulator', messagingSenderId: '0' };
+
 export function buildWeb({ outDir = join(ROOT, 'cloud', 'build'), envFile, dashDir = join(ROOT, 'host', 'dashboard'),
-                           webDir = join(HERE, 'web') } = {}) {
-  if (!envFile) throw new CloudError('WFS_CLOUD_WEB_ENV (or --env-file) must name the env file with the web config');
-  let envText;
-  try { envText = readFileSync(envFile, 'utf8'); } catch { throw new CloudError('cannot read the env file named for the web config'); }
-  const config = webConfig(parseEnv(envText));
+                           webDir = join(HERE, 'web'), emulator } = {}) {
+  let config;
+  if (emulator) {
+    config = { firebase: { ...EMULATOR_WEB }, worldfs: { database: TARGETS.database, world: TARGETS.world }, emulator: emulatorConfig(emulator) };
+  } else {
+    if (!envFile) throw new CloudError('WFS_CLOUD_WEB_ENV (or --env-file) must name the env file with the web config');
+    let envText;
+    try { envText = readFileSync(envFile, 'utf8'); } catch { throw new CloudError('cannot read the env file named for the web config'); }
+    config = webConfig(parseEnv(envText));
+  }
   const html = readFileSync(join(dashDir, 'index.html'), 'utf8');
   if (html.split(APP_TAG).length !== 2) throw new CloudError(`index.html must contain ${APP_TAG} exactly once`);
   // What the build copies. A page that names a file outside this list would load broken on the real site,
@@ -82,7 +98,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const a = process.argv.slice(2);
   const flag = (n) => (a.includes(n) ? a[a.indexOf(n) + 1] : undefined);
   try {
-    const out = buildWeb({ envFile: flag('--env-file') ?? process.env.WFS_CLOUD_WEB_ENV, ...(flag('--out') && { outDir: resolve(flag('--out')) }) });
+    const emulator = flag('--emulator-firestore') || flag('--emulator-auth') ? { firestore: flag('--emulator-firestore'), auth: flag('--emulator-auth') } : undefined;
+    const out = buildWeb({ envFile: flag('--env-file') ?? process.env.WFS_CLOUD_WEB_ENV, emulator, ...(flag('--out') && { outDir: resolve(flag('--out')) }) });
     console.log(`built ${out}${existsSync(join(out, 'firebase-config.js')) ? '' : ' (config missing)'}`);
   } catch (e) { console.error(`build failed: ${e.message}`); process.exitCode = 2; }
 }

@@ -124,3 +124,32 @@ test('SEC-37: the hosted Content-Security-Policy is the dashboard\'s own tight o
   assert.ok(!/font-src|unsafe-|\*/.test(csp), csp);
   assert.match(csp, /^default-src 'none'/);
 });
+
+test('a rehearsal build points the page at loopback emulators only; a deploy build never carries an emulator entry', async () => {
+  const b = build();
+  const out = buildWeb({ outDir: b.outDir, emulator: { firestore: '127.0.0.1:8080', auth: 'http://127.0.0.1:9099' } });   // no env file needed
+  const rehearsal = (await import(pathToFileURL(join(out, 'firebase-config.js')).href + '?r')).default;
+  assert.deepEqual(rehearsal.emulator, { host: '127.0.0.1', port: 8080, auth: 'http://127.0.0.1:9099' });
+  assert.equal(rehearsal.firebase.projectId, 'omnicult-app');
+  assert.ok(!/AIza/.test(readFileSync(join(out, 'firebase-config.js'), 'utf8')), 'no real web key in a rehearsal build');
+  for (const bad of [{ firestore: 'evil.example:8080', auth: 'http://127.0.0.1:9099' }, { firestore: '127.0.0.1:8080', auth: 'https://evil.example' },
+                     { firestore: '127.0.0.1:8080', auth: 'http://127.0.0.1.evil.example:9099' }, { firestore: '127.0.0.1:8080' }]) {
+    assert.throws(() => buildWeb({ outDir: b.outDir, emulator: bad }), /loopback/, JSON.stringify(bad));
+  }
+  const prod = build(); prod.run();
+  assert.ok(!('emulator' in (await import(pathToFileURL(join(prod.outDir, 'firebase-config.js')).href)).default));
+  assert.ok(!/connectAuthEmulator|connectFirestoreEmulator/.test(readFileSync(join(prod.outDir, 'firebase-config.js'), 'utf8')));
+});
+
+import { makeServer } from '../../host/cloud/serve_local.mjs';
+
+test('serve_local: extra connect origins are for loopback http only, and only widen connect-src and frame-src', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wfs-serve-'));
+  writeFileSync(join(dir, 'index.html'), 'x');
+  assert.throws(() => makeServer({ dir, connect: ['https://evil.example'] }), /loopback/);
+  const plain = makeServer({ dir }), wide = makeServer({ dir, connect: ['http://127.0.0.1:8080'] });
+  const csp = async (srv) => { await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const r = await fetch(`http://127.0.0.1:${srv.address().port}/`); srv.close(); return r.headers.get('content-security-policy'); };
+  const a = await csp(plain), c = await csp(wide);
+  assert.ok(!a.includes('127.0.0.1:8080'));
+  assert.equal(c.split(' http://127.0.0.1:8080').join('').replace('frame-src http://127.0.0.1:8080 ', 'frame-src '), a, 'only connect-src and frame-src changed');
+});
