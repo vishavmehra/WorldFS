@@ -20,7 +20,7 @@ import os
 import subprocess
 import sys
 import time
-from ctypes import byref, c_double, c_void_p
+from ctypes import byref, c_double, c_uint32, c_void_p
 from pathlib import Path
 
 import numpy as np
@@ -65,6 +65,8 @@ NOW_NS = 100 * 10**9
 SUCCESS_Z_TOL_M = 0.005
 SUCCESS_TILT_MAX_DEG = 10.0
 OTHERS_MOVED_MAX_M = 0.005
+NOISE_POS_M = 0.002          # --noise: every object moved by up to this in x and y ...
+NOISE_YAW_DEG = 2.0          # ... and turned by up to this about the vertical
 SETTLE_TICKS = 1000          # 1 s of simulated time after the last sample
 SLIP_M = 0.003               # the object moved this far in the hand after the grasp: a slip
 SLIP_ROT_DEG = 5.0
@@ -106,8 +108,12 @@ class World:
     (the top of the opening) and `opening` is the inside, as the referee reads them; a surface's
     pose is the centre of its top."""
 
-    def __init__(self, plant):
+    def __init__(self, plant, at=None):
+        """at: {object name: place name} for objects that are no longer where the YAML left
+        them (an earlier move of the same script)."""
         self.yaml = scene.load_yaml(SCENE_YAML)
+        for ob in self.yaml["objects"]:
+            ob["at"] = (at or {}).get(ob["name"], ob["at"])
         self.sc = Scene()
         self.sc.version = 1
         self.sc.t_frame_ns = NOW_NS
@@ -165,6 +171,16 @@ class World:
 
     def obj(self, name):
         return self.sc.objects[self.object_def[name][0]]
+
+    def place_of(self, name):
+        return self.object_def[name][1]["at"]
+
+    def move_on_paper(self, name, dst, placement):
+        """Pretend an approved move happened: the object is in dst, at the referee's pose."""
+        o = self.obj(name)
+        o.parent_id = self.place_id[dst]
+        _set_pose(o.pose, placement[:3], placement[3:7])
+        self.object_def[name][1]["at"] = dst
 
     def half_height(self, name):
         o = self.obj(name)
@@ -448,51 +464,111 @@ def judge_physics(world, obj, dst, ph, referee):
             "tilt_deg": tilt, "final_xyz": [x, y, z], "rest_z": rest_z}
 
 
-def referee_verdict(world, obj, dst):
+# docs/demo.md 1.3. The gids must equal DRY_GID_* in dry_shim.c, which is the stand-in for
+# /etc/group that lets the rules file's `unless group=supervisor` find its group.
+GID = {"mover": 1000, "supervisor": 2000, "operator": 3000}
+USERS = {"alex": (1001, ["mover"]), "sam": (1002, ["mover", "supervisor"]),
+         "ops": (1003, ["operator"])}
+
+
+def referee_verdict(world, obj, dst, user="alex", age_s=0.05):
+    """The referee's answer. age_s is how long ago the camera last confirmed the object (it
+    is 0.05 s in a healthy scene; scene 8 of the demo is the vision process dead for a while)."""
     lib = native()
+    uid, groups = USERS[user]
+    gids = (c_uint32 * len(groups))(*[GID[g] for g in groups])
     placement, speed = (c_double * 7)(), c_double()
     check, why = ctypes.create_string_buffer(32), ctypes.create_string_buffer(300)
-    err = lib.dry_judge(byref(world.sc), world.object_id[obj], world.place_id[dst],
-                        NOW_NS + 50 * 10**6, placement, byref(speed), check, 32, why, 300)
+    now = world.sc.objects[0].t_seen_ns + int(age_s * 1e9)
+    err = lib.dry_judge(byref(world.sc), world.object_id[obj], world.place_id[dst], now,
+                        uid, GID[groups[0]], gids, len(groups), placement, byref(speed), check,
+                        32, why, 300)
     return {"err": err, "check": check.value.decode(), "why": why.value.decode().strip(),
-            "placement": list(placement), "speed_frac": speed.value}
+            "placement": list(placement), "speed_frac": speed.value, "user": user}
 
 
-def run_move(obj, dst, grip_extra_m=0.0, out_dir=None, tag="", model_opts=None):
-    """The whole rehearsal of one move from a fresh plant. Returns the result dict.
-    grip_extra_m and model_opts (MuJoCo option name -> value, e.g. {"cone": 1}) are experiments
-    for the plant's owner; a faithful run leaves both empty."""
-    t_wall = time.perf_counter()
+def apply_noise(plant, seed, pos_m=NOISE_POS_M, yaw_deg=NOISE_YAW_DEG):
+    """Every free object is moved by up to pos_m in x and in y and turned by up to yaw_deg about
+    the vertical (uniform, from the seed), then let settle for 0.3 s as at start-up. The scene
+    block is filled afterwards, so the planner sees the moved layout. Returns the offsets."""
+    import mujoco
+    rng = np.random.default_rng(seed)
+    d = plant.data
+    shifts = {}
+    for name in sorted(plant.objects):
+        adr = plant.objects[name]
+        dx, dy = rng.uniform(-pos_m, pos_m, 2)
+        dyaw = math.radians(rng.uniform(-yaw_deg, yaw_deg))
+        turn = np.array([math.cos(dyaw / 2), 0.0, 0.0, math.sin(dyaw / 2)])
+        q = np.zeros(4)
+        mujoco.mju_mulQuat(q, turn, d.qpos[adr + 3:adr + 7].copy())
+        d.qpos[adr + 3:adr + 7] = q
+        d.qpos[adr] += dx
+        d.qpos[adr + 1] += dy
+        shifts[name] = (float(dx), float(dy), math.degrees(dyaw))
+    mujoco.mj_forward(plant.model, d)
+    plant.step(round(0.3 / plant.dt))
+    d.time = 0.0
+    plant.tick = 0
+    return shifts
+
+
+def execute(p, world, obj, dst, ref, grip_extra_m=0.0):
+    """Plan an approved move from the world's scene block and stream it to the plant p, which
+    carries on from wherever it is. Returns the result dict (stage, plan, physics, success)."""
+    res = {"object": obj, "dest": dst, "success": False, "stage": "referee", "fail": None,
+           "grip_extra_m": grip_extra_m, "referee": ref}
+    plan = Plan(world, p, obj, dst, ref["placement"], ref["speed_frac"], req_id=1)
+    samples, res["plan"] = plan.run()
+    res["stage"] = "plan"
+    if samples is None:
+        res["fail"] = res["plan"]["name"]
+        res["plan"]["diag"] = plan.diagnose()
+        return res
+    res["sample_hash"] = hashlib.sha256(samples.tobytes()).hexdigest()[:16]
+    res["duration_s"] = (len(samples) - 1) * cfg.get("WFS_CTRL_PERIOD_US") * 1e-6
+    res["stage"] = "physics"
+    ph = stream(p, world, obj, samples, res["plan"], grip_extra_m)
+    res["physics"] = {**ph, **judge_physics(world, obj, dst, ph, ref)}
+    res["success"] = res["physics"]["success"]
+    if not res["success"]:
+        res["fail"] = ", ".join(k for k, v in res["physics"]["checks"].items() if not v)
+    return res
+
+
+def fresh_plant(model_opts=None, noise_seed=None):
     p = plant_mod.Plant(SCENE_XML)
     for name, value in (model_opts or {}).items():
         setattr(p.model.opt, name, value)
+    if noise_seed is not None:
+        apply_noise(p, noise_seed)
+    return p
+
+
+def save(res, out_dir, name):
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / name).write_text(json.dumps(res, indent=1, default=float))
+
+
+def run_move(obj, dst, grip_extra_m=0.0, out_dir=None, tag="", model_opts=None,
+             noise_seed=None, user="alex", age_s=0.05):
+    """The whole rehearsal of one move from a fresh plant. Returns the result dict.
+    grip_extra_m and model_opts (MuJoCo option name -> value, e.g. {"cone": 1}) are experiments
+    for the plant's owner; a faithful run leaves both empty. noise_seed moves every object a
+    little first (apply_noise)."""
+    t_wall = time.perf_counter()
+    p = fresh_plant(model_opts, noise_seed)
     world = World(p)
-    res = {"object": obj, "dest": dst, "success": False, "stage": "referee", "fail": None,
-           "grip_extra_m": grip_extra_m,
-           "model_opts": dict(model_opts or {})}
-    res["referee"] = ref = referee_verdict(world, obj, dst)
+    ref = referee_verdict(world, obj, dst, user, age_s)
     if ref["err"] != 0:
-        res["fail"] = f"{ref['check']}: {ref['why']}"
+        res = {"object": obj, "dest": dst, "success": False, "stage": "referee",
+               "fail": f"{ref['check']}: {ref['why']}", "referee": ref}
     else:
-        plan = Plan(world, p, obj, dst, ref["placement"], ref["speed_frac"], req_id=1)
-        samples, res["plan"] = plan.run()
-        res["stage"] = "plan"
-        if samples is None:
-            res["fail"] = res["plan"]["name"]
-            res["plan"]["diag"] = plan.diagnose()
-        else:
-            res["sample_hash"] = hashlib.sha256(samples.tobytes()).hexdigest()[:16]
-            res["duration_s"] = (len(samples) - 1) * cfg.get("WFS_CTRL_PERIOD_US") * 1e-6
-            res["stage"] = "physics"
-            ph = stream(p, world, obj, samples, res["plan"], grip_extra_m)
-            res["physics"] = {**ph, **judge_physics(world, obj, dst, ph, ref)}
-            res["success"] = res["physics"]["success"]
-            if not res["success"]:
-                res["fail"] = ", ".join(k for k, v in res["physics"]["checks"].items() if not v)
+        res = execute(p, world, obj, dst, ref, grip_extra_m)
+    res.update(grip_extra_m=grip_extra_m, model_opts=dict(model_opts or {}),
+               noise_seed=noise_seed, user=user)
     res["wall_s"] = round(time.perf_counter() - t_wall, 2)
     if out_dir is not None:
-        out = Path(out_dir)
-        out.mkdir(parents=True, exist_ok=True)
-        name = f"{obj}__to__{dst.replace('/', '_')}{tag}.json"
-        (out / name).write_text(json.dumps(res, indent=1, default=float))
+        save(res, out_dir, f"{obj}__to__{dst.replace('/', '_')}{tag}.json")
     return res

@@ -2,10 +2,16 @@
 
     python tests/dry/run_moves.py [--runs 3] [--out DIR] [--only gear]
         [--grip-extra 0.02] [--opt cone=1]
+    python tests/dry/run_moves.py --script demo [--runs 3] [--out DIR]
+    python tests/dry/run_moves.py --noise 20 [--move gear orders/1043] [--out DIR]
 
 Every move is rehearsed from a fresh plant, --runs times. In lock-step the runs must come out
 identical; the last column says whether they did. One JSON file per run goes into --out (a
 temporary folder unless given). Exit status 0 when every move succeeded in physics.
+
+--script demo rehearses every command of docs/demo.md against what the script promises (see
+dry_script.py). --noise N runs the move N times, each with every object's start pose moved by up
+to 2 mm and 2 degrees from the seed 1..N, and counts the successes.
 """
 import argparse
 import sys
@@ -14,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dry_move as dm  # noqa: E402
+import dry_script as ds  # noqa: E402
 
 # (object, destination). The first is the demo's first move. All are moves the referee should
 # accept in the demo scene: shelf to tote, tote to tote, bench to shelf.
@@ -65,6 +72,41 @@ def row(rs):
     return "| " + " | ".join(cells) + " |"
 
 
+# docs/demo.md scene 3, and the move CLAUDE.md and the first brief name (tote 1042 has one cell
+# left, so this gear is what makes scene 4b's "tote is full" true).
+NOISE_MOVES = [("gear", "orders/1043"), ("gear", "orders/1042")]
+
+
+def noise_report(moves, n, out, grip_extra=0.0, opts=None):
+    """n seeded runs per move. Returns True when all of them succeeded."""
+    all_ok = True
+    for obj, dst in moves:
+        print(f"\n{obj} -> {dst}: {n} runs, every object moved by up to "
+              f"{1000 * dm.NOISE_POS_M:.0f} mm and {dm.NOISE_YAW_DEG:.0f} deg (seed = run number)")
+        print("| seed | planner | physics | position error | tilt | slip/drop |")
+        print("| --- | --- | --- | --- | --- | --- |")
+        ok = 0
+        for seed in range(1, n + 1):
+            r = dm.run_move(obj, dst, grip_extra, out, f"__noise{seed}", opts, noise_seed=seed)
+            ph = r.get("physics")
+            ok += r["success"]
+            print(f"| {seed} | {ds._plan(r)} | {'yes' if r['success'] else 'NO'} | "
+                  + (f"{1000 * ph['pos_err_m']:.1f} mm | {ph['tilt_deg']:.1f} deg | "
+                     f"{ph['n_slip']}/{ph['n_drop']} |" if ph else "- | - | - |"), flush=True)
+        print(f"{ok}/{n} succeeded")
+        all_ok = all_ok and ok == n
+    return all_ok
+
+
+def script_report(name, runs, out):
+    rows = ds.run_script(ds.DEMO, runs=runs, out_dir=out)
+    print(ds.table(rows))
+    bad = [r["step"].id for r in rows if not r["verdict"].startswith(("PASS", "NOT"))]
+    print(f"\n{len(rows) - len(bad)}/{len(rows)} commands as the script promises"
+          + (f"; not: {', '.join(bad)}" if bad else ""))
+    return not bad
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--runs", type=int, default=3)
@@ -72,14 +114,23 @@ def main(argv=None):
     ap.add_argument("--only", default=None, help="run only moves of this object")
     ap.add_argument("--grip-extra", type=float, default=0.0,
                     help="experiment: command the closed gripper this much tighter (m)")
+    ap.add_argument("--script", choices=["demo"], help="rehearse the docs/demo.md script")
+    ap.add_argument("--noise", type=int, metavar="N", help="N seeded noise runs of the move")
+    ap.add_argument("--move", nargs=2, action="append", metavar=("OBJ", "DST"),
+                    help="the move for --noise (default: the demo move, both totes)")
     ap.add_argument("--opt", action="append", default=[], metavar="NAME=VALUE",
                     help="experiment: set a MuJoCo option (e.g. cone=1) on the plant's model")
     a = ap.parse_args(argv)
     opts = {k: (int(v) if v.lstrip("-").isdigit() else float(v))
             for k, v in (kv.split("=", 1) for kv in a.opt)}
     out = Path(a.out) if a.out else Path(tempfile.mkdtemp(prefix="wfs_dry_"))
-    moves = [m for m in MOVES if a.only in (None, m[0])]
     print(f"results in {out}")
+    if a.script:
+        return 0 if script_report(a.script, a.runs, out) else 1
+    if a.noise:
+        moves = [tuple(m) for m in a.move] if a.move else NOISE_MOVES
+        return 0 if noise_report(moves, a.noise, out, a.grip_extra, opts) else 1
+    moves = [m for m in MOVES if a.only in (None, m[0])]
     print("| move | planner | success in physics | final position error | tilt | max joint "
           "tracking error | simulated duration | slip/drop events | 3 runs |")
     print("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")

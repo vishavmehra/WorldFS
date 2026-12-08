@@ -164,13 +164,29 @@ def native():
     lib.segments_plan_move.argtypes = [POINTER(MoveReq), c_void_p, POINTER(Sample), c_int,
                                        POINTER(MovePlan)]
     lib.dry_judge.restype = c_int
-    lib.dry_judge.argtypes = [POINTER(Scene), c_uint32, c_uint32, c_uint64, POINTER(c_double),
-                              POINTER(c_double), ctypes.c_char_p, ctypes.c_size_t,
-                              ctypes.c_char_p, ctypes.c_size_t]
+    lib.dry_judge.argtypes = [POINTER(Scene), c_uint32, c_uint32, c_uint64, c_uint32, c_uint32,
+                              POINTER(c_uint32), c_uint32, POINTER(c_double), POINTER(c_double),
+                              ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t]
+    lib.dry_rules_load.restype = c_int
+    lib.dry_rules_load.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+    lib.dry_errno.restype = c_int
+    lib.dry_errno.argtypes = [ctypes.c_char_p]
     lib.dry_diagnose.restype = c_int
     lib.dry_diagnose.argtypes = [POINTER(MoveReq), c_void_p, POINTER(Attempt)]
     lib.dry_clearances.restype = None
     lib.dry_clearances.argtypes = [POINTER(c_double), c_void_p, POINTER(Pose), c_void_p, c_int,
                                    c_int, POINTER(c_double), POINTER(c_int), POINTER(c_double)]
     lib.now_ms_addr = ctypes.cast(lib.dry_now_ms, c_void_p).value
+    rules = (ROOT / "data" / "rules.demo").read_bytes()    # the demo's site rules, always on
+    bad = lib.dry_rules_load(rules, len(rules))
+    if bad:
+        raise RuntimeError(f"data/rules.demo: the referee's parser refuses line {bad}")
     return lib
+
+
+def errno_of(name):
+    """The value of an errno name in the C headers the referee was built with."""
+    value = native().dry_errno(name.encode())
+    if value < 0:
+        raise KeyError(name)
+    return value

@@ -6,6 +6,7 @@
  * sizes of the C structs (so the Python mirrors can be checked) and two diagnostics that say
  * where a plan stopped.
  */
+#include <errno.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -75,11 +76,57 @@ size_t dry_size_of(const char *name) {
     return 0;
 }
 
+/* The demo's three user groups, as numbers (docs/demo.md 1.3). The rules file names groups; the
+ * request carries numbers; this table is the stand-in for /etc/group. */
+#define DRY_GID_MOVER      1000u
+#define DRY_GID_SUPERVISOR 2000u
+#define DRY_GID_OPERATOR   3000u
+
+static wfs_rules_t g_rules;
+static int g_rules_loaded;
+
+static int dry_gid_is_named(void *ctx, uint32_t gid, const char *name) {
+    (void)ctx;
+    return (gid == DRY_GID_MOVER && strcmp(name, "mover") == 0) ||
+           (gid == DRY_GID_SUPERVISOR && strcmp(name, "supervisor") == 0) ||
+           (gid == DRY_GID_OPERATOR && strcmp(name, "operator") == 0);
+}
+
+/* Parses the site rules (the text of data/rules.demo). Returns 0, or the 1-based line of the
+ * first bad line (-1 when the whole text is at fault). */
+int dry_rules_load(const char *text, size_t len) {
+    wfs_rules_error_t err = {0, 0};
+    if (rules_parse(text, len, &g_rules, &err) != 0) {
+        g_rules_loaded = 0;
+        return err.line != 0 ? (int)err.line : -1;
+    }
+    g_rules_loaded = 1;
+    return 0;
+}
+
+/* errno value of a name, as the C headers the referee was built with define it; -1 unknown. */
+int dry_errno(const char *name) {
+    static const struct { const char *name; int value; } T[] = {
+        {"EPERM", EPERM}, {"ENOENT", ENOENT}, {"EACCES", EACCES}, {"EBUSY", EBUSY},
+        {"EFBIG", EFBIG}, {"ENOSPC", ENOSPC}, {"ESTALE", ESTALE}, {"EINVAL", EINVAL},
+        {"EROFS", EROFS}, {"ENOTEMPTY", ENOTEMPTY}, {"EIO", EIO}, {"EAGAIN", EAGAIN},
+        {"ENOTSUP", ENOTSUP}, {"EEXIST", EEXIST}, {"EMLINK", EMLINK},
+    };
+    for (size_t i = 0; i < sizeof T / sizeof T[0]; i++) {
+        if (strcmp(name, T[i].name) == 0) {
+            return T[i].value;
+        }
+    }
+    return -1;
+}
+
 /* The referee's verdict on moving object_id into dst_id, as the tree would ask for it: moves
- * are allowed (act = 1), no site rules, nobody holds a lock. placement gets the object's
- * resting pose as p[3], q[4]; *speed_frac the allowed fraction of normal speed. Returns the
- * errno (0 approved); check and why are filled for a refusal. */
+ * are allowed (act = 1), nobody holds a lock. The site rules are the ones loaded by
+ * dry_rules_load, or none. The caller is uid with gid and the group list. placement gets the
+ * object's resting pose as p[3], q[4]; *speed_frac the allowed fraction of normal speed.
+ * Returns the errno (0 approved); check and why are filled for a refusal. */
 int dry_judge(const wfs_scene_t *scene, uint32_t object_id, uint32_t dst_id, uint64_t now_ns,
+              uint32_t uid, uint32_t gid, const uint32_t *groups, uint32_t ngroups,
               double placement[7], double *speed_frac, char *check, size_t check_len, char *why,
               size_t why_len) {
     static placement_grid_t grid;
@@ -89,8 +136,14 @@ int dry_judge(const wfs_scene_t *scene, uint32_t object_id, uint32_t dst_id, uin
     wfs_hdr_init(&rq.msg.hdr, WFS_MSG_JUDGE_REQ, 1);
     rq.msg.object_id = object_id;
     rq.msg.dst_id = dst_id;
+    rq.msg.uid = uid;
+    rq.msg.gid = gid;
+    for (uint32_t i = 0; i < ngroups && i < WFS_IPC_MAX_GROUPS; i++) {
+        rq.msg.groups[rq.msg.ngroups++] = groups[i];
+    }
     rq.world.act = 1;
-    int err = referee_judge(scene, &rq, now_ns, NULL, &grid, &v);
+    rq.gid_is_named = dry_gid_is_named;
+    int err = referee_judge(scene, &rq, now_ns, g_rules_loaded ? &g_rules : NULL, &grid, &v);
     memcpy(placement, v.placement.p, 3 * sizeof(double));
     memcpy(placement + 3, v.placement.q, 4 * sizeof(double));
     *speed_frac = v.speed_frac;
