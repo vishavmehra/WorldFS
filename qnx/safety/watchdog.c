@@ -1,0 +1,39 @@
+/* qnx/safety/watchdog.c -- heartbeat supervision (pure, PROTECTED). See watchdog.h. */
+#include "watchdog.h"
+
+#include <string.h>
+
+/* With 0 the watchdog would be expired before it is armed, and with a zero period the divide
+ * below would fault: both are build errors, not run-time surprises. */
+_Static_assert(WFS_SAFE_MISSED_HEARTBEATS >= 1, "the watchdog needs at least one missed period");
+_Static_assert(WFS_CTRL_HEARTBEAT_TICKS >= 1 && WFS_CTRL_PERIOD_US >= 1,
+               "heartbeat period is zero");
+
+void watchdog_init(watchdog_t *w) {
+    memset(w, 0, sizeof *w);
+    w->period_ns = (uint64_t)WFS_CTRL_HEARTBEAT_TICKS * WFS_CTRL_PERIOD_US * 1000ULL;
+}
+
+void watchdog_heartbeat(watchdog_t *w, uint32_t tick, uint64_t now_ns) {
+    if (w->armed && tick == w->last_tick) {
+        return;
+    }
+    w->armed = 1;
+    w->last_tick = tick;
+    w->last_ns = now_ns;
+}
+
+uint32_t watchdog_missed(const watchdog_t *w, uint64_t now_ns) {
+    if (!w->armed || now_ns <= w->last_ns) {
+        return 0;
+    }
+    if (w->period_ns == 0) {
+        return UINT32_MAX;
+    }
+    uint64_t n = (now_ns - w->last_ns) / w->period_ns;
+    return n > UINT32_MAX ? UINT32_MAX : (uint32_t)n;
+}
+
+int watchdog_expired(const watchdog_t *w, uint64_t now_ns) {
+    return watchdog_missed(w, now_ns) >= WFS_SAFE_MISSED_HEARTBEATS;
+}
