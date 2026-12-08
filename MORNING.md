@@ -1,10 +1,11 @@
 # MORNING: WorldFS overnight build, 2026-12-08 to 09
 
-Status: night chain landed; tag night1-cp3 pushed with main. Opus completes this file at the end.
+Status: 2026-12-09 01:52 IST. Main 2ee5d66. Lanes L1 to L19 running. Cloud mirror, real-camera segment and UI gate are in progress. Opus completes this file at the end.
 
 ## VERIFIED tonight
-- Host-test on main (`results/host/`): c5298da 69 passed, 0 failed; py-test 115 passed. Earlier checkpoints: 0f8c7ff 53, d14b70c 67, b8d3b00 56, a239261 55 (py 73), eca5859 67 (py 115).
+- Host-test on main (`results/host/`): c5298da 69 passed, 0 failed; py-test 115 passed. Not re-recorded for the merges since. py-test was red from 4d46d80 (BUG-024); the fix is merged (871197f) but no green run is recorded yet.
 - Machine facts (measured): Ubuntu-24.04 installed in WSL2, 1.3 GB used; /dev/kvm present after the kvm_intel module loaded (CPU i7-10875H, vmx); `.wslconfig` memory=10GB.
+- Live calls on 2026-12-09: Gemini direct HTTP 200 (about 10 s for one frame, measured once); Firebase AI Logic HTTP 401 (App Check); Claude model confirmed. See D-102.
 
 ## WRITTEN BUT NOT VERIFIED
 - All of `qnx/` compiles on the host only. No QNX build (no `qcc`, SDP 8.0 not installed). L11 scripts have never run. Glue is on draft/qnx-unverified (L8).
@@ -15,28 +16,29 @@ Status: night chain landed; tag night1-cp3 pushed with main. Opus completes this
 - `data/cache`: stub answers, invented colour words and confidences (`"stub": true`). Replace with recorded real answers (`"stub": false`).
 
 ## SKIPPED or BLOCKED
-- QNX build and QEMU run: no SDP 8.0 yet (user step). Blender MCP: Blender was not running with its MCP add-on (port 9876); scripted assets used instead.
+- QNX build and QEMU run: no SDP 8.0 yet (user step). No cloud resource exists yet: L18 waits for Opus to approve its resource list.
 
 ## DECISIONS made on your behalf
-D-32 to D-100, see docs/decisions.md
+D-32 to D-108, see docs/decisions.md. New today: cloud mirror (D-101), Gemini direct (D-102), keys by reference (D-103), real camera (D-104), operator-only .class (D-105), UI gate (D-106).
 
 ## User to-do
-- (1) QNX non-commercial licence at qnx.com/getqnx, then QNX Software Center for Linux into Windows Downloads.
-- (2) Gemini key from Google AI Studio and the Claude key (or `ant auth login`), into `.env` as WFS_VLM_* and WFS_LLM_*.
-- (3) Answer the open question: real-camera segment, real arm, or neither.
+- (1) Sign in at the QNX download page and get the Linux QNX Software Center installer (into Windows Downloads).
+- (2) Create a non-root user in WSL Ubuntu-24.04. The default user is root.
+- (3) Rotate the service-account key and the Claude user token you pasted in chat.
+- The hosted dashboard waits for Opus to approve L18's resource list. Nothing for you to do.
 
 ## Decisions waiting for you
-- (a) Deny-rule bypass: config-thresholds says class rules skip labels below WFS_LABEL_CONF_MIN, so a low-confidence solvent escapes "deny move class=solvent". Recommend: fail closed.
-- (b) JPEG decode: decided D-86 (own decoder); say if you prefer QNX's image library.
+- (a) SEC-01 deny-rule bypass: a low-confidence solvent escapes "deny move class=solvent". Recommend: fail closed.
+- (b) constraints.md still says "No database" and "No framework or build step for the dashboard". D-101 (cloud mirror, Firebase SDK in the hosted page) needs your amendment.
 - (c) Status, events and timing formats differ between content.md and filesystem-spec 6.1 to 6.3.
 - (d) FS-6 allows 48 characters; the name buffer holds 47.
 - (e) content.md "gear-2" example (should be gear.2, D-73) and its EFBIG for graspable (D-74).
-- (f) Missing content.md sentences: "would tip", locked, vanished object, fragile support.
-- (g) Make the demo concrete. Options: a real-camera segment (laptop or phone camera, observe only: real objects get named and listed in /world), or the low-cost real-arm path (datasets.md 3, P1). Your choice.
-- (h) Install QNX SDP 8.0 (your step: licence). Opus then builds with qcc, verifies every VERIFY marker, and boots QEMU.
+- (f) Missing content.md sentences: "would tip", locked, vanished object, fragile support, and the desk refusal (D-104).
+- (g) Features C7 and AT-C7 (`echo cog > gear/.class`) must now run as operator (D-105).
 
 ## BUGS open
-- BUG-001 IK near-singular (mitigated, D-93; seed 83 case 930 at 4.5 mm). BUG-002 plant realtime stall, measured on Windows (S1, fix in progress). BUG-003 RRT budget: 11 µs per check on host, QNX open. BUG-004 fragile detour overflows the trajectory buffer (L2 working on via-point blending). BUG-005 ESTALE fallback values differ (S3).
+- BUG-001 IK near-singular (mitigated, D-93). BUG-002 plant realtime stall (S1, render now in its own process). BUG-003 RRT budget (host only). BUG-004 fragile detour overflows the trajectory buffer. BUG-005 ESTALE fallback values differ. BUG-024 py-test red (fix merged, unconfirmed).
+- BUG-006 to BUG-023: 18 security findings SEC-01 to SEC-18 from L13, each with an owner lane. An L6 commit cites SEC-29, so the L13 report may hold more than the 18 recorded here.
 
 ## VERIFY IN QNX 8.0 checklist
 - Every QNX call written in `qnx/`; `resmgr_attach` and rename handling (U-01, U-02); timer tick (U-05).
@@ -45,22 +47,19 @@ D-32 to D-100, see docs/decisions.md
 ## Lanes and tasks finished
 | lane | task | state |
 | --- | --- | --- |
-| L1 | Kinematics, IK; BUG-001 mitigated; dashboard merged b5290e3; gravity torque in progress | merged (b8d3b00); gravity in progress |
-| L2 | Planner: collision, RRT-Connect, quintic, grasp | merged (d14b70c, cp3) |
-| L3 | Perception and colour names | merged (d949f8e) |
-| L4 | Tracking, scene model, coprocessor protocol | merged (ab133c0, a239261, cp2) |
-| L5 | Referee: payload, rules, placement, stability, why | merged (0f8c7ff, cp2) |
-| L6 | Tree logic and eyes sanitising | merged (6440676) |
-| L7 | Host plant, demo scene, 50-scene set | merged (eca5859, cp3) |
+| L1 | Kinematics, IK, gravity torque, dashboard v1 | merged; ctrl and armdrv pure core next |
+| L2 | Planner: collision, RRT-Connect, quintic, grasp | merged (d14b70c); contact stages, flat grasp, via blending in review |
+| L3 | Perception, colour names, frame pipeline | merged (a104d27) |
+| L4 | Tracking, scene model, coprocessor protocol, held objects | merged (2ee5d66) |
+| L5 | Referee: payload, rules, placement, stability, why | merged (0f8c7ff); 200-move set and rule fixes in progress |
+| L6 | Tree logic and eyes sanitising | merged (6440676); EROFS views, SEC-03, safety core in progress |
+| L7 | Host plant, demo scene, render process | merged (871197f latest) |
 | L8 | Protected glue: ctrl, armdrv, safety, tree | draft, never merged |
-| L9 | Tools, build scripts, contracts, man pages (not timing tools) | merged (c5298da, cp3) |
-| L10 | Records | merged (through f5cd7c9 and later) |
-| L11 | Filesystem conformance scripts, NOT RUN until QNX | new |
-| L12 | Host chain test | new |
-| L13 | Read-only security review | new |
-| L14 | JPEG decoder and frame record | new |
-| L15 | Dashboard redesign (D-90) | new |
-| L16 | Photoreal scene assets (D-94) | new |
+| L9 | Tools, build scripts, contracts, man pages, WSL and QNX install helpers | merged through 4606138 |
+| L10 | Records | batch 4 here |
+| L11, L12, L13 | Filesystem scripts (NOT RUN), host chain tests, security review | running; L13 reported |
+| L14, L15, L16 | JPEG decoder and camera frames; dashboard remake (judge gate); dry move in physics | running |
+| L17, L18, L19 | Hosted coprocessor; cloud mirror (phase gate); real camera (observe only) | running |
 
 ## First five commands in the morning
 1. `git -C "D:/Development/AI ML/WorldFS" log --oneline -10`
@@ -68,11 +67,11 @@ D-32 to D-100, see docs/decisions.md
 3. `cat "D:/Development/AI ML/WorldFS/results/host/"*.txt`
 
 ## Doc nits
-- The duplicate D-31: the log has no D-31; both headings sit in the section 8 worked example.
-- datasets.md (arm licence BSD-3-Clause vs Apache-2.0, D-48); glossary 12 (D-55); technical-doc 6.4 (D-38); technical-doc 4.2 (D-36); trapezoid vs quintic (D-50).
+- datasets.md (arm licence BSD-3-Clause vs Apache-2.0, D-48); glossary 12 (D-55); technical-doc 4.2 (D-36); trapezoid vs quintic (D-50).
 - Doc updates waiting for you: `docs/prompts.md` section 7 for D-64; the demo-scene facts in D-66; the colour list and suffix in D-72 and D-73.
 
 ## Progress log
 - 2026-12-08 22:30 IST: Phase 0 done (62b6d19, e643432; tag phase0). Ten lanes dispatched.
 - 23:20 IST. main ab133c0, tag night1-cp1. Merged L6, L3, L4.
-- 23:50 IST. Merged L1 dashboard, L10, L3 colour+crop, then L5 (night1-cp2), L4 proto, L1 IK, L2 planner, L7 plant, L9 tools (night1-cp3). 16 lanes running. User saw the fake dashboard and wants a demo-grade, concrete look: L15 redesign, L16 photoreal assets. QNX account made; SDP install pending.
+- 23:50 IST. Merged L1 dashboard, L10, L3 colour+crop, then L5 (night1-cp2), L4 proto, L1 IK, L2 planner, L7 plant, L9 tools (night1-cp3). 16 lanes running. User saw the fake dashboard and wants a demo-grade look.
+- 2026-12-09 01:52 IST. Session crashed about 00:42 when VS Code closed; all lanes resumed (BUG-025). User directed: Firebase mirror, Gemini direct, Claude for text, real-camera segment (option A), dashboard gate of three judges at 8/10, Sonnet implements and Opus reviews. New lanes L17 hosted coprocessor, L18 cloud mirror, L19 camera. L13 reported 18 findings. Main now 2ee5d66.

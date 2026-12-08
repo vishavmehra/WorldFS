@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/handover.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Live. Last updated 2026-12-09 01:41 IST |
+| Status | Live. Last updated 2026-12-09 01:52 IST |
 | Owner / authority | Whoever ended the last session. **This file wins over any memory tool** |
 | Edit policy | Update at the end of every session. Facts only. "Written" is not "done" |
 | Related | `CLAUDE.md`, `roadmap.md`, `features.md`, `bugs.md`, `diff.md`, `models.md` |
@@ -56,7 +56,7 @@ If a memory tool (Mem0, mempalace, Cognee, Agent memory, Beads) disagrees with t
 | QNX SDP 8.0 installed | ⏳ | Not installed. User step: sign in at the QNX download page and get the Linux QNX Software Center installer (section 5, user to-do) |
 | QNX boots in QEMU on this laptop | ⏳ | Not tried. WSL2 Ubuntu-24.04 is installed and `/dev/kvm` was present after `kvm_intel` loaded (MORNING.md, measured). The WSL default user is root: a non-root user is still to be made |
 | MuJoCo installed on host | 🟡 | In the shared `.venv` (mujoco 4.1.0). The plant and its tests have run there on Windows |
-| Any code | 🟡 | Main 2ee5d66 as of 2026-12-09 01:55 IST. Last recorded results are for c5298da (`results/host/2026-12-09-0018-*`): host-test 69 passed, 0 failed; py-test 115 passed. Not re-recorded for the merges since. py-test was red from 4d46d80 (BUG-024); the fix 2d0dc52 is merged as 871197f, but no green run on main is recorded yet. Not built for QNX |
+| Any code | 🟡 | Main 2ee5d66 as of 2026-12-09 01:52 IST. Last recorded results are for c5298da (`results/host/2026-12-09-0018-*`): host-test 69 passed, 0 failed; py-test 115 passed. Not re-recorded for the merges since. py-test was red from 4d46d80 (BUG-024); the fix 2d0dc52 is merged as 871197f, but no green run on main is recorded yet. Not built for QNX |
 | Merged lanes | 🟡 | L1 (IK, BUG-001 mitigated; dashboard b5290e3; gravity torque a8ce72f), L2 (planner d14b70c), L3 (perception, colour, frame pipeline a104d27), L4 (tracking, coprocessor protocol, held-object tracking 2ee5d66), L5 (referee), L6 (tree, sanitising), L7 (plant, demo scene, render process 4d46d80), L9 (tools; deb0ca6), L10 (records, through batch 3). Glue L8 on draft/qnx-unverified. Lane status is in section 1.1 |
 | Open | 🟡 | Bugs BUG-001 (mitigated), 002 (plant stall, S1), 003, 004, 005, 024 (main py-test red; fix merged, unconfirmed), and the 18 security findings BUG-006 to BUG-023. Decisions D-32 to D-108; open questions in MORNING.md |
 | Any feature | ⏳ | 0 of 75 P0; 0 of 15 core |
@@ -69,7 +69,7 @@ If a memory tool (Mem0, mempalace, Cognee, Agent memory, Beads) disagrees with t
 
 Status icons: ✅ verified · 🟡 partial · ⏳ not started · ❌ broken · 🚫 cut.
 
-## 1.1 Lanes L1 to L19 (as of 2026-12-09 01:55 IST)
+## 1.1 Lanes L1 to L19 (as of 2026-12-09 01:52 IST)
 
 Each lane has a worktree under `D:/Development/AI ML/WorldFS-wt/` and its own branch. Opus merges; no lane pushes. Sonnet implements every lane started on or after 2026-12-09 (D-107).
 
