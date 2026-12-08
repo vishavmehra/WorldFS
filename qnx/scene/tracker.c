@@ -52,8 +52,9 @@ static double pair_cost(const wfs_track_t *t, const wfs_detection_t *d) {
     double dg = (double)t->color_rgb[1] - (double)d->color_rgb[1];
     double db = (double)t->color_rgb[2] - (double)d->color_rgb[2];
     double color_diff = sqrt(dr * dr + dg * dg + db * db) / (255.0 * sqrt(3.0));
-    return WFS_TRACK_W_DIST * dist + WFS_TRACK_W_SIZE * math3d_norm_v3(ds) +
-           WFS_TRACK_W_COLOR * color_diff;
+    double c = WFS_TRACK_W_DIST * dist + WFS_TRACK_W_SIZE * math3d_norm_v3(ds) +
+               WFS_TRACK_W_COLOR * color_diff;
+    return t->pinned && dist <= WFS_TRACK_PIN_GATE_M ? c * WFS_TRACK_PIN_PRIORITY : c;
 }
 
 /* Greedy assignment, lowest cost first. det_of[i] = matched detection or -1; taken[j] is set for
@@ -136,6 +137,7 @@ static void apply_detection(wfs_tracker_t *tr, wfs_track_t *t, const wfs_detecti
     }
     t->t_seen_ns = t_ns;
     t->hits++;
+    t->pinned = 0;   /* re-acquired: the pin has done its job */
     if (t->tentative) {
         confirm_if_ready(tr, t);
         return;
@@ -271,6 +273,11 @@ void tracker_update_frame(wfs_tracker_t *tr, const wfs_tracker_frame_t *f) {
     for (uint32_t j = 0; j < nd; j++) {
         taken[j] = !det_valid(&f->dets[j]);   /* an invalid blob neither matches nor spawns */
     }
+    for (int i = 0; i < WFS_MAX_OBJECTS; i++) {
+        if (tr->tracks[i].pinned && f->t_ns > tr->tracks[i].pin_until_ns) {
+            tr->tracks[i].pinned = 0;   /* the verification window is over: no more priority */
+        }
+    }
     assign_greedy(tr, f->dets, nd, det_of, taken);
 
     for (int i = 0; i < WFS_MAX_OBJECTS; i++) {
@@ -310,6 +317,7 @@ int tracker_set_held(wfs_tracker_t *tr, uint32_t id, int held) {
     }
     if (held && !t->held) {
         t->held = 1;
+        t->pinned = 0;
         t->held_init = 0;
         t->state = ST_HELD;
     } else if (!held && t->held) {
@@ -321,6 +329,51 @@ int tracker_set_held(wfs_tracker_t *tr, uint32_t id, int held) {
             t->var[k] = WFS_TRACK_R_POS;   /* the release pose is as good as one measurement */
         }
     }
+    return 0;
+}
+
+int tracker_attach(wfs_tracker_t *tr, uint32_t id, const wfs_pose_t *tool,
+                   const wfs_pose_t *object) {
+    wfs_track_t *t = find_confirmed(tr, id);
+    wfs_pose_t inv;
+
+    if (t == NULL || t->state == ST_LOST || tool == NULL || object == NULL) {
+        return -1;
+    }
+    t->pose = *object;
+    math3d_normalize_quat(t->pose.q);
+    math3d_invert_pose(tool, &inv);
+    math3d_compose_pose(&inv, &t->pose, &t->held_rel);   /* the same offset follow_tool keeps */
+    t->held = 1;
+    t->held_init = 1;
+    t->pinned = 0;
+    t->state = ST_HELD;
+    return 0;
+}
+
+int tracker_detach(wfs_tracker_t *tr, uint32_t id, const wfs_pose_t *expected_release,
+                   uint64_t now_ns) {
+    wfs_track_t *t = find_confirmed(tr, id);
+
+    if (t == NULL || !t->held) {
+        return -1;
+    }
+    if (expected_release != NULL) {
+        t->pose = *expected_release;
+        math3d_normalize_quat(t->pose.q);
+    }
+    t->held = 0;
+    t->held_init = 0;
+    t->just_released = 1;
+    t->state = ST_OCCLUDED;   /* put down, not yet seen: only a camera match makes it RESTING */
+    t->hits = 0;
+    t->t_moved_ns = now_ns;   /* the arm moved it until now */
+    math3d_copy_v3(t->pose.p, t->anchor);
+    for (int k = 0; k < 3; k++) {
+        t->var[k] = WFS_TRACK_R_POS;   /* the release pose is as good as one measurement */
+    }
+    t->pinned = 1;
+    t->pin_until_ns = now_ns + (uint64_t)WFS_VERIFY_TIMEOUT_MS * 1000000ULL;
     return 0;
 }
 

@@ -8,7 +8,7 @@
     "created": "2026-12-08",
     "command": "hand-written; make cache-labels replaces it with recorded answers",
     "commit": "n/a",
-    "note": "Keys are '<shape> <color>' from the LABEL request line, because a stub has no crop to hash. The colour words are the 11-word vocabulary (D-72: black white grey red orange yellow green blue purple pink brown), chosen by eye from each object's rgba in host/plant/scene.py. They are PLACEHOLDERS until an integration run shows which word the camera side gives each rendered object. conf values are invented placeholders. mass_kg comes from docs/assets.md where it gives one, else null."
+    "note": "Keys are '<shape> <color>' from the LABEL request line, because a stub has no crop to hash. The colour words are the 11-word vocabulary (D-72: black white grey red orange yellow green blue purple pink brown), the word color_name_rgb (qnx/eyes/color.c) gives each object's nominal rgba in host/plant/scene.py (pinned by tests/unit/test_color_demo_materials.c). They are PLACEHOLDERS until an integration run shows which word the camera side gives each rendered object, because light and shading move a colour. conf values are invented placeholders. mass_kg comes from docs/assets.md where it gives one, else null."
   },
   "entries": {
     "cylinder grey": {

@@ -6,32 +6,34 @@
  * GOLDEN_REQ_x to the real server and compares the reply with GOLDEN_REPLY_x, so both sides of
  * the wire are pinned to the same strings. Keep one #define per line, "\n" as the only escape.
  * Expected values below are written out by hand, not taken from the code under test. */
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../qnx/common/shm.h"
 #include "../../qnx/eyes/coproc_proto.h"
 #include "ut.h"
 
 #define GOLDEN_PING          "PING\n"
 #define GOLDEN_PONG          "PONG replay rp1=1,rp3=1,rp4=1\n"
-#define GOLDEN_REQ_GEAR      "LABEL 7 cylinder 0.030 0.030 0.020 grey 12\n"
+#define GOLDEN_REQ_GEAR      "LABEL 7 cylinder 0.060 0.060 0.020 grey 12\n"
 #define GOLDEN_REPLY_GEAR    "OK 7 gear 0.91 0 0.310\n"
 #define GOLDEN_REQ_BRACKET   "LABEL 9 box 0.040 0.060 0.050 grey 12\n"
 #define GOLDEN_REPLY_BRACKET "OK 9 bracket 0.88 0 -\n"
 #define GOLDEN_REQ_SENSOR    "LABEL 12 box 0.050 0.070 0.040 green 12\n"
 #define GOLDEN_REPLY_SENSOR  "OK 12 sensor-box 0.87 0 -\n"
-#define GOLDEN_REQ_OIL       "LABEL 13 cylinder 0.030 0.030 0.100 yellow 12\n"
+#define GOLDEN_REQ_OIL       "LABEL 13 cylinder 0.060 0.060 0.100 yellow 12\n"
 #define GOLDEN_REPLY_OIL     "OK 13 oil-bottle 0.86 0 -\n"
-#define GOLDEN_REQ_VIAL      "LABEL 8 cylinder 0.013 0.013 0.060 blue 12\n"
+#define GOLDEN_REQ_VIAL      "LABEL 8 cylinder 0.025 0.025 0.060 blue 12\n"
 #define GOLDEN_REPLY_VIAL    "OK 8 vial 0.84 1 0.018\n"
-#define GOLDEN_REQ_SOLVENT   "LABEL 14 cylinder 0.035 0.035 0.120 orange 12\n"
+#define GOLDEN_REQ_SOLVENT   "LABEL 14 cylinder 0.070 0.070 0.120 orange 12\n"
 #define GOLDEN_REPLY_SOLVENT "OK 14 solvent 0.89 0 0.480\n"
 #define GOLDEN_REQ_MOTOR     "LABEL 15 box 0.100 0.080 0.080 black 12\n"
 #define GOLDEN_REPLY_MOTOR   "OK 15 motor 0.90 0 3.100\n"
-#define GOLDEN_REQ_BEARING   "LABEL 16 sphere 0.017 0.017 0.017 grey 12\n"
+#define GOLDEN_REQ_BEARING   "LABEL 16 sphere 0.033 0.033 0.033 grey 12\n"
 #define GOLDEN_REPLY_BEARING "OK 16 ball-bearing 0.85 0 -\n"
-#define GOLDEN_REQ_APPLE     "LABEL 2 sphere 0.037 0.037 0.037 red 12\n"
+#define GOLDEN_REQ_APPLE     "LABEL 2 sphere 0.075 0.075 0.075 red 12\n"
 #define GOLDEN_REPLY_APPLE   "OK 2 apple 0.93 0 0.180\n"
 #define GOLDEN_REQ_TOTE      "LABEL 17 box 0.300 0.200 0.080 blue 12\n"
 #define GOLDEN_REPLY_TOTE    "OK 17 tote 0.90 0 -\n"
@@ -40,34 +42,36 @@
 #define GOLDEN_REQ_UNKNOWN   "FOO\n"
 #define GOLDEN_REPLY_UNKNOWN "ERR unknown request\n"
 
+/* shm[] is wfs_object_t.size as host/plant/scene.py shm_size() gives it (box w,d,h; cylinder
+ * r,r,h; sphere r,r,r); sz[] is what the LABEL line carries: full bounding extents (D-88). */
 typedef struct {
     const char *req, *cls, *color, *reply, *label;
-    uint32_t id;
-    double sz[3], conf, mass;     /* mass < 0: the reply says "-" */
+    uint32_t id, shape;
+    double shm[3], sz[3], conf, mass;     /* mass < 0: the reply says "-" */
     int fragile;
 } golden_t;
 
 static const golden_t G[] = {
-    { GOLDEN_REQ_GEAR, "cylinder", "grey", GOLDEN_REPLY_GEAR, "gear", 7,
-      {0.030, 0.030, 0.020}, 0.91, 0.31, 0 },
-    { GOLDEN_REQ_BRACKET, "box", "grey", GOLDEN_REPLY_BRACKET, "bracket", 9,
-      {0.04, 0.06, 0.05}, 0.88, -1, 0 },
-    { GOLDEN_REQ_SENSOR, "box", "green", GOLDEN_REPLY_SENSOR, "sensor-box", 12,
-      {0.05, 0.07, 0.04}, 0.87, -1, 0 },
-    { GOLDEN_REQ_OIL, "cylinder", "yellow", GOLDEN_REPLY_OIL, "oil-bottle", 13,
-      {0.030, 0.030, 0.100}, 0.86, -1, 0 },
-    { GOLDEN_REQ_VIAL, "cylinder", "blue", GOLDEN_REPLY_VIAL, "vial", 8,
-      {0.0125, 0.0125, 0.060}, 0.84, 0.018, 1 },
+    { GOLDEN_REQ_GEAR, "cylinder", "grey", GOLDEN_REPLY_GEAR, "gear", 7, SHAPE_CYLINDER,
+      {0.030, 0.030, 0.020}, {0.060, 0.060, 0.020}, 0.91, 0.31, 0 },
+    { GOLDEN_REQ_BRACKET, "box", "grey", GOLDEN_REPLY_BRACKET, "bracket", 9, SHAPE_BOX,
+      {0.04, 0.06, 0.05}, {0.04, 0.06, 0.05}, 0.88, -1, 0 },
+    { GOLDEN_REQ_SENSOR, "box", "green", GOLDEN_REPLY_SENSOR, "sensor-box", 12, SHAPE_BOX,
+      {0.05, 0.07, 0.04}, {0.05, 0.07, 0.04}, 0.87, -1, 0 },
+    { GOLDEN_REQ_OIL, "cylinder", "yellow", GOLDEN_REPLY_OIL, "oil-bottle", 13, SHAPE_CYLINDER,
+      {0.030, 0.030, 0.100}, {0.060, 0.060, 0.100}, 0.86, -1, 0 },
+    { GOLDEN_REQ_VIAL, "cylinder", "blue", GOLDEN_REPLY_VIAL, "vial", 8, SHAPE_CYLINDER,
+      {0.0125, 0.0125, 0.060}, {0.025, 0.025, 0.060}, 0.84, 0.018, 1 },
     { GOLDEN_REQ_SOLVENT, "cylinder", "orange", GOLDEN_REPLY_SOLVENT, "solvent", 14,
-      {0.035, 0.035, 0.120}, 0.89, 0.48, 0 },
-    { GOLDEN_REQ_MOTOR, "box", "black", GOLDEN_REPLY_MOTOR, "motor", 15,
-      {0.10, 0.08, 0.08}, 0.90, 3.1, 0 },
+      SHAPE_CYLINDER, {0.035, 0.035, 0.120}, {0.070, 0.070, 0.120}, 0.89, 0.48, 0 },
+    { GOLDEN_REQ_MOTOR, "box", "black", GOLDEN_REPLY_MOTOR, "motor", 15, SHAPE_BOX,
+      {0.10, 0.08, 0.08}, {0.10, 0.08, 0.08}, 0.90, 3.1, 0 },
     { GOLDEN_REQ_BEARING, "sphere", "grey", GOLDEN_REPLY_BEARING, "ball-bearing", 16,
-      {0.0165, 0.0165, 0.0165}, 0.85, -1, 0 },
-    { GOLDEN_REQ_APPLE, "sphere", "red", GOLDEN_REPLY_APPLE, "apple", 2,
-      {0.0375, 0.0375, 0.0375}, 0.93, 0.18, 0 },
-    { GOLDEN_REQ_TOTE, "box", "blue", GOLDEN_REPLY_TOTE, "tote", 17,
-      {0.30, 0.20, 0.08}, 0.90, -1, 0 },
+      SHAPE_SPHERE, {0.0165, 0.0165, 0.0165}, {0.033, 0.033, 0.033}, 0.85, -1, 0 },
+    { GOLDEN_REQ_APPLE, "sphere", "red", GOLDEN_REPLY_APPLE, "apple", 2, SHAPE_SPHERE,
+      {0.0375, 0.0375, 0.0375}, {0.075, 0.075, 0.075}, 0.93, 0.18, 0 },
+    { GOLDEN_REQ_TOTE, "box", "blue", GOLDEN_REPLY_TOTE, "tote", 17, SHAPE_BOX,
+      {0.30, 0.20, 0.08}, {0.30, 0.20, 0.08}, 0.90, -1, 0 },
 };
 #define N_G ((int)(sizeof G / sizeof G[0]))
 
@@ -110,6 +114,75 @@ static void test_format_label_golden(void) {
         CHECK_EQ_INT(n, (int)strlen(G[i].req));
         CHECK_STR_EQ(b, G[i].req);
     }
+}
+
+/* shm convention in, wire line out: the whole path the glue takes, against the golden bytes. */
+static void test_sizes_from_shape_to_the_wire(void) {
+    char b[256];
+    double ext[3];
+    for (int i = 0; i < N_G; i++) {
+        CHECK_EQ_INT(coproc_sizes_from_shape(G[i].shape, G[i].shm, ext), 0);
+        for (int k = 0; k < 3; k++) {
+            CHECK_NEAR(ext[k], G[i].sz[k], 1e-12);
+        }
+        int n = coproc_format_label(b, sizeof b, G[i].id, G[i].cls, ext, G[i].color, 12);
+        CHECK_EQ_INT(n, (int)strlen(G[i].req));
+        CHECK_STR_EQ(b, G[i].req);
+    }
+}
+
+static void test_sizes_from_shape_rules(void) {
+    double out[3];
+    const double r[3] = {0.02, 0.02, 0.05};
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_BOX, r, out), 0);        /* box: unchanged */
+    CHECK_NEAR(out[0], 0.02, 1e-15);
+    CHECK_NEAR(out[1], 0.02, 1e-15);
+    CHECK_NEAR(out[2], 0.05, 1e-15);
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_CYLINDER, r, out), 0);   /* 2r, 2r, h */
+    CHECK_NEAR(out[0], 0.04, 1e-15);
+    CHECK_NEAR(out[1], 0.04, 1e-15);
+    CHECK_NEAR(out[2], 0.05, 1e-15);
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_SPHERE, r, out), 0);     /* 2r on every axis */
+    CHECK_NEAR(out[0], 0.04, 1e-15);
+    CHECK_NEAR(out[1], 0.04, 1e-15);
+    CHECK_NEAR(out[2], 0.10, 1e-15);
+    double same[3] = {0.0375, 0.0375, 0.0375};                         /* out aliases size */
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_SPHERE, same, same), 0);
+    CHECK_NEAR(same[0], 0.075, 1e-15);
+    CHECK_NEAR(same[2], 0.075, 1e-15);
+    double cyl[3] = {0.03, 0.03, 0.02};
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_CYLINDER, cyl, cyl), 0);
+    CHECK_NEAR(cyl[0], 0.06, 1e-15);
+    CHECK_NEAR(cyl[1], 0.06, 1e-15);
+    CHECK_NEAR(cyl[2], 0.02, 1e-15);
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_BOX, (const double[3]){0, 0, 0}, out), 0);
+    CHECK_NEAR(out[2], 0.0, 0.0);                                       /* zero is allowed */
+}
+
+static void test_sizes_from_shape_refusals(void) {
+    double out[3] = {7, 7, 7};
+    const double ok[3] = {0.02, 0.02, 0.05};
+    const double neg[3] = {0.02, -0.01, 0.05};
+    const double nan3[3] = {0.02, 0.02, NAN};
+    const double inf3[3] = {INFINITY, 0.02, 0.05};
+    const double *bad[] = { neg, nan3, inf3 };
+    for (int i = 0; i < 3; i++) {
+        for (uint32_t shape = SHAPE_BOX; shape <= SHAPE_SPHERE; shape++) {
+            out[0] = out[1] = out[2] = 7;
+            CHECK_EQ_INT(coproc_sizes_from_shape(shape, bad[i], out), -1);
+            CHECK(out[0] == 0.0 && out[1] == 0.0 && out[2] == 0.0);    /* never half-written */
+        }
+    }
+    out[0] = out[1] = out[2] = 7;
+    CHECK_EQ_INT(coproc_sizes_from_shape(3, ok, out), -1);             /* just past the enum */
+    CHECK(out[0] == 0.0 && out[1] == 0.0 && out[2] == 0.0);
+    CHECK_EQ_INT(coproc_sizes_from_shape(0xFFFFFFFFu, ok, out), -1);
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_BOX, NULL, out), -1);
+    CHECK(out[0] == 0.0 && out[1] == 0.0 && out[2] == 0.0);
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_BOX, ok, NULL), -1);    /* no crash */
+    double alias[3] = {0.02, NAN, 0.05};                              /* refused in place too */
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_BOX, alias, alias), -1);
+    CHECK(alias[0] == 0.0 && alias[1] == 0.0 && alias[2] == 0.0);
 }
 
 static void test_format_label_refusals(void) {
@@ -319,6 +392,9 @@ static void test_pong(void) {
 int main(void) {
     test_format_ping();
     test_format_label_golden();
+    test_sizes_from_shape_to_the_wire();
+    test_sizes_from_shape_rules();
+    test_sizes_from_shape_refusals();
     test_format_label_refusals();
     test_parse_golden_replies();
     test_parse_none_err_pong();

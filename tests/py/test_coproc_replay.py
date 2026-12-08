@@ -211,6 +211,36 @@ def test_wire_lines_match_the_c_test(cli):
     assert set(cached("labels.json")) <= keys
 
 
+# ---- The colour words the stub keys rest on --------------------------------------------------
+
+COLOR_TEST = ROOT / "tests" / "unit" / "test_color_demo_materials.c"
+KEY_RE = re.compile(r'^#define\s+DEMO_KEY_(\w+)\s+"([a-z]+ [a-z]+)"\s*$', re.M)
+ROW_RE = re.compile(r'^\s*\{"([^"]+)",\s*\{([\d.]+), ([\d.]+), ([\d.]+)\}, "([a-z]+)"\}', re.M)
+KEY_LABEL = {"GEAR": "gear", "BRACKET": "bracket", "SENSOR": "sensor-box", "OIL": "oil-bottle",
+             "VIAL": "vial", "SOLVENT": "solvent", "MOTOR": "motor", "BEARING": "ball-bearing",
+             "APPLE": "apple", "TOTE": "tote"}
+
+
+def test_label_keys_are_the_words_color_name_rgb_gives_the_demo_materials():
+    """tests/unit/test_color_demo_materials.c runs each scene.py material through the real
+    color_name_rgb and holds the stub keys; the cache must carry exactly those keys, each
+    answering with its class, and the rgba values in the C test must still be the scene's."""
+    text = COLOR_TEST.read_text(encoding="utf-8")
+    keys = {m.group(1): m.group(2) for m in KEY_RE.finditer(text)}
+    assert set(keys) == set(KEY_LABEL)
+    labels = cached("labels.json")
+    assert set(labels) == set(keys.values())              # unique keys, none left over
+    assert len(set(keys.values())) == len(keys)
+    for name, key in keys.items():
+        assert labels[key]["label"] == KEY_LABEL[name], key
+    rows = ROW_RE.findall(text)
+    assert len(rows) >= 14
+    scene_text = ((ROOT / "host" / "plant" / "scene.py").read_text(encoding="utf-8")
+                  + (ROOT / "tests" / "scenes" / "demo.yaml").read_text(encoding="utf-8"))
+    for what, r, g, b, _word in rows:
+        assert f"{r}, {g}, {b}, 1" in scene_text, f"{what}: rgba {r} {g} {b} is not in the scene"
+
+
 # ---- Bad input: an error line, and the server keeps answering -----------------------------
 
 @pytest.mark.parametrize("bad, expect", [
