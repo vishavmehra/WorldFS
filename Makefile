@@ -105,6 +105,28 @@ test: all
 
 versions:
 	@mkdir -p results
-	tools/versions.sh | tee results/versions.txt
+	PYTHON="$(PYTHON)" sh tools/versions.sh | tee results/versions.txt
+
+# Host-side assets. `models` fetches the arm model only if it is missing (no key needed).
+models:
+	sh tools/fetch_models.sh
+
+# Scene set for the vision tests (testing.md 6). Needs the host Python.
+scenes:
+	@if [ ! -f tests/gen_scenes.py ]; then echo "scenes: NOT RUN: tests/gen_scenes.py missing"; exit 1; fi
+	"$(PYTHON)" tests/gen_scenes.py --seed 20261208
 
 .PHONY: all image demo test versions host-test test-host py-test clean
+.PHONY: models scenes
+
+# Host-mode results: unit.txt and summary.md in results/ (see tools/run_tests.sh --host).
+results-host:
+	PYTHON="$(PYTHON)" sh tools/run_tests.sh --host --out results
+
+.PHONY: results-host
+
+# Host-side demo (coprocessor, dashboard, plant on loopback). Stop with: sh tools/demo_host.sh stop
+demo-host:
+	PYTHON="$(PYTHON)" sh tools/demo_host.sh start
+
+.PHONY: demo-host
