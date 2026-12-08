@@ -383,11 +383,32 @@ static int table_index(const char *group) {
     return -1;
 }
 
+/* tests/scenes/demo.yaml: "tote 1042 starts nearly full: one more gear fits, a second does not".
+ * The one test here that changes the scene between two judgements. It also pins the container
+ * geometry the dry run assumes (opening = size - 2 x the 10 mm wall, depth = height - floor). */
+static void test_tote_1042_takes_one_more_gear(void) {
+    const mv_entry_t plain = {.user = 2};            /* vishav, demo rules, nothing set up */
+    const mv_scene_t *demo = &MV_SCENES[0];
+    CHECK_STR_EQ(demo->name, "demo");
+    build_scene(demo);
+    apply_setup(&plain);
+    g_rq.msg.dst_id = place_id_of("orders/1042");
+    g_rq.msg.object_id = obj_named("gear")->id;
+    CHECK_EQ_INT(referee_judge(&g_sc, &g_rq, NOW_NS, &g_rules, &g_grid, &g_v), 0);
+    wfs_object_t *g = obj_named("gear");              /* the first gear goes in where it was told */
+    g->parent_id = g_rq.msg.dst_id;
+    memcpy(g->pose.p, g_v.placement.p, sizeof g->pose.p);
+    g_rq.msg.object_id = obj_named("gear.2")->id;
+    CHECK_EQ_INT(referee_judge(&g_sc, &g_rq, NOW_NS, &g_rules, &g_grid, &g_v), ENOSPC);
+    CHECK_STR_EQ(g_v.check, "capacity");
+}
+
 int main(void) {
     int in_group[N_TABLE] = {0}, pass_group[N_TABLE] = {0};
     int judged = 0, judged_ok = 0, deferred = 0, deferred_ok = 0, tree_only = 0;
     int succeed = 0, succeed_ok = 0, referred = 0, placed_n = 0, placed_in = 0;
     CHECK_EQ_INT(N_ENTRIES, 200);
+    test_tote_1042_takes_one_more_gear();
     for (int i = 0; i < N_ENTRIES; i++) {
         const mv_entry_t *e = &MV_ENTRIES[i];
         const mv_scene_t *sc = NULL;
