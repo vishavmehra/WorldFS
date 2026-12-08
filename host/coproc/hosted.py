@@ -85,9 +85,9 @@ MAX_REASON_CHARS = 100
 MAX_SENTENCE = 300
 MAX_LISTING = 1 << 16
 MAX_MASS_KG = 1000.0
-MODEL_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
-KEY_RE = re.compile(r"^[\x21-\x7e]{8,512}$")
-TOKEN_RE = re.compile(r"^[A-Za-z0-9._~+/=-]{8,4096}$")
+MODEL_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}\Z")
+KEY_RE = re.compile(r"^[\x21-\x7e]{8,512}\Z")
+TOKEN_RE = re.compile(r"^[A-Za-z0-9._~+/=-]{8,4096}\Z")
 DECLINED = "the model declined this request"
 
 

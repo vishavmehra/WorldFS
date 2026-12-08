@@ -34,10 +34,10 @@ MAX_LINE = 1024              # bytes in a request line, newline included
 MAX_PAYLOAD = 1 << 20        # bytes after a LABEL or ASK line
 IDLE_S = 120                 # a silent connection is closed
 SHAPES = {"box", "cylinder", "sphere", "other"}
-INT_RE = re.compile(r"^[0-9]{1,9}$")
-COLOR_RE = re.compile(r"^[A-Za-z0-9_,#.-]{1,24}$")
-USER_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
-GROUPS_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}(,[a-z][a-z0-9_-]{0,31}){0,15}$")
+INT_RE = re.compile(r"^[0-9]{1,9}\Z")
+COLOR_RE = re.compile(r"^[A-Za-z0-9_,#.-]{1,24}\Z")
+USER_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}\Z")
+GROUPS_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}(,[a-z][a-z0-9_-]{0,31}){0,15}\Z")
 
 
 def versions_token():
