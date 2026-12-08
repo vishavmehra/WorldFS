@@ -247,7 +247,7 @@ Note: standard `rm` refuses directories without `-r`. Because objects are direct
 
 | File | Format | Example | Writable | Notes |
 | --- | --- | --- | --- | --- |
-| `.class` | `<class>` | `gear` | Yes (owner or `operator`) | Sanitised on write |
+| `.class` | `<class>` | `gear` | Yes (`operator` only; D-105) | Sanitised on write. Referee rules decide on it, so an owner may not change it (SEC-03) |
 | `.pose` | `x=<m> y=<m> z=<m> roll=<deg> pitch=<deg> yaw=<deg>` | `x=0.412 y=-0.087 z=0.031 roll=0 pitch=0 yaw=37` | No | Base frame; 3 decimals for metres, integers for degrees |
 | `.size` | `w=<m> d=<m> h=<m>` | `w=0.060 d=0.060 h=0.015` | No | Fitted primitive |
 | `.shape` | `box` / `cylinder` / `sphere` | `cylinder` | No | |
@@ -256,12 +256,14 @@ Note: standard `rm` refuses directories without `-r`. Because objects are direct
 | `.confidence` | `<0..1>` | `0.93` | No | Label confidence |
 | `.seen` | `<seconds>` | `0.4` | No | Since last confirmation |
 | `.state` | `resting` / `held` / `moving` / `occluded` | `resting` | No | |
-| `.fragile` | `0` / `1` | `0` | Yes | |
+| `.fragile` | `0` / `1` | `0` | Yes (`operator` only; D-105) | The referee reads it, so an owner may not change it (SEC-03) |
 | `.history` | One line per past move, newest last | `2026-12-14T10:22:31Z shelf/upper -> orders/1043 uid=1001` | No | Multi-line; the one exception to 5.1 |
 | `.image.jpg` | JPEG bytes | — | No | Binary; the other exception |
 | `.picklist` (order totes only) | One class per line | `gear` | Yes (`operator`, `supervisor`) | Multi-line |
 | `.status` (order totes only) | `open` / `complete` / `short` | `open` | No | Computed on read |
 | `.min` (bins only) | `<count>` | `2` | Yes | Low-stock threshold |
+
+Amendment (D-105, security finding SEC-03): `.class` and `.fragile` are writable by `operator` only. The referee's rules and checks decide on them, so an owner who could write them could relabel an object past a deny rule. A caller who is not in `operator` is refused like any other write the caller may not make (FS-76, `EACCES`). The `.mass` rule is unchanged.
 
 ## 5.3 Streaming reads
 
