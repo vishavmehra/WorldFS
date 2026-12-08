@@ -273,6 +273,10 @@ One row per merged change. Haiku writes it; the facts come from the end-of-task 
 | 2026-12-08 | L7 plant task 1 | `host/plant/` | — | Sonnet | Opus | not merged | Opus reviewed; waiting for merge |
 | 2026-12-08 | L9 tools | `tests/timing_summary.py`, `tools/run_tests.sh` | — | Haiku | Opus | not merged | Opus reviewed; waiting for merge |
 | 2026-12-08 | L10 records | `docs/decisions.md`, `docs/bugs.md`, `docs/models.md`, `docs/handover.md`, `docs/diff.md`, `MORNING.md`, `results/host/` | — | Haiku | Opus | pending merge | Records only. Opus reviewed |
+| 2026-12-08 | L6 tree logic, eyes sanitising | `qnx/tree/`, `qnx/eyes/sanitize.c` | — | Sonnet | Opus | merged 6440676 | Merged to main; Opus reviewed |
+| 2026-12-08 | L3 perception | `qnx/eyes/` | — | Sonnet | Opus | merged a935ef1 | Merged to main; Opus reviewed |
+| 2026-12-08 | L4 tracking, relations, scene model, version gate | `qnx/scene/`, `host/coproc/` | — | Sonnet | Opus | merged ab133c0 | Merged to main; Opus reviewed |
+| 2026-12-08 | L1 dashboard | `host/dashboard/` | — | Sonnet | Opus | not recorded | Opus reviewed; merge commit not recorded in the brief |
 
 Template:
 
