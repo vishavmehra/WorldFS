@@ -32,6 +32,8 @@
 #define WFS_PLANE_REFINE_PASSES  3     /* CONFIG-REQUEST: move to config.h */
 #define WFS_FIT_RIM_BINS         72    /* CONFIG-REQUEST: move to config.h */
 #define WFS_FIT_YAW_STEP_DEG     1.0   /* CONFIG-REQUEST: move to config.h */
+#define WFS_PLANE_CELL_M         0.05  /* CONFIG-REQUEST: move to config.h */
+#define WFS_PLANE_FILL           0.8   /* CONFIG-REQUEST: move to config.h */
 
 #define WFS_GEOM_PI 3.14159265358979323846   /* c11 has no M_PI */
 
@@ -99,8 +101,10 @@ size_t armmask_remove_points(wfs_pt_t *pts, size_t n, const wfs_capsule_t *caps,
 /* ---- plane.c ------------------------------------------------------------------------------ */
 
 /* RANSAC for up to min(max_planes, WFS_PLANE_MAX) support planes. A plane needs
- * WFS_PLANE_MIN_PTS inliers, a normal within WFS_PLANE_NORMAL_DEG of +Z, and a horizontal
- * extent over WFS_OBJ_MAX_M (otherwise it is the top of an object, not a support). Each plane
+ * WFS_PLANE_MIN_PTS inliers, a normal within WFS_PLANE_NORMAL_DEG of +Z, and a solid area
+ * wider than any object (a window of cells, WFS_PLANE_FILL covered, a little wider than
+ * WFS_OBJ_MAX_M: about 35 cm). Otherwise it is the top of one or more objects, not a support,
+ * and its points stay in the cloud. Each plane
  * is refined by least squares on its inliers; its inliers are then removed from pts in place
  * and *n is updated. seed makes the run repeatable. Returns the number of planes found. */
 int plane_find_supports(wfs_pt_t *pts, size_t *n, uint64_t seed,

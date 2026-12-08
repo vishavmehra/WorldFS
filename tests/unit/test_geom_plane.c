@@ -108,10 +108,17 @@ static void test_size_limits(void) {
     CHECK_EQ_INT(plane_find_supports(g_pts, &n, 5, pl, WFS_PLANE_MAX), 0);
     CHECK_EQ_INT(n, before);
 
-    /* The same density over 30 cm is a support. */
+    /* 30 cm is wider than any object but still under the 35 cm window a support must fill. */
     n = 0;
     add_patch(&n, 0.0, 0.30, 0.0, 0.30, 0.004, 0.2, 0, 0, 0);
     CHECK(n > WFS_PLANE_MIN_PTS);
+    before = n;
+    CHECK_EQ_INT(plane_find_supports(g_pts, &n, 5, pl, WFS_PLANE_MAX), 0);
+    CHECK_EQ_INT(n, before);
+
+    /* 40 cm of the same density is a support: everything in it is removed. */
+    n = 0;
+    add_patch(&n, 0.0, 0.40, 0.0, 0.40, 0.004, 0.2, 0, 0, 0);
     CHECK_EQ_INT(plane_find_supports(g_pts, &n, 5, pl, WFS_PLANE_MAX), 1);
     CHECK_EQ_INT(n, 0);
 
@@ -119,6 +126,24 @@ static void test_size_limits(void) {
     CHECK_EQ_INT(plane_find_supports(g_pts, &n, 5, pl, WFS_PLANE_MAX), 0);   /* empty cloud */
     CHECK_EQ_INT(plane_find_supports(NULL, &n, 5, pl, WFS_PLANE_MAX), 0);
     CHECK_EQ_INT(plane_find_supports(g_pts, &n, 5, pl, 0), 0);
+}
+
+/* Three 15 cm box tops at one height, a metre apart, are one plane to RANSAC and have more
+ * than WFS_PLANE_MIN_PTS points between them. They are not a support: only the bench goes. */
+static void test_tops_at_one_height(void) {
+    size_t n = 0;
+    add_patch(&n, 0.0, 0.9, -0.3, 0.3, 0.004, 0.0, 0, 0, 0.0005);             /* the bench */
+    size_t bench = n;
+    for (int k = 0; k < 3; k++) {
+        double x = 0.05 + 0.30 * k;
+        add_patch(&n, x, x + 0.15, -0.075, 0.075, 0.003, 0.15, 0, 0, 0.0005);
+    }
+    size_t tops = n - bench;
+    CHECK(tops > WFS_PLANE_MIN_PTS);
+    wfs_plane_t pl[WFS_PLANE_MAX];
+    CHECK_EQ_INT(plane_find_supports(g_pts, &n, 11, pl, WFS_PLANE_MAX), 1);
+    CHECK_NEAR(pl[0].d, 0.0, 0.001);
+    CHECK_EQ_INT(n, tops);                             /* every top is still in the cloud */
 }
 
 static void test_two_planes_and_limit(void) {
@@ -166,6 +191,7 @@ int main(void) {
     test_table_with_noise();
     test_tilt_limit();
     test_size_limits();
+    test_tops_at_one_height();
     test_two_planes_and_limit();
     test_repeatable();
     return UT_DONE();

@@ -1,10 +1,16 @@
 /* qnx/eyes/plane.c -- RANSAC support planes (pure). technical-doc 5.2.
  *
- * Why only near-horizontal planes: we want supports for objects, not object faces. Why an
- * extent test: the top of a 15 cm box has thousands of points and is also flat and level, so
- * point count alone would remove the box from the cloud. A support is wider than any object
- * (WFS_OBJ_MAX_M); a plane that is not is left in place as an object top. */
+ * Why only near-horizontal planes: we want supports for objects, not object faces.
+ *
+ * Why an area test: the top of a 15 cm box has thousands of points and is also flat and level,
+ * so a point count alone would remove the box from the cloud. Worse, three boxes of the same
+ * height have tops in one plane, and together they pass any test on extent or count. A support
+ * is a surface that is solid over an area wider than any object: some window of WFS_PLANE_FILL
+ * of the plane's grid cells, wider than WFS_OBJ_MAX_M, is mostly covered. Object tops, alone
+ * or in a row, never fill such a window; a bench or a shelf board does. */
 #include "geom.h"
+
+#define GRID_N 64          /* coarse grid over the inliers: 64 cells of WFS_PLANE_CELL_M */
 
 /* SplitMix64: tiny, good enough for picking indices, and the same on every machine. */
 static uint64_t rng_next(uint64_t *s) {
@@ -101,23 +107,43 @@ static int refit_plane(const wfs_pt_t *pts, size_t n, wfs_plane_t *pl) {
     return 0;
 }
 
-/* Inlier count and the larger horizontal span of the inliers. */
-static size_t inlier_extent(const wfs_pt_t *pts, size_t n, const wfs_plane_t *pl, double *span) {
-    size_t cnt = 0;
-    double lo[2] = { 1e30, 1e30 }, hi[2] = { -1e30, -1e30 };
+/* True if the inliers fill some window of cells wider than any object. About 12 KB of stack. */
+static int has_support_area(const wfs_pt_t *pts, size_t n, const wfs_plane_t *pl) {
+    uint8_t occ[GRID_N][GRID_N] = { { 0 } };
+    uint16_t sum[GRID_N + 1][GRID_N + 1];
+    double x0 = 1e30, y0 = 1e30;
+    for (size_t i = 0; i < n; i++) {
+        if (fabs(plane_get_height(pl, &pts[i])) <= WFS_PLANE_TOL_M) {
+            x0 = pts[i].x < x0 ? pts[i].x : x0;
+            y0 = pts[i].y < y0 ? pts[i].y : y0;
+        }
+    }
     for (size_t i = 0; i < n; i++) {
         if (fabs(plane_get_height(pl, &pts[i])) > WFS_PLANE_TOL_M) {
             continue;
         }
-        cnt++;
-        lo[0] = pts[i].x < lo[0] ? pts[i].x : lo[0];
-        hi[0] = pts[i].x > hi[0] ? pts[i].x : hi[0];
-        lo[1] = pts[i].y < lo[1] ? pts[i].y : lo[1];
-        hi[1] = pts[i].y > hi[1] ? pts[i].y : hi[1];
+        int cx = (int)floor((pts[i].x - x0) / WFS_PLANE_CELL_M);
+        int cy = (int)floor((pts[i].y - y0) / WFS_PLANE_CELL_M);
+        if (cx < GRID_N && cy < GRID_N) {               /* beyond 3.2 m is ignored */
+            occ[cy][cx] = 1;
+        }
     }
-    double sx = hi[0] - lo[0], sy = hi[1] - lo[1];
-    *span = cnt ? (sx > sy ? sx : sy) : 0.0;
-    return cnt;
+    for (int j = 0; j <= GRID_N; j++) {                  /* integral image of the cells */
+        for (int i = 0; i <= GRID_N; i++) {
+            sum[j][i] = (j == 0 || i == 0) ? 0 : (uint16_t)(occ[j - 1][i - 1] +
+                        sum[j - 1][i] + sum[j][i - 1] - sum[j - 1][i - 1]);
+        }
+    }
+    int win = (int)ceil(WFS_OBJ_MAX_M / WFS_PLANE_CELL_M) + 2;   /* an object touches fewer */
+    for (int j = 0; j + win <= GRID_N; j++) {
+        for (int i = 0; i + win <= GRID_N; i++) {
+            int filled = sum[j + win][i + win] - sum[j][i + win] - sum[j + win][i] + sum[j][i];
+            if (filled >= WFS_PLANE_FILL * win * win) {
+                return 1;
+            }
+        }
+    }
+    return 0;
 }
 
 static size_t remove_inliers(wfs_pt_t *pts, size_t n, const wfs_plane_t *pl) {
@@ -151,10 +177,10 @@ int plane_find_supports(wfs_pt_t *pts, size_t *n, uint64_t seed,
                 break;
             }
         }
-        double span;
-        pl.inliers = (uint32_t)inlier_extent(pts, *n, &pl, &span);
+        pl.inliers = (uint32_t)count_inliers(pts, *n, &pl);
         /* The best plane left is not a support: nothing better exists, so stop. */
-        if (pl.inliers < WFS_PLANE_MIN_PTS || pl.n[2] < cos_max || !(span > WFS_OBJ_MAX_M)) {
+        if (pl.inliers < WFS_PLANE_MIN_PTS || pl.n[2] < cos_max ||
+            !has_support_area(pts, *n, &pl)) {
             break;
         }
         planes[found++] = pl;
