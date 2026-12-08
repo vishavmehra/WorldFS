@@ -95,6 +95,12 @@
                                          * surface points about the fitted plane. 1 mm of depth
                                          * noise gives 1.1 mm; a window of object tops does not */
 #endif
+#ifndef WFS_KNOWN_SAMPLE_PTS
+#define WFS_KNOWN_SAMPLE_PTS     65536 /* CONFIG-REQUEST: a place's plane is fitted to about this
+                                        * many points of the frame (every n-th, evenly), so the
+                                        * cost does not grow with the image; the removal of
+                                        * what stands on the fixtures looks at every point */
+#endif
 #ifndef WFS_KNOWN_CELL_M
 #define WFS_KNOWN_CELL_M         0.01  /* CONFIG-REQUEST: cell of the area count */
 #endif

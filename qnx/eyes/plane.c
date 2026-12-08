@@ -126,15 +126,17 @@ static int ransac_best(const wfs_pt_t *pts, size_t n, uint64_t *rng, wfs_plane_t
     return best_cnt > 0 ? 0 : -1;
 }
 
-/* Least-squares refit of z = a x + b y + c on the current inliers (those inside `only`, when it
- * is given), closed form on centred sums. Vertical distance stands in for perpendicular
- * distance: the normal is within 10 degrees of up, so the two differ by under 2 percent. */
-static int refit_plane(const wfs_pt_t *pts, size_t n, wfs_plane_t *pl, const rect_t *only) {
+/* Least-squares refit of z = a x + b y + c on the current inliers among every step-th point
+ * (those inside `only`, when it is given), closed form on centred sums. Vertical distance stands
+ * in for perpendicular distance: the normal is within 10 degrees of up, so the two differ by
+ * under 2 percent. */
+static int refit_plane(const wfs_pt_t *pts, size_t n, size_t step, wfs_plane_t *pl,
+                       const rect_t *only) {
     const double r[3] = { pl->d * pl->n[0], pl->d * pl->n[1], pl->d * pl->n[2] };
     double m = 0, sx = 0, sy = 0, sz = 0, sxx = 0, sxy = 0, syy = 0, sxz = 0, syz = 0;
-    for (size_t i = 0; i < n; i++) {
-        if (fabs(plane_get_height(pl, &pts[i])) > WFS_PLANE_TOL_M ||
-            (only != NULL && !in_rect(only, 0.0, &pts[i]))) {
+    for (size_t i = 0; i < n; i += step) {
+        if ((only != NULL && !in_rect(only, 0.0, &pts[i])) ||
+            fabs(plane_get_height(pl, &pts[i])) > WFS_PLANE_TOL_M) {
             continue;
         }
         double x = pts[i].x - r[0], y = pts[i].y - r[1], z = pts[i].z - r[2];
@@ -228,7 +230,7 @@ int plane_find_supports(wfs_pt_t *pts, size_t *n, uint64_t seed,
             break;
         }
         for (int pass = 0; pass < WFS_PLANE_REFINE_PASSES; pass++) {
-            if (refit_plane(pts, *n, &pl, NULL) != 0) {
+            if (refit_plane(pts, *n, 1, &pl, NULL) != 0) {
                 break;
             }
         }
@@ -295,8 +297,26 @@ static int make_fixture(const wfs_place_t *p, fixture_t *f) {
     return 0;
 }
 
-/* Fits the surface of f to the points, and keeps it in f when it passes the checks. */
-static void measure_fixture(const wfs_pt_t *pts, size_t n, fixture_t *f) {
+/* A stride through the points that samples about WFS_KNOWN_SAMPLE_PTS of them, evenly: it shares
+ * no factor with the image width, or every row would give the same columns. */
+static size_t sample_step(size_t n) {
+    size_t s = n / WFS_KNOWN_SAMPLE_PTS + 1;
+    for (;;) {
+        size_t a = s, b = WFS_CAM_W;
+        while (b != 0) {
+            const size_t t = a % b;
+            a = b;
+            b = t;
+        }
+        if (a == 1) {
+            return s;
+        }
+        s++;
+    }
+}
+
+/* Fits the surface of f to every step-th point, and keeps it in f when it passes the checks. */
+static void measure_fixture(const wfs_pt_t *pts, size_t n, size_t step, fixture_t *f) {
     const rect_t *core = &f->core;
     if (!(core->hx > 0.0 && core->hy > 0.0)) {
         return;
@@ -305,7 +325,7 @@ static void measure_fixture(const wfs_pt_t *pts, size_t n, fixture_t *f) {
     int nb = (int)(2.0 * WFS_KNOWN_Z_WIN_M / KNOWN_BIN_M) + 1;
     nb = nb > KNOWN_BINS ? KNOWN_BINS : nb;
     const double z_lo = f->z0 - WFS_KNOWN_Z_WIN_M;
-    for (size_t i = 0; i < n; i++) {                 /* the fullest height in the window */
+    for (size_t i = 0; i < n; i += step) {            /* the fullest height in the window */
         const double b = ((double)pts[i].z - z_lo) * (1.0 / KNOWN_BIN_M);
         if (b >= 0.0 && b < (double)nb && in_rect(core, 0.0, &pts[i])) {
             hist[(int)b]++;
@@ -322,7 +342,7 @@ static void measure_fixture(const wfs_pt_t *pts, size_t n, fixture_t *f) {
                        { f->face.cx - f->face.hx, f->face.cy - f->face.hy },
                        { f->face.cx + f->face.hx, f->face.cy + f->face.hy } };
     for (int pass = 0; pass < WFS_PLANE_REFINE_PASSES; pass++) {
-        if (refit_plane(pts, n, &pl, core) != 0) {
+        if (refit_plane(pts, n, step, &pl, core) != 0) {
             return;
         }
     }
@@ -331,9 +351,9 @@ static void measure_fixture(const wfs_pt_t *pts, size_t n, fixture_t *f) {
     size_t cnt = 0;
     int cells = 0;
     double ss = 0.0;
-    for (size_t i = 0; i < n; i++) {
+    for (size_t i = 0; i < n; i += step) {
         const double h = plane_get_height(&pl, &pts[i]);
-        if (fabs(h) > WFS_PLANE_TOL_M || !in_rect(core, 0.0, &pts[i])) {
+        if (!in_rect(core, 0.0, &pts[i]) || fabs(h) > WFS_PLANE_TOL_M) {
             continue;
         }
         cnt++;
@@ -352,7 +372,7 @@ static void measure_fixture(const wfs_pt_t *pts, size_t n, fixture_t *f) {
         fabs(zc - f->z0) > WFS_KNOWN_Z_WIN_M) {
         return;
     }
-    pl.inliers = (uint32_t)cnt;
+    pl.inliers = (uint32_t)(cnt * step);               /* of all the points, estimated */
     f->pl = pl;
     f->found = 1;
 }
@@ -380,10 +400,11 @@ static int fixture_claims(const fixture_t *f, const wfs_pt_t *p) {
 static int known_supports(wfs_pt_t *pts, size_t *n, const wfs_place_t *places, uint32_t n_places,
                           wfs_plane_t *planes, int max_planes) {
     fixture_t fx[WFS_MAX_PLACES];
+    const size_t step = sample_step(*n);
     int nf = 0;
     for (uint32_t k = 0; k < n_places && nf < WFS_MAX_PLACES; k++) {
         if (make_fixture(&places[k], &fx[nf]) == 0) {
-            measure_fixture(pts, *n, &fx[nf]);        /* all before any removal: no order effect */
+            measure_fixture(pts, *n, step, &fx[nf]);        /* all before any removal: no order effect */
             nf++;
         }
     }

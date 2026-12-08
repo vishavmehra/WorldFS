@@ -12,6 +12,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "../../qnx/eyes/frame.h"
 #include "../../qnx/eyes/geom.h"
@@ -349,6 +350,29 @@ static void test_frame_with_places(void) {
         }
         CHECK_EQ_INT(hit, 1);
     }
+    /* cost of the table, host CPU time only (a proxy, not a QNX number): the chain with and
+     * without it, median of 7 */
+    double ms[2][7];
+    for (int with = 0; with < 2; with++) {
+        in.places = with ? w.places : NULL;
+        in.n_places = with ? w.nplaces : 0;
+        for (int rep = 0; rep < 7; rep++) {
+            const clock_t t0 = clock();
+            CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_fout), WFS_FRAME_OK);
+            ms[with][rep] = 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC;
+        }
+        for (int a = 0; a < 7; a++) {
+            for (int b = a + 1; b < 7; b++) {
+                if (ms[with][b] < ms[with][a]) {
+                    const double t = ms[with][a];
+                    ms[with][a] = ms[with][b];
+                    ms[with][b] = t;
+                }
+            }
+        }
+    }
+    printf("frame_find_objects, demo bench, host CPU median of 7: %.1f ms without the table, "
+           "%.1f ms with it\n", ms[0][3], ms[1][3]);
 }
 
 /* A bench object next to a tote: the tote floor is 1 cm over the bench, which a cluster's lowest
