@@ -702,6 +702,182 @@ Why:       One convention, shared by both lanes, so neither converts twice.
 Consequences: The conversion lives in the plant; a wrong conversion shows up as mirrored or flipped depth.
 Revisit if: A camera frame shows a flip or mirror in the dashboard.
 
+
+## D-57 — GitHub remote is private; only the orchestrator pushes
+Date:      2026-12-08
+Status:    accepted
+Area:      process
+Context:   A private repository, vishavmehra/WorldFS, was created at the user's request on 2026-12-08 at 22:35 IST.
+Options:   Not recorded in the brief.
+Decision:  Only the orchestrator (Opus) pushes, and only `main` and checkpoint tags, after each merge. Lane and draft branches stay local. No force push. Making the repository public is the user's decision.
+Why:       Lane and draft branches are not reviewed work, so they should not reach a remote. A single pusher keeps `main` the one published history.
+Consequences: Lane branches exist only on this machine. A lost checkout loses them unless a checkpoint tag exists.
+Revisit if: The user asks for public visibility, or lanes need a shared remote.
+
+## D-58 — Tracker association is greedy nearest-neighbour inside the gate
+Date:      2026-12-08
+Status:    accepted
+Area:      perception
+Context:   Lane's choice (L4 report). technical-doc 5.5 mentions the Hungarian method.
+Options:   A. Hungarian assignment, as 5.5 mentions. B. Greedy nearest-neighbour inside the gate, with the cost weights in config.h.
+Decision:  B. File: qnx/scene/tracker.c.
+Why:       Greedy association is simpler and cheap per frame, and the scene has few objects.
+Consequences: Two objects that cross can swap identities. The doc's Hungarian reference is not implemented.
+Revisit if: Identity swaps show up in the scene set.
+
+## D-59 — Mass prior is shape volume times class density times fill factor
+Date:      2026-12-08
+Status:    accepted
+Area:      perception
+Context:   Lane's choice (L4 report). Mass is needed before a weighing sensor exists.
+Options:   Not recorded in the brief.
+Decision:  mass = shape volume × class density × fill factor (qnx/scene/mass.c). An unknown class uses density 1000 kg/m³, fill 0.50 and fragile=1. These are CONFIG-REQUESTs pending config.h.
+Why:       A prior from shape and class gives a usable mass for the referee without any measurement.
+Consequences: Mass is an estimate. The referee's weight limits inherit the estimate's error.
+Revisit if: A real weighing sensor or measured class data replaces the prior.
+
+## D-60 — Scene-model names are placeholders until the name table is wired in
+Date:      2026-12-08
+Status:    accepted
+Area:      scope
+Context:   Lane's choice (L4 report). The name table in qnx/tree/names.c is not yet connected to the scene.
+Options:   Not recorded in the brief.
+Decision:  qnx/scene/scene_model.c names objects "obj<id>". This is a PLACEHOLDER until the wfs-scene glue wires in the name table.
+Why:       A stable placeholder lets the scene run before the name table is connected.
+Consequences: Users see "obj<id>" names in the tree until the glue lands.
+Revisit if: The name table is wired in, which replaces this placeholder.
+
+## D-61 — Tool point is the fingertip midpoint, 0.219258 m from link 7
+Date:      2026-12-08
+Status:    accepted
+Area:      motion
+Context:   Lane's choice (L1 report). The gripper needs one point for planning.
+Options:   Not recorded in the brief.
+Decision:  The tool point is the midpoint between the fingertips, 0.219258 m from link 7. Hand frame: z is the approach direction out of the gripper, y is the jaw closing axis. Hand mass and centre of mass are generated into qnx/plan/arm_model.gen.h.
+Why:       One point at the jaw midpoint makes grasp poses easy to state.
+Consequences: Any grasp offset is measured from this point. Changing the gripper model changes the constant.
+Revisit if: The gripper hardware or model changes.
+
+## D-62 — IK is damped least squares with restarts
+Date:      2026-12-08
+Status:    accepted
+Area:      motion
+Context:   Lane's choice (L1 report).
+Options:   Not recorded in the brief.
+Decision:  Damped least squares. Task damping falls with the error, from WFS_IK_LAMBDA down to WFS_IK_DAMP_MIN. A null-space pull goes toward mid-range. Steps are clipped to WFS_IK_STEP_MAX_RAD. Up to WFS_IK_RESTARTS = 32 deterministic restarts: the seed, then mid-range, then fixed pseudo-random configurations. The three constants are CONFIG-REQUESTs.
+Why:       Damping keeps steps stable near singular poses, and fixed restarts keep results repeatable.
+Consequences: Some near-singular targets still miss (see bugs.md, IK near-singular misses). Restarts add worst-case time.
+Revisit if: The planning budget cannot absorb the worst-case restarts.
+
+## D-63 — Collision model uses fat capsules and a golden-section distance search
+Date:      2026-12-08
+Status:    accepted
+Area:      motion
+Context:   Lane's choice (L2 report). The planner needs fast collision checks on the host and on the target.
+Options:   Not recorded in the brief.
+Decision:  The arm is modelled as capsules, "fat" capsules that include the margin. Capsule-to-box distance uses a golden-section search. Self-collision uses an allowed-pair matrix (in progress). Constants WFS_RRT_MAX_NODES 4000, WFS_RRT_MAX_PATH 512, WFS_TRAJ_GRIP_DWELL_MS 400 and WFS_GRASP_TILT_MAX_RAD 0.2 are CONFIG-REQUESTs.
+Why:       Capsules are cheap to test, and margins built into the shape avoid a separate clearance pass.
+Consequences: Capsules are conservative, so some feasible paths may be refused. The RRT budget risk is in bugs.md.
+Revisit if: Measured check cost or refusal rate is too high.
+
+## D-64 — Coprocessor protocol additions for replay mode
+Date:      2026-12-08
+Status:    accepted
+Area:      AI
+Context:   Lane's choice (L4 report). The replay protocol of D-43 needed error replies and lookup rules.
+Options:   Not recorded in the brief.
+Decision:  The cache files carry "v":1 and "stub":true.
+ - A bad request gets the reply line "ERR <reason>". Reasons: unknown request, malformed request, line too long, payload too large. It never echoes client text.
+ - PONG token format: "PONG <mode> rp1=1,rp3=1,rp4=1".
+ - LABEL lookup: sha256 of the PNG bytes first, then the stub key "<class> <color>".
+ - ASK lookup: the last non-empty payload line, with "Request:" stripped, lower-cased and whitespace collapsed.
+ - Limits: idle timeout 120 s, line cap 1024 bytes, payload cap 1 MiB.
+Why:       Error replies that never echo client text avoid reflecting input back, and explicit lookup keys make replay deterministic.
+Consequences: prompts.md section 7 does not describe these yet. Updating that design doc is the user's decision; listed in MORNING.md.
+Revisit if: The user updates prompts.md, or the HTTP contract of D-43 is adopted.
+
+## D-65 — Plant steps once per 1 ms tick, with no substeps and no clock
+Date:      2026-12-08
+Status:    accepted
+Area:      motion
+Context:   Lane's choice (L7 report).
+Options:   Not recorded in the brief.
+Decision:  One mj_step per 1 ms tick: the model timestep is WFS_CTRL_PERIOD_US, with no substeps. Lock-step advances one tick per valid command and reads no clock. TORQUE mode zeroes the position actuators' gain and bias and writes qfrc_applied, clipped to the actuator force range. The gripper is driven through qfrc_applied. The plant has no randomness, so it takes no seed.
+Why:       One step per tick makes the plant deterministic and testable in lock-step.
+Consequences: Real-time pacing needs the separate renderer planned under the plant realtime stall (bugs.md).
+Revisit if: Physics needs substeps for stability at the chosen timestep.
+
+## D-66 — Demo-scene doc conflicts resolved for the plant
+Date:      2026-12-08
+Status:    accepted
+Area:      scope
+Context:   Lane's choice (L7 report). assets.md and demo.md disagree on several objects and the bench layout.
+Options:   Not recorded in the brief.
+Decision:
+ - Gear mass: 0.310 kg (assets.md) over demo.md's "near 140" g.
+ - Ball-bearing: a sphere of radius 16.5 mm (demo.md) over assets.md's cylinder.
+ - Bench: 0.8 m along x and 1.2 m along y, the reverse of the assets.md 13b sketch.
+ - Sizes for bracket, sensor-box and oil-bottle were chosen by L7.
+ - Class-table fill factors were tuned to plant masses as datasets.md says: gear 0.45 to 0.70, vial 0.20 to 0.24, solvent 0.85 to 1.00.
+Why:       The plant needs one consistent scene; the conflicts had to be settled to build it.
+Consequences: The user must confirm these, listed in MORNING.md. Docs stay inconsistent until then.
+Revisit if: The user rules differently on any line.
+
+## D-67 — Overhead camera with a fixed convention
+Date:      2026-12-08
+Status:    accepted
+Area:      perception
+Context:   Lane's choice (L7 report). The plant needs one camera model for the perception lanes.
+Options:   Not recorded in the brief.
+Decision:  Overhead at (0.32, 0, 1.1) m with fovy 45 degrees. Image up is world +x; image right is world -y. The principal point is ((W-1)/2, (H-1)/2). Depth outside 0.3 to 2.0 m is written as 0. Frame t_ns is simulated time since reset. World, bench and arm-base frames coincide.
+Why:       A fixed overhead view matches the scene layout, and a stated convention avoids a mirrored image (see D-56).
+Consequences: Depth beyond the range is zero, so callers must treat zero as no data.
+Revisit if: A real camera mount differs from this pose.
+
+## D-68 — Scene set has 50 scenes of 4 to 12 objects
+Date:      2026-12-08
+Status:    accepted
+Area:      scope
+Context:   The master prompt said 40 scenes. testing.md section 6 defines the metrics on the set.
+Options:   A. 40 scenes, as the master prompt says. B. 50 scenes, as testing.md section 6 defines.
+Decision:  B: 50 scenes with 4 to 12 objects each. tests/gen_scenes.py takes --count, default 50, and --seed, default 20261208.
+Why:       The metrics are defined on that set, so the doc wins.
+Consequences: The generator and the metrics must both use the 50-scene default.
+Revisit if: testing.md section 6 changes.
+
+## D-69 — Scene-block version gate with a retry interval
+Date:      2026-12-08
+Status:    accepted
+Area:      architecture
+Context:   Lane's choice (L4 plan, in progress). A reader must not copy a scene block of another layout (D-35, CLAUDE.md 4.5).
+Options:   Not recorded in the brief.
+Decision:  A reader checks the block's version before copying anything. It logs once per refusal episode, reports unhealthy, and retries every WFS_SCENE_RETRY_MS (1000, a CONFIG-REQUEST), per technical-doc 3.4. The protected contract test tests/contracts/c_version_reject.c covers it.
+Why:       Checking before copying prevents reading garbage after a layout change, and a fixed retry avoids log floods.
+Consequences: The scene reports unhealthy for up to one retry interval after a change.
+Revisit if: The contract test fails, or technical-doc 3.4 changes.
+
+## D-70 — Timing tools use stdlib percentiles and a stub runner
+Date:      2026-12-08
+Status:    accepted
+Area:      tooling
+Context:   Lane's choice (L9 report). No QEMU or QNX build exists yet.
+Options:   Not recorded in the brief.
+Decision:  tests/timing_summary.py uses stdlib nearest-rank percentiles. tools/run_tests.sh is a stub that exits 2 until QEMU and the QNX build exist.
+Why:       Nearest-rank needs no dependency, and a stub that fails loudly is safer than a silent pass.
+Consequences: The stub makes `make test` fail until the QNX side exists. That failure is expected tonight.
+Revisit if: QEMU and the QNX build are available.
+
+## D-71 — Merge order and checks for lanes
+Date:      2026-12-08
+Status:    accepted
+Area:      process
+Context:   Ten lanes must reach main without breaking it. Opus does the merges.
+Options:   Not recorded in the brief.
+Decision:  Lanes merge into main in the order L1, L6, L3, L4, L5, L2, L7, L9 with --no-ff, running host-test (and py-test once tests/py exists) after each merge. L8 (draft/qnx-unverified) is never merged tonight.
+Why:       A fixed order puts the lowest-dependency lanes first, and host-test after each merge catches breakage at the step that caused it.
+Consequences: A failing lane blocks the lanes after it. L8 stays on its branch until QNX is available.
+Revisit if: A lane fails its merge check and the order must change.
+
 ---
 
 # 8. Worked example: recording a decision well
