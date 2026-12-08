@@ -1171,6 +1171,66 @@ Why:       The licence must be accepted by the user; QEMU needs /dev/kvm for tim
 Consequences: No QNX build or QEMU run happens until the user installs SDP and Ubuntu is set up.
 Revisit if: The user installs QNX another way, or KVM becomes available in the current distro.
 
+
+## D-96 — Views fail with EROFS for every change
+Date:      2026-12-08
+Status:    accepted
+Area:      filesystem
+Context:   FS-89 says views are read-only, but the rows that cover changes inside them named EPERM or no error. A user removing an entry from a view sees `rm` print "Read-only file system" only if the errno is EROFS.
+Options:   A. Keep each fixed row as it was. B. Make every change inside a view fail with EROFS, and keep the fixed-directory rows for the view directory itself.
+Decision:  B. Inside a view (below /world/by-class/ or /world/by-color/), every change fails with EROFS: create, symlink, mkdir, rmdir, unlink, rename from or into, chmod, chown. link() keeps EMLINK everywhere (FS-65, FS-93). The view directory itself keeps the fixed-directory rows (rmdir EPERM, FS-29). Amended in FS-25, FS-29, FS-54, FS-62, FS-63 and FS-89.
+Why:       FS-89's "views are read-only" is the rule a user meets, and the errno should say so.
+Consequences: Section 8.1 is not changed; tests/contracts/c_errno_map.c is unaffected.
+Revisit if: A tool needs a different errno inside a view.
+
+## D-97 — A stop is never refused: estop write accepted when stale
+Date:      2026-12-08
+Status:    accepted
+Area:      safety
+Context:   FS-117 refuses all writes with ESTALE when the scene is stale. FS-81 says any write of 1 to estop is accepted.
+Options:   A. FS-117 wins: a stale scene refuses the stop. B. FS-81 wins: a write of 1 is accepted.
+Decision:  B. FS-117 is amended: "except a write of 1 to estop (FS-81)".
+Why:       A stop must never be refused, and a stale scene is the case where a stop matters most.
+Consequences: An estop write can succeed while every other write fails with ESTALE.
+Revisit if: A stop path is found that a stale scene can make unsafe.
+
+## D-98 — Hosted providers: Gemini for vision, Claude for language
+Date:      2026-12-08
+Status:    accepted
+Area:      AI
+Context:   The user has Google, Claude, Nebius and Firebase accounts, but no NVIDIA key. datasets.md 5.5 names Gemini as the common-sense fallback.
+Options:   A. NVIDIA for common sense, as earlier docs said. B. Gemini for vision and common sense, Claude for language.
+Decision:  B. Vision (LABEL naming plus physical common sense) is the Gemini API. Language (ASK) is the Claude Messages API, model claude-opus-5-5 with server-side refusal fallback. HTTP uses the standard library per DEP-13, so no new package. NVIDIA, Nebius and Firebase are not used. Lane L17 implements it.
+Why:       Accounts the user already holds, no new dependency, and a named fallback in datasets.md.
+Consequences: The NVIDIA rows in datasets.md and the setup list are marked not used. Keys go into .env as WFS_VLM_* and WFS_LLM_*; the user supplies them.
+Revisit if: The user provides an NVIDIA key or the Gemini fallback fails the demo.
+
+## D-99 — Control-file choices where the spec is silent (lane L6)
+Date:      2026-12-08
+Status:    accepted
+Area:      filesystem
+Context:   Lane L6 needed errno choices for control-file writes that the spec does not cover.
+Options:   Not recorded in the brief.
+Decision:
+ - EACCES for non-operator writes and for writes to read-only control files.
+ - EINVAL for malformed or oversize control writes, and for a NUL in rules.
+ - Empty rules mean zero rules. Trailing blanks are accepted. Absolute plan paths are accepted.
+ - Log read access is decided by the glue.
+Why:       Lane's choice (L6 report), made so each refusal has one errno and one meaning.
+Consequences: These choices are not in the spec until a later amendment; they are recorded here.
+Revisit if: The spec is amended to cover them.
+
+## D-100 — Pure cores of ctrl, armdrv and safety move to main
+Date:      2026-12-08
+Status:    accepted
+Area:      process
+Context:   Lane L1 (ctrl, armdrv) and lane L6 (safety) kept their pure logic on the draft branch.
+Options:   A. Keep everything on the draft branch until QNX exists. B. Move the pure cores to main now.
+Decision:  B. The pure cores move to main with host tests and Opus line review. Glue stays on draft/qnx-unverified.
+Why:       Pure logic runs on the host, so host tests can verify it now; glue needs QNX and stays unverified.
+Consequences: Main carries pure protected-module code before QNX verification; the glue remains draft.
+Revisit if: A pure core is found to depend on a QNX behaviour.
+
 ---
 
 # 8. Worked example: recording a decision well
