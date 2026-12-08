@@ -1,0 +1,268 @@
+/* qnx/plan/segments.c -- see segments.h. Pure C11, no allocation, no OS calls. */
+#include <math.h>
+#include <stddef.h>
+
+#include "segments.h"
+#include "ik.h"
+#include "kin.h"
+#include "math3d.h"
+#include "path.h"
+
+/* What the collision callback checks: boxes, and the object in the hand if any. */
+typedef struct {
+    const wfs_obb_t     *obs;
+    int                  n;
+    const wfs_capsule_t *held;
+} seg_world_t;
+
+static int seg_is_free(const double q[WFS_ARM_NJOINTS], void *ctx) {
+    const seg_world_t *w = ctx;
+    wfs_pose_t f[WFS_KIN_NFRAMES];
+    kin_compute_frames(q, f);
+    return collide_check_arm_held(f, w->held, w->obs, w->n, NULL) == 0;
+}
+
+/* The request's obstacles without box `ignore` (-1: all of them), copied to the scratch. */
+static void world_set(seg_world_t *w, const wfs_move_req_t *rq, wfs_seg_scratch_t *s,
+                      int ignore, const wfs_capsule_t *held) {
+    int n = 0;
+    for (int i = 0; i < rq->n_obstacles; i++) {
+        if (i != ignore) {
+            s->obs[n++] = rq->obstacles[i];
+        }
+    }
+    w->obs = s->obs;
+    w->n = n;
+    w->held = held;
+}
+
+static uint32_t mix32(uint32_t h) {
+    h ^= h >> 16;
+    h *= 0x85EBCA6Bu;
+    h ^= h >> 13;
+    h *= 0xC2B2AE35u;
+    h ^= h >> 16;
+    return h;
+}
+
+uint32_t segments_seed(uint32_t req_id, uint32_t object_id, uint32_t dest_id) {
+    uint32_t h = mix32(req_id + 0x9E3779B9u);
+    h = mix32(h ^ (object_id + 0x7F4A7C15u));
+    return mix32(h ^ (dest_id + 0x1B873593u));
+}
+
+static void pose_up(const wfs_pose_t *t, double dz, wfs_pose_t *o) {
+    *o = *t;
+    o->p[2] += dz;
+}
+
+/* IK of a stage pose. A `local` stage must stay near its seed: see WFS_SEG_LOCAL_MAX_RAD. */
+static int ik_stage(const wfs_pose_t *target, const double seed[WFS_ARM_NJOINTS],
+                    double q[WFS_ARM_NJOINTS], int local) {
+    if (ik_solve_pose(target, seed, q, NULL) != 0) {
+        return WFS_SEG_ERR_IK;
+    }
+    for (int j = 0; local && j < WFS_ARM_NJOINTS; j++) {
+        if (fabs(q[j] - seed[j]) > WFS_SEG_LOCAL_MAX_RAD) {
+            return WFS_SEG_ERR_IK;
+        }
+    }
+    return 0;
+}
+
+/* Appends waypoint q with gripper opening grip_m; returns the new count. */
+static int wp_add(wfs_traj_wp_t *wp, int n, const double q[WFS_ARM_NJOINTS], double grip_m) {
+    for (int j = 0; j < WFS_ARM_NJOINTS; j++) {
+        wp[n].q[j] = q[j];
+    }
+    wp[n].grip_m = grip_m;
+    return n + 1;
+}
+
+/* RRT from a to b in world w; on success appends the path (without its first vertex, which is
+ * a) to the waypoints and returns the new count, else a WFS_SEG_ERR_*. */
+static int wp_add_rrt(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, const seg_world_t *w,
+                      const double a[WFS_ARM_NJOINTS], const double b[WFS_ARM_NJOINTS],
+                      double grip_m, int n_wp) {
+    wfs_rrt_ctx_t rc = {
+        .is_free = seg_is_free, .free_ctx = (void *)w,
+        .now_ms = rq->now_ms, .clock_ctx = rq->clock_ctx,
+        .seed = segments_seed(rq->req_id, rq->obj->id, rq->dest_id),
+        .pool_start = s->pool_a, .pool_goal = s->pool_b,
+    };
+    int n = rrt_plan(&rc, a, b, s->path, WFS_RRT_MAX_PATH);
+    if (n < 2) {
+        if (n == WFS_RRT_ERR_ENDPOINT) {
+            return WFS_SEG_ERR_BLOCKED;
+        }
+        return n == WFS_RRT_ERR_ARGS ? WFS_SEG_ERR_ARGS : WFS_SEG_ERR_NO_PATH;
+    }
+    for (int i = 1; i < n; i++) {
+        n_wp = wp_add(s->wp, n_wp, s->path[i], grip_m);
+    }
+    return n_wp;
+}
+
+/* Ticks from waypoint 0 to waypoint k. */
+static int ticks_to(const wfs_traj_wp_t *wp, int k, double speed_frac) {
+    int total = 0;
+    for (int i = 0; i < k; i++) {
+        total += traj_segment_ticks(&wp[i], &wp[i + 1], speed_frac);
+    }
+    return total;
+}
+
+/* All poses of one grasp attempt. */
+typedef struct {
+    wfs_pose_t app, lift, place_app, place, retreat;
+    double q_app[WFS_ARM_NJOINTS], q_gr[WFS_ARM_NJOINTS], q_lift[WFS_ARM_NJOINTS];
+    double q_papp[WFS_ARM_NJOINTS], q_pl[WFS_ARM_NJOINTS], q_ret[WFS_ARM_NJOINTS];
+} seg_stages_t;
+
+/* The tool poses and their IK. The object is carried rigidly, so the tool pose that puts it at
+ * dest is dest * inverse(object pose in the tool frame at the grasp). */
+static int stages_solve(const wfs_move_req_t *rq, const wfs_grasp_t *g, seg_stages_t *st) {
+    wfs_pose_t inv_g, in_tool, inv_in;
+    math3d_invert_pose(&g->tool, &inv_g);
+    math3d_compose_pose(&inv_g, &rq->obj->pose, &in_tool);
+    math3d_invert_pose(&in_tool, &inv_in);
+    math3d_compose_pose(&rq->dest, &inv_in, &st->place);
+    pose_up(&g->tool, WFS_APPROACH_M, &st->app);
+    pose_up(&g->tool, WFS_TRANSIT_CLEAR_M, &st->lift);
+    pose_up(&st->place, WFS_TRANSIT_CLEAR_M, &st->place_app);
+    pose_up(&st->place, WFS_RETREAT_M, &st->retreat);
+    int e;
+    if ((e = ik_stage(&st->app, rq->q_start, st->q_app, 0)) != 0 ||
+        (e = ik_stage(&g->tool, st->q_app, st->q_gr, 1)) != 0 ||
+        (e = ik_stage(&st->lift, st->q_gr, st->q_lift, 1)) != 0 ||
+        (e = ik_stage(&st->place_app, st->q_lift, st->q_papp, 0)) != 0 ||
+        (e = ik_stage(&st->place, st->q_papp, st->q_pl, 1)) != 0 ||
+        (e = ik_stage(&st->retreat, st->q_pl, st->q_ret, 1)) != 0) {
+        return e;
+    }
+    return 0;
+}
+
+typedef struct {
+    int n_wp, n_transit, i_close, i_open;
+    wfs_pose_t tool_place;
+    int stage;                /* how far the attempt got, for picking the error to report */
+} seg_attempt_t;
+
+/* One grasp, start to retreat: the waypoints are left in s->wp. Returns 0 or a WFS_SEG_ERR_*. */
+static int attempt_grasp(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, const wfs_grasp_t *g,
+                         seg_attempt_t *at) {
+    seg_stages_t st;
+    wfs_capsule_t held;
+    seg_world_t w;
+    const double open_m = WFS_ARM_GRIP_MAX_M;
+    double close_m = fmax(g->width_m - WFS_SEG_GRIP_SQUEEZE_M, WFS_ARM_GRIP_MIN_M);
+    int n, e;
+
+    at->stage = 0;
+    if (collide_make_held_capsule(rq->obj, &g->tool, &held) != 0) {
+        return WFS_SEG_ERR_GRASP;
+    }
+    if ((e = stages_solve(rq, g, &st)) != 0) {
+        return e;
+    }
+    at->stage = 1;
+    world_set(&w, rq, s, -1, NULL);                      /* start to approach: arm only */
+    n = wp_add(s->wp, 0, rq->q_start, open_m);
+    if ((n = wp_add_rrt(rq, s, &w, rq->q_start, st.q_app, open_m, n)) < 0) {
+        return n;
+    }
+    at->stage = 2;
+    world_set(&w, rq, s, rq->pick_support, NULL);        /* descent: arm only, support aside */
+    if (!path_check_segment(st.q_app, st.q_gr, seg_is_free, &w)) {
+        return WFS_SEG_ERR_BLOCKED;
+    }
+    n = wp_add(s->wp, n, st.q_gr, open_m);
+    at->i_close = n;
+    n = wp_add(s->wp, n, st.q_gr, close_m);              /* the gripper closes */
+    at->stage = 3;
+    world_set(&w, rq, s, rq->pick_support, &held);       /* rise: the object comes along */
+    if (!path_check_segment(st.q_gr, st.q_lift, seg_is_free, &w)) {
+        return WFS_SEG_ERR_BLOCKED;
+    }
+    n = wp_add(s->wp, n, st.q_lift, close_m);
+    at->stage = 4;
+    world_set(&w, rq, s, -1, &held);                     /* carry: everything is an obstacle */
+    int before = n;
+    if ((n = wp_add_rrt(rq, s, &w, st.q_lift, st.q_papp, close_m, n)) < 0) {
+        return n;
+    }
+    at->n_transit = n - before;
+    at->stage = 5;
+    world_set(&w, rq, s, rq->place_support, &held);      /* lowering onto the destination */
+    if (!path_check_segment(st.q_papp, st.q_pl, seg_is_free, &w)) {
+        return WFS_SEG_ERR_BLOCKED;
+    }
+    n = wp_add(s->wp, n, st.q_pl, close_m);
+    at->i_open = n;
+    n = wp_add(s->wp, n, st.q_pl, open_m);               /* the gripper opens */
+    at->stage = 6;
+    world_set(&w, rq, s, rq->place_support, NULL);       /* retreat: object is down */
+    if (!path_check_segment(st.q_pl, st.q_ret, seg_is_free, &w)) {
+        return WFS_SEG_ERR_BLOCKED;
+    }
+    n = wp_add(s->wp, n, st.q_ret, open_m);
+    at->n_wp = n;
+    at->tool_place = st.place;
+    return 0;
+}
+
+static int request_ok(const wfs_move_req_t *rq, const wfs_seg_scratch_t *s,
+                      const wfs_traj_sample_t *out) {
+    if (!rq || !s || !out || !rq->obj || !rq->now_ms || rq->n_obstacles < 0 ||
+        rq->n_obstacles > WFS_SEG_MAX_OBSTACLES || (rq->n_obstacles > 0 && !rq->obstacles) ||
+        rq->pick_support < -1 || rq->pick_support >= rq->n_obstacles ||
+        rq->place_support < -1 || rq->place_support >= rq->n_obstacles) {
+        return 0;
+    }
+    return rq->speed_frac > 0.0 && rq->speed_frac <= 1.0;
+}
+
+int segments_plan_move(const wfs_move_req_t *rq, wfs_seg_scratch_t *s,
+                       wfs_traj_sample_t *out, int capacity, wfs_move_plan_t *plan) {
+    wfs_grasp_t g[WFS_GRASP_CANDIDATES];
+    if (!request_ok(rq, s, out) || capacity < 1) {
+        return WFS_SEG_ERR_ARGS;
+    }
+    wfs_pose_t tool0;
+    kin_compute_tool(rq->q_start, &tool0);
+    double ey[3] = {0, 1, 0}, y[3];
+    math3d_rotate_v3(tool0.q, ey, y);
+    int n_g = grasp_list_candidates(rq->obj, atan2(y[1], y[0]), g);
+    if (n_g <= 0) {
+        return WFS_SEG_ERR_GRASP;
+    }
+    int worst = WFS_SEG_ERR_GRASP, worst_stage = -1;
+    for (int i = 0; i < n_g; i++) {
+        seg_attempt_t at = {0};
+        int e = attempt_grasp(rq, s, &g[i], &at);
+        if (e != 0) {
+            if (at.stage > worst_stage) {
+                worst_stage = at.stage;
+                worst = e;
+            }
+            continue;
+        }
+        int n = traj_build(s->wp, at.n_wp, rq->speed_frac, out, capacity);
+        if (n < 0) {
+            return WFS_SEG_ERR_TRAJ;
+        }
+        if (plan) {
+            plan->n_samples = n;
+            plan->n_wp = at.n_wp;
+            plan->n_transit_wp = at.n_transit;
+            plan->grasp_index = i;
+            plan->idx_grasped = ticks_to(s->wp, at.i_close, rq->speed_frac);
+            plan->idx_released = ticks_to(s->wp, at.i_open, rq->speed_frac);
+            plan->tool_pick = g[i].tool;
+            plan->tool_place = at.tool_place;
+        }
+        return n;
+    }
+    return worst;
+}
