@@ -53,7 +53,7 @@ int main(void) {
         owned[best]++;
         CHECK(math3d_dist_v3(o->pose.p, C.obj[best].prim.c) <= WFS_VERIFY_TOL_M);
         if (math3d_dist_v3(o->pose.p, C.obj[best].prim.c) > WFS_VERIFY_TOL_M) {
-            fprintf(stderr, "chain: unexplained %s (id %u) at %.3f %.3f %.3f, size %.3f %.3f %.3f\n",
+            fprintf(stderr, "chain: stray %s (id %u) at %.3f %.3f %.3f, size %.3f %.3f %.3f\n",
                     o->name, o->id, o->pose.p[0], o->pose.p[1], o->pose.p[2], o->size[0],
                     o->size[1], o->size[2]);
         }
