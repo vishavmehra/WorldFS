@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/bugs.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active log. As of 2026-12-08 no code exists, so there are no real bugs yet. Section 4 holds **anticipated** problems, clearly marked as predictions |
+| Status | Active log. As of 2026-12-09: BUG-001 to BUG-005 and BUG-024 come from tests and lane reports; BUG-006 to BUG-023 are the security findings of lane L13 (tag `security`); BUG-025 is a tooling incident. Section 4 holds **anticipated** problems, clearly marked as predictions |
 | Owner / authority | Whoever finds a bug logs it. The user sets severity when in doubt |
 | Edit policy | Append-only for entries. Never delete an entry; change its status. Fix the cause, then record what the cause was |
 | Related | `testing.md`, `checklist.md`, `diff.md`, `git-recovery.md`, `handover.md`, `CLAUDE.md` section 5.1 (when to escalate to Opus) |
@@ -448,6 +448,473 @@ Happens: always (static)
 
 ---
 
+## Security findings from lane L13 (BUG-006 to BUG-023)
+
+Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings, SEC-01 to SEC-18. Each has its own entry below, tagged `security`, in a short form (the fields that apply today). L13's words map to the severity scale of section 1 as medium = S2, low = S3, info = S4; L13's word is kept in brackets. The `coproc` and `dashboard` areas are used here because the template's area list predates them. None of the findings has been fixed yet. Each "Fix" line says who owns it; where the report or a decision gave a direction, it is stated.
+
+---
+
+## BUG-006 — SEC-01: A class= deny rule is skipped when the label confidence is low
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S2 (L13: medium) |
+| Status | open, fix assigned to L5 |
+| Area | referee |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `qnx/referee/rules.c` (`cond_match`) |
+| Owner | L5 |
+
+**Actual.** A `class=` condition is skipped when the label confidence is below WFS_LABEL_CONF_MIN or is NaN, so the deny rule is bypassed and the move goes ahead.
+
+**Fix.** Direction: fail closed, so an unconfident label still meets the deny rule. Recommended in MORNING.md (a); the user has not decided. Owner: L5.
+
+**Guard.** none yet
+
+---
+
+## BUG-007 — SEC-02: A name= rule does not match suffixed duplicates
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S2 (L13: medium) |
+| Status | open, fix assigned to L5 |
+| Area | referee |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `qnx/referee/rules.c` |
+| Owner | L5 |
+
+**Actual.** `name=` does not match suffixed duplicates such as `solvent.2` (D-73), so a deny rule written for `solvent` misses the second one.
+
+**Fix.** Assigned to L5, who chooses the fix.
+
+**Guard.** none yet
+
+---
+
+## BUG-008 — SEC-03: .class and .fragile are owner-writable although rules decide on them
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S2 (L13: medium, design) |
+| Status | open, fix assigned to L6 + Opus |
+| Area | tree |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `qnx/tree/props.c` (property table), `qnx/tree/perm_logic.c` |
+| Owner | L6 + Opus |
+
+**Actual.** `.class` and `.fragile` are writable by the object's owner, but the referee's rules and checks decide on them, so an owner can relabel an object past a deny rule.
+
+**Fix.** Decided: operator-only (D-105). filesystem-spec 5.2 is amended. L6 changes the write check and adds a test; Opus reviews.
+
+**Guard.** none yet
+
+---
+
+## BUG-009 — SEC-04: The rules parser accepts values that can never match
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S3 (L13: low) |
+| Status | open, fix assigned to L5 |
+| Area | referee |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `qnx/referee/rules.c` (rules parser) |
+| Owner | L5 |
+
+**Actual.** The parser accepts `zone`, `on=`, `class=` and `name=` values that can never match: a trailing `/`, a `/world` prefix, upper case, `//`, and `.` or `..` components. Zones match the exact path only.
+
+**Fix.** Assigned to L5, who chooses the fix.
+
+**Guard.** none yet
+
+---
+
+## BUG-010 — SEC-05: parse_unless uses strtoul, which saturates or wraps
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S3 (L13: low) |
+| Status | open, fix assigned to L5 |
+| Area | referee |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `qnx/referee/rules.c` (`parse_unless`) |
+| Owner | L5 |
+
+**Actual.** `parse_unless` uses `strtoul`. The result saturates on LLP64 and may wrap to uid 0 on LP64.
+
+**Fix.** Assigned to L5, who chooses the fix.
+
+**Guard.** none yet
+
+---
+
+## BUG-011 — SEC-06: WFS_RULE_TEXT_LEN rejects long rule lines and the whole file
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S2 (L13: medium, design) |
+| Status | open, fix assigned to L5 + L8 glue |
+| Area | referee |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `qnx/referee/rules.c` (WFS_RULE_TEXT_LEN), and the glue that loads the rules at boot |
+| Owner | L5 + L8 glue |
+
+**Actual.** WFS_RULE_TEXT_LEN of 96 rejects valid long lines, and the whole file is rejected with them. At boot, "no rules" must refuse all moves. This interacts with D-99 ("empty rules mean zero rules"): what the referee does with zero rules at boot is the open point.
+
+**Fix.** At boot, "no rules" must refuse all moves (L13). L5 changes the parser; L8 changes the boot glue. Not yet specified further.
+
+**Guard.** none yet
+
+---
+
+## BUG-012 — SEC-07: Status lines can be forged through bytes the cleaners let through
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S2 (L13: medium) |
+| Status | open, fix assigned to L6 (C), L15 (dashboard) |
+| Area | tree, dashboard |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `qnx/tree/events.c` and `qnx/tree/audit.c` (`clean()`), `host/dashboard/dash_parse.py` |
+| Owner | L6 (C), L15 (dashboard) |
+
+**Actual.** `clean()` in `events.c` and `audit.c` passes bytes >= 0x80, and `dash_parse` uses `splitlines()`, which also splits on U+2028 and similar characters. A crafted name can therefore forge a status line.
+
+**Fix.** Assigned to L6 (the C cleaners) and L15 (the dashboard parser); each lane chooses the fix.
+
+**Guard.** none yet
+
+---
+
+## BUG-013 — SEC-08: The dashboard parsers raise on nan, inf or huge numbers
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S2 (L13: medium) |
+| Status | open, fix assigned to L15 |
+| Area | dashboard |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `host/dashboard/dash_parse.py`, `host/dashboard/bridge.py` |
+| Owner | L15 |
+
+**Actual.** The dashboard parsers raise on `nan`, `inf` or huge numbers. The `/api/state` reply is dropped, and the safety state is hidden from the page.
+
+**Fix.** Assigned to L15, who chooses the fix.
+
+**Guard.** none yet
+
+---
+
+## BUG-014 — SEC-09: A __proto__ name breaks the dashboard's plain objects
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S3 (L13: low) |
+| Status | open, fix assigned to L15 |
+| Area | dashboard |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `host/dashboard/app.js` |
+| Owner | L15 |
+
+**Actual.** `app.js` keeps names in plain objects. A name of `__proto__` breaks them, and the poll stops.
+
+**Fix.** Assigned to L15, who chooses the fix.
+
+**Guard.** none yet
+
+---
+
+## BUG-015 — SEC-10: On Windows a second process can bind the same loopback port
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S3 (L13: low) |
+| Status | open, fix assigned to L17 (coproc), L15 (dashboard) |
+| Area | coproc, dashboard |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `host/coproc/server.py` (`allow_reuse_address`), `host/dashboard/bridge.py` |
+| Owner | L17 (coproc), L15 (dashboard) |
+
+**Actual.** On Windows, `allow_reuse_address` lets a second process bind the same loopback port. This affects the coprocessor and the dashboard.
+
+**Fix.** Assigned to L17 (coprocessor) and L15 (dashboard); each lane chooses the fix.
+
+**Guard.** none yet
+
+---
+
+## BUG-016 — SEC-11: The coprocessor server has no connection cap and no request deadline
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S3 (L13: low) |
+| Status | open, fix assigned to L17 |
+| Area | coproc |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `host/coproc/server.py` |
+| Owner | L17 |
+
+**Actual.** The coprocessor server has no cap on connections or threads and no per-request deadline.
+
+**Fix.** Assigned to L17, who chooses the fix.
+
+**Guard.** none yet
+
+---
+
+## BUG-017 — SEC-12: valid_command accepts a trailing newline
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S3 (L13: low) |
+| Status | open, fix assigned to L17 |
+| Area | coproc |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `host/coproc/replay.py` (`valid_command`) |
+| Owner | L17 |
+
+**Actual.** `valid_command` ends its pattern with `$`, so a trailing newline passes.
+
+**Fix.** Assigned to L17, who chooses the fix.
+
+**Guard.** none yet
+
+---
+
+## BUG-018 — SEC-13: The name table accepts the reserved name by-class and duplicate names
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S3 (L13: low) |
+| Status | open, fix assigned to L6 |
+| Area | scene |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `qnx/scene/names.c` |
+| Owner | L6 |
+
+**Actual.** `names.c` accepts the reserved name `by-class` and accepts duplicate names.
+
+**Fix.** Assigned to L6, who chooses the fix.
+
+**Guard.** none yet
+
+---
+
+## BUG-019 — SEC-14: The plant frame server has no client cap and can stall or die
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S3 (L13: low) |
+| Status | open, fix assigned to L7 |
+| Area | plant |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `host/plant/bridges.py` (`FrameServer`) |
+| Owner | L7 |
+
+**Actual.** `FrameServer` has no client cap. Blocking sends stall the broadcast, and `EMFILE` kills the accept loop.
+
+**Fix.** Assigned to L7, who chooses the fix.
+
+**Guard.** none yet
+
+---
+
+## BUG-020 — SEC-15: The plant accepts any loopback ArmCmd with no authentication or range check
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S4 (L13: info) |
+| Status | open, fix assigned to L7 |
+| Area | plant |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `host/plant/bridges.py` (the arm command listener) |
+| Owner | L7 |
+
+**Actual.** The plant accepts any `ArmCmd` that arrives on loopback, with no authentication and no range check.
+
+**Fix.** Document it (L13). The listener is loopback only. Owner: L7.
+
+**Guard.** none yet
+
+---
+
+## BUG-021 — SEC-16: int overflow at absurd image widths
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S4 (L13: info) |
+| Status | open, fix assigned to L3, with L8 for the glue |
+| Area | eyes |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `qnx/eyes/crop.c`, `qnx/eyes/color.c` |
+| Owner | L3, with L8 for the glue |
+
+**Actual.** `crop.c` and `color.c` overflow an `int` at absurd widths.
+
+**Fix.** Validate the width and height at the glue (L13). Owner: L3, with L8 for the glue.
+
+**Guard.** none yet
+
+---
+
+## BUG-022 — SEC-17: Coprocessor labels are untrusted
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S4 (L13: info) |
+| Status | open, fix assigned to L4 and L8 |
+| Area | coproc, eyes |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | every consumer of coprocessor labels; the gate is `qnx/eyes/sanitize.c` (D-87) |
+| Owner | L4 and L8 |
+
+**Actual.** Labels from the coprocessor are untrusted input. Every consumer must sanitise them.
+
+**Fix.** Add the point to the glue checklist (L13): every path from a label to a name goes through `sanitize_make_name` (D-87). Owners: L4 and L8.
+
+**Guard.** none yet
+
+---
+
+## BUG-023 — SEC-18: The dashboard keeps bidi and zero-width characters; fake mode raises; no CORP header
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
+| Severity | S4 (L13: info) |
+| Status | open, fix assigned to L15 |
+| Area | dashboard |
+| Commit seen on | not recorded in the L13 report |
+| Test | none yet |
+| Tag | security |
+| File | `host/dashboard/app.js`, `host/dashboard/dash_fake.py`, `host/dashboard/bridge.py` |
+| Owner | L15 |
+
+**Actual.** The dashboard does not strip bidi or zero-width characters. Fake mode raises on a non-finite `t`. The server sends no Cross-Origin-Resource-Policy header.
+
+**Fix.** Assigned to L15, who chooses the fix.
+
+**Guard.** none yet
+
+---
+
+## BUG-024 — main py-test is red: the frame client gets 0 frames after the render-process merge
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 by Opus (orchestrator), after the merge of lane L7's render process |
+| Severity | S2 |
+| Status | open, fix assigned to L7 |
+| Area | plant |
+| Commit seen on | 4d46d80 (merge: lane L7 render process out of the physics loop) |
+| Test | `tests/py/test_plant_realtime.py::test_frame_client_cannot_stall_the_state_replies[read]` |
+
+**Expected.** The frame client receives frames while the plant's state replies stay within WFS_ARM_LINK_TIMEOUT_MS (the property BUG-002 was about).
+
+**Actual.** The test got 0 frames, with `ConnectionRefused` raised at the frame client. The py-test result on main was green before this merge.
+
+**Reproduce.**
+1. On main at 4d46d80, run `mingw32-make py-test PYTHON="D:/Development/AI ML/WorldFS/.venv/Scripts/python.exe"`.
+Happens: 3 of 3 runs
+
+**Evidence.** The test name and the two symptoms above, as reported by Opus. No log file was attached to this report.
+
+**Attempts.**
+| # | Date | By | Hypothesis | Change | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2026-12-09 | L7 | The test starts measuring before the frame server accepts connections (guess from the commit title) | Candidate commit 2d0dc52 on lane/L7, "tests: wait for the frame client to connect before measuring" | Not yet reviewed or merged. It changes the test's set-up, so Opus must check that it does not loosen the test |
+
+**Cause.** unknown. The render process is now separate, so the frame port may open later than the test expects. This is a guess.
+
+**Fix.** Assigned to L7. Not fixed on main.
+
+**Guard.** The failing test itself. It must not be loosened or skipped.
+
+**Lesson.** A merge that moves a server into another process needs the clients' start-up order checked.
+
+---
+
+## BUG-025 — The session crashed when VS Code closed, and every lane had to be resumed
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, about 00:42 IST, by Opus (orchestrator) |
+| Severity | S4 |
+| Status | fixed (all lanes resumed from their transcripts) |
+| Area | build |
+| Commit seen on | not applicable |
+| Test | none |
+
+**Expected.** Lanes keep running when the editor window closes.
+
+**Actual.** The session crashed around 00:42 IST when VS Code closed. Opus resumed all lanes from their transcripts. No lost work was reported to lane L10.
+
+**Reproduce.** Not attempted. Happens: once
+
+**Evidence.** The orchestrator state file (outside git), entry "01:06 update".
+
+**Cause.** unknown. The crash coincided with VS Code closing.
+
+**Fix.** Opus resumed every lane from its transcript (SendMessage with the lane's agent id).
+
+**Guard.** BRIEF-COMMON rule 9: every lane commits after each passing test, so a crash costs at most one step.
+
+**Lesson.** Commit after every passing test, so a crash leaves a resume point in git as well as in the transcript.
+
+---
+
 # 7. Index
 
 Keep this table in step with section 6.
@@ -459,6 +926,26 @@ Keep this table in step with section 6.
 | BUG-003 | RRT planning may exceed its budget if collision checks are slow | S2 | open (host measured) | plan | 2026-12-08 | — |
 | BUG-004 | Fragile moves can overflow the trajectory buffer | S2 | investigating | plan | 2026-12-08 | — |
 | BUG-005 | Host-only ESTALE fallback values disagree | S3 | open | tree | 2026-12-08 | — |
+| BUG-006 | SEC-01: A class= deny rule is skipped when the label confidence is low | S2 | open, fix assigned | referee | 2026-12-09 | — |
+| BUG-007 | SEC-02: A name= rule does not match suffixed duplicates | S2 | open, fix assigned | referee | 2026-12-09 | — |
+| BUG-008 | SEC-03: .class and .fragile are owner-writable although rules decide on them | S2 | open, fix assigned | tree | 2026-12-09 | — |
+| BUG-009 | SEC-04: The rules parser accepts values that can never match | S3 | open, fix assigned | referee | 2026-12-09 | — |
+| BUG-010 | SEC-05: parse_unless uses strtoul, which saturates or wraps | S3 | open, fix assigned | referee | 2026-12-09 | — |
+| BUG-011 | SEC-06: WFS_RULE_TEXT_LEN rejects long rule lines and the whole file | S2 | open, fix assigned | referee | 2026-12-09 | — |
+| BUG-012 | SEC-07: Status lines can be forged through bytes the cleaners let through | S2 | open, fix assigned | tree | 2026-12-09 | — |
+| BUG-013 | SEC-08: The dashboard parsers raise on nan, inf or huge numbers | S2 | open, fix assigned | dashboard | 2026-12-09 | — |
+| BUG-014 | SEC-09: A __proto__ name breaks the dashboard's plain objects | S3 | open, fix assigned | dashboard | 2026-12-09 | — |
+| BUG-015 | SEC-10: On Windows a second process can bind the same loopback port | S3 | open, fix assigned | coproc | 2026-12-09 | — |
+| BUG-016 | SEC-11: The coprocessor server has no connection cap and no request deadline | S3 | open, fix assigned | coproc | 2026-12-09 | — |
+| BUG-017 | SEC-12: valid_command accepts a trailing newline | S3 | open, fix assigned | coproc | 2026-12-09 | — |
+| BUG-018 | SEC-13: The name table accepts the reserved name by-class and duplicate names | S3 | open, fix assigned | scene | 2026-12-09 | — |
+| BUG-019 | SEC-14: The plant frame server has no client cap and can stall or die | S3 | open, fix assigned | plant | 2026-12-09 | — |
+| BUG-020 | SEC-15: The plant accepts any loopback ArmCmd with no authentication or range check | S4 | open, fix assigned | plant | 2026-12-09 | — |
+| BUG-021 | SEC-16: int overflow at absurd image widths | S4 | open, fix assigned | eyes | 2026-12-09 | — |
+| BUG-022 | SEC-17: Coprocessor labels are untrusted | S4 | open, fix assigned | coproc | 2026-12-09 | — |
+| BUG-023 | SEC-18: The dashboard keeps bidi and zero-width characters; fake mode raises; no CORP header | S4 | open, fix assigned | dashboard | 2026-12-09 | — |
+| BUG-024 | main py-test is red: the frame client gets 0 frames after the render-process merge | S2 | open, fix assigned | plant | 2026-12-09 | — |
+| BUG-025 | The session crashed when VS Code closed, and every lane had to be resumed | S4 | fixed | build | 2026-12-09 | — |
 
 ---
 
