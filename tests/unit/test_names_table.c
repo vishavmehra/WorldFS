@@ -293,7 +293,119 @@ static void test_load_refuses_oversize_file(void) {
     remove(FILE_PATH);
 }
 
+/* SEC-13: names the tree uses itself, and names that would clash with a property file, are
+ * refused by both doors (names_set and the parser). FS-5, FS-6, FS-10. */
+static void test_reserved_names(void) {
+    static wfs_name_table_t t;
+    static const char *const bad[] = { "", ".", "..", ".wfs", ".hidden", ".x.y", ".class",
+                                       "by-class", "by-color", "-x", "a b", "a/b", "A", "lost+found",
+                                       "caf\xc3\xa9" };
+    char line[128];
+
+    names_init(&t);
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        wfs_name_entry_t e = entry(7, bad[i], "gear", 0664, 0);
+        CHECK_EQ_INT(names_set(&t, &e), NAMES_E_PARSE);
+        CHECK_EQ_INT(t.n, 0);
+        if (bad[i][0] != '\0' && strchr(bad[i], ' ') == NULL) {   /* a line needs a name field */
+            snprintf(line, sizeof line, "7 %s gear 1001 100 0664 0\n", bad[i]);
+            expect_bad(line, 1);
+        }
+    }
+    /* Only the exact reserved words: a name that merely contains or extends one is fine. */
+    static const char *const good[] = { "by-class.2", "by-classes", "xby-class", "by-colour",
+                                        "gear", "a", "0", "a.b", "a-b", "a.", "9.9" };
+    for (size_t i = 0; i < sizeof good / sizeof good[0]; i++) {
+        wfs_name_entry_t e = entry(100 + (uint32_t)i, good[i], "gear", 0664, 0);
+        CHECK_EQ_INT(names_set(&t, &e), 0);
+    }
+    CHECK_EQ_INT(t.n, sizeof good / sizeof good[0]);
+}
+
+/* SEC-13: no two identities hold one name (FS-7: unique in the whole world, so within a parent
+ * too). A rename that keeps the identity's own name is not a duplicate. */
+static void test_duplicate_names(void) {
+    static wfs_name_table_t t, u;
+    wfs_name_entry_t a = entry(1, "gear", "gear", 0664, 0);
+    wfs_name_entry_t b = entry(2, "gear", "gear", 0664, 0);
+    wfs_name_entry_t c = entry(2, "gear.2", "gear", 0664, 0);
+    char text[WFS_NAMES_FILE_MAX];
+
+    names_init(&t);
+    CHECK_EQ_INT(names_set(&t, &a), 0);
+    CHECK_EQ_INT(names_set(&t, &b), NAMES_E_DUP);              /* another id, same name */
+    CHECK_EQ_INT(t.n, 1);
+    CHECK(names_find(&t, 2) == NULL);                          /* and nothing was stored */
+    CHECK_EQ_INT(names_set(&t, &c), 0);
+    CHECK_EQ_INT(names_set(&t, &a), 0);                        /* same id, same name: replaces */
+    CHECK_EQ_INT(t.n, 2);
+    c = entry(2, "gear", "gear", 0664, 1);                     /* renaming 2 onto 1's name */
+    CHECK_EQ_INT(names_set(&t, &c), NAMES_E_DUP);
+    CHECK_STR_EQ(names_find(&t, 2)->name, "gear.2");           /* the old name is unchanged */
+    c = entry(1, "gear.2", "gear", 0664, 1);                   /* and 1 onto 2's name */
+    CHECK_EQ_INT(names_set(&t, &c), NAMES_E_DUP);
+    CHECK_STR_EQ(names_find(&t, 1)->name, "gear");
+
+    /* A damaged file with two identities on one name is not half trusted. */
+    expect_bad("1 gear gear 1001 100 0664 0\n2 gear gear 1001 100 0664 0\n", 2);
+    expect_bad("1 a gear 1001 100 0664 0\n2 b gear 1001 100 0664 0\n3 a gear 1001 100 0664 0\n", 3);
+    CHECK_EQ_INT(names_format(&t, text, sizeof text) > 0, 1);
+    CHECK_EQ_INT(names_parse(&u, text, strlen(text), NULL), 2);   /* what was saved loads again */
+    CHECK_EQ_INT(names_parse(&u, EXAMPLE, sizeof EXAMPLE - 1, NULL), 3);
+}
+
+/* SEC-13: names_make_name is the one door to a new name. It always gives a name that names_set
+ * accepts, whatever the label is. */
+static void test_make_name(void) {
+    static wfs_name_table_t t;
+    char name[WFS_NAME_LEN];
+    static const char *const hostile[] = { "", ".", "..", ".wfs", "../../etc", "by-class",
+                                           "BY-COLOR", "by-color", "Gear!", "caf\xc3\xa9", "a/b",
+                                           "\x1b[2J", "gear", "gear.2" };
+
+    names_init(&t);
+    CHECK_EQ_INT(names_make_name(&t, 1, "Gear", 4, "gear", name), 0);
+    CHECK_STR_EQ(name, "gear");
+    {
+        wfs_name_entry_t e = entry(1, name, "gear", 0664, 0);
+        CHECK_EQ_INT(names_set(&t, &e), 0);
+    }
+    CHECK_EQ_INT(names_make_name(&t, 2, "gear", 4, "gear", name), 0);
+    CHECK_STR_EQ(name, "gear.2");                               /* FS-7 */
+    CHECK_EQ_INT(names_make_name(&t, 1, "gear", 4, "gear", name), 0);
+    CHECK_STR_EQ(name, "gear");                                 /* its own name is free to it */
+    CHECK_EQ_INT(names_make_name(&t, 2, "by-class", 8, NULL, name), 0);
+    CHECK_STR_EQ(name, "by-class.2");                           /* a reserved word is suffixed */
+    CHECK_EQ_INT(names_make_name(&t, 2, "..", 2, NULL, name), 0);
+    CHECK_STR_EQ(name, "unknown");                              /* nothing usable: FS-11 */
+    CHECK_EQ_INT(names_make_name(&t, 2, "..", 2, "Bottle", name), 0);
+    CHECK_STR_EQ(name, "bottle");
+
+    CHECK_EQ_INT(names_make_name(NULL, 2, "x", 1, NULL, name), NAMES_E_ARG);
+    CHECK_EQ_INT(names_make_name(&t, 2, "x", 1, NULL, NULL), NAMES_E_ARG);
+
+    /* Many objects, hostile labels: every name is valid, unique, and accepted by names_set. */
+    names_init(&t);
+    for (uint32_t id = 1; id <= WFS_NAMES_MAX; id++) {
+        const char *l = hostile[id % (sizeof hostile / sizeof hostile[0])];
+        wfs_name_entry_t e;
+        CHECK_EQ_INT(names_make_name(&t, id, l, strlen(l), "part", name), 0);
+        e = entry(id, name, "part", 0664, 0);
+        CHECK_EQ_INT(names_set(&t, &e), 0);
+    }
+    CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
+    for (uint32_t i = 0; i < t.n; i++) {
+        CHECK(t.e[i].name[0] != '.' && t.e[i].name[0] != '\0');
+        for (uint32_t j = i + 1; j < t.n; j++) {
+            CHECK(strcmp(t.e[i].name, t.e[j].name) != 0);
+        }
+    }
+}
+
 int main(void) {
+    test_reserved_names();
+    test_duplicate_names();
+    test_make_name();
     test_parse_example();
     test_format_is_the_example();
     test_parse_tolerances();

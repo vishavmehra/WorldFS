@@ -26,6 +26,7 @@
 #define NAMES_E_FULL    (-2)    /* every entry is user-named; none may be evicted */
 #define NAMES_E_IO      (-3)    /* the file could not be read or written        */
 #define NAMES_E_ARG     (-4)    /* bad argument, or text too large for the buffer */
+#define NAMES_E_DUP     (-5)    /* another identity already holds this name (FS-7; SEC-13) */
 
 typedef struct {
     uint32_t id;                    /* the object's permanent id (FS-12)       */
@@ -47,14 +48,27 @@ const wfs_name_entry_t *names_find(const wfs_name_table_t *t, uint32_t id);
 
 /* Inserts the entry, or replaces the one with the same id. When the table is full the oldest
  * entry that is not user-named is dropped to make room; NAMES_E_FULL if there is none.
- * The entry must pass the same checks as a parsed line: otherwise NAMES_E_PARSE. */
+ * The entry must pass the same checks as a parsed line: otherwise NAMES_E_PARSE. A name that is
+ * empty, starts with '.' (FS-10), is "by-class" or "by-color" (FS-5), or is not the FS-6 pattern
+ * is refused that way. A name another identity already holds is NAMES_E_DUP (SEC-13): names are
+ * unique in the whole world (FS-7), so they are unique within one parent too. Get a free name
+ * from names_make_name. */
 int names_set(wfs_name_table_t *t, const wfs_name_entry_t *e);
 
 /* Parses text[0..len). Blank lines and lines starting with '#' are skipped. Returns the number
  * of entries, or NAMES_E_PARSE with *err_line set to the 1-based line; the table is then left
  * empty (a damaged file is not half trusted). Names and classes are checked against the name
- * pattern, so a hand-edited file cannot smuggle in "../x". err_line may be NULL. */
+ * pattern, so a hand-edited file cannot smuggle in "../x"; a reserved name or a name held by two
+ * identities is a damaged line too. err_line may be NULL. */
 int names_parse(wfs_name_table_t *t, const char *text, size_t len, int *err_line);
+
+/* The one door to a new name (SEC-13). Turns a model label into a valid name that no other
+ * identity in the table holds and that is not a reserved name: sanitised, then .2, .3 ... until
+ * it is free. The entry with this id, if any, does not count (a rename may keep its name). Falls
+ * back to the class, then to "unknown". out holds WFS_NAME_LEN bytes. Returns 0, or
+ * NAMES_E_ARG for a NULL table or out. A name from here always passes names_set. */
+int names_make_name(const wfs_name_table_t *t, uint32_t id, const char *label, size_t label_len,
+                    const char *cls, char *out);
 
 /* Writes the text form, header line first. Returns its length, or -1 if buf is too small. */
 int names_format(const wfs_name_table_t *t, char *buf, size_t n);

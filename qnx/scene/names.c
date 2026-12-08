@@ -23,11 +23,23 @@ const wfs_name_entry_t *names_find(const wfs_name_table_t *t, uint32_t id) {
     return NULL;
 }
 
-/* A hostile or damaged entry never gets in: same rules for a line and for names_set. */
+/* A hostile or damaged entry never gets in: same rules for a line and for names_set. The name
+ * pattern (FS-6) already refuses empty, "." and ".." and any name that starts with '.' (FS-10);
+ * the names the tree keeps for itself at the top level (FS-5) are refused here. */
 static int entry_ok(const wfs_name_entry_t *e) {
     return e->id != 0 && sanitize_name_ok(e->name, WFS_NAME_LEN - 1)
-           && sanitize_name_ok(e->cls, WFS_CLASS_LEN - 1) && e->mode <= 07777u
-           && e->user_named <= 1;
+           && !sanitize_is_reserved(e->name) && sanitize_name_ok(e->cls, WFS_CLASS_LEN - 1)
+           && e->mode <= 07777u && e->user_named <= 1;
+}
+
+/* 1 if an identity other than id holds name. Names are unique in the whole world (FS-7). */
+static int name_taken(const wfs_name_table_t *t, const char *name, uint32_t id) {
+    for (uint32_t i = 0; i < t->n; i++) {
+        if (t->e[i].id != id && strcmp(t->e[i].name, name) == 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 int names_set(wfs_name_table_t *t, const wfs_name_entry_t *e) {
@@ -35,6 +47,9 @@ int names_set(wfs_name_table_t *t, const wfs_name_entry_t *e) {
 
     if (t == NULL || e == NULL || !entry_ok(e)) {
         return NAMES_E_PARSE;
+    }
+    if (name_taken(t, e->name, e->id)) {
+        return NAMES_E_DUP;
     }
     for (i = 0; i < t->n; i++) {
         if (t->e[i].id == e->id) {
@@ -158,8 +173,9 @@ int names_parse(wfs_name_table_t *t, const char *text, size_t len, int *err_line
         if (*p == '\0' || *p == '#') {
             continue;
         }
-        if (!parse_line(line, &e) || names_find(t, e.id) != NULL || t->n == WFS_NAMES_MAX) {
-            goto bad;                         /* malformed, a repeated id, or too many */
+        if (!parse_line(line, &e) || names_find(t, e.id) != NULL || name_taken(t, e.name, e.id)
+            || t->n == WFS_NAMES_MAX) {
+            goto bad;               /* malformed, a repeated id or name, or too many */
         }
         t->e[t->n++] = e;
     }
@@ -170,6 +186,22 @@ bad:
         *err_line = lineno;
     }
     return NAMES_E_PARSE;
+}
+
+int names_make_name(const wfs_name_table_t *t, uint32_t id, const char *label, size_t label_len,
+                    const char *cls, char *out) {
+    const char *held[WFS_NAMES_MAX];
+    size_t n = 0;
+
+    if (t == NULL || out == NULL || t->n > WFS_NAMES_MAX) {
+        return NAMES_E_ARG;
+    }
+    for (uint32_t i = 0; i < t->n; i++) {
+        if (t->e[i].id != id) {
+            held[n++] = t->e[i].name;
+        }
+    }
+    return sanitize_make_name(label, label_len, cls, held, n, out) == 0 ? NAMES_OK : NAMES_E_ARG;
 }
 
 /* ---- format, save, load ------------------------------------------------------------------ */
