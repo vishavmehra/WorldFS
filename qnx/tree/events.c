@@ -3,8 +3,11 @@
 
 #include <stdio.h>
 
+#include "audit.h"
+
 static const char *const kind_word[EV_COUNT] = {
     "appear", "vanish", "moved", "nudged", "renamed", "state", "mode", "stop", "clear", "proc",
+    "refused",
 };
 
 const char *events_kind_word(event_kind_e kind) {
@@ -49,6 +52,25 @@ int events_format(char *buf, size_t n, uint32_t ms_of_day, event_kind_e kind,
         return 0;
     }
     return (size_t)len >= n ? (int)(n - 1) : len;
+}
+
+int events_format_refused(char *buf, size_t n, uint32_t ms_of_day, int err, const char *path) {
+    char other[16];
+    const char *name;
+
+    if (buf == NULL || n == 0) {
+        return 0;
+    }
+    buf[0] = '\0';
+    if (err <= 0) {
+        return 0;
+    }
+    name = audit_errno_name(err);
+    if (name == NULL) {
+        snprintf(other, sizeof other, "E%d", err);
+        name = other;
+    }
+    return events_format(buf, n, ms_of_day, EV_REFUSED, path, name);
 }
 
 int events_detail_nudge(char *buf, size_t n, double dist_m) {

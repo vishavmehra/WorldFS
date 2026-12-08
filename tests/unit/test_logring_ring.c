@@ -1,4 +1,4 @@
-// SOURCES: qnx/common/logring.c qnx/tree/events.c
+// SOURCES: qnx/common/logring.c qnx/tree/events.c qnx/tree/audit.c
 /* tests/unit/test_logring_ring.c -- the fixed-size line ring: order, overwrite, truncation, a
  * model-checked wrap-around at the two real sizes (WFS_HISTORY_LINES, WFS_EVENT_RING), guard
  * bytes around the storage, and unusable rings. */
