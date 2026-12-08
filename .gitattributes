@@ -11,3 +11,8 @@ Makefile text eol=lf
 *.gif  binary
 *.json text eol=lf
 *.csv  text eol=lf
+# Scripts without an extension run under sh on Linux and QNX: never CRLF. The pre-commit hooks
+# guard secrets and protected files, so a stray carriage return must not reach them.
+tools/pre-commit text eol=lf
+tools/hooks-lane/* text eol=lf
+qnx/tools/* text eol=lf
