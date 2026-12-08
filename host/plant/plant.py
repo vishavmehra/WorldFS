@@ -1,0 +1,304 @@
+"""The simulated world: MuJoCo stepped at the control rate, with UDP and TCP bridges to QNX.
+
+Timestep: the scene's mjOption.timestep is WFS_CTRL_PERIOD_US (1 ms), so one control tick is
+exactly one mj_step. No substepping.
+
+Two clocks (decisions D-28):
+  --lockstep  The plant advances one tick per valid arm command and replies with the new state.
+              No wall clock is read, so a run depends only on its inputs. Used by every test.
+  --realtime  The plant steps on the wall clock (perf_counter pacing, spin for the last
+              millisecond) and uses the newest command received. It cannot be hard real time: the
+              host is not a real-time system, which is the point of the QNX side.
+
+Command modes (wfs_arm_cmd_t.mode):
+  POSITION  val[i] is a joint position target in rad for the model's own position actuators
+            (stiff PD servos with the model's gains and force limits).
+  TORQUE    val[i] is a torque in N*m. The arm actuators are neutralised (gain and bias zeroed, so
+            they output nothing) and the torque is written to qfrc_applied, clipped to the
+            actuator force range because a real arm saturates. Gravity is NOT compensated here;
+            that is the controller's job.
+  Gripper, both modes: the two finger joints are driven through qfrc_applied by a PD law toward
+  grip_target_m (total opening), each finger limited to grip_force_n newtons. The model's own
+  gripper actuator is neutralised for the same reason.
+
+State: tau reports the torque the actuators and qfrc_applied put on each joint at the last tick.
+tick is the plant's own counter (ticks since reset); hdr.req_id echoes the command's.
+
+Frames: when a TCP client is connected, a frame record is produced every 1/WFS_CAM_FPS seconds
+of SIMULATED time, so frame timing is deterministic too. In realtime mode rendering runs on its
+own thread from a snapshot, so a slow render never delays a state reply.
+
+Usage: python host/plant/plant.py --scene data/demo_scene.xml --lockstep
+"""
+import argparse
+import copy
+import hashlib
+import math
+import os
+import queue
+import sys
+import threading
+import time
+
+import mujoco
+import numpy as np
+
+import bridges
+import cfg
+import scene
+from bridges import ArmCmd, ArmState
+
+# A ready pose with the hand above the bench and every joint away from its limits.
+HOME_Q = (0.0, -math.pi / 4, 0.0, -3 * math.pi / 4, 0.0, math.pi / 2, math.pi / 4)
+GRIP_KP = 1000.0   # N/m per finger
+GRIP_KD = 20.0     # N*s/m per finger
+N = bridges.NJOINTS
+
+
+def _id(model, kind, name):
+    i = mujoco.mj_name2id(model, kind, name)
+    if i < 0:
+        raise ValueError(f"model has no {kind.name} named {name!r}")
+    return i
+
+
+class Plant:
+    def __init__(self, scene_path, settle_s=0.3):
+        self.model = scene.load_model(scene_path)
+        self.data = mujoco.MjData(self.model)
+        self.dt = self.model.opt.timestep
+        m, J, A, B = self.model, mujoco.mjtObj.mjOBJ_JOINT, mujoco.mjtObj.mjOBJ_ACTUATOR, \
+            mujoco.mjtObj.mjOBJ_BODY
+        pre = scene.ARM_PREFIX
+        jid = [_id(m, J, f"{pre}joint{i + 1}") for i in range(N)]
+        fid = [_id(m, J, f"{pre}finger_joint{i + 1}") for i in range(2)]
+        self.qadr = np.array([m.jnt_qposadr[j] for j in jid])
+        self.dadr = np.array([m.jnt_dofadr[j] for j in jid])
+        self.fqadr = np.array([m.jnt_qposadr[j] for j in fid])
+        self.fdadr = np.array([m.jnt_dofadr[j] for j in fid])
+        act = [_id(m, A, f"{pre}actuator{i + 1}") for i in range(N + 1)]
+        self._act = np.array(act[:N])
+        self._gain = m.actuator_gainprm[act[:N]].copy()
+        self._bias = m.actuator_biasprm[act[:N]].copy()
+        self._tau_max = np.abs(m.actuator_forcerange[act[:N]]).max(axis=1)
+        m.actuator_gainprm[act[N]] = 0   # gripper: driven through qfrc_applied
+        m.actuator_biasprm[act[N]] = 0
+        free = [b for b in range(m.nbody) if m.body_jntnum[b] == 1
+                and m.jnt_type[m.body_jntadr[b]] == mujoco.mjtJoint.mjJNT_FREE]
+        self.objects = {mujoco.mj_id2name(m, B, b): m.jnt_qposadr[m.body_jntadr[b]] for b in free}
+        self._free_bodies = set(free)
+        fingers = {_id(m, B, f"{pre}left_finger"), _id(m, B, f"{pre}right_finger")}
+        self._finger_geoms = {g for g in range(m.ngeom) if m.geom_bodyid[g] in fingers}
+        self.reset(settle_s)
+
+    # ---- state ------------------------------------------------------------------------------
+
+    def reset(self, settle_s=0.3):
+        """Back to the start: arm at HOME_Q, gripper open, objects dropped on their supports and
+        settled for settle_s of simulated time. tick and time restart at 0 afterwards."""
+        m, d = self.model, self.data
+        mujoco.mj_resetData(m, d)
+        d.qpos[self.qadr] = HOME_Q
+        d.qpos[self.fqadr] = cfg.get("WFS_ARM_GRIP_MAX_M") / 2
+        self._mode = None
+        self._set_mode(bridges.MODE_POSITION)
+        self._cmd = ArmCmd(mode=bridges.MODE_POSITION, val=HOME_Q,
+                           grip_target_m=cfg.get("WFS_ARM_GRIP_MAX_M"),
+                           grip_force_n=cfg.get("WFS_ARM_GRIP_FORCE_N"))
+        mujoco.mj_forward(m, d)
+        for _ in range(round(settle_s / self.dt)):
+            self._step_once()
+        d.time = 0.0
+        self.tick = 0
+
+    @property
+    def sim_time_s(self):
+        return self.tick * self.dt
+
+    def state(self, req_id=0):
+        d = self.data
+        flags = bridges.F_ENABLED | (bridges.F_GRIP_CONTACT if self._gripping() else 0)
+        tau = d.qfrc_actuator[self.dadr] + d.qfrc_applied[self.dadr]
+        return ArmState(self.tick, flags, tuple(map(float, d.qpos[self.qadr])),
+                        tuple(map(float, d.qvel[self.dadr])), tuple(map(float, tau)),
+                        float(d.qpos[self.fqadr].sum()), req_id)
+
+    def _gripping(self):
+        """True while a finger touches a free object."""
+        m, d = self.model, self.data
+        for c in d.contact[:d.ncon]:
+            a, b = c.geom1 in self._finger_geoms, c.geom2 in self._finger_geoms
+            if a != b and m.geom_bodyid[c.geom2 if a else c.geom1] in self._free_bodies:
+                return True
+        return False
+
+    def object_pose(self, name):
+        """((x, y, z), (w, x, y, z)) of an object's bounding-box centre, from the joint state."""
+        q = self.data.qpos[self.objects[name]:self.objects[name] + 7]
+        return tuple(map(float, q[:3])), tuple(map(float, q[3:]))
+
+    def state_hash(self):
+        """Digest of the full dynamic state: equal digests mean equal states, bit for bit."""
+        d = self.data
+        h = hashlib.sha256(np.int64(self.tick).tobytes())
+        h.update(d.qpos.tobytes())
+        h.update(d.qvel.tobytes())
+        return h.hexdigest()
+
+    # ---- stepping ---------------------------------------------------------------------------
+
+    def apply_cmd(self, cmd):
+        """Latch a command; it stays in force until the next one arrives."""
+        self._set_mode(cmd.mode)
+        self._cmd = cmd
+
+    def _set_mode(self, mode):
+        if mode == self._mode:
+            return
+        m = self.model
+        zero = mode == bridges.MODE_TORQUE
+        m.actuator_gainprm[self._act] = 0 if zero else self._gain
+        m.actuator_biasprm[self._act] = 0 if zero else self._bias
+        self._mode = mode
+
+    def _step_once(self):
+        c, d = self._cmd, self.data
+        val = np.asarray(c.val, dtype=float)
+        if c.mode == bridges.MODE_POSITION:
+            d.ctrl[self._act] = val
+            d.qfrc_applied[self.dadr] = 0
+        else:
+            d.ctrl[self._act] = 0
+            d.qfrc_applied[self.dadr] = np.clip(val, -self._tau_max, self._tau_max)
+        target = min(max(c.grip_target_m, 0.0), cfg.get("WFS_ARM_GRIP_MAX_M")) / 2
+        f_max = max(c.grip_force_n, 0.0)
+        f = GRIP_KP * (target - d.qpos[self.fqadr]) - GRIP_KD * d.qvel[self.fdadr]
+        d.qfrc_applied[self.fdadr] = np.clip(f, -f_max, f_max)
+        mujoco.mj_step(self.model, d)
+
+    def step(self, n=1):
+        for _ in range(n):
+            self._step_once()
+            self.tick += 1
+
+
+class FramePump:
+    """Produces a frame record every 1/WFS_CAM_FPS of simulated time while a client is connected."""
+
+    def __init__(self, plant, server, threaded):
+        self.plant, self.server = plant, server
+        self._period_s = 1.0 / cfg.get("WFS_CAM_FPS")
+        self._next_s = 0.0
+        self._seq = 0
+        self._cam = None   # created on first use, on the thread that renders
+        self._jobs = queue.Queue(maxsize=1) if threaded else None
+        if threaded:
+            threading.Thread(target=self._worker, daemon=True).start()
+
+    def tick(self):
+        p = self.plant
+        if p.sim_time_s < self._next_s:
+            return
+        self._next_s += self._period_s
+        if self.server.client_count() == 0:
+            return
+        job = (self._seq, int(round(p.sim_time_s * 1e9)), copy.copy(p.data))
+        self._seq += 1
+        if self._jobs is None:
+            self._emit(job)
+        else:
+            try:
+                self._jobs.put_nowait(job)
+            except queue.Full:
+                pass   # the renderer is behind: drop this frame rather than stall the plant
+
+    def _emit(self, job):
+        import camera
+        if self._cam is None:
+            self._cam = camera.Camera(self.plant.model)
+        seq, t_ns, snap = job
+        self.server.broadcast(self._cam.capture(snap, seq, t_ns))
+
+    def _worker(self):
+        while True:
+            self._emit(self._jobs.get())
+
+
+# ---- run loops ------------------------------------------------------------------------------
+
+def lockstep_once(plant, link, pump=None, timeout=1.0):
+    """Wait for one command, advance exactly one tick, reply. False if none arrived in time."""
+    cmd = link.recv_cmd(timeout)
+    if cmd is None:
+        return False
+    plant.apply_cmd(cmd)
+    plant.step()
+    link.send_state(plant.state(cmd.req_id))
+    if pump:
+        pump.tick()
+    return True
+
+
+def run_realtime(plant, link, pump=None):
+    t0 = time.perf_counter()
+    while True:
+        cmd = None
+        while (c := link.recv_cmd(0)) is not None:   # drain the socket; the newest command wins
+            cmd = c
+        if cmd:
+            plant.apply_cmd(cmd)
+        plant.step()
+        link.send_state(plant.state(cmd.req_id if cmd else 0))
+        if pump:
+            pump.tick()
+        deadline = t0 + plant.tick * plant.dt
+        if time.perf_counter() - deadline > 0.05:   # fell far behind: skip, do not burst
+            t0 = time.perf_counter() - plant.tick * plant.dt
+        while (rest := deadline - time.perf_counter()) > 0:
+            if rest > 0.002:
+                time.sleep(rest - 0.001)
+
+
+def _env_int(name, default):
+    return int(os.environ.get(name, default))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("Usage:")[0].strip().split("\n")[0])
+    ap.add_argument("--scene", default=os.environ.get("WFS_SCENE", "data/demo_scene.xml"))
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--lockstep", action="store_true", help="one tick per command, no clock")
+    mode.add_argument("--realtime", action="store_true", help="step on the wall clock")
+    ap.add_argument("--bind", default="127.0.0.1")
+    ap.add_argument("--cmd-port", type=int, default=_env_int("WFS_PLANT_CMD_PORT", 47001))
+    ap.add_argument("--state-port", type=int, default=_env_int("WFS_PLANT_STATE_PORT", 47002))
+    ap.add_argument("--camera-port", type=int, default=_env_int("WFS_CAMERA_PORT", 47003))
+    ap.add_argument("--no-render", action="store_true",
+                    default=os.environ.get("WFS_PLANT_RENDER", "1") == "0")
+    a = ap.parse_args(argv)
+    lockstep = a.lockstep or (not a.realtime and os.environ.get("WFS_PLANT_REALTIME", "1") == "0")
+
+    try:
+        plant = Plant(a.scene)
+    except scene.ArmModelMissing as e:
+        print(f"plant: {e}", file=sys.stderr)
+        return 1
+    link = bridges.ArmLink(a.bind, a.cmd_port, a.state_port)
+    server = None if a.no_render else bridges.FrameServer(a.bind, a.camera_port)
+    pump = FramePump(plant, server, threaded=not lockstep) if server else None
+    print(f"plant: {a.scene}, {'lockstep' if lockstep else 'realtime'}, udp cmd "
+          f"{a.bind}:{link.port} -> state port {a.state_port}, frames tcp "
+          f"{server.port if server else 'off'}", file=sys.stderr)
+    try:
+        if lockstep:
+            while True:
+                lockstep_once(plant, link, pump)
+        else:
+            run_realtime(plant, link, pump)
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

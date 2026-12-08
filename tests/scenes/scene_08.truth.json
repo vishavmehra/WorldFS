@@ -1,0 +1,109 @@
+{
+ "v": 1,
+ "set_version": 1,
+ "seed": 20261208,
+ "scene": "scene_08",
+ "skipped": 0,
+ "objects": [
+  {
+   "name": "bracket",
+   "class": "bracket",
+   "shape": "box",
+   "size_m": [
+    0.04,
+    0.06,
+    0.05
+   ],
+   "pose": {
+    "p": [
+     0.517896,
+     0.195906,
+     0.074921
+    ],
+    "q": [
+     -0.096281,
+     0.000814,
+     7.9e-05,
+     0.995354
+    ]
+   },
+   "mass_kg": 0.09,
+   "parent": "shelf/lower"
+  },
+  {
+   "name": "sensor-box",
+   "class": "sensor-box",
+   "shape": "box",
+   "size_m": [
+    0.05,
+    0.07,
+    0.04
+   ],
+   "pose": {
+    "p": [
+     0.629161,
+     -0.085413,
+     0.11992
+    ],
+    "q": [
+     -0.9738,
+     0.0,
+     -0.0,
+     0.227408
+    ]
+   },
+   "mass_kg": 0.12,
+   "parent": "shelf/upper"
+  },
+  {
+   "name": "oil-bottle",
+   "class": "oil-bottle",
+   "shape": "cylinder",
+   "size_m": [
+    0.03,
+    0.03,
+    0.1
+   ],
+   "pose": {
+    "p": [
+     0.313099,
+     -0.397367,
+     0.059919
+    ],
+    "q": [
+     -0.997088,
+     -0.000114,
+     9.2e-05,
+     0.076263
+    ]
+   },
+   "mass_kg": 0.23,
+   "parent": "orders/1044"
+  },
+  {
+   "name": "motor",
+   "class": "motor",
+   "shape": "box",
+   "size_m": [
+    0.1,
+    0.08,
+    0.08
+   ],
+   "pose": {
+    "p": [
+     0.637418,
+     0.343789,
+     0.039947
+    ],
+    "q": [
+     0.999031,
+     -1e-06,
+     2.2e-05,
+     0.044018
+    ]
+   },
+   "mass_kg": 3.1,
+   "parent": "bench"
+  }
+ ]
+}

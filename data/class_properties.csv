@@ -1,0 +1,12 @@
+class,density_kg_m3,fill_factor,fragile,container,graspable,stack_on,notes
+gear,7800,0.70,0,0,1,1,steel; fill tuned to the plant mass 0.310 kg
+bracket,2700,0.30,0,0,1,1,aluminium
+sensor-box,1200,0.70,0,0,1,1,plastic housing
+oil-bottle,950,0.85,0,0,1,0,plastic with liquid
+vial,2500,0.24,1,0,1,0,glass; fill tuned to the plant mass 0.018 kg
+solvent,900,1.00,0,0,1,0,restricted by rule; fill tuned to the plant mass 0.480 kg
+motor,7000,0.60,0,0,1,1,over payload
+ball-bearing,7800,1.00,0,0,1,0,sphere
+tote,950,0.08,0,1,1,0,open box
+apple,800,1.00,0,0,1,0,not stock
+unknown,1000,0.50,1,0,1,0,conservative default
