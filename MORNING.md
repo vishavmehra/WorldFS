@@ -4,21 +4,20 @@ Status: in progress. Opus completes this file at the end of the run.
 
 ## VERIFIED tonight
 
-- `mingw32-make host-test` on main 62b6d19 (Phase 0): 4 passed, 0 failed.
-- `tests/unit/test_common_layout.c`: 113 checks, 0 failed.
-- `c_no_linux_calls`: PASS. `c_rt_forbidden_calls`: PASS.
-- Re-run on lane/L10 (e643432 code): same counts. Log: `results/host/2026-12-08-phase0.txt`.
+- Main 62b6d19 (Phase 0): host-test 4 passed, 0 failed (`results/host/2026-12-08-phase0.txt`).
+- Main 4fe0f74 (L1 merged): host-test 12 passed, 0 failed (`results/host/2026-12-08-2300-after-L1.txt`).
 
 ## WRITTEN BUT NOT VERIFIED
 
 - Shared headers `qnx/common/config.h`, `ipc.h`, `shm.h`, `prio.h`: compile on the host only.
   No QNX build exists (no `qcc`, SDP 8.0 not installed).
 - `qnx/common/math3d.h`, `qnx/plan/kin.h`, `qnx/plan/ik.h`: interfaces only, no implementation.
-- Lane outputs: none reported yet. See the lane table below.
 
 ## PLACEHOLDERS
 
-- None recorded yet. Lanes will list theirs in their reports; Opus copies them here.
+- `qnx/common/arm_limits.gen.h`: QD/QDD/QDDD max and WFS_ARM_CMD_RATE_FRAC are not in the arm model file. Replace with confirmed limits.
+- `qnx/scene/scene_model.c`: objects named "obj<id>" (D-60). Replace when the name table is wired in.
+- `data/cache`: stub answers, invented colour words and confidences (`"stub": true`). Replace with recorded real answers (`"stub": false`).
 
 ## SKIPPED or BLOCKED
 
@@ -27,11 +26,11 @@ Status: in progress. Opus completes this file at the end of the run.
 
 ## DECISIONS made on your behalf
 
-D-32 to D-56, see docs/decisions.md
+D-32 to D-71, see docs/decisions.md
 
 ## BUGS open
 
-- None recorded in `docs/bugs.md` tonight.
+- BUG-001 IK near-singular misses (S2). BUG-002 plant realtime stall, measured on Windows (S1, fix in progress). BUG-003 RRT budget risk (S2).
 
 ## VERIFY IN QNX 8.0 checklist
 
@@ -44,7 +43,7 @@ D-32 to D-56, see docs/decisions.md
 
 | lane | task | state |
 | --- | --- | --- |
-| L1 | Kinematics and IK (`kin.c`, `ik.c`, `gen_kin.py`) | running |
+| L1 | Kinematics and IK (`kin.c`, `ik.c`, `gen_kin.py`) | merged (4fe0f74) |
 | L2 | Lane task per Opus plan (not in the L10 brief) | running |
 | L3 | Lane task per Opus plan (not in the L10 brief) | running |
 | L4 | Lane task per Opus plan (not in the L10 brief) | running |
@@ -72,6 +71,9 @@ D-32 to D-56, see docs/decisions.md
 - Master prompt says trapezoid; technical-doc says quintic (D-50).
 - `docs/technical-doc.md` 4.2 lists HOLD_NOTIFY as a message with ack; it is a pulse (D-36).
 
+Doc updates waiting for you: `docs/prompts.md` section 7 for the coprocessor additions (D-64); the demo-scene facts in D-66 (gear mass, ball-bearing, bench, sizes, fill factors).
+
 ## Progress log
 
 - 2026-12-08 22:30 IST: Phase 0 done (commits 62b6d19, e643432; tag phase0). Shared headers reviewed by Opus; host-test 4 passed, 0 failed. Ten lanes dispatched.
+- 23:00 IST. main 4fe0f74 (L10 records + L1 maths/kinematics merged), host-test 12 passed, 0 failed. Approved and waiting for merge order: L9, L4, L2 (steps 1-4), L7 (task 1). Running: L3, L5, L6, L8 (draft, never merged), L1 dashboard, L2 self-collision, L4 c_version_reject, L7 scene set. Open: plant realtime stall (major, fix in progress), IK near-singular misses (minor). Next merges: L6, L3, L4, L5, L2, L7, L9.
