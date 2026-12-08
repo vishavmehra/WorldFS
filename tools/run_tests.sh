@@ -2,8 +2,10 @@
 # tools/run_tests.sh — the test runner (`make test`, `make results-host`; docs/testing.md 1, 18b).
 #
 #   sh tools/run_tests.sh --host [--out DIR]   host mode: level 1 and the Python tests.
-#                                              Writes DIR/unit.txt and DIR/summary.md (DIR defaults
-#                                              to results/). PYTHON may be set, as for py-test.
+#                                              Writes DIR/unit.txt (tail of host-test), DIR/py.txt
+#                                              (tail of py-test) and DIR/summary.md. DIR defaults to
+#                                              results/; make results-host uses results/host.
+#                                              PYTHON may be set, as for py-test.
 #   sh tools/run_tests.sh                      the QNX test plan: not implemented here (exit 2).
 #
 # Every number in summary.md comes from this run. Rows that need QNX, QEMU or the scene and
@@ -37,47 +39,89 @@ if [ -z "$PYTHON" ]; then
     elif [ -f .venv/bin/python ]; then PYTHON=.venv/bin/python
     else PYTHON=python; fi
 fi
-commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
+commit=$(git rev-parse HEAD 2>/dev/null || echo unknown)
+short=$(echo "$commit" | cut -c1-7)
+# results/ is excluded: a run rewrites it, so it must not make the tree look changed.
+if [ -n "$(git status --porcelain -- . ':(exclude)results' 2>/dev/null)" ]; then tree=dirty; else tree=clean; fi
 cmd="tools/run_tests.sh --host --out $out"
 mkdir -p "$out" || exit 2
+tmp=$(mktemp -d) || exit 2
+trap 'rm -rf "$tmp"' EXIT
+[ -d build ] && cache=warm || cache="cold (no build/ directory)"
 
-# Level 1 and the contract tests run inside host-test; py-test is the Python suite.
-{
-    echo "# $cmd (commit $commit)"
-    echo "## host-test"
-    "$MAKE_BIN" host-test
-} > "$out/unit.txt" 2>&1
-rc_unit=$?
-{
-    echo "## py-test"
-    "$MAKE_BIN" py-test PYTHON="$PYTHON"
-} >> "$out/unit.txt" 2>&1
-rc_py=$?
+# WFS_HOST_CMD and WFS_PY_CMD replace the two commands; tests/contracts/c_tool_guards.sh uses
+# them to check the parsing below in seconds. Real runs leave them unset.
+run_host() { if [ -n "$WFS_HOST_CMD" ]; then (eval "$WFS_HOST_CMD"); else "$MAKE_BIN" host-test; fi; }
+run_py()   { if [ -n "$WFS_PY_CMD" ]; then (eval "$WFS_PY_CMD"); else "$MAKE_BIN" py-test PYTHON="$PYTHON"; fi; }
+
+stamp=$(date '+%Y-%m-%d %H:%M:%S %z')
+t0=$(date +%s)
+run_host > "$tmp/unit" 2>&1; rc_unit=$?
+t1=$(date +%s)
+run_py > "$tmp/py" 2>&1; rc_py=$?
+t2=$(date +%s)
+dur_unit=$((t1 - t0)); dur_py=$((t2 - t1))
+
+# The raw tails: the last lines of each run, with a header that says how much was cut.
+tails=60
+for k in unit py; do
+    n=$(wc -l < "$tmp/$k")
+    { echo "# $cmd, commit $commit, last $tails of $n lines"; tail -n $tails "$tmp/$k"; } > "$out/$k.txt"
+done
 
 # Parse real counts from this run's output.
-checks=$(grep -E '^[^ ]+: [0-9]+ checks, [0-9]+ failed$' "$out/unit.txt" |
+checks=$(grep -E '^[^ ]+: [0-9]+ checks, [0-9]+ failed$' "$tmp/unit" |
          sed -E 's/^.*: ([0-9]+) checks, ([0-9]+) failed$/\1 \2/' |
          awk '{c+=$1; f+=$2; n++} END {printf "%d %d %d", c+0, f+0, n+0}')
 set -- $checks
 c_checks=$1; c_failed=$2; c_files=$3
-hostline=$(grep -E '^host-test: [0-9]+ passed, [0-9]+ failed' "$out/unit.txt" | tail -1)
+hostline=$(grep -E '^host-test: [0-9]+ passed, [0-9]+ failed' "$tmp/unit" | tail -1)
 host_p=$(echo "$hostline" | sed -nE 's/^host-test: ([0-9]+) passed.*/\1/p')
 host_f=$(echo "$hostline" | sed -nE 's/^host-test: [0-9]+ passed, ([0-9]+) failed.*/\1/p')
-py_line=$(sed -n '/^## py-test/,$p' "$out/unit.txt" | grep -E '[0-9]+ (passed|failed)' | tail -1)
-if grep -q 'py-test: NOT RUN' "$out/unit.txt"; then
+host_nr=$(grep -c 'NOT RUN' "$tmp/unit")
+py_line=$(grep -E '[0-9]+ (passed|failed|skipped|errors?)' "$tmp/py" | tail -1)
+if grep -q 'py-test: NOT RUN' "$tmp/py"; then
     py_result="NOT RUN (python missing)"; py_status="NOT RUN"
 else
-    py_p=$(echo "$py_line" | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+'); py_p=${py_p:-0}
-    py_f=$(echo "$py_line" | grep -oE '[0-9]+ failed' | grep -oE '[0-9]+'); py_f=${py_f:-0}
+    num() { echo "$py_line" | grep -oE "[0-9]+ $1" | grep -oE '^[0-9]+'; }
+    py_p=$(num passed); py_f=$(num failed); py_s=$(num skipped); py_e=$(num 'errors?')
     if [ -z "$py_line" ]; then py_result="no tests collected (py-test exit $rc_py)"
-    else py_result="$py_p passed, $py_f failed"; fi
+    else py_result="${py_p:-0} passed, ${py_f:-0} failed, ${py_s:-0} skipped, ${py_e:-0} errors"; fi
     if [ $rc_py -eq 0 ]; then py_status=PASS; else py_status=FAIL; fi
 fi
 if [ $rc_unit -eq 0 ]; then unit_status=PASS; else unit_status=FAIL; fi
 
+# The machine, so a number can be told from one measured somewhere else.
+os=$(uname -srm 2>/dev/null)
+case "$(uname -s 2>/dev/null)" in
+    MINGW*|MSYS*|CYGWIN*) winver=$(cmd.exe //c ver 2>/dev/null | tr -d '\r' | grep -v '^$') ;;
+esac
+gccv="$(${HOST_CC:-gcc} --version 2>&1 | head -1) [$(${HOST_CC:-gcc} -dumpmachine 2>&1)]"
+pyv=$("$PYTHON" --version 2>&1 | head -1)
+pytestv=$("$PYTHON" -m pytest --version 2>&1 | head -1)
+makev=$("$MAKE_BIN" --version 2>&1 | head -1)
+
 {
-    echo "<!-- $cmd (commit $commit) -->"
-    echo "# Test results: host mode"
+    echo "# Test results: measured on host, not QNX"
+    echo
+    echo "Every number here came from the run described below and is a host number. Rows for QNX,"
+    echo "QEMU or the scene and move sets say NOT RUN and carry no number."
+    echo
+    echo "| Field | Value |"
+    echo "| --- | --- |"
+    echo "| Date and time | $stamp |"
+    echo "| Command | \`$cmd\` |"
+    echo "| Git commit | $commit (tree $tree, results/ excluded) |"
+    echo "| Machine | ${winver:+$winver; }$os |"
+    echo "| C compiler | $gccv |"
+    echo "| Python | $pyv; $pytestv |"
+    echo "| make | $makev; build jobs NPROC=${NPROC:-4} |"
+    echo "| host-test duration | $dur_unit s wall, build/ $cache at start |"
+    echo "| py-test duration | $dur_py s wall |"
+    echo
+    echo "Durations are wall-clock on a shared laptop and move with whatever else it is running."
+    echo "host-test has no skip count: a script passes when its host half passes. Lines containing"
+    echo "NOT RUN in the full host-test output (target halves that did not run): $host_nr."
     echo
     echo "| Metric | Target | Result | Pass/fail |"
     echo "| --- | --- | --- | --- |"
@@ -105,6 +149,6 @@ if [ $rc_unit -eq 0 ]; then unit_status=PASS; else unit_status=FAIL; fi
     echo "| Level 7 timing: loop lateness, stop latency, round trips | Targets in performance.md | NOT RUN (needs QNX) | NOT RUN |"
 } > "$out/summary.md"
 
-echo "run_tests: wrote $out/unit.txt and $out/summary.md"
+echo "run_tests: wrote $out/unit.txt, $out/py.txt and $out/summary.md"
 if [ $rc_unit -eq 0 ] && [ $rc_py -eq 0 ]; then exit 0; fi
 exit 1

@@ -8,6 +8,9 @@
 #           and cleans up when the checkout is not the pin
 #   SEC-28  fake_world.sh builds in its own mktemp directory, not in /tmp/world
 #   eol     the extensionless scripts are marked eol=lf in .gitattributes
+#   results run_tests.sh --host writes unit.txt, py.txt and summary.md with the counts, the commit,
+#           the date and the "measured on host, not QNX" line (fake commands stand in for the
+#           real runs, which take minutes)
 # The groups run in parallel; each writes its complaints to $T/<group>.res.
 cd "$(dirname "$0")/../.." || exit 2
 ROOT=$(pwd)
@@ -89,11 +92,34 @@ g30() {
     grep -q "$pin" docs/assets.md || echo "g30: docs/assets.md does not record the pin $pin"
 }
 
-for g in g25 g26 g27 g28 g29 g30; do ( $g ) > "$T/$g.res" 2>&1 & done
+# run_tests.sh --host with fake test commands: the files and the numbers in them.
+g31() {
+    cd "$ROOT" || return
+    o="$T/g31"; mkdir -p "$o"
+    here=$(git rev-parse HEAD)
+    WFS_HOST_CMD='echo "c_a: 5 checks, 0 failed"; echo "c_b: PASS (host half); target half NOT RUN (needs QNX)"; echo "host-test: 7 passed, 0 failed"' \
+    WFS_PY_CMD='echo ".........."; echo "9 passed, 2 skipped in 1.00s"' \
+        sh tools/run_tests.sh --host --out "$o/ok" >/dev/null 2>&1 || echo "g31: a passing run did not exit 0"
+    sm="$o/ok/summary.md"
+    head -1 "$sm" | grep -qi 'measured on host, not QNX' || echo "g31: summary.md does not say measured on host, not QNX on its first line"
+    grep -q '7 passed, 0 failed' "$sm" || echo "g31: summary.md lacks the host-test counts"
+    grep -q '9 passed, 0 failed, 2 skipped, 0 errors' "$sm" || echo "g31: summary.md lacks the py-test counts with skips"
+    grep -q "$here" "$sm" || echo "g31: summary.md lacks the full commit hash"
+    grep -qE '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} [+-][0-9]{4}' "$sm" || echo "g31: summary.md lacks a date with a time zone"
+    { head -1 "$o/ok/unit.txt" | grep -q "commit $here"; } && { head -1 "$o/ok/py.txt" | grep -q "commit $here"; } || echo "g31: unit.txt or py.txt lacks its commit header"
+    WFS_HOST_CMD='echo "host-test: 3 passed, 1 failed"; exit 1' WFS_PY_CMD='echo "4 passed in 1s"' \
+        sh tools/run_tests.sh --host --out "$o/bad" >/dev/null 2>&1 && echo "g31: a failing run exited 0"
+    grep -q '3 passed, 1 failed | FAIL' "$o/bad/summary.md" || echo "g31: a failing run is not marked FAIL"
+    WFS_HOST_CMD='i=0; while [ $i -lt 200 ]; do echo "line $i"; i=$((i+1)); done; echo "host-test: 1 passed, 0 failed"' \
+    WFS_PY_CMD='echo "1 passed in 1s"' sh tools/run_tests.sh --host --out "$o/long" >/dev/null 2>&1
+    [ "$(wc -l < "$o/long/unit.txt")" -eq 61 ] && head -1 "$o/long/unit.txt" | grep -q 'last 60 of 201 lines' || echo "g31: unit.txt is not the 60-line tail with its header"
+}
+
+for g in g25 g26 g27 g28 g29 g30 g31; do ( $g ) > "$T/$g.res" 2>&1 & done
 wait
 failed=0
 for r in "$T"/*.res; do
     [ -s "$r" ] && { cat "$r"; failed=$((failed + $(wc -l < "$r"))); }
 done
-echo "c_tool_guards: 21 checks, $failed failed"
+echo "c_tool_guards: 31 checks, $failed failed"
 [ "$failed" -eq 0 ]

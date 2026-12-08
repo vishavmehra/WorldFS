@@ -128,9 +128,9 @@ scenes:
 .PHONY: all image demo test versions host-build host-test test-host py-test clean
 .PHONY: models scenes
 
-# Host-mode results: unit.txt and summary.md in results/ (see tools/run_tests.sh --host).
+# Host-mode results: unit.txt, py.txt and summary.md in results/host (see tools/run_tests.sh --host).
 results-host:
-	PYTHON="$(PYTHON)" sh tools/run_tests.sh --host --out results
+	PYTHON="$(PYTHON)" sh tools/run_tests.sh --host --out results/host
 
 .PHONY: results-host
 
