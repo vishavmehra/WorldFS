@@ -1,0 +1,23 @@
+clean-clone check  2026-12-09 02:36
+source : D:/Development/AI ML/WorldFS  (HEAD c4b5db0, branch main)
+clone  : ~/AppData/Local/Temp/claude/s/420824918698/scratchpad/clone-20261209-023618
+tools  : mingw32-make, git version 2.55.0.windows.3, python Python 3.12.10 (the source repo's venv)
+limit  : the model download is skipped above 200 MB
+------------------------------------------------------------------------
+PASS  clone        12.7s  cloned c4b5db0, 464 files
+      model download: 34.8 MB (payload of the arm folder, uncompressed, from the GitHub API)
+PASS  models       26.9s  models: fetched franka_emika_panda into host/plant/models/menagerie (36M)
+PASS  test-host   789.1s  host-test: 83 passed, 0 failed
+PASS  py-test     391.0s  244 passed, 6 skipped in 378.34s (0:06:18)
+PASS  demo-host    18.9s  GET /api/state 200 on port 59576 after 18.9s; keys: arm,banner,clock,connected,event,fake,frame,last_event,loop,mode,proce
+PASS  demo-stop    18.1s  stopped; port 59576 closed; 13 processes checked gone
+------------------------------------------------------------------------
+Summary: 6 pass, 0 skip, 0 fail, 1256.9s in the steps
+Manual steps a judge needs on a machine like this one: 3
+  1. create a Python venv: python -m venv .venv
+  2. install the host dependencies: pip install -r host/requirements-dev.txt
+  3. install make (this machine only has mingw32-make)
+Set by hand in this run: PYTHON (stands in for the two steps above; they are not run here)
+Not measured: venv creation and pip install (installing is not allowed here), the download
+on a slow link, any non-Windows host. The clone came from a local path, not from GitHub.
+clone folder, deleting now: ~/AppData/Local/Temp/claude/s/420824918698/scratchpad/clone-20261209-023618

@@ -18,20 +18,38 @@ elif [ -f .venv/Scripts/python.exe ]; then PY=.venv/Scripts/python.exe
 elif [ -f .venv/bin/python ]; then PY=.venv/bin/python
 else PY=python; fi
 
+# Is this pid one of the processes this script starts? A pidfile can outlive its processes and
+# the number can then belong to something else: never signal a process that is not ours.
+ours() {
+    args=$(ps -p "$1" -o args= 2>/dev/null)
+    [ -n "$args" ] || args=$(tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null)
+    case "$args" in
+        *host/coproc/server.py*|*host/dashboard/bridge.py*|*host/plant/plant.py*) return 0 ;;
+    esac
+    return 1
+}
+
 stop_all() {
     [ -f "$PIDFILE" ] || { echo "demo-host: nothing to stop"; return 0; }
+    pids=""
     for pid in $(cat "$PIDFILE"); do
+        if ours "$pid"; then pids="$pids $pid"
+        elif kill -0 "$pid" 2>/dev/null; then
+            echo "demo-host: pid $pid is not a demo process (stale pidfile entry); leaving it alone"
+        fi
+    done
+    for pid in $pids; do
         kill "$pid" 2>/dev/null
     done
     # Give them a moment, then force any that ignored the request.
     n=0
     while [ $n -lt 10 ]; do
         alive=""
-        for pid in $(cat "$PIDFILE"); do kill -0 "$pid" 2>/dev/null && alive="$alive $pid"; done
+        for pid in $pids; do kill -0 "$pid" 2>/dev/null && alive="$alive $pid"; done
         [ -z "$alive" ] && break
         sleep 1; n=$((n + 1))
     done
-    for pid in $alive; do kill -9 "$pid" 2>/dev/null; done
+    for pid in $alive; do ours "$pid" && kill -9 "$pid" 2>/dev/null; done
     rm -f "$PIDFILE"
     echo "demo-host: stopped"
 }
@@ -39,7 +57,7 @@ stop_all() {
 start_demo() {
     if [ -f "$PIDFILE" ]; then
         for pid in $(cat "$PIDFILE"); do
-            if kill -0 "$pid" 2>/dev/null; then
+            if ours "$pid"; then
                 echo "demo-host: already running (pid $pid); run: sh tools/demo_host.sh stop"
                 return 1
             fi
@@ -49,6 +67,7 @@ start_demo() {
     mkdir -p build
     : > "$PIDFILE"
     trap 'stop_all; exit 0' INT TERM
+    trap 'rm -f "$PIDFILE"' EXIT      # the pidfile never outlives this script
 
     "$PY" host/coproc/server.py --mode replay > build/demo_coproc.log 2>&1 &
     echo $! >> "$PIDFILE"
