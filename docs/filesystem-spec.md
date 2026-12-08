@@ -195,8 +195,8 @@ This document fixes the behaviour of every operation, once.
 - **FS-51** On failure during execution, MUST leave the object at a stable location, re-observe, and return the failure errno with the tree showing the true state.
 - **FS-52** The destination path's final component, if it differs from the object's name, MUST also rename the object (move and relabel in one call), subject to FS-6 and FS-10.
 - **FS-53** If the destination names an existing object, MUST fail with `EEXIST`. (There is no "overwrite" of matter.)
-- **FS-54** The destination parent MUST be a place or a container object; otherwise `ENOTDIR`. A `rename` whose source or destination lies inside a view MUST fail with `EROFS` (D-96).
-- **FS-55** Moving an object into itself or its own contents MUST fail with `EINVAL`.
+- **FS-54** The destination parent MUST be a place or a container object; otherwise `ENOTDIR`. A `rename` whose source or destination lies inside a view MUST fail with `EROFS` (D-96). A move into the object itself is judged first (FS-55).
+- **FS-55** Moving an object into itself or its own contents MUST fail with `EINVAL`, also when the object is not a container (so that FS-54 would say `ENOTDIR`). FS-55 is judged before FS-54 (D-115).
 
 ## 4.2 `rename` — same parent (relabel)
 
@@ -494,6 +494,7 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 | OP-6 | Should `.history` be bounded? | Last 100 lines | — |
 | OP-7 | Event kinds `low`, `short`, `stale` and `fresh` are required by feature W4 and flow.md (and stood in the earlier 6.2) but have no kind in content.md 7.1 or in `qnx/tree/events.c` | Add them to content.md 7.1 in lower case, then to the code | W4 |
 | OP-8 | `status` has no line for each process's health or the degraded flag (FS-123); `timing` has no key for work time | Add lines and keys to content.md 6.1 and 6.6 first | — |
+| OP-9 | FS-29 says `rmdir` on an object fails with `EPERM`; the note under FS-62 says `unlink` and `rmdir` on an empty object directory discard it, so that `rm -r` works (OP-1). Both cannot hold for `rmdir` on an empty object. `tests/fs/fs_dir.sh` follows FS-29 | The note, so `rm -r` works; FS-29 would stop it. Needs a ruling | B6 |
 
 ---
 
