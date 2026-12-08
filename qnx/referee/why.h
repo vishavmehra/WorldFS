@@ -1,0 +1,74 @@
+/* qnx/referee/why.h -- refusal sentences, word for word from docs/content.md section 4.2.
+ *
+ * Every builder writes one sentence into a caller buffer (WFS_WHY_LEN is the usual size) and
+ * returns the length that fits, or -1 if buf is NULL or len is 0. The sentence ends with a
+ * full stop and one newline (content.md 4.1). Output is ASCII (content.md 13).
+ *
+ * Numbers are shown with two significant figures and never fewer than 0 decimals, always with
+ * a point: 3.1, 3.0, 0.85, 22, 150 (content.md 4.1 allows at most three; the examples in 4.3
+ * show two). Callers pass SI values (kg, m, s); the builders convert to the unit the sentence
+ * names (mm where the sentence says mm), so a caller never converts.
+ *
+ * Names: an object by its short tree name ("gear"), a place by its tree path without the
+ * /world/ prefix ("shelf/top"). Pure: no QNX call, no allocation.
+ */
+#ifndef WFS_WHY_H
+#define WFS_WHY_H
+
+#include <stddef.h>
+
+/* Formats v with two significant figures into buf (at least 24 bytes). Exposed for tests. */
+void why_format_number(char *buf, size_t len, double v);
+
+/* ---- Referee, checks 1 to 13 ------------------------------------------------------------ */
+
+int why_format_observe(char *buf, size_t len);
+int why_format_stopped(char *buf, size_t len, const char *time_hms);
+int why_format_scene_stale(char *buf, size_t len, double age_s, double limit_s);
+int why_format_not_visible(char *buf, size_t len, const char *obj, double age_s);
+int why_format_pos_uncertain(char *buf, size_t len, const char *obj);
+int why_format_busy_job(char *buf, size_t len, const char *obj, unsigned job_id);
+/* PLACEHOLDER: content.md 4.2 has no sentence for an object reserved by flock(). This one
+ * follows the voice of the other EBUSY rows until content.md gets a row for it. */
+int why_format_locked(char *buf, size_t len, const char *obj, unsigned pid);
+/* mass_kg: the object's mass; estimated: 1 for prior or vlm mass, 0 for measured;
+ * treated_kg: mass after the margin; limit_kg: the arm's limit at that reach. */
+int why_format_too_heavy(char *buf, size_t len, const char *obj, double mass_kg, int estimated,
+                         double treated_kg, double limit_kg);
+int why_format_too_wide(char *buf, size_t len, const char *obj, double width_m, double max_m);
+int why_format_on_top(char *buf, size_t len, const char *other, const char *obj);
+int why_format_no_room(char *buf, size_t len, const char *obj, const char *place,
+                       double margin_m, double clear_m);
+int why_format_no_fit(char *buf, size_t len, const char *obj, const char *place,
+                      double height_m, double max_m);
+int why_format_unstable(char *buf, size_t len, const char *obj, const char *place,
+                        double over_m, double margin_m);
+int why_format_load_limit(char *buf, size_t len, const char *place, double now_kg,
+                          double limit_kg, const char *obj, double adds_kg);
+/* rule_text is the stored, whitespace-collapsed rule line; no trailing full stop. */
+int why_format_rule(char *buf, size_t len, unsigned line, const char *rule_text);
+
+/* ---- Tree and planner rows of content.md 4.2, here so every sentence lives in one file --- */
+
+int why_format_perm_object(char *buf, size_t len, const char *obj, const char *owner,
+                           const char *group, unsigned mode, const char *user,
+                           const char *groups);
+int why_format_perm_dest(char *buf, size_t len, const char *place, const char *owner,
+                         const char *group, const char *user, const char *groups);
+int why_format_queue_full(char *buf, size_t len, unsigned waiting, unsigned max);
+int why_format_reach_object(char *buf, size_t len, const char *obj, double dist_m, double reach_m);
+int why_format_reach_dest(char *buf, size_t len, const char *place, double dist_m, double reach_m);
+int why_format_no_path(char *buf, size_t len, const char *src, const char *dst, double budget_s);
+int why_format_no_grasp(char *buf, size_t len, const char *obj, unsigned candidates);
+int why_format_not_place(char *buf, size_t len, const char *dst);
+int why_format_no_create(char *buf, size_t len);
+int why_format_no_delete(char *buf, size_t len);
+int why_format_no_copy(char *buf, size_t len, const char *obj);
+int why_format_fixed_place(char *buf, size_t len, const char *place);
+int why_format_slipped(char *buf, size_t len, const char *obj, const char *where);
+int why_format_not_confirmed(char *buf, size_t len, const char *obj, const char *place,
+                             double t_s, const char *where);
+int why_format_lost(char *buf, size_t len, const char *obj);
+int why_format_driver_fault(char *buf, size_t len, const char *time_hms);
+
+#endif /* WFS_WHY_H */
