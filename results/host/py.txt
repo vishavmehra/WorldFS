@@ -1,0 +1,6 @@
+# tools/run_tests.sh --host --out results/host, commit f5e12e4b03ef9ef8cdd3dbaa581becaa9e8858b9, last 60 of 5 lines
+mingw32-make[1]: Entering directory 'D:/Development/AI ML/WorldFS-wt/L9'
+........................................................................ [ 62%]
+...........................................                              [100%]
+115 passed in 64.25s (0:01:04)
+mingw32-make[1]: Leaving directory 'D:/Development/AI ML/WorldFS-wt/L9'
