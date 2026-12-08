@@ -1,6 +1,6 @@
 /* qnx/referee/payload.c -- see payload.h. Pure: no allocation, no QNX call.
- * The arm's own gravity load is computed here from arm_model.gen.h with kin_compute_frames();
- * the controller has a copy of it that will be consolidated into kin.c later. */
+ * The arm's own gravity load and the payload's torque both come from kin_compute_gravity(), the
+ * one gravity implementation the controller's feed-forward uses as well. */
 #include "payload.h"
 
 #include <math.h>
@@ -13,50 +13,27 @@
 #include "../plan/kin.h"
 
 #define EPS      1e-9
-#define N_MASSES (WFS_ARM_NJOINTS + 1)       /* seven links and the hand */
 
 void payload_arm_torque(const double q[WFS_ARM_NJOINTS], double tau[WFS_ARM_NJOINTS]) {
-    wfs_pose_t f[WFS_KIN_NFRAMES];
-    double com[N_MASSES][3];
-    double m[N_MASSES];
-    kin_compute_frames(q, f);
-    for (int k = 0; k < WFS_ARM_NJOINTS; k++) {          /* link k+1, centre of mass in its frame */
-        math3d_apply_pose(&f[k + 1], WFS_ARM_LINK_COM[k], com[k]);
-        m[k] = WFS_ARM_LINK_MASS_KG[k];
-    }
-    math3d_apply_pose(&f[WFS_ARM_NJOINTS], WFS_ARM_HAND_COM, com[WFS_ARM_NJOINTS]);
-    m[WFS_ARM_NJOINTS] = WFS_ARM_HAND_MASS_KG;
-    for (int i = 0; i < WFS_ARM_NJOINTS; i++) {
-        /* Joint i+1 turns about a through the origin of frame i+1 and carries links i+1 to 7
-         * and the hand. A turn dq lifts a mass at c by (a x (c - o)).z dq. */
-        double a[3], t = 0.0;
-        math3d_rotate_v3(f[i + 1].q, WFS_ARM_JOINT_AXIS[i], a);
-        for (int k = i; k < N_MASSES; k++) {
-            double r[3], d[3];
-            math3d_sub_v3(com[k], f[i + 1].p, r);
-            math3d_cross_v3(a, r, d);
-            t += m[k] * d[2];
-        }
-        tau[i] = WFS_GRAVITY_MPS2 * t;
-    }
+    kin_compute_gravity(q, 0.0, NULL, tau);
 }
 
 double payload_torque_limit_at_q(const double q[WFS_ARM_NJOINTS], int *joint) {
-    double J[6][WFS_ARM_NJOINTS], tau[WFS_ARM_NJOINTS];
+    double tau[WFS_ARM_NJOINTS], with_kg[WFS_ARM_NJOINTS];
     double lim = HUGE_VAL;
     int bind = -1;
-    kin_compute_jacobian(q, J);
-    payload_arm_torque(q, tau);
+    kin_compute_gravity(q, 0.0, NULL, tau);
+    kin_compute_gravity(q, 1.0, NULL, with_kg);           /* a 1 kg point mass at the tool point */
     for (int i = 0; i < WFS_ARM_NJOINTS; i++) {
         double room = WFS_ARM_TAU_MAX[i] - fabs(tau[i]);
-        double jz = fabs(J[2][i]);
+        double per_kg = fabs(with_kg[i] - tau[i]);        /* N*m this joint takes per kg held */
         double l;
         if (room < 0.0) {
             l = 0.0;                                      /* the arm alone overloads it */
-        } else if (jz < EPS) {
+        } else if (per_kg < EPS * fabs(WFS_ARM_GRAVITY[2])) {
             continue;                                     /* this joint feels no payload */
         } else {
-            l = room / (WFS_GRAVITY_MPS2 * jz);
+            l = room / per_kg;
         }
         if (l < lim) {
             lim = l;
