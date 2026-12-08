@@ -2,6 +2,7 @@
 // SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/referee/payload.c
 // SOURCES: qnx/plan/kin.c qnx/plan/ik.c qnx/common/math3d.c qnx/common/matn.c
 // SOURCES: qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c
+// SOURCES: qnx/eyes/color.c
 /* tests/unit/test_moveset_referee.c -- the move set of testing.md 7, dry-run on the host.
  *
  * Every entry of tests/moves.yaml (as tests/gen_moves.py wrote it into moves_cases.gen.h) is run
