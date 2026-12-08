@@ -426,6 +426,282 @@ Add new entries here, continuing the numbering from D-31.
 
 <!-- Append new decisions under this line. Do not edit entries above. -->
 
+
+## D-32 — File names follow technical-doc section 2
+Date:      2026-12-08
+Status:    accepted
+Area:      architecture
+Context:   The master prompt and technical-doc section 2 gave different names for the same modules. Decided by Opus on the user's behalf during the overnight build.
+Options:   A. The master prompt's synonyms. B. technical-doc section 2's names.
+Decision:  B. fk.c -> qnx/plan/kin.c (ik.c stays); track.c -> qnx/scene/tracker.c; relate.c -> qnx/scene/relations.c; reason.c -> qnx/referee/why.c; qnx/eyes/geom/* -> qnx/eyes/{backproject,armmask,plane,cluster,fit}.c with qnx/eyes/geom.h; tree/names.c -> qnx/scene/names.c; mat* -> qnx/common/math3d.c/h and matn.c/h. Master-prompt names stay where the doc has none (resolve.c, perm_logic.c, queue_logic.c, props.c, events.c, audit.c, conf.c, logring.c, scene_model.c, mass.c, path.c, segments.c).
+Why:       technical-doc is the design authority; one name per file.
+Consequences: Lanes use the technical-doc names. Any old master-prompt name in a lane brief is wrong.
+Revisit if: technical-doc section 2 is revised.
+
+## D-33 — The protected shared headers were written under the master prompt's authority
+Date:      2026-12-08
+Status:    accepted
+Area:      process
+Context:   config.h, ipc.h, shm.h and prio.h were created tonight: Opus plan, Sonnet implementation, Opus line-by-line review (APPROVE WITH NITS). They were committed on main before the pre-commit hook was installed.
+Options:   Not recorded in the brief.
+Decision:  Accept the headers as committed (62b6d19) and record them as the one-time bootstrap.
+Why:       The hook blocks protected files and --no-verify is forbidden, so this is the only route that does not bypass the hook.
+Consequences: The history of these four files has no hook check. Later changes go through the hook and Opus review.
+Revisit if: A later review finds a defect in a shared header.
+
+## D-34 — Lane hook variant with a worktree-scoped allow key
+Date:      2026-12-08
+Status:    accepted
+Area:      process
+Context:   Lanes L6 and L8 must write protected files without --no-verify. Opus reviews every such change.
+Options:   Not recorded in the brief.
+Decision:  tools/hooks-lane/pre-commit is the canonical hook, except that a worktree-scoped git config key wfs.allowProtected lets the named protected files through with a printed notice. It is set only in the L6 worktree (qnx/eyes/sanitize.c) and the L8 worktree (ctrl, armdrv, safety and tree glue). main never has it.
+Why:       Those lanes must write protected files without --no-verify, and the notice keeps each pass visible.
+Consequences: Any commit in those worktrees can pass the protected-file check. Opus must review every such commit.
+Revisit if: The key is found on main, or a lane needs it outside L6 and L8.
+
+## D-35 — Shared layouts: uint32_t enums, explicit padding, pinned sizes
+Date:      2026-12-08
+Status:    accepted
+Area:      architecture
+Context:   Shared-memory and message structs are read by processes built for x86_64 and aarch64le.
+Options:   Not recorded in the brief.
+Decision:  Enums are stored as uint32_t. Padding is written as _padN fields. Every size is pinned by _Static_assert: object 256 bytes, place 184, pose 56, scene block 22,296.
+Why:       Identical bytes on both targets (checklist C3 and C4).
+Consequences: Adding a field changes a pinned size and forces a version bump (section 4.5 of CLAUDE.md).
+Revisit if: A target ABI is found to differ from the assumed layout.
+
+## D-36 — HOLD_NOTIFY is a pulse, not an acknowledged message
+Date:      2026-12-08
+Status:    accepted
+Area:      architecture
+Context:   technical-doc 4.2 lists HOLD_NOTIFY as a message with an ack.
+Options:   A. A message with an ack, as 4.2 lists. B. A pulse with no reply (WFS_PULSE_HOLD; value = held bit plus object id).
+Decision:  B.
+Why:       technical-doc 4.3 forbids wfs-ctrl from blocking on a slower process.
+Consequences: The 4.2 table is wrong on this row; the doc needs a fix.
+Revisit if: The held state needs a reply that a pulse cannot carry.
+
+## D-37 — Two new message types: rename and setattr
+Date:      2026-12-08
+Status:    accepted
+Area:      architecture
+Context:   The spec needs a user rename and chmod/chown. The 4.2 message table has neither.
+Options:   Not recorded in the brief.
+Decision:  Add WFS_MSG_RENAME_REQ (tree to scene, user rename, architecture 6.1) and WFS_MSG_SETATTR_REQ (tree to scene, chmod/chown, FS-36 and FS-39).
+Why:       The spec requires both, and the table omits them.
+Consequences: ipc.h grows; the message version rules in CLAUDE.md section 4.5 apply.
+Revisit if: The spec drops chmod/chown or user rename.
+
+## D-38 — The plant frame header is 104 bytes
+Date:      2026-12-08
+Status:    accepted
+Area:      perception
+Context:   technical-doc 6.4 says "16-byte header", but its listed fields do not fit in 16 bytes.
+Options:   Not recorded in the brief.
+Decision:  The header is 104 bytes. It carries magic, version, encodings, size, sequence, time, lengths, the intrinsics and the camera pose, so wfs-eyes needs no calibration file.
+Why:       The listed fields do not fit in 16 bytes, and a self-describing frame removes a calibration file that could go stale.
+Consequences: technical-doc 6.4 needs correcting (doc nit in MORNING.md).
+Revisit if: A calibration file becomes necessary for a real camera.
+
+## D-39 — Trajectories pass by handle through a shared buffer
+Date:      2026-12-08
+Status:    accepted
+Area:      architecture
+Context:   technical-doc 4.3 says trajectories pass by handle. Messages must stay small.
+Options:   Not recorded in the brief.
+Decision:  wfs_traj_buf_t at /wfs_traj: 2 slots of 20,000 samples (20 s at 1 kHz), 7,040,056 bytes.
+Why:       Passing by handle keeps messages small, as 4.3 requires.
+Consequences: The buffer size is fixed at start-up. Plans longer than 20 s must be split.
+Revisit if: A plan needs more than 20 s of samples.
+
+## D-40 — Unit-test harness is tests/unit/ut.h
+Date:      2026-12-08
+Status:    accepted
+Area:      tooling
+Context:   The master prompt names ut.h as the test harness.
+Options:   Not recorded in the brief.
+Decision:  tests/unit/ut.h provides CHECK, CHECK_NEAR, CHECK_EQ_INT, CHECK_STR_EQ and UT_DONE.
+Why:       The master prompt names it, so no second framework is needed.
+Consequences: Tests depend only on this 35-line header.
+Revisit if: A test needs a feature the header lacks.
+
+## D-41 — Host build uses mingw32-make, and tests declare their sources
+Date:      2026-12-08
+Status:    accepted
+Area:      tooling
+Context:   There is no `make` on the developer's PATH on Windows.
+Options:   Not recorded in the brief.
+Decision:  GNU make runs as mingw32-make. Each test names its linked sources on a `// SOURCES:` first line. host-test prints one summary line.
+Why:       Lanes never need to edit the Makefile to add a test.
+Consequences: A test with a wrong SOURCES line fails to link, which is visible at once.
+Revisit if: A test needs a build step beyond linking its sources.
+
+## D-42 — Lane L10 works on its own branch
+Date:      2026-12-08
+Status:    accepted
+Area:      process
+Context:   Ten agents share one machine.
+Options:   A. Commit directly to main. B. Commit to lane/L10, which Opus merges.
+Decision:  B.
+Why:       Only Opus writes main, so ten agents cannot race on it.
+Consequences: Opus must merge every lane branch.
+Revisit if: The lanes are run in sequence rather than in parallel.
+
+## D-43 — Replay mode uses the prompts.md section 7 line protocol
+Date:      2026-12-08
+Status:    accepted
+Area:      AI
+Context:   technical-doc 6.3 specifies an HTTP JSON contract. The master prompt names a line protocol.
+Options:   A. technical-doc 6.3 HTTP JSON. B. The prompts.md section 7 line protocol.
+Decision:  B for tonight's replay mode.
+Why:       The master prompt names it, and the HTTP contract can wrap it later.
+Consequences: The coprocessor speaks a different wire format from the final design until the wrapper exists.
+Revisit if: The HTTP contract is needed for the demo.
+
+## D-44 — Pure files may include standard and common headers only
+Date:      2026-12-08
+Status:    accepted
+Area:      tooling
+Context:   Pure-logic files must build on the host. QNX headers would break that.
+Options:   Not recorded in the brief.
+Decision:  Pure files may include the C standard headers stdint, stddef, stdbool, string, math, float, limits, errno, ctype, stdio (for snprintf), stdlib (for strtod, strtol, qsort) and stdatomic (for the seqlock), plus qnx/common headers. Never a QNX header.
+Why:       The master prompt's rule. tools/check_includes.sh enforces the list.
+Consequences: A pure file that needs a QNX call belongs in a glue file.
+Revisit if: A pure module needs a standard header not on the list.
+
+## D-45 — Shared venv and arm model are set up in Phase 0
+Date:      2026-12-08
+Status:    accepted
+Area:      tooling
+Context:   L1 needs NumPy and the arm model for gen_kin.py. Git worktrees do not share ignored files.
+Options:   A. Lane L7 sets them up. B. Phase 0 sets them up in the main folder.
+Decision:  B. The shared .venv (Python 3.12.10 with mujoco 4.1.0, numpy 2.5.5, PyYAML 6.0.4 and Pillow 13.0.0; pytest 9.2.0 for development) and the arm model are in the main folder. Lanes use absolute paths into it.
+Why:       Lanes cannot see each other's ignored files, and one shared install avoids ten installs.
+Consequences: Lanes depend on the main folder existing. Nothing is installed by lanes.
+Revisit if: Lanes move to separate machines.
+
+## D-46 — Contract tests grep whole files, and match digits in names
+Date:      2026-12-08
+Status:    accepted
+Area:      tooling
+Context:   The first draft of the forbidden-call contract checked only the loop body.
+Options:   A. Check the loop body. B. Check the whole of loop.c, monitor.c and limits.c.
+Decision:  B. c_no_linux_calls matches names with digits (epoll_create1, inotify_init1, signalfd4).
+Why:       Simpler and stricter, and it matches the canonical hook's check 2.
+Consequences: A helper placed in one of these files cannot call a forbidden name, even outside the loop.
+Revisit if: A legitimate name in these files is blocked, and the fix is a rename, not a relaxed check.
+
+## D-47 — host/plant/models/ is gitignored and fetched by script
+Date:      2026-12-08
+Status:    accepted
+Area:      tooling
+Context:   The arm model's meshes are up to about 4 MB each. No file over 1 MB may enter git.
+Options:   Not recorded in the brief.
+Decision:  host/plant/models/ is gitignored. The arm model is fetched by a script run as `make models`.
+Why:       It keeps the 1 MB limit and the repository small.
+Consequences: A fresh clone must run `make models` before the plant starts.
+Revisit if: The model is needed offline in the submission.
+
+## D-48 — The arm model licence is Apache-2.0
+Date:      2026-12-08
+Status:    accepted
+Area:      tooling
+Context:   docs/datasets.md gives the licence of the fetched arm model as BSD-3-Clause. The fetched LICENSE file says Apache-2.0.
+Options:   A. Keep the datasets.md claim. B. Record the file's licence.
+Decision:  B. The LICENSE is copied to assets/LICENSES/ (franka_emika_panda-LICENSE).
+Why:       Record the actual licence, not the doc's.
+Consequences: datasets.md needs a fix (doc nit in MORNING.md, for the user).
+Revisit if: The upstream licence changes.
+
+## D-49 — Frozen interfaces let lanes code before L1 lands
+Date:      2026-12-08
+Status:    accepted
+Area:      architecture
+Context:   Lanes L2 to L5 depend on the kinematics and math interfaces that L1 implements.
+Options:   Not recorded in the brief.
+Decision:  qnx/common/math3d.h (static inline basics), qnx/plan/kin.h and qnx/plan/ik.h were written by Opus in Phase 0 and are frozen.
+Why:       This removes the main cross-lane dependency.
+Consequences: Changing these headers needs Opus approval and a version review.
+Revisit if: L1 finds an interface that cannot be implemented as written.
+
+## D-50 — Time parametrisation is quintic rest-to-rest per segment
+Date:      2026-12-08
+Status:    accepted
+Area:      motion
+Context:   The master prompt says trapezoidal. technical-doc section 2 names traj.c.
+Options:   A. Trapezoidal profile, as the master prompt says. B. Quintic rest-to-rest per path segment, as technical-doc 2 names.
+Decision:  B.
+Why:       A trapezoid has unbounded jerk at its corners and would break the jerk limit in the 1 kHz limit test. The quintic honours the speed, acceleration and jerk limits.
+Consequences: The master prompt and technical-doc disagree; the nit is in MORNING.md.
+Revisit if: The quintic cannot meet the cycle time on the target.
+
+## D-51 — Path and RRT planners take callbacks
+Date:      2026-12-08
+Status:    accepted
+Area:      motion
+Context:   qnx/plan/path.c and rrt.c need collision checks and a clock. Both must stay host-testable.
+Options:   Not recorded in the brief.
+Decision:  path.c and rrt.c take collision checks as callbacks. rrt.c also takes a clock callback.
+Why:       They stay pure and testable on the host, without kin or OS clocks.
+Consequences: Callers must supply the callbacks. Tests supply fakes.
+Revisit if: The callback cost shows up in the planning budget.
+
+## D-52 — Tunables a lane needs go through CONFIG-REQUEST defines
+Date:      2026-12-08
+Status:    accepted
+Area:      process
+Context:   config.h is frozen and protected tonight. Lanes sometimes need a tunable that it lacks.
+Options:   Not recorded in the brief.
+Decision:  A lane puts `#define WFS_<AREA>_<NAME> <value> /* CONFIG-REQUEST: move to config.h */` in its own module header. Opus batches these into config.h once, through lane L1.
+Why:       config.h is frozen tonight, and this avoids editing it from ten lanes.
+Consequences: Some values live outside config.h until the batch lands.
+Revisit if: The batch is not done before the final review.
+
+## D-53 — Lane subagents do not edit docs
+Date:      2026-12-08
+Status:    accepted
+Area:      process
+Context:   Ten lane branches would conflict on the shared docs.
+Options:   Not recorded in the brief.
+Decision:  Lane subagents do not edit docs/. L10 records bugs and decisions from their reports.
+Why:       This avoids merge conflicts across ten branches.
+Consequences: Lane reports must carry bugs and decisions in full.
+Revisit if: The lanes are merged into one branch.
+
+## D-54 — Contract tests created tonight
+Date:      2026-12-08
+Status:    accepted
+Area:      tooling
+Context:   The master prompt's exit criteria name these contract tests.
+Options:   Not recorded in the brief.
+Decision:  c_rt_forbidden_calls.sh and c_no_linux_calls.sh were created in Phase 0 (Sonnet). c_sanitize.c and c_reply_once.c were created by lane L6.
+Why:       Contract tests are add-only, so each new one is a permanent guard.
+Consequences: Contract tests are never deleted or weakened (CLAUDE.md section 4.4).
+Revisit if: A contract test is found to be wrong; fix it by adding a corrected test, not by removing it.
+
+## D-55 — Enumerator names follow technical-doc 3.1
+Date:      2026-12-08
+Status:    accepted
+Area:      architecture
+Context:   glossary section 12 gives STATE_<VALUE> as its example. technical-doc 3.1 defines ST_* and SHAPE_* names.
+Options:   A. STATE_<VALUE>, as glossary 12. B. ST_RESTING, SHAPE_BOX and so on, as technical-doc 3.1.
+Decision:  B.
+Why:       The data-model doc defines these names; the glossary example is the odd one out.
+Consequences: The glossary inconsistency is on the doc-nit list in MORNING.md.
+Revisit if: The glossary is revised to match.
+
+## D-56 — Camera frames use the OpenCV convention
+Date:      2026-12-08
+Status:    accepted
+Area:      perception
+Context:   Lanes L3 and L7 both handle camera frames. MuJoCo's camera frame differs.
+Options:   Not recorded in the brief.
+Decision:  The frame header's cam_pose and wfs-eyes use OpenCV (x right, y down, z forward). The plant converts from MuJoCo's camera frame.
+Why:       One convention, shared by both lanes, so neither converts twice.
+Consequences: The conversion lives in the plant; a wrong conversion shows up as mirrored or flipped depth.
+Revisit if: A camera frame shows a flip or mirror in the dashboard.
+
 ---
 
 # 8. Worked example: recording a decision well
