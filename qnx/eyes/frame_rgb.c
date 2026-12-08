@@ -52,7 +52,9 @@ static void count_geometry_failure(frame_rgb_stats_t *s, int rc) {
     case PLANE_E_BELOW:    s->n_drop_below++;    break;
     case PLANE_E_PARALLEL: s->n_drop_parallel++; break;
     case PLANE_E_BEHIND:   s->n_drop_behind++;   break;
-    default:               s->n_drop_bad_box++;  break;   /* PLANE_E_ARG: the box itself */
+    default:               s->n_drop_bad_box++;  break;   /* PLANE_E_ARG: not reachable after
+                                                           * box_in_image and the probe; here so
+                                                           * no failure goes uncounted */
     }
 }
 

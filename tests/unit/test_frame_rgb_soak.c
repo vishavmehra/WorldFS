@@ -45,10 +45,16 @@ static void test_argument_errors(void) {
     REFUSED(FRAME_RGB_ERR_ARGS, DET(&rec, INFINITY, &BIG_DESK, &b, 1, out, 2));
     const wfs_desk_rect_t inv_x = {1, -1, -1, 1}, inv_y = {-1, 1, 1, -1};
     const wfs_desk_rect_t nan_r = {-1, nan, 1, 1}, inf_r = {-1, -1, INFINITY, 1};
+    const wfs_desk_rect_t inf_x0 = {-INFINITY, -1, 1, 1}, inf_y0 = {-1, -INFINITY, 1, 1};
+    const wfs_desk_rect_t inf_y1 = {-1, -1, 1, INFINITY}, nan_x1 = {-1, -1, nan, 1};
     REFUSED(FRAME_RGB_ERR_ARGS, DET(&rec, 0.0, &inv_x, &b, 1, out, 2));
     REFUSED(FRAME_RGB_ERR_ARGS, DET(&rec, 0.0, &inv_y, &b, 1, out, 2));
     REFUSED(FRAME_RGB_ERR_ARGS, DET(&rec, 0.0, &nan_r, &b, 1, out, 2));
     REFUSED(FRAME_RGB_ERR_ARGS, DET(&rec, 0.0, &inf_r, &b, 1, out, 2));
+    REFUSED(FRAME_RGB_ERR_ARGS, DET(&rec, 0.0, &inf_x0, &b, 1, out, 2));
+    REFUSED(FRAME_RGB_ERR_ARGS, DET(&rec, 0.0, &inf_y0, &b, 1, out, 2));
+    REFUSED(FRAME_RGB_ERR_ARGS, DET(&rec, 0.0, &inf_y1, &b, 1, out, 2));
+    REFUSED(FRAME_RGB_ERR_ARGS, DET(&rec, 0.0, &nan_x1, &b, 1, out, 2));
     /* A record this module cannot use, field by field. */
     bad = rec; bad.hdr.width = 0;
     REFUSED(FRAME_RGB_ERR_ARGS, DET(&bad, 0.0, &BIG_DESK, &b, 1, out, 2));
