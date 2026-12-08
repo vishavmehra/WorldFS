@@ -365,6 +365,7 @@ def test_every_design_state_is_reachable_in_the_fake_loop():
     assert any(p["state"] == "restarting" for p in at[33]["processes"])         # restarting
     assert at[37]["connected"] is False                                         # no connection
     assert at[39]["connected"] is True and at[39]["tree"] == []                 # an empty world
+    assert at[39]["last_event"] == "none" and at[39]["log"] == []               # no moves in an empty world
     assert len(at[15.5]["tree"]) > 0 and at[15.5]["loop"]["hz"] == 1000
 
 

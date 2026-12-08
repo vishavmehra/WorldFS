@@ -75,6 +75,8 @@ def _tree(t):
 
 
 def _last(t):
+    if t >= EMPTY_FROM:                  # an empty world has made no moves
+        return "none"
     if 15.0 <= t < 36.0:
         return "%s refused   mv bench/motor -> shelf/top   EFBIG" % clock(15.0)
     if 12.0 <= t < 15.0:
