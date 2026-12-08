@@ -16,7 +16,9 @@
  * and the object in the hand are let past it, and the fingertips must stay at least
  * WFS_GRASP_FINGER_CLEAR_M above its top at every sample. Everything else is checked as ever.
  * The object itself is not an obstacle: the caller leaves it out of obstacles[].
- * The result is sampled at 1 kHz by traj_build, every waypoint a rest point.
+ * The result is sampled at 1 kHz by traj_build_blended: the straight stages and the gripper
+ * dwells are rest to rest, but the vertices inside the two RRT paths are passed at speed where the
+ * path is straight enough and the curve between them is free (traj.h).
  */
 #ifndef WFS_SEGMENTS_H
 #define WFS_SEGMENTS_H
@@ -50,6 +52,9 @@ typedef struct {
     double         path[WFS_RRT_MAX_PATH][WFS_ARM_NJOINTS];
     wfs_traj_wp_t  wp[WFS_SEG_MAX_WP];
     wfs_obb_t      obs[WFS_SEG_MAX_OBSTACLES];
+    unsigned char  via[WFS_SEG_MAX_WP];                   /* blended waypoints (traj.h)  */
+    double         vel[WFS_SEG_MAX_WP][WFS_ARM_NJOINTS];  /* their velocities            */
+    int            ticks[WFS_SEG_MAX_WP];                 /* length of each segment      */
 } wfs_seg_scratch_t;
 
 typedef struct {

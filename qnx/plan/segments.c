@@ -114,13 +114,39 @@ static int wp_add_rrt(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, const seg_
     return n_wp;
 }
 
-/* Ticks from waypoint 0 to waypoint k. */
-static int ticks_to(const wfs_traj_wp_t *wp, int k, double speed_frac) {
+/* Ticks from waypoint 0 to waypoint k, of the segment lengths traj_build_blended left. */
+static int ticks_to(const int *ticks, int k) {
     int total = 0;
     for (int i = 0; i < k; i++) {
-        total += traj_segment_ticks(&wp[i], &wp[i + 1], speed_frac);
+        total += ticks[i];
     }
     return total;
+}
+
+/* Marks waypoints from..to-1 as blended: the inside vertices of an RRT path. */
+static void via_mark(wfs_seg_scratch_t *s, int from, int to) {
+    for (int i = from; i < to; i++) {
+        s->via[i] = 1;
+    }
+}
+
+/* What traj_build_blended asks about a curve: the first RRT path is checked in the arm-only
+ * world, the carry in the one with the object in the hand. Both have every obstacle. */
+typedef struct {
+    seg_world_t free_w, carry_w;
+    int         free_end;                  /* segments below this belong to the first path    */
+    int         carry_from, carry_to;      /* segments carry_from..carry_to-1: the carry path  */
+} seg_blend_ctx_t;
+
+static int seg_curve_free(int seg, const double q[WFS_ARM_NJOINTS], void *ctx) {
+    const seg_blend_ctx_t *c = ctx;
+    if (seg < c->free_end) {
+        return seg_is_free(q, (void *)&c->free_w);
+    }
+    if (seg >= c->carry_from && seg < c->carry_to) {
+        return seg_is_free(q, (void *)&c->carry_w);
+    }
+    return 0;                                   /* only the RRT paths are ever blended */
 }
 
 /* All poses of one grasp attempt. */
@@ -156,7 +182,9 @@ static int stages_solve(const wfs_move_req_t *rq, const wfs_grasp_t *g, seg_stag
 
 typedef struct {
     int n_wp, n_transit, i_close, i_open;
+    int free_end, carry_from, carry_to;   /* the RRT paths, as segment indices (seg_blend_ctx_t) */
     wfs_pose_t tool_place;
+    wfs_capsule_t held;       /* the object in the hand, for the carry */
     int stage;                /* how far the attempt got, for picking the error to report */
 } seg_attempt_t;
 
@@ -164,14 +192,16 @@ typedef struct {
 static int attempt_grasp(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, const wfs_grasp_t *g,
                          seg_attempt_t *at) {
     seg_stages_t st;
-    wfs_capsule_t held;
     seg_world_t w;
     const double open_m = WFS_ARM_GRIP_MAX_M;
     double close_m = fmax(g->width_m - WFS_SEG_GRIP_SQUEEZE_M, WFS_ARM_GRIP_MIN_M);
     int n, e;
 
     at->stage = 0;
-    if (collide_make_held_capsule(rq->obj, &g->tool, &held) != 0) {
+    for (int i = 0; i < WFS_SEG_MAX_WP; i++) {
+        s->via[i] = 0;
+    }
+    if (collide_make_held_capsule(rq->obj, &g->tool, &at->held) != 0) {
         return WFS_SEG_ERR_GRASP;
     }
     if ((e = stages_solve(rq, g, &st)) != 0) {
@@ -183,6 +213,8 @@ static int attempt_grasp(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, const w
     if ((n = wp_add_rrt(rq, s, &w, rq->q_start, st.q_app, open_m, n)) < 0) {
         return n;
     }
+    via_mark(s, 1, n - 1);                               /* the path's inside vertices */
+    at->free_end = n - 1;
     at->stage = 2;
     world_set(&w, rq, s, rq->pick_support, NULL);        /* descent: arm only, support aside */
     if (!path_check_segment(st.q_app, st.q_gr, seg_is_free, &w)) {
@@ -192,20 +224,23 @@ static int attempt_grasp(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, const w
     at->i_close = n;
     n = wp_add(s->wp, n, st.q_gr, close_m);              /* the gripper closes */
     at->stage = 3;
-    world_set(&w, rq, s, rq->pick_support, &held);       /* rise: the object comes along */
+    world_set(&w, rq, s, rq->pick_support, &at->held);   /* rise: the object comes along */
     if (!path_check_segment(st.q_gr, st.q_lift, seg_is_free, &w)) {
         return WFS_SEG_ERR_BLOCKED;
     }
     n = wp_add(s->wp, n, st.q_lift, close_m);
     at->stage = 4;
-    world_set(&w, rq, s, -1, &held);                     /* carry: everything is an obstacle */
+    world_set(&w, rq, s, -1, &at->held);                 /* carry: everything is an obstacle */
     int before = n;
     if ((n = wp_add_rrt(rq, s, &w, st.q_lift, st.q_papp, close_m, n)) < 0) {
         return n;
     }
+    via_mark(s, before, n - 1);
+    at->carry_from = before - 1;
+    at->carry_to = n - 1;
     at->n_transit = n - before;
     at->stage = 5;
-    world_set(&w, rq, s, rq->place_support, &held);      /* lowering onto the destination */
+    world_set(&w, rq, s, rq->place_support, &at->held);  /* lowering onto the destination */
     if (!path_check_segment(st.q_papp, st.q_pl, seg_is_free, &w)) {
         return WFS_SEG_ERR_BLOCKED;
     }
@@ -261,7 +296,14 @@ int segments_plan_move(const wfs_move_req_t *rq, wfs_seg_scratch_t *s,
             }
             continue;
         }
-        int n = traj_build(s->wp, at.n_wp, rq->speed_frac, out, capacity);
+        seg_blend_ctx_t bc = {.free_end = at.free_end, .carry_from = at.carry_from,
+                              .carry_to = at.carry_to};
+        world_set(&bc.free_w, rq, s, -1, NULL);          /* s->obs: every obstacle */
+        bc.carry_w = bc.free_w;
+        bc.carry_w.held = &at.held;
+        wfs_traj_blend_t bl = {.via = s->via, .is_free = seg_curve_free, .free_ctx = &bc,
+                               .vel = s->vel, .ticks = s->ticks};
+        int n = traj_build_blended(s->wp, at.n_wp, rq->speed_frac, &bl, out, capacity);
         if (n < 0) {
             return WFS_SEG_ERR_TRAJ;
         }
@@ -270,8 +312,8 @@ int segments_plan_move(const wfs_move_req_t *rq, wfs_seg_scratch_t *s,
             plan->n_wp = at.n_wp;
             plan->n_transit_wp = at.n_transit;
             plan->grasp_index = i;
-            plan->idx_grasped = ticks_to(s->wp, at.i_close, rq->speed_frac);
-            plan->idx_released = ticks_to(s->wp, at.i_open, rq->speed_frac);
+            plan->idx_grasped = ticks_to(s->ticks, at.i_close);
+            plan->idx_released = ticks_to(s->ticks, at.i_open);
             plan->tool_pick = g[i].tool;
             plan->tool_place = at.tool_place;
         }
