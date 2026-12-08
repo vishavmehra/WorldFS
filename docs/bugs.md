@@ -352,18 +352,19 @@ Happens: always (on the measured host)
 
 **Expected.** Planning fits WFS_PLAN_BUDGET_MS.
 
-**Actual.** Not measured. If one is_free check costs more than about 50 µs, the planner may not fit the budget (L2 note).
+**Actual.** Host measurement (lane L2): one collision check takes about 11 µs with the held capsule and 7 boxes, so the 300 ms budget allows about 27,000 checks. Not measured on QNX. The 50 µs threshold in the L2 note is no longer the limit.
 
 **Reproduce.**
-1. Measure one is_free call once the collision checks are complete.
-Happens: unknown until measured
+1. Measure one is_free call on the host with the held capsule and 7 boxes (done: about 11 µs).
+2. Measure the same on QNX (not done).
+Happens: host: measured at about 11 µs; QNX: unknown
 
-**Evidence.** L2 note. No measurement yet.
+**Evidence.** L2 host measurement, about 11 µs per check. No QNX measurement.
 
 **Attempts.**
 | # | Date | By | Hypothesis | Change | Result |
 | --- | --- | --- | --- | --- | --- |
-| 1 | | | | | |
+| 1 | 2026-12-08 | L2 | Collision checks fit the budget | Host measurement | About 11 µs per check; budget allows about 27,000 |
 
 **Cause.** unknown
 
@@ -371,7 +372,79 @@ Happens: unknown until measured
 
 **Guard.** none yet
 
-**Lesson.** Budget risks stay open until someone measures them.
+**Lesson.** A host measurement narrows a budget risk but does not close it; measure on the target.
+
+---
+
+## BUG-004 — Fragile moves can overflow the trajectory buffer
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-08 by lane L2 (planning measurement) |
+| Severity | S2 |
+| Status | investigating |
+| Area | plan |
+| Commit seen on | not recorded in the L2 report |
+| Test | none yet |
+
+**Expected.** A fragile move that needs a detour fits WFS_TRAJ_MAX_SAMPLES = 20000 (D-39).
+
+**Actual.** The simple gear move at fragile speed needs 14310 of 20000 samples. A detour overflows the buffer and returns ERR_TRAJ.
+
+**Reproduce.**
+1. Plan a gear move at fragile speed with a detour.
+Happens: always for detours at fragile speed (L2 measurement)
+
+**Evidence.** L2 report, sample counts from the planner.
+
+**Attempts.**
+| # | Date | By | Hypothesis | Change | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 | | | | | |
+
+**Cause.** The fragile speed profile is slow enough that a detour exceeds the sample budget.
+
+**Fix.** In progress: via-point blending (lane L2). Not yet committed.
+
+**Guard.** none yet; a planner test should fail when a fragile detour returns ERR_TRAJ.
+
+**Lesson.** A buffer sized for one speed can overflow at another; check worst-case samples per profile.
+
+---
+
+## BUG-005 — Host-only ESTALE fallback values disagree
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-08 by lane L6 review |
+| Severity | S3 |
+| Status | open |
+| Area | tree |
+| Commit seen on | not recorded |
+| Test | none yet |
+
+**Expected.** One ESTALE fallback value across the code.
+
+**Actual.** qnx errmap.h uses 116; audit.h uses 1116 (host-only fallback).
+
+**Reproduce.**
+1. grep for ESTALE fallback definitions in qnx/.
+Happens: always (static)
+
+**Evidence.** The two header values, as reported.
+
+**Attempts.**
+| # | Date | By | Hypothesis | Change | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 | | | | | |
+
+**Cause.** Two fallback definitions were written separately.
+
+**Fix.** Consolidate after L5 merges.
+
+**Guard.** none yet
+
+**Lesson.** A fallback constant defined twice will drift.
 
 ---
 
@@ -383,7 +456,9 @@ Keep this table in step with section 6.
 | --- | --- | --- | --- | --- | --- | --- |
 | BUG-001 | IK misses a target near a singular pose | S2 | open | plan | 2026-12-08 | — |
 | BUG-002 | Plant stalls the realtime loop when rendering frames | S1 | investigating | plant | 2026-12-08 | — |
-| BUG-003 | RRT planning may exceed its budget if collision checks are slow | S2 | open | plan | 2026-12-08 | — |
+| BUG-003 | RRT planning may exceed its budget if collision checks are slow | S2 | open (host measured) | plan | 2026-12-08 | — |
+| BUG-004 | Fragile moves can overflow the trajectory buffer | S2 | investigating | plan | 2026-12-08 | — |
+| BUG-005 | Host-only ESTALE fallback values disagree | S3 | open | tree | 2026-12-08 | — |
 
 ---
 

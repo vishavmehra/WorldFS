@@ -878,6 +878,178 @@ Why:       A fixed order puts the lowest-dependency lanes first, and host-test a
 Consequences: A failing lane blocks the lanes after it. L8 stays on its branch until QNX is available.
 Revisit if: A lane fails its merge check and the order must change.
 
+
+## D-72 — Colour vocabulary has eleven basic names
+Date:      2026-12-08
+Status:    accepted
+Area:      filesystem
+Context:   filesystem-spec's `.color` description says "one of 11 basic colour names" and gives grey as its example. Decided by Opus on the user's behalf.
+Options:   Not recorded in the brief.
+Decision:  black, white, grey, red, orange, yellow, green, blue, purple, pink, brown. Used by `.color`, by `by-color/` and the coprocessor LABEL line.
+Why:       One vocabulary in three places avoids a `.color` value that the label path cannot produce.
+Consequences: Any colour word outside the list is refused or mapped; the coprocessor stub words must come from this list.
+Revisit if: filesystem-spec's colour list changes.
+
+## D-73 — Name suffix is a full stop
+Date:      2026-12-08
+Status:    accepted
+Area:      filesystem
+Context:   FS-7, demo.md and technical-doc 3.5 use a suffix such as gear.2. An earlier lane brief used a hyphen.
+Options:   A. Hyphen, as the earlier lane brief said. B. Full stop, as FS-7, demo.md and technical-doc 3.5 say.
+Decision:  B. This supersedes the earlier lane brief.
+Why:       Three specification sources agree on it.
+Consequences: Lane code and tests that use a hyphen suffix are wrong and must change.
+Revisit if: FS-7 is revised.
+
+## D-74 — Graspable refusal returns ERANGE
+Date:      2026-12-08
+Status:    accepted
+Area:      filesystem
+Context:   content.md gives EFBIG for a non-graspable object. filesystem-spec 8.1 is the errno contract.
+Options:   A. EFBIG, as content.md says. B. ERANGE, as filesystem-spec 8.1 says.
+Decision:  B.
+Why:       The errno contract is the specification for error codes; content.md owns only the sentence.
+Consequences: content.md's EFBIG for graspable is a doc nit (MORNING.md).
+Revisit if: filesystem-spec 8.1 changes.
+
+## D-75 — Referee sentences follow content.md where the two differ
+Date:      2026-12-08
+Status:    accepted
+Area:      filesystem
+Context:   filesystem-spec 8.3 and content.md 4.2 word some referee refusals differently.
+Options:   A. filesystem-spec 8.3 wording. B. content.md 4.2 wording.
+Decision:  B. The master rule is that user-facing strings come from content.md.
+Why:       content.md is the single source for user-facing text.
+Consequences: filesystem-spec 8.3 differs from the sentences the user sees; the difference is a doc nit.
+Revisit if: content.md is revised.
+
+## D-76 — The referee request carries four state flags, added to IPC later
+Date:      2026-12-08
+Status:    accepted
+Area:      architecture
+Context:   The referee needs the act, stopped, hand-present and busy states to judge a request.
+Options:   Not recorded in the brief.
+Decision:  referee_request_t in qnx/referee/checks.h carries act, stopped, hand_present and busy. Planned for the end-of-night header batch: ipc.h judge-request flag bits WFS_REQ_F_ACT, WFS_REQ_F_STOPPED, WFS_REQ_F_HAND_PRESENT and WFS_REQ_F_BUSY, with an IPC version bump. Lane L8 glue maps them.
+Why:       The flags must cross the process boundary, so they belong in ipc.h; the header batch keeps the frozen header changes in one place.
+Consequences: Until the batch lands, the flags exist only in the referee struct; the glue cannot yet send them.
+Revisit if: The batch changes the IPC version rules.
+
+## D-77 — Payload check uses flat limits, then torque with reach
+Date:      2026-12-08
+Status:    accepted
+Area:      safety
+Context:   The linear derating placeholder cannot show whether the arm can lift a payload at full reach. Lane L5 is implementing this (in progress).
+Options:   A. Linear derating placeholder. B. Flat limit with margins, then the torque-with-reach check of technical-doc 5.10.
+Decision:  B. The flat limit with margins (technical-doc 5.9) comes first. Then the torque-with-reach check runs at the object point and the destination point, using IK and the Jacobian, minus the arm's own gravity load. It replaces the placeholder.
+Why:       Torque depends on reach, so a flat limit alone passes loads the arm cannot hold at full extension.
+Consequences: The check costs IK and Jacobian calls per request, within the planning budget.
+Revisit if: The torque check proves too slow or too conservative on the demo payloads.
+
+## D-78 — Containers get a gripper-width check; a container destination skips stability
+Date:      2026-12-08
+Status:    accepted
+Area:      safety
+Context:   No rim-grasp design exists. A top-down grasp closes across the object.
+Options:   Not recorded in the brief.
+Decision:  Containers get the gripper-width check. A container destination skips the stability check.
+Why:       The gripper closes across the object, so width is the limit that applies; a destination container is not lifted, so stability does not apply.
+Consequences: A container wider than the gripper is refused even when it could be grasped at the rim; that is accepted.
+Revisit if: A rim-grasp design is added.
+
+## D-79 — An approved verdict has an empty check and an empty why
+Date:      2026-12-08
+Status:    accepted
+Area:      filesystem
+Context:   `.wfs/why` reports the last refusal. After a success it must not show a stale refusal.
+Options:   Not recorded in the brief.
+Decision:  An approved verdict carries an empty check and an empty why. `.wfs/why` is empty after a success.
+Why:       A reader must not see a refusal that the last operation did not produce.
+Consequences: `.wfs/why` is empty whenever the last request succeeded.
+Revisit if: filesystem-spec's `why` description changes.
+
+## D-80 — Perception rules for planes, boxes, cylinders and points
+Date:      2026-12-08
+Status:    accepted
+Area:      perception
+Context:   Lane L3 needed rules that keep false supports and wrong shapes out of the scene.
+Options:   Not recorded in the brief.
+Decision:
+ - a plane is a support only with a solid area (7-cell window of 5 cm cells, 80% filled);
+ - box yaw by minimum-area enclosing rectangle;
+ - cylinders by Kåsa circle fit on wall points;
+ - a round shape must beat the box by WFS_FIT_BOX_BIAS;
+ - float points;
+ - plane scoring on a subsample, refined on the full cloud.
+Why:       Lane's choice (L3 report). The solid-area rule stops a few noisy points from creating a support; the bias stops noise from turning a box into a cylinder.
+Consequences: Thin or sparse supports are missed by design.
+Revisit if: Real camera noise shows the thresholds are wrong.
+
+## D-81 — Self-collision skips adjacent and near-home pairs
+Date:      2026-12-08
+Status:    accepted
+Area:      motion
+Context:   Lane's choice (L2 report). Self-collision over every pair is slow, and adjacent links always touch.
+Options:   Not recorded in the brief.
+Decision:
+ - a pair is skipped when it is adjacent, model-excluded, or within WFS_COLLISION_MARGIN_M at the home keyframe; link5-link7 and link5-hand are therefore unchecked. Risk accepted for top-down poses.
+ - the held object is a minimal bounding capsule in the tool frame, checked against obstacles only.
+Why:       These pairs stay clear in every top-down pose the planner uses, so checking them costs time without catching anything.
+Consequences: A non-top-down pose could bring link5 into link7 or the hand unseen.
+Revisit if: The planner gets non-top-down poses, or a self-collision is seen on the arm.
+
+## D-82 — Tree logic rules from lane L6
+Date:      2026-12-08
+Status:    accepted
+Area:      filesystem
+Context:   Lane's choice (L6 report).
+Options:   Not recorded in the brief.
+Decision:
+ - root gets X only if some execute bit is set;
+ - the queue allows DONE only from VERIFYING; a terminal state frees the slot;
+ - the resolver skips ST_LOST objects;
+ - control bytes in log fields become '?';
+ - the name table saves through a temp file plus rename (not atomic on the Windows host only);
+ - conf returns CONF_E_SIZE instead of truncating.
+Why:       Each rule closes a case where the tree would show a state the user cannot act on, or would lose data silently.
+Consequences: The name-table rename is atomic on QNX but not on the Windows host; host tests cannot prove atomicity.
+Revisit if: A QNX test shows a rename or queue case the rules miss.
+
+## D-83 — Dashboard is loopback-only and display-only
+Date:      2026-12-08
+Status:    accepted
+Area:      scope
+Context:   Lane's choice (L1 report). The dashboard must not become a control surface.
+Options:   Not recorded in the brief.
+Decision:  Loopback only, display only. It parses both the content.md and the filesystem-spec status formats. Fake mode is labelled in the header, footer and title.
+Why:       A display cannot move the arm, and labelling fake data stops a demo from passing it off as live.
+Consequences: Two status formats are parsed until the docs agree (see the format nit in MORNING.md).
+Revisit if: The user asks for control from the browser, which needs its own decision.
+
+## D-84 — Opus merges the approved commit, not the branch tip
+Date:      2026-12-08
+Status:    accepted
+Area:      process
+Context:   Lanes L3 and L4 moved on to new work after approval.
+Options:   A. Merge the branch tip. B. Merge the approved commit.
+Decision:  B. L3 at 863b07e, L4 at 06a2abd.
+Why:       Only reviewed code reaches main; later unreviewed commits stay on the lane branch.
+Consequences: The lane branch and main differ until the later work is approved.
+Revisit if: A lane's later work is approved and must merge.
+
+## D-85 — Extra lanes L11 to L13, at the user's request
+Date:      2026-12-08
+Status:    accepted
+Area:      process
+Context:   The user asked at 23:19 IST for "at least 10 agents running", with no compromise on quality.
+Options:   Not recorded in the brief.
+Decision:
+ - L11 filesystem conformance scripts (tests/fs/, NOT RUN until QNX);
+ - L12 host chain test (tests/unit/test_chain_*.c);
+ - L13 read-only security review.
+Why:       The user's instruction. L11 is written now and run only on QNX; L12 adds host coverage across modules; L13 reviews without changing code.
+Consequences: L11 results are unverified until QNX exists. L13 findings go to Opus, not into code.
+Revisit if: The user changes the agent count.
+
 ---
 
 # 8. Worked example: recording a decision well
