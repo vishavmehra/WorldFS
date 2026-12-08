@@ -1,0 +1,356 @@
+/* qnx/scene/tracker.c -- see tracker.h. Pure logic: no OS calls, no allocation. */
+#include "tracker.h"
+
+#include <math.h>
+#include <string.h>
+
+#include "config.h"
+#include "math3d.h"
+
+#define NS_PER_S 1e9
+
+static double elapsed_s(uint64_t now, uint64_t then) {
+    return now > then ? (double)(now - then) / NS_PER_S : 0.0;   /* a clock step back is 0 s */
+}
+
+/* Bounded copy that always terminates; the source may come from an untrusted coprocessor. */
+static void copy_label(char *dst, const char *src) {
+    size_t i = 0;
+    while (i + 1 < WFS_CLASS_LEN && src[i] != '\0') {
+        dst[i] = src[i];
+        i++;
+    }
+    dst[i] = '\0';
+}
+
+static int det_valid(const wfs_detection_t *d) {
+    for (int k = 0; k < 3; k++) {
+        if (!isfinite(d->centre[k]) || !isfinite(d->size[k])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int track_eligible(const wfs_track_t *t) {
+    return t->used && !t->held && (t->tentative || t->state != ST_LOST);
+}
+
+/* ---- Matching ------------------------------------------------------------------------------ */
+
+/* c = w_d*dist + w_s*size_diff + w_c*color_diff, or -1 outside the gate. Size difference is the
+ * length of the size-vector difference in metres; colour difference is the RGB distance scaled
+ * to 0..1. */
+static double pair_cost(const wfs_track_t *t, const wfs_detection_t *d) {
+    double dist = math3d_dist_v3(t->pose.p, d->centre);
+    if (dist > WFS_TRACK_GATE_M) {
+        return -1.0;
+    }
+    double ds[3];
+    math3d_sub_v3(t->size, d->size, ds);
+    double dr = (double)t->color_rgb[0] - (double)d->color_rgb[0];
+    double dg = (double)t->color_rgb[1] - (double)d->color_rgb[1];
+    double db = (double)t->color_rgb[2] - (double)d->color_rgb[2];
+    double color_diff = sqrt(dr * dr + dg * dg + db * db) / (255.0 * sqrt(3.0));
+    return WFS_TRACK_W_DIST * dist + WFS_TRACK_W_SIZE * math3d_norm_v3(ds) +
+           WFS_TRACK_W_COLOR * color_diff;
+}
+
+/* Greedy assignment, lowest cost first. det_of[i] = matched detection or -1; taken[j] is set for
+ * matched detections (and was pre-set by the caller for invalid ones). */
+static void assign_greedy(wfs_tracker_t *tr, const wfs_detection_t *dets, uint32_t nd,
+                          int det_of[WFS_MAX_OBJECTS], uint8_t taken[WFS_MAX_OBJECTS]) {
+    for (uint32_t i = 0; i < WFS_MAX_OBJECTS; i++) {
+        det_of[i] = -1;
+        for (uint32_t j = 0; j < nd; j++) {
+            tr->cost[i][j] = (float)(track_eligible(&tr->tracks[i]) && !taken[j]
+                                         ? pair_cost(&tr->tracks[i], &dets[j]) : -1.0);
+        }
+    }
+    for (;;) {
+        int bi = -1, bj = -1;
+        float best = 0.0f;
+        for (uint32_t i = 0; i < WFS_MAX_OBJECTS; i++) {
+            if (det_of[i] >= 0) {
+                continue;
+            }
+            for (uint32_t j = 0; j < nd; j++) {
+                float c = tr->cost[i][j];
+                if (c >= 0.0f && !taken[j] && (bi < 0 || c < best)) {
+                    bi = (int)i; bj = (int)j; best = c;   /* strict <: ties keep the lower index */
+                }
+            }
+        }
+        if (bi < 0) {
+            return;
+        }
+        det_of[bi] = bj;
+        taken[bj] = 1;
+    }
+}
+
+/* ---- One track ----------------------------------------------------------------------------- */
+
+static void predict(wfs_track_t *t) {
+    for (int k = 0; k < 3; k++) {
+        t->var[k] += WFS_TRACK_Q_POS;
+    }
+}
+
+/* Moved more than the threshold: MOVING. Still for WFS_STILL_S since the last move: RESTING. */
+static void update_motion(wfs_track_t *t, uint64_t t_ns) {
+    if (math3d_dist_v3(t->pose.p, t->anchor) > WFS_MOVE_THRESH_M) {
+        t->state = ST_MOVING;
+        t->t_moved_ns = t_ns;
+        math3d_copy_v3(t->pose.p, t->anchor);
+    } else if (t->state == ST_MOVING && elapsed_s(t_ns, t->t_moved_ns) >= WFS_STILL_S) {
+        t->state = ST_RESTING;
+    }
+}
+
+static void confirm_if_ready(wfs_tracker_t *tr, wfs_track_t *t) {
+    if (t->tentative && t->hits >= WFS_TRACK_CONFIRM_HITS) {
+        t->tentative = 0;
+        t->id = tr->next_id++;
+        t->state = ST_RESTING;
+        t->t_moved_ns = t->t_first_ns;
+        math3d_copy_v3(t->pose.p, t->anchor);
+    }
+}
+
+static void apply_detection(wfs_tracker_t *tr, wfs_track_t *t, const wfs_detection_t *d,
+                            uint64_t t_ns) {
+    predict(t);
+    for (int k = 0; k < 3; k++) {
+        double gain = t->var[k] / (t->var[k] + WFS_TRACK_R_POS);
+        t->pose.p[k] += gain * (d->centre[k] - t->pose.p[k]);
+        t->var[k] *= 1.0 - gain;
+    }
+    /* Size, shape and colour: the newest fit wins; the vision stage already smooths them. */
+    memcpy(t->size, d->size, sizeof t->size);
+    memcpy(t->color_rgb, d->color_rgb, sizeof t->color_rgb);
+    t->shape = d->shape;
+    if (d->label[0] != '\0' && (t->cls[0] == '\0' || d->confidence >= t->confidence)) {
+        copy_label(t->cls, d->label);
+        t->confidence = d->confidence;
+    }
+    t->t_seen_ns = t_ns;
+    t->hits++;
+    if (t->tentative) {
+        confirm_if_ready(tr, t);
+        return;
+    }
+    if (t->state == ST_OCCLUDED) {
+        t->state = ST_RESTING;   /* seen again; update_motion may turn it into MOVING */
+    }
+    update_motion(t, t_ns);
+}
+
+/* Not matched this frame. A tentative track must be seen on consecutive frames, so it is dropped.
+ * A confirmed one is OCCLUDED until its limit: WFS_TRACK_OCCL_MAX_S if the view of it is blocked,
+ * otherwise WFS_TRACK_LOST_S, then LOST. */
+static void mark_unseen(wfs_track_t *t, const wfs_tracker_frame_t *f) {
+    if (t->tentative) {
+        memset(t, 0, sizeof *t);
+        return;
+    }
+    predict(t);
+    t->hits = 0;
+    t->state = ST_OCCLUDED;
+    int blocked = f->blocked != NULL && f->blocked(f->blocked_ctx, t->pose.p);
+    double limit = blocked ? WFS_TRACK_OCCL_MAX_S : WFS_TRACK_LOST_S;
+    if (elapsed_s(f->t_ns, t->t_seen_ns) > limit) {
+        t->state = ST_LOST;
+    }
+}
+
+/* Held: the pose is the tool pose composed with the pose the object had in the tool frame on
+ * the first held frame. The tool's orientation is followed too, so a tilted carry tilts it. */
+static void follow_tool(wfs_track_t *t, const wfs_pose_t *tool, uint64_t t_ns) {
+    t->state = ST_HELD;
+    t->t_seen_ns = t_ns;   /* the arm knows where it is, even when the camera does not */
+    if (tool == NULL) {
+        return;
+    }
+    if (!t->held_init) {
+        wfs_pose_t inv;
+        math3d_invert_pose(tool, &inv);
+        math3d_compose_pose(&inv, &t->pose, &t->held_rel);
+        t->held_init = 1;
+        return;
+    }
+    math3d_compose_pose(tool, &t->held_rel, &t->pose);
+    math3d_normalize_quat(t->pose.q);
+}
+
+/* ---- Birth ---------------------------------------------------------------------------------- */
+
+static int find_free_slot(const wfs_tracker_t *tr) {
+    int lost = -1;
+    for (int i = 0; i < WFS_MAX_OBJECTS; i++) {
+        if (!tr->tracks[i].used) {
+            return i;
+        }
+        if (lost < 0 && !tr->tracks[i].tentative && tr->tracks[i].state == ST_LOST) {
+            lost = i;
+        }
+    }
+    return lost;   /* a lost track's slot is reused; its id is not */
+}
+
+/* While an object is held, no birth next to the gripper or the held object: that blob is the
+ * held object or the arm. With nothing held the gripper gets no special treatment. */
+static int near_gripper(const wfs_tracker_t *tr, const wfs_pose_t *tool,
+                        const wfs_detection_t *d) {
+    int any_held = 0;
+    for (int i = 0; i < WFS_MAX_OBJECTS; i++) {
+        const wfs_track_t *t = &tr->tracks[i];
+        if (t->used && t->held) {
+            any_held = 1;
+            if (math3d_dist_v3(d->centre, t->pose.p) <= WFS_TRACK_GATE_M) {
+                return 1;
+            }
+        }
+    }
+    return any_held && tool != NULL && math3d_dist_v3(d->centre, tool->p) <= WFS_TRACK_GATE_M;
+}
+
+static void spawn_track(wfs_tracker_t *tr, int slot, const wfs_detection_t *d, uint64_t t_ns) {
+    wfs_track_t *t = &tr->tracks[slot];
+    memset(t, 0, sizeof *t);
+    t->used = 1;
+    t->tentative = 1;
+    t->hits = 1;
+    t->state = ST_RESTING;
+    t->shape = d->shape;
+    math3d_copy_v3(d->centre, t->pose.p);
+    math3d_identity_quat(t->pose.q);   /* detections carry no orientation */
+    math3d_copy_v3(d->centre, t->anchor);
+    for (int k = 0; k < 3; k++) {
+        t->var[k] = WFS_TRACK_R_POS;   /* one measurement's worth of uncertainty */
+    }
+    memcpy(t->size, d->size, sizeof t->size);
+    memcpy(t->color_rgb, d->color_rgb, sizeof t->color_rgb);
+    copy_label(t->cls, d->label);
+    t->confidence = d->label[0] != '\0' ? d->confidence : 0.0f;
+    t->t_first_ns = t->t_seen_ns = t->t_moved_ns = t_ns;
+    confirm_if_ready(tr, t);   /* WFS_TRACK_CONFIRM_HITS of 1 confirms at once */
+}
+
+static void spawn_unmatched(wfs_tracker_t *tr, const wfs_tracker_frame_t *f, uint32_t nd,
+                            const uint8_t taken[WFS_MAX_OBJECTS]) {
+    for (uint32_t j = 0; j < nd; j++) {
+        if (taken[j] || near_gripper(tr, f->tool, &f->dets[j])) {
+            continue;
+        }
+        int slot = find_free_slot(tr);
+        if (slot < 0) {
+            tr->n_dropped++;
+            continue;
+        }
+        spawn_track(tr, slot, &f->dets[j], f->t_ns);
+    }
+}
+
+/* ---- Public --------------------------------------------------------------------------------- */
+
+void tracker_init(wfs_tracker_t *tr, uint32_t first_id) {
+    memset(tr, 0, sizeof *tr);
+    tr->next_id = first_id != 0 ? first_id : 1u;   /* 0 means "no id" */
+}
+
+void tracker_update_frame(wfs_tracker_t *tr, const wfs_tracker_frame_t *f) {
+    int det_of[WFS_MAX_OBJECTS];
+    uint8_t taken[WFS_MAX_OBJECTS];
+    uint32_t nd = f->n_dets < WFS_MAX_OBJECTS ? f->n_dets : WFS_MAX_OBJECTS;
+
+    if (f->dets == NULL) {
+        nd = 0;   /* a caller bug must not become a crash in the scene process */
+    }
+
+    for (uint32_t j = 0; j < nd; j++) {
+        taken[j] = !det_valid(&f->dets[j]);   /* an invalid blob neither matches nor spawns */
+    }
+    assign_greedy(tr, f->dets, nd, det_of, taken);
+
+    for (int i = 0; i < WFS_MAX_OBJECTS; i++) {
+        wfs_track_t *t = &tr->tracks[i];
+        if (!t->used) {
+            continue;
+        }
+        if (t->just_released) {
+            t->t_moved_ns = f->t_ns;   /* the arm moved it until this moment */
+            t->just_released = 0;
+        }
+        if (t->held) {
+            follow_tool(t, f->tool, f->t_ns);
+        } else if (det_of[i] >= 0) {
+            apply_detection(tr, t, &f->dets[det_of[i]], f->t_ns);
+        } else if (t->tentative || t->state != ST_LOST) {
+            mark_unseen(t, f);
+        }
+    }
+    spawn_unmatched(tr, f, nd, taken);
+}
+
+static wfs_track_t *find_confirmed(wfs_tracker_t *tr, uint32_t id) {
+    for (int i = 0; id != 0 && i < WFS_MAX_OBJECTS; i++) {
+        wfs_track_t *t = &tr->tracks[i];
+        if (t->used && !t->tentative && t->id == id) {
+            return t;
+        }
+    }
+    return NULL;
+}
+
+int tracker_set_held(wfs_tracker_t *tr, uint32_t id, int held) {
+    wfs_track_t *t = find_confirmed(tr, id);
+    if (t == NULL || t->state == ST_LOST) {
+        return -1;
+    }
+    if (held && !t->held) {
+        t->held = 1;
+        t->held_init = 0;
+        t->state = ST_HELD;
+    } else if (!held && t->held) {
+        t->held = 0;
+        t->just_released = 1;
+        t->state = ST_MOVING;   /* the arm just put it down; RESTING after WFS_STILL_S */
+        math3d_copy_v3(t->pose.p, t->anchor);
+        for (int k = 0; k < 3; k++) {
+            t->var[k] = WFS_TRACK_R_POS;   /* the release pose is as good as one measurement */
+        }
+    }
+    return 0;
+}
+
+int tracker_set_mass(wfs_tracker_t *tr, uint32_t id, double kg, uint32_t mass_src) {
+    wfs_track_t *t = find_confirmed(tr, id);
+    if (t == NULL) {
+        return -1;
+    }
+    t->mass_kg = kg;
+    t->mass_src = mass_src;
+    t->mass_set = 1;
+    return 0;
+}
+
+const wfs_track_t *tracker_find_track(const wfs_tracker_t *tr, uint32_t id) {
+    for (int i = 0; id != 0 && i < WFS_MAX_OBJECTS; i++) {
+        const wfs_track_t *t = &tr->tracks[i];
+        if (t->used && !t->tentative && t->id == id) {
+            return t;
+        }
+    }
+    return NULL;
+}
+
+double tracker_pos_var(const wfs_track_t *t) {
+    double v = t->var[0];
+    for (int k = 1; k < 3; k++) {
+        if (t->var[k] > v) {
+            v = t->var[k];
+        }
+    }
+    return v;
+}
