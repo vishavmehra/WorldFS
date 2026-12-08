@@ -48,8 +48,9 @@ def recv_frame(sock):
 
 
 def frame_client(port):
-    """Read frames until the plant goes away; print how many and the last seq."""
+    """Say "connected", read frames until the plant goes away, print how many and the last seq."""
     s = socket.create_connection((HOST, port), timeout=30)
+    print("connected", flush=True)
     n = last = 0
     try:
         while True:
@@ -98,13 +99,17 @@ def measure(root, seconds, frames="none"):
         if frames == "read":
             reader = subprocess.Popen([sys.executable, __file__, "--client", str(frame_port)],
                                       stdout=subprocess.PIPE, text=True)
+            # The client imports numpy and pytest first, which takes 5 to 7 s on a loaded host,
+            # longer than the whole measuring window. Wait for its real "connected", not a sleep.
+            if reader.stdout.readline().strip() != "connected":
+                raise RuntimeError("the frame client could not connect (see its traceback)")
         elif frames == "stall":
             stalled = socket.create_connection((HOST, frame_port))
         cmd = bridges.ArmCmd(mode=bridges.MODE_POSITION, val=HOME, grip_target_m=0.08,
                              grip_force_n=20.0)
         client.sendto(cmd.pack(), (HOST, cmd_port))
         client.recv(2048)
-        time.sleep(1.0)     # let the renderer connect and the first frames start
+        time.sleep(1.0)     # the renderer has the client by now; let the first frames start
         client.settimeout(5.0)
         stamps, ticks = [], []
         t_end = time.perf_counter() + seconds
