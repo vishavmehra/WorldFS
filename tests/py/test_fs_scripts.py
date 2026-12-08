@@ -1,10 +1,12 @@
 """The filesystem conformance scripts in tests/fs: what can be checked on the host.
 
-Nothing here talks to a /world mount. Three things are checked:
+Nothing here talks to a /world mount. Four things are checked:
   1. The scripts as text: every FS id (1 to 123) has a check, in the file docs/testing.md names;
      each script is strict POSIX sh (QNX /bin/sh is not bash); the numbers in lib.sh match config.h.
   2. fsprobe, the C probe the scripts use: built with gcc and run on a temp directory.
   3. The shell helpers and the runner, run with a mount that is not there or a stub script.
+  4. tests/lib/boot.sh, a draft that has never run on QNX: syntax, order, markers, and a trial with
+     stub programs.
 A pass here says the harness is sound. It says nothing about the target: the scripts have not been
 run against wfs-tree on QNX.
 """
@@ -727,3 +729,142 @@ def test_lib_verdict_and_acc_err_with_the_real_probe(probe, tmp_path):
     assert out[1].startswith("FAIL FS-11 [wrong errno: want ERR EEXIST, got: ERR ENOENT] [a stat that fails: want OK")
     assert out[2] == "PASS FS-12"
     assert out[3:] == ["d", "d"]            # kids, then st type; st size of a missing path prints nothing
+
+
+# ---- 4. tests/lib/boot.sh: a draft, unverified, tried here only with stub processes -----------------
+
+BOOT = ROOT / "tests" / "lib" / "boot.sh"
+ARCH = ROOT / "docs" / "architecture.md"
+BOOT_ORDER = ["wfs-armdrv", "wfs-safety", "wfs-ctrl", "wfs-scene", "wfs-eyes", "wfs-referee", "wfs-plan", "wfs-tree"]
+
+
+def boot_text():
+    return BOOT.read_text(encoding="utf-8")
+
+
+def test_boot_sh_is_a_marked_draft_in_plain_posix_sh():
+    raw = BOOT.read_bytes()
+    assert b"\r" not in raw
+    raw.decode("ascii")
+    t = boot_text()
+    assert t.startswith("#!/bin/sh\n") and "DRAFT, UNVERIFIED" in t
+    own = set(re.findall(r"^\s*([A-Za-z_][A-Za-z_0-9]*)\(\)", t, re.M))
+    assert scan("boot.sh", t, own) == []
+    bash = bash_posix_works()
+    if bash:
+        p = subprocess.run([bash, "--posix", "-n", "boot.sh"], cwd=BOOT.parent, capture_output=True, text=True, timeout=60)
+        assert p.returncode == 0, p.stderr
+
+
+def test_boot_sh_marks_every_qnx_specific_assumption():
+    lines = boot_text().splitlines()
+    for needle in ("/usr/bin", "/dev/arm0", '"$_p" </dev/null', "kill -TERM"):
+        at = [i for i, line in enumerate(lines) if needle in line and not line.lstrip().startswith("#")]
+        assert at, f"{needle!r} is not in boot.sh"
+        for i in at:
+            near = lines[max(0, i - 5): i + 1]
+            assert any("VERIFY IN QNX 8.0" in line for line in near), f"line {i + 1} ({needle}) has no VERIFY IN QNX 8.0 marker"
+
+
+def test_boot_order_follows_the_start_matrix_in_architecture_md():
+    order = re.search(r'^ORDER="([^"]+)"', boot_text(), re.M).group(1).split()
+    assert order == BOOT_ORDER and order[-1] == "wfs-tree"
+    arch = ARCH.read_text(encoding="utf-8")
+    sec = arch[arch.index("# 11d. Start and stop matrix"):]
+    sec = sec[: sec.index("\n---")]
+    rows = re.findall(r"^\| `(wfs-\w+)` \| ([^|]+) \|", sec, re.M)
+    assert {n for n, _ in rows} >= set(order)
+    for name, after in rows:
+        if name not in order:
+            continue                                  # wfs-ask starts on demand
+        deps = order[: order.index(name)] if "All of the above" in after else [f"wfs-{d}" for d in re.findall(r"`(\w+)`", after)]
+        for d in deps:
+            assert order.index(d) < order.index(name), f"{name} starts after {d} in architecture.md 11d"
+
+
+class Boot:
+    """Eight stub programs that log their start; wfs-armdrv makes a device, wfs-tree makes the mount."""
+
+    def __init__(self, tmp):
+        self.bin, self.root, self.log = tmp / "bin", tmp / "world", tmp / "order.log"
+        self.dev, self.run_dir = tmp / "arm0", tmp / "run"
+        self.bin.mkdir()
+        for n in BOOT_ORDER:
+            extra = {"wfs-armdrv": f": > {self.dev.as_posix()}", "wfs-tree": f"mkdir -p {self.root.as_posix()}/.wfs"}.get(n, ":")
+            self.stub(n, f"echo {n} >> {self.log.as_posix()}\n{extra}\nexec sleep 30\n")
+        self.env = dict(os.environ, WFS_BIN=self.bin.as_posix(), WFS_ROOT=self.root.as_posix(), WFS_ARM_DEV=self.dev.as_posix(),
+                        BOOT_RUN=self.run_dir.as_posix(), BOOT_SETTLE_S="0", BOOT_WAIT_S="3", FSPROBE="sh")
+
+    def stub(self, name, body):
+        with open(self.bin / name, "w", newline="\n") as f:
+            f.write("#!/bin/sh\n" + body)
+        os.chmod(self.bin / name, 0o755)
+
+    def boot(self, *args, **env):
+        return subprocess.run([SH, BOOT.as_posix(), *args], capture_output=True, text=True, timeout=180, env=dict(self.env, **env))
+
+    def started(self):
+        return self.log.read_text().split() if self.log.exists() else []
+
+
+@pytest.fixture
+def boot(tmp_path):
+    if SH is None:
+        pytest.skip("no sh on PATH")
+    b = Boot(tmp_path)
+    yield b
+    subprocess.run([SH, BOOT.as_posix(), "stop"], capture_output=True, timeout=60, env=b.env)
+
+
+def test_boot_runs_in_order_waits_for_the_mount_then_the_tests_then_stops(boot):
+    p = boot.boot("run", "fs_dir", BOOT_TEST_CMD="echo tests-ran", BOOT_STOP_AFTER="1", BOOT_SETTLE_S="1")  # 1 s: each start logs before the next
+    assert p.returncode == 0, p.stderr
+    assert boot.started() == BOOT_ORDER
+    out = p.stdout.splitlines()
+    assert out.index(f"boot: {boot.root.as_posix()} is up") < out.index("tests-ran fs_dir")
+    stopped = [line for line in out if line.startswith("boot: stopped ")]
+    assert stopped == [f"boot: stopped {n}" for n in reversed(BOOT_ORDER)]
+
+
+def test_boot_exits_1_when_the_tests_fail(boot):
+    assert boot.boot(BOOT_TEST_CMD="false", BOOT_STOP_AFTER="1").returncode == 1
+
+
+def test_boot_refuses_when_the_mount_is_already_there(boot):
+    (boot.root / ".wfs").mkdir(parents=True)
+    p = boot.boot("start")
+    assert p.returncode == 5 and boot.started() == []
+
+
+def test_boot_exits_5_when_something_mounts_before_the_tree(boot):
+    boot.stub("wfs-plan", f"echo wfs-plan >> {boot.log.as_posix()}\nmkdir -p {boot.root.as_posix()}/.wfs\nexec sleep 30\n")
+    p = boot.boot("start", BOOT_SETTLE_S="2")        # the stub needs a moment to make the mount
+    assert p.returncode == 5 and "before wfs-tree" in p.stderr
+    assert sorted(boot.started()) == sorted(BOOT_ORDER[:-1])
+
+
+def test_boot_names_a_program_that_is_missing(boot):
+    (boot.bin / "wfs-ctrl").unlink()
+    p = boot.boot("start", BOOT_SETTLE_S="1")
+    assert p.returncode == 2 and "wfs-ctrl" in p.stderr and sorted(boot.started()) == ["wfs-armdrv", "wfs-safety"]
+
+
+def test_boot_exits_3_when_a_process_dies_at_once(boot):
+    boot.stub("wfs-safety", f"echo wfs-safety >> {boot.log.as_posix()}\nexit 0\n")
+    p = boot.boot("start", BOOT_SETTLE_S="1")
+    assert p.returncode == 3 and "wfs-safety" in p.stderr
+
+
+def test_boot_exits_4_when_the_mount_never_appears(boot):
+    boot.stub("wfs-tree", f"echo wfs-tree >> {boot.log.as_posix()}\nexec sleep 30\n")
+    p = boot.boot("start", BOOT_WAIT_S="1")
+    assert p.returncode == 4 and "did not appear" in p.stderr
+
+
+def test_boot_proc_restart_stops_and_starts_one_process(boot):
+    assert boot.boot("start").returncode == 0
+    p = boot.boot("proc", "restart", "wfs-scene", BOOT_SETTLE_S="1")
+    assert p.returncode == 0, p.stderr
+    assert boot.started().count("wfs-scene") == 2 and boot.started().count("wfs-eyes") == 1
+    assert boot.boot("proc", "restart").returncode == 2
+    assert boot.boot("proc", "bounce", "wfs-scene").returncode == 2
