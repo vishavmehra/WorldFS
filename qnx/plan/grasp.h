@@ -1,0 +1,39 @@
+/* qnx/plan/grasp.h -- top-down grasp candidates for boxes, cylinders and spheres (pure).
+ *
+ * Conventions (they must match the tool frame that kin.h defines; checked when segments.c is
+ * wired to kin): the tool point is midway between the fingertips, tool z points DOWN, and the
+ * fingers open and close along tool y. The "yaw" of a grasp is the bench-frame heading of tool
+ * y, the finger closing axis: 0 closes along bench x. The gripper is symmetric under a
+ * half turn, so a yaw is only defined modulo pi; the representative nearest the current wrist
+ * yaw is returned, so the wrist never turns more than a quarter turn.
+ */
+#ifndef WFS_GRASP_H
+#define WFS_GRASP_H
+
+#include "shm.h"
+
+/* Objects tilted more than this from upright are not grasped top-down. Not in config.h. */
+#define WFS_GRASP_TILT_MAX_RAD  0.2   /* CONFIG-REQUEST: move to config.h */
+
+typedef struct {
+    wfs_pose_t tool;        /* tool-point pose in the bench frame, tool z down            */
+    double     yaw_rad;     /* heading of the finger closing axis                         */
+    double     width_m;     /* distance between the finger faces across the object        */
+    double     margin_m;    /* min(width - GRIP_MIN, GRIP_MAX - width): room either side  */
+    double     depth_m;     /* how far below the object's top the tool point sits         */
+} wfs_grasp_t;
+
+/* Lists the grasps that fit the gripper (WFS_ARM_GRIP_MIN_M <= width <= WFS_ARM_GRIP_MAX_M),
+ * best first, into out[0..WFS_GRASP_CANDIDATES-1].
+ *   box:       two closing axes, along the box's own x and y.
+ *   cylinder:  WFS_GRASP_CANDIDATES yaws spread over a half turn, starting at the wrist yaw.
+ *   sphere:    the same fan.
+ * The tool point is over the object's centre, WFS_GRASP_DEPTH_FRAC of the object's height
+ * below its top. Ranking: largest width margin first, then the yaw closest to
+ * wrist_yaw_rad. Returns the number of grasps (0 when the object is too wide or too narrow
+ * for the gripper) or -1 for a null pointer, an unknown shape, a non-positive size or an
+ * object tilted more than WFS_GRASP_TILT_MAX_RAD. */
+int grasp_list_candidates(const wfs_object_t *obj, double wrist_yaw_rad,
+                          wfs_grasp_t out[WFS_GRASP_CANDIDATES]);
+
+#endif /* WFS_GRASP_H */

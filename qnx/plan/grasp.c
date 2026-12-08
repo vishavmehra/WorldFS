@@ -1,0 +1,117 @@
+/* qnx/plan/grasp.c -- see grasp.h. Pure: standard C and our own headers only. */
+#include <math.h>
+
+#include "grasp.h"
+#include "math3d.h"
+
+#define PI        3.14159265358979323846
+/* Margins closer than this are a tie (1 nm: rounding, not a tolerance on the grasp). */
+#define TIE_M     1.0e-9
+
+/* Length of a cylinder (axis a, radius r, height h) along the unit vector u:
+ * h |a.u| for the body plus 2 r sin(angle) for the round ends. */
+static double cylinder_extent(double r, double h, const double a[3], const double u[3]) {
+    double au = fabs(math3d_dot_v3(a, u));
+    return h * au + 2.0 * r * sqrt(fmax(0.0, 1.0 - au * au));
+}
+
+/* Extent of the object along a unit vector u (support function, so it stays right for a
+ * slightly tilted object). R holds the object's axes in its columns. */
+static double extent_along(const wfs_object_t *o, double R[3][3], const double u[3]) {
+    switch (o->shape) {
+    case SHAPE_BOX: {
+        double e = 0.0;
+        for (int i = 0; i < 3; i++) {
+            double axis[3] = {R[0][i], R[1][i], R[2][i]};
+            e += o->size[i] * fabs(math3d_dot_v3(axis, u));
+        }
+        return e;
+    }
+    case SHAPE_CYLINDER: {
+        double axis[3] = {R[0][2], R[1][2], R[2][2]};
+        return cylinder_extent(o->size[0], o->size[2], axis, u);
+    }
+    default:
+        return 2.0 * o->size[0];
+    }
+}
+
+/* yaw + k pi, whichever k puts it nearest to ref. */
+static double nearest_half_turn(double yaw, double ref) {
+    double d = yaw - ref;
+    d -= PI * round(d / PI);
+    return ref + d;
+}
+
+/* Tool orientation: z down, y along the closing axis at heading yaw. Turning by pi about x
+ * flips z (and y) down; turning by yaw + pi/2 about the vertical then puts y at the heading. */
+static void tool_quat(double yaw, double q[4]) {
+    const double xaxis[3] = {1, 0, 0}, zaxis[3] = {0, 0, 1};
+    double flip[4], turn[4];
+    math3d_make_quat(xaxis, PI, flip);
+    math3d_make_quat(zaxis, yaw + 0.5 * PI, turn);
+    math3d_mul_quat(turn, flip, q);
+}
+
+static int better(const wfs_grasp_t *a, const wfs_grasp_t *b, double wrist) {
+    if (fabs(a->margin_m - b->margin_m) > TIE_M) {
+        return a->margin_m > b->margin_m;
+    }
+    return fabs(a->yaw_rad - wrist) < fabs(b->yaw_rad - wrist);
+}
+
+int grasp_list_candidates(const wfs_object_t *o, double wrist_yaw_rad,
+                          wfs_grasp_t out[WFS_GRASP_CANDIDATES]) {
+    if (!o || !out || o->shape > SHAPE_SPHERE) {
+        return -1;
+    }
+    for (int i = 0; i < 3; i++) {
+        if (!(o->size[i] > 0.0)) {
+            return -1;
+        }
+    }
+    double R[3][3];
+    math3d_mat3_from_quat(o->pose.q, R);
+    if (!(fabs(R[2][2]) >= cos(WFS_GRASP_TILT_MAX_RAD)) && o->shape != SHAPE_SPHERE) {
+        return -1;
+    }
+
+    const double up[3] = {0, 0, 1};
+    double height = extent_along(o, R, up);
+    double depth = WFS_GRASP_DEPTH_FRAC * height;
+    double tool_z = o->pose.p[2] + 0.5 * height - depth;
+
+    double yaws[WFS_GRASP_CANDIDATES];
+    int n_yaw;
+    if (o->shape == SHAPE_BOX) {
+        yaws[0] = atan2(R[1][0], R[0][0]);              /* along the box's own x */
+        yaws[1] = yaws[0] + 0.5 * PI;                   /* and its own y         */
+        n_yaw = 2;
+    } else {
+        n_yaw = WFS_GRASP_CANDIDATES;
+        for (int k = 0; k < n_yaw; k++) {
+            yaws[k] = wrist_yaw_rad + PI * k / n_yaw;
+        }
+    }
+
+    int n = 0;
+    for (int k = 0; k < n_yaw; k++) {
+        wfs_grasp_t g;
+        g.yaw_rad = nearest_half_turn(yaws[k], wrist_yaw_rad);
+        const double close[3] = {cos(g.yaw_rad), sin(g.yaw_rad), 0.0};
+        g.width_m = extent_along(o, R, close);
+        g.margin_m = fmin(g.width_m - WFS_ARM_GRIP_MIN_M, WFS_ARM_GRIP_MAX_M - g.width_m);
+        if (g.margin_m < 0.0) {
+            continue;
+        }
+        g.depth_m = depth;
+        math3d_set_v3(g.tool.p, o->pose.p[0], o->pose.p[1], tool_z);
+        tool_quat(g.yaw_rad, g.tool.q);
+        int i = n++;                                    /* insertion sort, best first */
+        for (; i > 0 && better(&g, &out[i - 1], wrist_yaw_rad); i--) {
+            out[i] = out[i - 1];
+        }
+        out[i] = g;
+    }
+    return n;
+}
