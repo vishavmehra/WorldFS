@@ -16,7 +16,8 @@ else t_fail 1 "type of $W is '$t1', readdir of shelf/upper gave: $R"; fi
 
 # FS-2: /world is gone while wfs-tree is not running and comes back when it is.
 # NEEDS: WFS_PROC (stop and start wfs-tree). "Not there before every dependency is ready" is a
-# boot-order fact: tests/lib/boot.sh has to watch the mount appear after the scene is mapped.
+# boot-order fact: tests/lib/boot.sh has to watch the mount appear after the scene is mapped; this
+# script checks only that the mount goes away and comes back.
 fresh=0
 if need 2 WFS_PROC "stop and start wfs-tree"; then
     proc_do stop wfs-tree
@@ -27,7 +28,6 @@ if need 2 WFS_PROC "stop and start wfs-tree"; then
     if [ "$g" = 1 ] && [ "$b" = 1 ]; then t_pass 2
     else t_fail 2 "after stopping wfs-tree the mount was gone=$g; after starting it again it was back=$b"; fi
 fi
-t_skip 2 "not-mounted-until-ready is a boot-order fact for tests/lib/boot.sh, not a shell check"
 
 # FS-3: a fresh mount starts in observe. MODE0 was read before t_begin set the mode.
 if [ "$fresh" = 1 ]; then m3=$(get_mode); elif [ "$MODE0" = observe ]; then m3=observe; else m3=""; fi
@@ -39,10 +39,10 @@ set_mode act || :
 # FS-4: the top-level places come from the scene and are stable across a restart.
 top1=$(kids "$W/" | sort | awk '{ printf "%s ", $0 }')
 want4="bench bin by-class by-color inbox lost+found orders shelf "
-if [ "$top0" = "$want4" ]; then t_pass 4; else t_fail 4 "top level is '$top0', scene has '$want4'"; fi
-if [ "$fresh" = 1 ]; then
-    if [ "$top1" = "$top0" ]; then t_pass 4; else t_fail 4 "top level '$top0' became '$top1' across a restart"; fi
-else t_skip 4 "stability across a restart needs WFS_PROC"; fi
+if [ "$top0" != "$want4" ]; then t_fail 4 "top level is '$top0', scene has '$want4'"
+elif [ "$fresh" != 1 ]; then t_skip 4 "the top level matches the scene; stability across a restart needs WFS_PROC"
+elif [ "$top1" = "$top0" ]; then t_pass 4
+else t_fail 4 "top level '$top0' became '$top1' across a restart"; fi
 
 # FS-5: lost+found, by-class, by-color and .wfs always exist.
 for n in lost+found by-class by-color .wfs; do
@@ -58,8 +58,7 @@ for p in "" $PLACES; do
         m_re '^[a-z0-9][a-z0-9.-]{0,47}$' "$n" || BAD="$BAD $p/$n"
     done
 done
-if [ -z "$BAD" ]; then t_pass 6; else t_fail 6 "names outside the pattern:$BAD"; fi
-BAD=""
+if [ -n "$BAD" ]; then BAD=" [names outside the pattern:$BAD]"; fi
 long=$(awk 'BEGIN { for (i = 0; i < 49; i++) s = s "a"; print s }')
 acc_err EINVAL "upper case" rename "$W/shelf/upper/gear" "$W/shelf/upper/Gear"
 acc_err EINVAL "49 characters" rename "$W/shelf/upper/gear" "$W/shelf/upper/$long"
@@ -83,13 +82,13 @@ if need_act 8; then
     i1=$(st ino "$W/orders/1043/bracket")
     mv_wait "$W/orders/1043/bracket" "$W/shelf/upper/bracket"
     if ! m_re '^OK ' "$r"; then
-        t_fail 8 "the move did not succeed: $r"; t_fail 13 "the move did not succeed: $r"
+        t_fail 8 "the move did not succeed: $r"; mv13="the move did not succeed: $r"
     else
         if [ -n "$i1" ]; then t_pass 8; else t_fail 8 "bracket has another name in orders/1043"; fi
-        if [ "$i0" = "$i1" ]; then t_pass 13; else t_fail 13 "inode $i0 before the move, '$i1' after"; fi
+        if [ "$i0" = "$i1" ]; then mv13=""; else mv13="inode $i0 before the move, '$i1' after"; fi
     fi
 else
-    t_skip 13 "the move part of FS-13 needs mode act"
+    mv13=skip
 fi
 
 # FS-9: a user rename takes precedence over a later model label. The replay coprocessor answers
@@ -133,7 +132,10 @@ i0=$(st ino "$W/shelf/upper/gear")
 P rename "$W/shelf/upper/gear" "$W/shelf/upper/sprocket"; r=$R
 i1=$(st ino "$W/shelf/upper/sprocket")
 P rename "$W/shelf/upper/sprocket" "$W/shelf/upper/gear"
-if m_re '^OK ' "$r" && [ "$i0" = "$i1" ]; then t_pass 13; else t_fail 13 "relabel gave '$r'; inode $i0 became '$i1'"; fi
+if ! m_re '^OK ' "$r" || [ "$i0" != "$i1" ]; then t_fail 13 "relabel gave '$r'; inode $i0 became '$i1'"
+elif [ "$mv13" = skip ]; then t_skip 13 "a relabel keeps the inode; the move part needs mode act"
+elif [ -n "$mv13" ]; then t_fail 13 "$mv13"
+else t_pass 13; fi
 
 # FS-14: IDs are not reused. Reuse needs an object to be lost and another to appear, which the
 # shell cannot make happen; this checks the part it can: no two live nodes share an ID.

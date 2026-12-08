@@ -19,7 +19,7 @@
 #                 supervisor), ops (operator) as in docs/demo.md 1.3
 #   WFS_PROC      command: <stop|start|restart> <process>, for example restart wfs-scene
 #   WFS_FAR_PLACE a path of a place beyond the arm's reach (FS-99), if the scene has one
-#   WFS_LOG_FAULT command that makes the audit log unwritable (FS-123)
+#   WFS_LOG_FAULT command taking on or off: make the audit log unwritable, then writable (FS-123)
 #   WFS_NOBIN_RESET command: load a scene that has no bin place (FS-60); the demo scene has one
 #   WFS_PLANT_REMOVE command: take one object out of the camera's view for good (FS-69), for
 #                 example by moving it far away; testing.md 12 has no such helper yet
@@ -148,7 +148,7 @@ lock_hold() { bg_start lock "$1" "$2" "$3"; bg_line '^(LOCKED|ERR) ?' 10; }   # 
 # ---- small helpers ----------------------------------------------------------------------------
 mode_of() { st mode "$1"; }
 now_s() { : > "$TMP/clock"; st mtime "$TMP/clock"; }          # the target's own clock
-mass_g() { awk '{ if ($2 == "kg") printf "%d\n", $1 * 1000 + 0.5; else printf "%d\n", $1 }' "$1"; }
+mass_g() { awk '{ if ($2 == "kg") printf "%d\n", $1 * 1000 + 0.5; else printf "%d\n", $1 }' "$1" 2>/dev/null; }
 posefile() { if [ -f "$1/.pose" ]; then echo .pose; else echo .pos; fi; }
 obj_xy() { if [ -f "$1/.pos" ]; then awk '{ print $1, $2 }' "$1/.pos"; else awk '{ sub(/^x=/, "", $1); sub(/^y=/, "", $2); print $1, $2 }' "$1/.pose"; fi; }
 in_rect() { awk -v x="$1" -v y="$2" -v a="$3" -v b="$4" -v c="$5" -v d="$6" -v t="$7" 'BEGIN { exit !(x >= a - t && x <= b + t && y >= c - t && y <= d + t) }'; }

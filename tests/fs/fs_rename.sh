@@ -57,6 +57,8 @@ if need_act 48; then
            && [ -n "$seen" ] && lt "$seen" "$STALE_LIMIT_S"; then t_pass 49
         else t_fail 49 "returned 0 but the camera has gear at x=$1 y=$2 (tote x $TOTE_X_MIN..$TOTE_X_MAX y $TOTE_Y_MIN..$TOTE_Y_MAX, tolerance $VERIFY_TOL_M m), last seen '$seen' s ago"; fi
     fi
+else
+    t_skip 49 "needs the wfs helper and mode act, as FS-48 does"
 fi
 
 # FS-50: a refusal before the arm starts leaves every joint where it was. Three refusals that

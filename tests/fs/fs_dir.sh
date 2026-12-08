@@ -33,8 +33,8 @@ for n in .class .color .fragile .mass .seen .size .state; do
     case " $(rst names) " in *" $n "*) ;; *) BAD="$BAD $n" ;; esac
 done
 [ -n "$BAD" ] && BAD="[gear lacks$BAD]"
-[ -z "$(ls "$W/shelf/upper/gear" | grep '^\.')" ] || BAD="$BAD [plain ls shows dot-files]"
-ls -a "$W/shelf/upper/gear" | grep -q '^\.mass$' || BAD="$BAD [ls -a does not show .mass]"
+[ -z "$(ls "$W/shelf/upper/gear" 2>/dev/null | grep '^\.')" ] || BAD="$BAD [plain ls shows dot-files]"
+ls -a "$W/shelf/upper/gear" 2>/dev/null | grep -q '^\.mass$' || BAD="$BAD [ls -a does not show .mass]"
 verdict 17
 
 # FS-18, FS-21: a listing is one snapshot, and a path resolves against one snapshot, while the
