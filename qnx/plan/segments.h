@@ -19,6 +19,11 @@
  * The result is sampled at 1 kHz by traj_build_blended: the straight stages and the gripper
  * dwells are rest to rest, but the vertices inside the two RRT paths are passed at speed where the
  * path is straight enough and the curve between them is free (traj.h).
+ *
+ * The grasps are tried jointly with the place yaws: for each grasp, best first, the pick half
+ * is checked once, then the place yaws in turn (for a cylinder or sphere WFS_SEG_PLACE_YAWS of
+ * them, for a box the one the pick implies). The straight stages of both halves are checked
+ * before any RRT runs, so a grasp or yaw that cannot work costs only IK and a few checks.
  */
 #ifndef WFS_SEGMENTS_H
 #define WFS_SEGMENTS_H
@@ -37,6 +42,13 @@
 
 /* Waypoints of a whole move: the RRT transit path, plus the fixed stages. */
 #define WFS_SEG_MAX_WP         (WFS_RRT_MAX_PATH * 2 + 16)
+
+/* Place yaws tried for an object that looks the same from every side (cylinder, sphere): the
+ * place pose may turn about the object's vertical axis, independent of the pick's yaw. They
+ * are spread over a half turn (the gripper is symmetric under one), in the order 0, +, -, ...
+ * so the wrist turns as little as possible first. A box keeps its yaw tied: one place yaw.
+ * Pick yaws (WFS_GRASP_CANDIDATES) x place yaws is the bound on the grasps tried. */
+#define WFS_SEG_PLACE_YAWS     6      /* CONFIG-REQUEST: move to config.h */
 
 /* Result codes (all negative). */
 #define WFS_SEG_ERR_ARGS     (-1)   /* a null pointer, a bad count, a bad speed fraction     */
@@ -82,6 +94,12 @@ typedef struct {
     int        idx_released;  /* sample index at which the gripper has opened                 */
     wfs_pose_t tool_pick;     /* tool pose at the grasp                                       */
     wfs_pose_t tool_place;    /* tool pose at the release                                     */
+    /* appended after the first release of this struct, so the older fields keep their place */
+    int        place_index;   /* which of WFS_SEG_PLACE_YAWS place yaws (0: the tied one)     */
+    double     place_yaw_rad; /* how far the object was turned about its vertical axis in the
+                               * hand between the pick and the place (0 for a box)            */
+    double     grip_hold_m;   /* the opening the fingers settle at on the object (its width)  */
+    double     grip_close_m;  /* the opening commanded while holding: hold - the squeeze      */
 } wfs_move_plan_t;
 
 /* A seed for the RRT from the request: the same request gives the same path, another request
