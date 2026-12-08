@@ -1,4 +1,4 @@
-// SOURCES: qnx/tree/control_logic.c qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c
+// SOURCES: qnx/tree/control_logic.c qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c qnx/eyes/color.c
 /* tests/unit/test_tree_control.c -- the .wfs control files as pure functions. Each group of
  * checks names the filesystem-spec id it covers: FS-81 (stop from anyone), FS-83 (per-caller
  * why and plan), FS-84 (rules failure sentence), FS-85 (act refused while stopped), the

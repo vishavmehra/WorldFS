@@ -1,4 +1,4 @@
-// SOURCES: qnx/tree/props.c
+// SOURCES: qnx/tree/props.c qnx/eyes/color.c
 /* tests/unit/test_tree_props.c -- property text against the literal examples in docs/content.md
  * section 5 (and filesystem-spec 5.2 for .pose). */
 #include <math.h>
@@ -127,19 +127,23 @@ static void test_pose_spec_format(void) {
     expect(PROP_POSE, &o, 0, "x=0.412 y=-0.087 z=0.031 roll=90 pitch=0 yaw=0\n");
 }
 
+/* .color is color_name_rgb of the stored colour (one source, D-72); the rule itself is tested in
+ * test_color_name.c. These swatches pin that props reaches it and ends the line. */
 static void test_colour_names(void) {
     static const struct { uint8_t rgb[3]; const char *name; } c[] = {
-        { { 0, 0, 0 }, "black" },       { { 255, 255, 255 }, "white" },
-        { { 128, 128, 128 }, "grey" },  { { 210, 20, 20 }, "red" },
-        { { 30, 170, 60 }, "green" },   { { 20, 60, 220 }, "blue" },
-        { { 250, 220, 30 }, "yellow" }, { { 250, 130, 20 }, "orange" },
-        { { 140, 40, 170 }, "purple" }, { { 250, 160, 190 }, "pink" },
-        { { 100, 60, 30 }, "brown" },
+        { { 0, 0, 0 }, "black\n" },       { { 255, 255, 255 }, "white\n" },
+        { { 128, 128, 128 }, "grey\n" },  { { 255, 0, 0 }, "red\n" },
+        { { 0, 255, 0 }, "green\n" },     { { 0, 0, 255 }, "blue\n" },
+        { { 255, 255, 0 }, "yellow\n" },  { { 255, 165, 0 }, "orange\n" },
+        { { 128, 0, 128 }, "purple\n" },  { { 255, 192, 203 }, "pink\n" },
+        { { 139, 69, 19 }, "brown\n" },
     };
+    wfs_object_t o = gear();
+
     for (size_t i = 0; i < sizeof c / sizeof c[0]; i++) {
-        CHECK_STR_EQ(props_color_name(c[i].rgb), c[i].name);
+        memcpy(o.color_rgb, c[i].rgb, 3);
+        expect(PROP_COLOR, &o, 0, c[i].name);
     }
-    CHECK_STR_EQ(props_color_name(NULL), "grey");
 }
 
 static void test_table(void) {

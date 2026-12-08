@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../eyes/color.h"
+
 static const prop_info_t table[] = {
     { ".pos",        PROP_POS,        PROP_ON_OBJECT, 0 },
     { ".size",       PROP_SIZE,       PROP_ON_OBJECT, 0 },
@@ -44,39 +46,6 @@ const prop_info_t *props_info(prop_id_e id) {
         }
     }
     return NULL;
-}
-
-/* ---- colour names ----------------------------------------------------------------------- */
-
-/* Reference colours. A lookup of the nearest one, not a measurement. */
-static const struct { const char *name; uint8_t rgb[3]; } colours[] = {
-    { "black",  {  20,  20,  20 } }, { "white",  { 240, 240, 240 } },
-    { "grey",   { 128, 128, 128 } }, { "red",    { 200,  30,  30 } },
-    { "green",  {  40, 160,  60 } }, { "blue",   {  40,  70, 200 } },
-    { "yellow", { 230, 210,  40 } }, { "orange", { 240, 140,  30 } },
-    { "purple", { 130,  50, 160 } }, { "pink",   { 240, 150, 180 } },
-    { "brown",  { 110,  70,  40 } },
-};
-
-const char *props_color_name(const uint8_t rgb[3]) {
-    long best = -1;
-    const char *name = "grey";
-
-    if (rgb == NULL) {
-        return name;
-    }
-    for (size_t i = 0; i < sizeof colours / sizeof colours[0]; i++) {
-        long d = 0;
-        for (int k = 0; k < 3; k++) {
-            long e = (long)rgb[k] - (long)colours[i].rgb[k];
-            d += e * e;
-        }
-        if (best < 0 || d < best) {
-            best = d;
-            name = colours[i].name;
-        }
-    }
-    return name;
 }
 
 const char *props_shape_word(uint32_t shape) {
@@ -177,7 +146,7 @@ int props_format(prop_id_e id, const wfs_object_t *o, uint64_t now_ns, char *buf
         len = snprintf(buf, n, "%s\n", props_shape_word(o->shape));
         break;
     case PROP_COLOR:
-        len = snprintf(buf, n, "%s\n", props_color_name(o->color_rgb));
+        len = snprintf(buf, n, "%s\n", color_name_rgb(o->color_rgb));
         break;
     case PROP_CONF:
     case PROP_CONFIDENCE: {

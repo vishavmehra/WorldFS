@@ -1,10 +1,11 @@
-// SOURCES: qnx/tree/views_logic.c qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c qnx/eyes/sanitize.c
+// SOURCES: qnx/tree/views_logic.c qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c qnx/eyes/sanitize.c qnx/eyes/color.c
 /* tests/unit/test_tree_views.c -- by-class and by-color as pure functions. Each group of checks
  * names the filesystem-spec id it covers. FS-5 FS-86 FS-87 FS-88 FS-89 and feature A8. */
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
 
+#include "../../qnx/eyes/color.h"
 #include "../../qnx/tree/views_logic.h"
 #include "ut.h"
 
@@ -12,8 +13,23 @@ enum { P_SHELF = 1, P_UPPER, P_BENCH, P_ORDERS, P_T1042 };
 enum { O_GEAR = 20, O_GEAR2, O_BEARING, O_VIAL, O_BOX, O_SCREW, O_GHOST, O_GONE, O_NASTY };
 
 static wfs_scene_t sc;
-static const char *colors[WFS_MAX_OBJECTS];     /* one colour word per object, as the glue passes */
-static const uint8_t GREY[3] = { 128, 128, 128 };
+
+/* One swatch per D-72 word; test_swatches() pins each to color_name_rgb, so a wrong row shows. */
+static const struct { const char *word; uint8_t rgb[3]; } SW[11] = {
+    { "black", { 0, 0, 0 } },       { "white", { 255, 255, 255 } },   { "grey", { 128, 128, 128 } },
+    { "red", { 255, 0, 0 } },       { "orange", { 255, 165, 0 } },    { "yellow", { 255, 255, 0 } },
+    { "green", { 0, 255, 0 } },     { "blue", { 0, 0, 255 } },        { "purple", { 128, 0, 128 } },
+    { "pink", { 255, 192, 203 } },  { "brown", { 139, 69, 19 } },
+};
+
+static const uint8_t *swatch(const char *word) {
+    for (int i = 0; i < 11; i++) {
+        if (strcmp(SW[i].word, word) == 0) {
+            return SW[i].rgb;
+        }
+    }
+    return SW[2].rgb;
+}
 
 static void add_place(uint32_t id, uint32_t parent, const char *name) {
     wfs_place_t *p = &sc.places[sc.n_places++];
@@ -23,22 +39,20 @@ static void add_place(uint32_t id, uint32_t parent, const char *name) {
 }
 
 static int add_obj(uint32_t id, uint32_t parent, const char *name, const char *cls,
-                   const char *color) {
+                   const char *color) {   /* color: a D-72 word, stored as its swatch */
     int i = (int)sc.n_objects++;
     wfs_object_t *o = &sc.objects[i];
     o->id = id;
     o->parent_id = parent;
     snprintf(o->name, sizeof o->name, "%s", name);
     snprintf(o->cls, sizeof o->cls, "%s", cls);
-    memcpy(o->color_rgb, GREY, 3);
+    memcpy(o->color_rgb, swatch(color), 3);
     o->state = ST_RESTING;
-    colors[i] = color;
     return i;
 }
 
 static void build(void) {
     memset(&sc, 0, sizeof sc);
-    memset(colors, 0, sizeof colors);
     sc.version = WFS_SCENE_VERSION;
     add_place(P_SHELF, 0, "shelf");
     add_place(P_UPPER, P_SHELF, "upper");
@@ -71,7 +85,7 @@ static void test_class_groups(void) {
     int n;
 
     build();
-    n = views_groups(&sc, RES_VIEW_CLASS, NULL, g, WFS_MAX_OBJECTS);
+    n = views_groups(&sc, RES_VIEW_CLASS, g, WFS_MAX_OBJECTS);
     CHECK_EQ_INT(n, 5);                                 /* FS-86: gear once, despite 3 gears */
     CHECK_STR_EQ(g[0], "bearing");
     CHECK_STR_EQ(g[1], "box");
@@ -80,7 +94,7 @@ static void test_class_groups(void) {
     CHECK_STR_EQ(g[4], "vial");                         /* FS-86: sorted */
     /* the lost 'gone' object adds no class of its own: make it the only one of its class */
     snprintf(sc.objects[idx_of(O_GONE)].cls, WFS_CLASS_LEN, "phantom");
-    n = views_groups(&sc, RES_VIEW_CLASS, NULL, g, WFS_MAX_OBJECTS);
+    n = views_groups(&sc, RES_VIEW_CLASS, g, WFS_MAX_OBJECTS);
     CHECK_EQ_INT(n, 5);                                 /* FS-86: a lost object is in no view */
 }
 
@@ -91,7 +105,7 @@ static void test_class_entries(void) {
     int n;
 
     build();
-    n = views_entries(&sc, RES_VIEW_CLASS, "gear", NULL, idx, WFS_MAX_OBJECTS);
+    n = views_entries(&sc, RES_VIEW_CLASS, "gear", idx, WFS_MAX_OBJECTS);
     CHECK_EQ_INT(n, 3);                                 /* gear, gear.2, ghost; not 'gone' */
     CHECK_STR_EQ(sc.objects[idx[0]].name, "gear");      /* sorted by name */
     CHECK_STR_EQ(sc.objects[idx[1]].name, "gear.2");
@@ -106,64 +120,91 @@ static void test_class_entries(void) {
     CHECK_STR_EQ(path, "/world/lost+found/ghost");      /* FS-5: lost+found holds the unsupported */
     views_target(&sc, idx_of(O_SCREW), path, sizeof path);
     CHECK_STR_EQ(path, "/world/bench/box/screw");       /* inside a container */
-    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "nothing", NULL, idx, WFS_MAX_OBJECTS), 0);
-    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "GEAR", NULL, idx, WFS_MAX_OBJECTS), 0);
-    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "gea", NULL, idx, WFS_MAX_OBJECTS), 0);
+    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "nothing", idx, WFS_MAX_OBJECTS), 0);
+    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "GEAR", idx, WFS_MAX_OBJECTS), 0);
+    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "gea", idx, WFS_MAX_OBJECTS), 0);
 }
 
-/* FS-87 / A8: by-color works the same way, with the caller's colour words (D-72). */
+/* FS-87 / A8: by-color works the same way, with the colour word of each stored colour (D-72). */
 static void test_color_view(void) {
     const char *g[WFS_MAX_OBJECTS];
     int idx[WFS_MAX_OBJECTS];
     int n;
 
     build();
-    n = views_groups(&sc, RES_VIEW_COLOR, colors, g, WFS_MAX_OBJECTS);
+    n = views_groups(&sc, RES_VIEW_COLOR, g, WFS_MAX_OBJECTS);
     CHECK_EQ_INT(n, 5);                                 /* blue brown grey red white */
     CHECK_STR_EQ(g[0], "blue");
     CHECK_STR_EQ(g[1], "brown");
     CHECK_STR_EQ(g[2], "grey");
     CHECK_STR_EQ(g[3], "red");
     CHECK_STR_EQ(g[4], "white");                        /* FS-87: sorted */
-    n = views_entries(&sc, RES_VIEW_COLOR, "grey", colors, idx, WFS_MAX_OBJECTS);
+    n = views_entries(&sc, RES_VIEW_COLOR, "grey", idx, WFS_MAX_OBJECTS);
     CHECK_EQ_INT(n, 3);                                 /* gear, gear.2, screw; 'gone' is lost */
     CHECK_STR_EQ(sc.objects[idx[0]].name, "gear");
     CHECK_STR_EQ(sc.objects[idx[1]].name, "gear.2");
     CHECK_STR_EQ(sc.objects[idx[2]].name, "screw");
     /* an object lists under its class view and its colour view independently */
-    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_COLOR, "gear", colors, idx, WFS_MAX_OBJECTS), 0);
-    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "grey", NULL, idx, WFS_MAX_OBJECTS), 0);
+    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_COLOR, "gear", idx, WFS_MAX_OBJECTS), 0);
+    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "grey", idx, WFS_MAX_OBJECTS), 0);
 }
 
-/* D-72: the vocabulary is exactly eleven words; anything else never becomes a directory. */
-static void test_color_vocabulary(void) {
-    static const char *const ok[] = { "black", "white", "grey", "red", "orange", "yellow",
-                                      "green", "blue", "purple", "pink", "brown" };
-    static const char *const bad[] = { "", "gray", "Grey", "GREY", "magenta", "cyan", "grey ",
-                                       " grey", "grey\n", "re", "reds", "../x", "gre\ny", "a/b" };
-    const char *g[WFS_MAX_OBJECTS];
+/* D-72: the swatches are what color_name_rgb says they are (a wrong row would hide below). */
+static void test_swatches(void) {
+    for (int i = 0; i < 11; i++) {
+        CHECK_STR_EQ(color_name_rgb(SW[i].rgb), SW[i].word);
+    }
+}
 
-    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++) {
-        CHECK(views_color_ok(ok[i]));
-        CHECK_STR_EQ(views_color_words[i], ok[i]);
-    }
-    CHECK_EQ_INT(VIEWS_N_COLORS, 11);
-    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
-        CHECK(!views_color_ok(bad[i]));
-        build();
-        colors[idx_of(O_GEAR)] = bad[i];                /* the one gear gets a bad word */
-        int n = views_groups(&sc, RES_VIEW_COLOR, colors, g, WFS_MAX_OBJECTS);
-        for (int k = 0; k < n; k++) {
-            CHECK(views_color_ok(g[k]));                /* no bad word is ever returned */
+/* One source of truth: for a sweep of stored colours, the view, the resolver and color_name_rgb
+ * give the same word, and that word is one of the eleven (so it is always a safe directory). */
+static void test_one_source_of_truth(void) {
+    const char *g[WFS_MAX_OBJECTS];
+    int idx[WFS_MAX_OBJECTS];
+    char path[96];
+    wfs_resolved_t r;
+    int seen[11] = { 0 };
+
+    for (int rr = 0; rr < 256; rr += 51) {
+        for (int gg = 0; gg < 256; gg += 51) {
+            for (int bb = 0; bb < 256; bb += 51) {
+                const uint8_t rgb[3] = { (uint8_t)rr, (uint8_t)gg, (uint8_t)bb };
+                const char *want = color_name_rgb(rgb);
+                int known = 0;
+
+                build();
+                memcpy(sc.objects[idx_of(O_GEAR)].color_rgb, rgb, 3);
+                for (int i = 0; i < 11; i++) {
+                    if (strcmp(SW[i].word, want) == 0) {
+                        known = 1;
+                        seen[i] = 1;
+                    }
+                }
+                CHECK(known);                                   /* D-72: only the eleven words */
+                int n = views_groups(&sc, RES_VIEW_COLOR, g, WFS_MAX_OBJECTS);
+                int found = 0;
+                for (int k = 0; k < n; k++) {
+                    found += strcmp(g[k], want) == 0;
+                }
+                CHECK_EQ_INT(found, 1);                         /* the group is the word, once */
+                n = views_entries(&sc, RES_VIEW_COLOR, want, idx, WFS_MAX_OBJECTS);
+                found = 0;
+                for (int e = 0; e < n; e++) {
+                    found += sc.objects[idx[e]].id == O_GEAR;
+                }
+                CHECK_EQ_INT(found, 1);                         /* and the gear is in it */
+                snprintf(path, sizeof path, "/world/by-color/%s/gear", want);
+                CHECK_EQ_INT(resolve_path(&sc, path, NULL, &r), 0);   /* resolve.c agrees */
+                CHECK_EQ_INT(r.kind, RES_VIEW_ENTRY);
+                CHECK_EQ_INT(r.id, O_GEAR);
+            }
         }
-        int idx[WFS_MAX_OBJECTS];
-        CHECK_EQ_INT(views_entries(&sc, RES_VIEW_COLOR, bad[i], colors, idx, WFS_MAX_OBJECTS), 0);
     }
-    CHECK(!views_color_ok(NULL));
-    build();
-    colors[idx_of(O_GEAR)] = NULL;                      /* no word: not in by-color */
-    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_COLOR, colors, g, WFS_MAX_OBJECTS), 5);
-    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_COLOR, NULL, g, WFS_MAX_OBJECTS), 0);   /* no words */
+    for (int i = 0; i < 11; i++) {                              /* the sweep reaches most words */
+        if (strcmp(SW[i].word, "brown") != 0 && strcmp(SW[i].word, "pink") != 0) {
+            CHECK(seen[i]);
+        }
+    }
 }
 
 /* FS-5: the view directories always exist, even in an empty world. */
@@ -173,9 +214,9 @@ static void test_empty_world(void) {
     wfs_resolved_t r;
 
     memset(&sc, 0, sizeof sc);
-    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, NULL, g, 4), 0);
-    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_COLOR, colors, g, 4), 0);
-    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "gear", NULL, idx, 4), 0);
+    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, g, 4), 0);
+    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_COLOR, g, 4), 0);
+    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "gear", idx, 4), 0);
     CHECK_EQ_INT(resolve_path(&sc, "/world/by-class", NULL, &r), 0);   /* FS-5 */
     CHECK_EQ_INT(r.kind, RES_VIEW_ROOT);
     CHECK_EQ_INT(resolve_path(&sc, "/world/by-color", NULL, &r), 0);
@@ -190,12 +231,12 @@ static void test_computed_each_read(void) {
     int i;
 
     build();
-    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, NULL, g, WFS_MAX_OBJECTS), 5);
+    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, g, WFS_MAX_OBJECTS), 5);
     snprintf(sc.objects[idx_of(O_VIAL)].cls, WFS_CLASS_LEN, "flask");
-    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, NULL, g, WFS_MAX_OBJECTS), 5);
+    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, g, WFS_MAX_OBJECTS), 5);
     CHECK_STR_EQ(g[2], "flask");                        /* the class changed, the view followed */
     CHECK_STR_EQ(g[4], "screw");
-    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "vial", NULL, idx, WFS_MAX_OBJECTS), 0);
+    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "vial", idx, WFS_MAX_OBJECTS), 0);
     i = idx_of(O_GEAR);                                 /* a move: the link target follows */
     views_target(&sc, i, path, sizeof path);
     CHECK_STR_EQ(path, "/world/shelf/upper/gear");
@@ -203,7 +244,7 @@ static void test_computed_each_read(void) {
     views_target(&sc, i, path, sizeof path);
     CHECK_STR_EQ(path, "/world/orders/1042/gear");
     sc.objects[i].state = ST_LOST;                      /* lost: out of the view */
-    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "gear", NULL, idx, WFS_MAX_OBJECTS), 2);
+    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "gear", idx, WFS_MAX_OBJECTS), 2);
     CHECK_EQ_INT(views_target(&sc, i, path, sizeof path), -1);
 }
 
@@ -231,21 +272,16 @@ static void test_read_only_errnos(void) {
 static void test_agrees_with_resolver(void) {
     const char *g[WFS_MAX_OBJECTS];
     int idx[WFS_MAX_OBJECTS];
-    const char *own[WFS_MAX_OBJECTS];
     char path[160], target[128];
     wfs_resolved_t r;
     int ng, checked = 0;
 
     build();
-    for (int i = 0; i < (int)sc.n_objects; i++) {            /* the resolver's colour source */
-        own[i] = props_color_name(sc.objects[i].color_rgb);
-    }
     for (int view = RES_VIEW_CLASS; view <= RES_VIEW_COLOR; view++) {
-        const char *const *cw = view == RES_VIEW_COLOR ? own : NULL;
         const char *vname = view == RES_VIEW_CLASS ? "by-class" : "by-color";
-        ng = views_groups(&sc, view, cw, g, WFS_MAX_OBJECTS);
+        ng = views_groups(&sc, view, g, WFS_MAX_OBJECTS);
         for (int k = 0; k < ng; k++) {
-            int ne = views_entries(&sc, view, g[k], cw, idx, WFS_MAX_OBJECTS);
+            int ne = views_entries(&sc, view, g[k], idx, WFS_MAX_OBJECTS);
             snprintf(path, sizeof path, "/world/%s/%s", vname, g[k]);
             CHECK_EQ_INT(resolve_path(&sc, path, NULL, &r), 0);
             CHECK_EQ_INT(r.kind, RES_VIEW_GROUP);
@@ -276,30 +312,30 @@ static void test_bounds_and_hostile(void) {
     int i;
 
     build();
-    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, NULL, g, 2), 2);        /* room for two */
+    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, g, 2), 2);        /* room for two */
     CHECK_STR_EQ(g[0], "bearing");
     CHECK_STR_EQ(g[1], "box");
-    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, NULL, g, 0), 0);
-    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, NULL, g, -1), -1);
-    CHECK_EQ_INT(views_groups(NULL, RES_VIEW_CLASS, NULL, g, 4), -1);
-    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, NULL, NULL, 4), -1);
-    CHECK_EQ_INT(views_groups(&sc, 0, NULL, g, 4), -1);                    /* not a view */
-    CHECK_EQ_INT(views_groups(&sc, 3, NULL, g, 4), -1);
-    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "gear", NULL, idx, 2), 2);
+    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, g, 0), 0);
+    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, g, -1), -1);
+    CHECK_EQ_INT(views_groups(NULL, RES_VIEW_CLASS, g, 4), -1);
+    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, NULL, 4), -1);
+    CHECK_EQ_INT(views_groups(&sc, 0, g, 4), -1);                    /* not a view */
+    CHECK_EQ_INT(views_groups(&sc, 3, g, 4), -1);
+    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "gear", idx, 2), 2);
     CHECK_STR_EQ(sc.objects[idx[0]].name, "gear");         /* a short list: the FIRST sorted */
     CHECK_STR_EQ(sc.objects[idx[1]].name, "gear.2");
-    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "gear", NULL, idx, 1), 1);
+    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "gear", idx, 1), 1);
     CHECK_STR_EQ(sc.objects[idx[0]].name, "gear");
-    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, NULL, g, 1), 1);
+    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, g, 1), 1);
     CHECK_STR_EQ(g[0], "bearing");
-    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, NULL, NULL, idx, 2), -1);
-    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "gear", NULL, NULL, 2), -1);
-    CHECK_EQ_INT(views_entries(NULL, RES_VIEW_CLASS, "gear", NULL, idx, 2), -1);
+    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, NULL, idx, 2), -1);
+    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "gear", NULL, 2), -1);
+    CHECK_EQ_INT(views_entries(NULL, RES_VIEW_CLASS, "gear", idx, 2), -1);
 
     sc.n_objects = 1000;                               /* a corrupt count must stay in bounds */
     sc.n_places = 1000;
-    CHECK(views_groups(&sc, RES_VIEW_CLASS, NULL, g, WFS_MAX_OBJECTS) >= 0);
-    CHECK(views_entries(&sc, RES_VIEW_CLASS, "gear", NULL, idx, WFS_MAX_OBJECTS) >= 0);
+    CHECK(views_groups(&sc, RES_VIEW_CLASS, g, WFS_MAX_OBJECTS) >= 0);
+    CHECK(views_entries(&sc, RES_VIEW_CLASS, "gear", idx, WFS_MAX_OBJECTS) >= 0);
     CHECK(views_target(&sc, 0, path, sizeof path) > 0);
     CHECK_EQ_INT(views_target(&sc, WFS_MAX_OBJECTS, path, sizeof path), -1);
 
@@ -312,8 +348,8 @@ static void test_bounds_and_hostile(void) {
     add_obj(45, P_UPPER, "ok", "Bad/Class", "grey");
     add_obj(46, P_UPPER, "ok2", "", "grey");
     memset(sc.objects[i].name, 'z', WFS_NAME_LEN);     /* no NUL at all */
-    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "gear", NULL, idx, WFS_MAX_OBJECTS), 3);
-    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, NULL, g, WFS_MAX_OBJECTS), 5);
+    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "gear", idx, WFS_MAX_OBJECTS), 3);
+    CHECK_EQ_INT(views_groups(&sc, RES_VIEW_CLASS, g, WFS_MAX_OBJECTS), 5);
     CHECK_EQ_INT(views_target(&sc, i, path, sizeof path), -1);
     CHECK_STR_EQ(path, "");
     CHECK_EQ_INT(views_target(&sc, idx_of(43), path, sizeof path), -1);   /* "Gear": not a name */
@@ -331,7 +367,7 @@ static void test_equal_names_ordered_by_id(void) {
     build();
     add_obj(51, P_BENCH, "twin", "twin", "grey");
     add_obj(50, P_BENCH, "twin", "twin", "grey");
-    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "twin", NULL, idx, WFS_MAX_OBJECTS), 2);
+    CHECK_EQ_INT(views_entries(&sc, RES_VIEW_CLASS, "twin", idx, WFS_MAX_OBJECTS), 2);
     CHECK_EQ_INT(sc.objects[idx[0]].id, 50);
     CHECK_EQ_INT(sc.objects[idx[1]].id, 51);
 }
@@ -388,7 +424,8 @@ int main(void) {
     test_class_groups();
     test_class_entries();
     test_color_view();
-    test_color_vocabulary();
+    test_swatches();
+    test_one_source_of_truth();
     test_empty_world();
     test_computed_each_read();
     test_read_only_errnos();

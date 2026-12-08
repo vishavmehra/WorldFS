@@ -1,4 +1,4 @@
-// SOURCES: qnx/tree/control_logic.c qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c
+// SOURCES: qnx/tree/control_logic.c qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c qnx/eyes/color.c
 /* tests/unit/test_tree_why_table.c -- the per-caller why and plan texts: FS-83 (keyed by uid, one
  * user never sees another's), a fixed capacity with the oldest text evicted, bounded and cleaned
  * storage, and content.md 4.4 (why is empty after a success). */

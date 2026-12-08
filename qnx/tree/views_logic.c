@@ -5,22 +5,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../eyes/color.h"
 #include "../eyes/sanitize.h"
 
 #define CHAIN_MAX 16   /* deepest nesting a path may have; the scene holds 96 nodes in all */
-
-const char *const views_color_words[VIEWS_N_COLORS] = {
-    "black", "white", "grey", "red", "orange", "yellow", "green", "blue", "purple", "pink", "brown",
-};
-
-int views_color_ok(const char *word) {
-    for (int i = 0; word != NULL && i < VIEWS_N_COLORS; i++) {
-        if (strcmp(word, views_color_words[i]) == 0) {
-            return 1;
-        }
-    }
-    return 0;
-}
 
 /* Table of refusals for a node BELOW a view directory (D-96, FS-89): every change fails with
  * EROFS, so `rm` says "Read-only file system". The one exception is link(): hard links fail
@@ -54,8 +42,10 @@ static int is_view(int view) {
     return view == RES_VIEW_CLASS || view == RES_VIEW_COLOR;
 }
 
-/* The group object i is in, or NULL if it is in none (lost, or a word that is not safe). */
-static const char *group_of(const wfs_scene_t *sc, int i, int view, const char *const *colors) {
+/* The group object i is in, or NULL if it is in none (lost, or a class that is not a safe name).
+ * The colour is color_name_rgb of the stored colour, the same call resolve.c makes, so the view
+ * and the resolver cannot disagree; it is always one of the eleven D-72 words. */
+static const char *group_of(const wfs_scene_t *sc, int i, int view) {
     const wfs_object_t *o = &sc->objects[i];
 
     if (o->state == ST_LOST) {
@@ -64,18 +54,17 @@ static const char *group_of(const wfs_scene_t *sc, int i, int view, const char *
     if (view == RES_VIEW_CLASS) {
         return sanitize_name_ok(o->cls, WFS_CLASS_LEN - 1) ? o->cls : NULL;
     }
-    return colors != NULL && views_color_ok(colors[i]) ? colors[i] : NULL;
+    return color_name_rgb(o->color_rgb);
 }
 
-int views_groups(const wfs_scene_t *sc, int view, const char *const *colors,
-                 const char **out, int max) {
+int views_groups(const wfs_scene_t *sc, int view, const char **out, int max) {
     int n = 0;
 
     if (sc == NULL || out == NULL || max < 0 || !is_view(view)) {
         return -1;
     }
     for (int i = 0; i < count_of(sc); i++) {
-        const char *g = group_of(sc, i, view, colors);
+        const char *g = group_of(sc, i, view);
         int at = 0;
 
         while (g != NULL && at < n && strcmp(out[at], g) < 0) {
@@ -97,15 +86,14 @@ int views_groups(const wfs_scene_t *sc, int view, const char *const *colors,
     return n;
 }
 
-int views_entries(const wfs_scene_t *sc, int view, const char *group, const char *const *colors,
-                  int *idx_out, int max) {
+int views_entries(const wfs_scene_t *sc, int view, const char *group, int *idx_out, int max) {
     int n = 0;
 
     if (sc == NULL || group == NULL || idx_out == NULL || max < 0 || !is_view(view)) {
         return -1;
     }
     for (int i = 0; i < count_of(sc); i++) {
-        const char *g = group_of(sc, i, view, colors);
+        const char *g = group_of(sc, i, view);
         const wfs_object_t *o = &sc->objects[i];
         int at = 0;
 

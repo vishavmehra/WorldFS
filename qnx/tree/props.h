@@ -58,9 +58,6 @@ const prop_info_t *props_info(prop_id_e id);
  * .picklist, .status, .min) or buf is too small. now_ns is the scene clock, for .seen. */
 int props_format(prop_id_e id, const wfs_object_t *o, uint64_t now_ns, char *buf, size_t n);
 
-/* Nearest of eleven basic colour names for an RGB triple. */
-const char *props_color_name(const uint8_t rgb[3]);
-
 /* Words for the enums in shm.h. */
 const char *props_shape_word(uint32_t shape);
 const char *props_state_word(uint32_t state);

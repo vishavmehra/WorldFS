@@ -2,9 +2,9 @@
  * (filesystem-spec FS-5, FS-86 to FS-89; feature A8). The glue (views.c) wraps these.
  *
  * Views are computed from ONE scene snapshot on every call (FS-88); nothing is cached here.
- * The colour of an object is NOT computed here: the caller passes one colour word per object
- * (the glue uses lane L3's color_name_rgb). The words are the eleven of D-72; anything else is
- * ignored, so a bad word can never become a directory name.
+ * The colour group of an object is color_name_rgb of its stored colour (lane L3), the same call
+ * resolve.c makes, so the view and the resolver cannot disagree. The words are the eleven of
+ * D-72.
  *
  * Objects the tree has dropped (state lost) are not in a view, as in resolve.c. An entry or a
  * group name that does not match the file-name pattern (FS-6) is skipped, never returned.
@@ -17,24 +17,15 @@
 #include "resolve.h"   /* RES_VIEW_CLASS, RES_VIEW_COLOR */
 #include "shm.h"
 
-#define VIEWS_N_COLORS 11
-extern const char *const views_color_words[VIEWS_N_COLORS];   /* D-72 */
-
-/* 1 if word is one of the eleven colour words. */
-int views_color_ok(const char *word);
-
 /* The groups present in a view, sorted by name, each once (FS-86, FS-87). view is RES_VIEW_CLASS
- * or RES_VIEW_COLOR. colors[i] is the colour word of sc->objects[i] (NULL = none); it is read for
- * RES_VIEW_COLOR only and may be NULL for RES_VIEW_CLASS. The returned pointers point into sc and
- * colors, so they are valid as long as those are. Returns the count (at most max), or -1 on a
- * bad argument. A view with no object is empty: the view directory itself always exists (FS-5). */
-int views_groups(const wfs_scene_t *sc, int view, const char *const *colors,
-                 const char **out, int max);
+ * or RES_VIEW_COLOR. The returned pointers point into sc (class) or are static strings (colour),
+ * so they are valid as long as sc is. Returns the count (at most max), or -1 on a bad argument.
+ * A view with no object is empty: the view directory itself always exists (FS-5). */
+int views_groups(const wfs_scene_t *sc, int view, const char **out, int max);
 
 /* Indexes into sc->objects of the objects in one group, sorted by name (then id). Returns the
  * count (at most max), or -1 on a bad argument. 0 means no such group or an empty one. */
-int views_entries(const wfs_scene_t *sc, int view, const char *group, const char *const *colors,
-                  int *idx_out, int max);
+int views_entries(const wfs_scene_t *sc, int view, const char *group, int *idx_out, int max);
 
 /* The current absolute path of object index idx, "/world/shelf/upper/gear" (FS-86: what the link
  * points to). An object no place supports is "/world/lost+found/<name>". Returns the length, or
