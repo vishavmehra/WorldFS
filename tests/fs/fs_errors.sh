@@ -20,7 +20,7 @@ isnum() { m_re '^[0-9]+$' "$1"; }
 wr() { _wp=$1; _wt=$2; shift 2; if [ -n "$WFS_AS_USER" ]; then PU ops write "$_wp" "'$_wt'" "$@"; else P write "$_wp" "$_wt" "$@"; fi; }
 rdu() { PU "$1" read "$2" 4000; }
 has() { printf '%s\n' "$2" | grep -Eqi "$1"; }
-count_re() { printf '%s\n' "$2" | awk -v re="$1" '{ n += gsub(re, "&") } END { print n + 0 }'; }
+count_re() { printf '%s\n' "$2" | re=$1 awk '{ n += gsub(ENVIRON["re"], "&") } END { print n + 0 }'; }   # not -v: awk reads \. in -v as an escape
 clear_stop() { wr "$W/.wfs/estop" '0\n' trunc; rearm; }
 # Find the gear wherever a failed move left it, and put it home (not needed if WFS_RESET is set).
 gear_home() {
