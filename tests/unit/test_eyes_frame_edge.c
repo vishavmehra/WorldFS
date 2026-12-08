@@ -2,10 +2,12 @@
 /* tests/unit/test_eyes_frame_edge.c -- frame_find_objects on the awkward frames: an empty scene,
  * all-hole depth, no colour image, objects that touch, objects at the frame edge, bad arguments,
  * a padded colour stride, the arm mask's control run, and repeatability. */
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
+#include "../../qnx/eyes/color.h"
 #include "../../qnx/eyes/crop.h"
 #include "../../qnx/eyes/frame.h"
 #include "../../qnx/plan/arm_capsules.gen.h"
@@ -246,6 +248,59 @@ static void test_arm_capsules(void) {
     CHECK(math3d_dist_v3(caps[WFS_FRAME_ARM_NCAPS - 1].b, tool.p) < 0.15);
 }
 
+/* SEC-16: a hostile size is refused up front, never wrapped into a small number. 3 * w does not
+ * fit an int for w > 715827882, and for w = 1431655766 it wraps to 2, so a stride of 3 would pass
+ * an int test. Every call below hands over small buffers: a call that got past the gate would
+ * read far outside them. */
+static void test_absurd_dims(void) {
+    const wfs_pose_t cam = bench_camera();
+    render(&GROUND, 1, &cam);
+    const wfs_frame_in_t in = input_of(&cam, g_rgb, 1);
+    static const int absurd[] = { 715827883, 1431655766, INT_MAX, INT_MIN, -1, 0, W - 1, W + 1 };
+    for (size_t i = 0; i < sizeof absurd / sizeof absurd[0]; i++) {
+        const int w = absurd[i];
+        CHECK_EQ_INT(frame_check_dims(w, H, 0), WFS_FRAME_ERR_ARGS);
+        CHECK_EQ_INT(frame_check_dims(W, w, 0), WFS_FRAME_ERR_ARGS);
+        wfs_frame_in_t bad = in;
+        bad.w = w;
+        bad.rgb_stride = 3;
+        CHECK_EQ_INT(frame_find_objects(&bad, &g_scr, &g_out), WFS_FRAME_ERR_ARGS);
+        CHECK_EQ_INT(g_out.ndets, 0);
+        bad = in;
+        bad.h = w;
+        CHECK_EQ_INT(frame_find_objects(&bad, &g_scr, &g_out), WFS_FRAME_ERR_ARGS);
+    }
+    CHECK_EQ_INT(frame_check_dims(W, H, 0), WFS_FRAME_OK);               /* what is allowed */
+    CHECK_EQ_INT(frame_check_dims(W, H, 3 * W), WFS_FRAME_OK);
+    CHECK_EQ_INT(frame_check_dims(W, H, 3 * W + 13), WFS_FRAME_OK);
+    CHECK_EQ_INT(frame_check_dims(W, H, INT_MAX), WFS_FRAME_OK);         /* the caller's promise */
+    CHECK_EQ_INT(frame_check_dims(W, H, 3 * W - 1), WFS_FRAME_ERR_ARGS);
+    CHECK_EQ_INT(frame_check_dims(W, H, INT_MIN), WFS_FRAME_ERR_ARGS);
+    CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out), WFS_FRAME_OK);
+
+    wfs_detection_t det;
+    memset(&det, 0, sizeof det);
+    det.crop[2] = 10;
+    det.crop[3] = 10;
+    memset(g_pad, 0xA5, 64);
+    CHECK_EQ_INT(frame_crop_png(&det, g_rgb, 715827883, H, 3, g_pad, sizeof g_pad), 0);
+    CHECK_EQ_INT(frame_crop_png(&det, g_rgb, 1431655766, H, 3, g_pad, sizeof g_pad), 0);
+    CHECK_EQ_INT(frame_crop_png(&det, g_rgb, W, INT_MAX, 0, g_pad, sizeof g_pad), 0);
+    CHECK_EQ_INT(g_pad[0], 0xA5);                                        /* nothing was written */
+    /* the encoder and the colour mean refuse on their own too, whoever calls them */
+    CHECK_EQ_INT(crop_encode_png(g_rgb, 1431655766, 4, 3, 0, 0, 1, 1, g_pad, sizeof g_pad), 0);
+    CHECK_EQ_INT(crop_encode_png(g_rgb, 715827883, 4, 3, 0, 0, 1, 1, g_pad, sizeof g_pad), 0);
+    CHECK_EQ_INT(g_pad[0], 0xA5);
+    const double pc[3] = { 0.0, 0.0, 1.0 };
+    double pb[3];
+    math3d_apply_pose(&cam, pc, pb);
+    const wfs_pt_t pt = { (float)pb[0], (float)pb[1], (float)pb[2] };
+    uint8_t mean[3] = { 9, 9, 9 };
+    CHECK_EQ_INT(color_mean_rgb(g_rgb, 715827883, H, 3, g_depth, &SYNTH_K, &cam, &pt, 1, mean), 0);
+    CHECK_EQ_INT(mean[0] + mean[1] + mean[2], 0);
+    CHECK_EQ_INT(color_mean_rgb(g_rgb, 1431655766, H, 3, g_depth, &SYNTH_K, &cam, &pt, 1, mean), 0);
+}
+
 int main(void) {
     test_empty_and_holes();
     test_rgb_variants();
@@ -253,5 +308,6 @@ int main(void) {
     test_frame_edge();
     test_bad_arguments();
     test_arm_capsules();
+    test_absurd_dims();
     return UT_DONE();
 }

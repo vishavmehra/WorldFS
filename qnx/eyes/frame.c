@@ -10,6 +10,14 @@
 
 _Static_assert(WFS_FRAME_ARM_NCAPS == WFS_ARM_NCAPSULES, "frame.h WFS_FRAME_ARM_NCAPS");
 
+int frame_check_dims(int w, int h, int rgb_stride) {
+    if (w != WFS_CAM_W || h != WFS_CAM_H || rgb_stride < 0 ||
+        (rgb_stride > 0 && (int64_t)rgb_stride < 3 * (int64_t)w)) {
+        return WFS_FRAME_ERR_ARGS;
+    }
+    return WFS_FRAME_OK;
+}
+
 int frame_arm_capsules(const double q[WFS_ARM_NJOINTS], wfs_capsule_t *caps, int cap) {
     if (q == NULL || caps == NULL || cap < WFS_FRAME_ARM_NCAPS) {
         return 0;
@@ -106,9 +114,8 @@ int frame_find_objects(const wfs_frame_in_t *in, wfs_frame_scratch_t *scratch,
         return WFS_FRAME_ERR_ARGS;
     }
     memset(out, 0, sizeof *out);
-    if (in == NULL || scratch == NULL || in->depth_mm == NULL || in->w <= 0 || in->h <= 0 ||
-        in->w > WFS_CAM_W || in->h > WFS_CAM_H || in->rgb_stride < 0 ||
-        (in->rgb_stride > 0 && in->rgb_stride < 3 * in->w)) {
+    if (in == NULL || scratch == NULL || in->depth_mm == NULL ||
+        frame_check_dims(in->w, in->h, in->rgb_stride) != WFS_FRAME_OK) {
         return WFS_FRAME_ERR_ARGS;
     }
     wfs_cluster_t cl[WFS_FRAME_MAX_DETS];
@@ -134,7 +141,8 @@ int frame_find_objects(const wfs_frame_in_t *in, wfs_frame_scratch_t *scratch,
 
 size_t frame_crop_png(const wfs_detection_t *det, const uint8_t *rgb, int w, int h,
                       int rgb_stride, uint8_t *out, size_t out_sz) {
-    if (det == NULL || rgb == NULL || det->crop[2] <= 0 || det->crop[3] <= 0) {
+    if (det == NULL || rgb == NULL || frame_check_dims(w, h, rgb_stride) != WFS_FRAME_OK ||
+        det->crop[2] <= 0 || det->crop[3] <= 0) {
         return 0;
     }
     return crop_encode_png(rgb, w, h, rgb_stride > 0 ? rgb_stride : 3 * w, det->crop[0],

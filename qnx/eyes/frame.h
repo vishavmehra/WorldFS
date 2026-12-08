@@ -33,7 +33,7 @@ typedef struct {
     const uint8_t   *rgb;           /* RGB24 registered to the depth (same w, h, intrinsics), or
                                      * NULL: then every detection has no colour */
     int              rgb_stride;    /* bytes per rgb row; 0 means 3 * w */
-    int              w, h;          /* at most WFS_CAM_W x WFS_CAM_H */
+    int              w, h;          /* exactly WFS_CAM_W x WFS_CAM_H (frame_check_dims) */
     wfs_intrinsics_t k;
     wfs_pose_t       cam_to_bench;
     const double    *arm_q;         /* WFS_ARM_NJOINTS joint angles in rad, or NULL: no arm mask */
@@ -61,6 +61,12 @@ typedef struct {
     int32_t         ndets;
     wfs_detection_t dets[WFS_FRAME_MAX_DETS];
 } wfs_frame_out_t;
+
+/* The one gate on a frame's size, called before any w * h or 3 * w is formed: OK only for
+ * w == WFS_CAM_W, h == WFS_CAM_H and a colour stride of 0 (3 * w) or at least 3 * w. Anything
+ * else, including negative values and widths whose 3 * w would not fit an int, is
+ * WFS_FRAME_ERR_ARGS. frame_find_objects and frame_crop_png call it first. */
+int frame_check_dims(int w, int h, int rgb_stride);
 
 /* Runs the chain. Returns WFS_FRAME_OK or a negative WFS_FRAME_ERR_*; out is filled in either
  * way as far as the chain got (ndets 0 on an error). An empty or all-holes depth image is not an
