@@ -264,6 +264,10 @@ void tracker_update_frame(wfs_tracker_t *tr, const wfs_tracker_frame_t *f) {
     uint8_t taken[WFS_MAX_OBJECTS];
     uint32_t nd = f->n_dets < WFS_MAX_OBJECTS ? f->n_dets : WFS_MAX_OBJECTS;
 
+    if (f->dets == NULL) {
+        nd = 0;   /* a caller bug must not become a crash in the scene process */
+    }
+
     for (uint32_t j = 0; j < nd; j++) {
         taken[j] = !det_valid(&f->dets[j]);   /* an invalid blob neither matches nor spawns */
     }

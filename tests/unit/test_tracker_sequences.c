@@ -301,6 +301,8 @@ static void test_capacity_and_bad_input(void) {
     wfs_detection_t bad = det_at(NAN, 0.0, 0.0, NULL);
     frame(FRAME_S, &bad, 1, NULL, NULL);
     CHECK_EQ_INT(n_used(), 0);                          /* non-finite blob is ignored */
+    frame(FRAME_S, NULL, 3, NULL, NULL);                /* a count with no array: treated as none */
+    CHECK_EQ_INT(n_used(), 0);
 
     /* A lost track's slot is reused when the table is full. */
     sim_reset();
