@@ -32,16 +32,18 @@ def sentence(req):
     return srv.sentence_of(parts(req)[1])
 
 
-def test_the_demo_script_has_ask_lines_and_each_has_a_golden_pair():
-    asks = golden.demo_asks()
-    assert asks, "docs/demo.md has no `wfs ask` line: the golden contract has nothing to pin"
-    for s in asks:
+def test_the_golden_questions_are_the_ones_the_demo_script_asks():
+    """Fails when docs/demo.md and golden.DEMO_ASKS disagree: change the one that is wrong, then
+    run `python host/coproc/golden.py --write`."""
+    assert golden.DEMO_ASKS, "nothing to pin"
+    assert golden.demo_asks() == list(golden.DEMO_ASKS)
+    for s in golden.DEMO_ASKS:
         for ext in ("req", "rep"):
             assert (golden.GOLDEN / f"ask-{golden.slug(s)}.{ext}").is_file(), (s, ext)
 
 
 def test_there_is_no_golden_pair_for_a_question_the_demo_does_not_ask():
-    wanted = {golden.slug(s) for s in golden.demo_asks() + list(golden.EXTRA_ASKS)}
+    wanted = {golden.slug(s) for s in golden.DEMO_ASKS + golden.EXTRA_ASKS}
     on_disk = {f.name[4:].rsplit(".", 1)[0] for f in golden.GOLDEN.glob("ask-*.*")}
     assert on_disk == wanted
 
@@ -131,9 +133,9 @@ def test_the_check_fails_when_the_cache_answer_changes(tmp_path):
     """The comparison is not vacuous: a cache with another answer gives other bytes."""
     import json
     doc = json.loads((ROOT / "data" / "cache" / "agent.json").read_text(encoding="utf-8"))
-    doc["entries"]["pack order 1043"] = {"cmds": ["ls /world/shelf/upper"]}
+    doc["entries"]["pack order 1044"] = {"cmds": ["ls /world/shelf/upper"]}
     (tmp_path / "agent.json").write_text(json.dumps(doc), encoding="utf-8")
     (tmp_path / "labels.json").write_bytes((ROOT / "data" / "cache" / "labels.json").read_bytes())
-    got = golden.replay(golden.request("pack order 1043"), cache_dir=tmp_path)
+    got = golden.replay(golden.request("pack order 1044"), cache_dir=tmp_path)
     assert got == b"CMDS 1\nls /world/shelf/upper\n"
-    assert got != (golden.GOLDEN / "ask-pack-order-1043.rep").read_bytes()
+    assert got != (golden.GOLDEN / "ask-pack-order-1044.rep").read_bytes()

@@ -9,8 +9,9 @@ two files in host/coproc/golden/, raw bytes, never converted (the folder's .gita
   ask-<slug>.rep   what the coprocessor sends back, recorded through the replay cache, no model:
                    CMDS <k>\\n and k command lines, or CANNOT <reason>\\n
 
-The questions are the `wfs ask "..."` lines of docs/demo.md, plus EXTRA_ASKS, which are not demo
-questions: they give the other reply shape. The listing is the demo's starting state
+The questions are DEMO_ASKS, the `wfs ask "..."` lines of docs/demo.md (the test fails if the
+script says otherwise), plus EXTRA_ASKS, which are not demo questions: they give the other reply
+shape. The listing is the demo's starting state
 (record_demo_listing.txt). The exchange pins the wire, not the world: the replay cache keys on the
 sentence and ignores the listing.
 
@@ -33,6 +34,7 @@ DEMO_MD = ROOT / "docs" / "demo.md"
 LISTING = HERE / "record_demo_listing.txt"
 CACHE_DIR = ROOT / "data" / "cache"
 USER, GROUPS = "alex", "mover"          # docs/demo.md 1.3: most commands
+DEMO_ASKS = ("pack order 1044",)        # D-120: Scene 7 of docs/demo.md
 EXTRA_ASKS = ("delete the apple",)      # the CANNOT shape; not a demo question
 
 
@@ -77,7 +79,7 @@ def replay(req, cache_dir=CACHE_DIR):
 def exchanges(asks=None):
     """[(slug, request bytes, reply bytes)] for the demo questions and EXTRA_ASKS."""
     out = []
-    for sentence in (demo_asks() + list(EXTRA_ASKS)) if asks is None else asks:
+    for sentence in DEMO_ASKS + EXTRA_ASKS if asks is None else asks:
         req = request(sentence)
         out.append((slug(sentence), req, replay(req)))
     return out
