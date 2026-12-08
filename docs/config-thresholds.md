@@ -214,6 +214,7 @@ A nudge by a person moves an object a few centimetres between frames at most. Ei
 | `WFS_LOADED_SPEED_FRAC` | 0.5 | 0.2 to 1.0 | Speed when carrying a loaded container | Spills | Slow |
 | `WFS_LOADED_TILT_MAX_RAD` | 0.087 (5°) | 0.03 to 0.26 | Tilt allowed when loaded | Spills | Paths not found |
 | `WFS_FRAGILE_SPEED_FRAC` | 0.25 | 0.1 to 0.6 | Default speed for fragile objects | Breakage (notionally) | Slow |
+| `WFS_FRAGILE_MASS_MAX_KG` | 0.5 | not measured | Heaviest fragile object the referee lets move (D-119). Simulation only: the plant holds 1.10 kg at the fragile-move acceleration, so 0.5 kg leaves a 2.2x margin (`tests/py/grip_margin.py`) | Heavy fragile things slip in the gentle grip | Fragile objects of a few hundred grams refused |
 | `WFS_REFEREE_BUDGET_MS` | 50 | 10 to 200 | Time allowed for all checks | Tree threads held | Spurious timeouts |
 | `WFS_VERIFY_TOL_M` | 0.02 | 0.01 to 0.05 | Distance from planned pose that counts as verified | Misplacement accepted | Good placements fail |
 | `WFS_VERIFY_FRAMES` | 1 | 1 to 5 | Fresh frames needed to verify | Slow | Verifying on a frame taken mid-release |
@@ -222,6 +223,7 @@ A nudge by a person moves an object a few centimetres between frames at most. Ei
 | `WFS_MASS_UNKNOWN_DENSITY` | 1000.0 kg/m^3 | not measured | Density in the conservative row for an unknown class, used when the table has no row named "unknown" | — | — |
 | `WFS_MASS_UNKNOWN_FILL` | 0.50 | not measured | Fraction of the bounding box that is solid, in the same row | — | — |
 | `WFS_MASS_UNKNOWN_FRAGILE` | 1 | not measured | 1: an unknown thing is treated as fragile | — | — |
+| `WFS_RULE_TEXT_LEN` | 256 | not measured | Bytes of one site rule's text, kept for the sentence that quotes it (D-110). `WFS_RULE_LINE_MAX` is 255 | A longer line would be cut in the sentence | Long rules cut short |
 
 **Low-confidence labels (D-110, security finding SEC-01).** Until now a `class=` rule skipped an object whose label confidence was below `WFS_LABEL_CONF_MIN`, so a solvent with a low-confidence label escaped "deny move class=solvent". D-110 reverses that: an uncertain or NaN label fails closed for deny, limit and slow rules. The change is in lane L5 (BUG-006); `qnx/referee/rules.c` on main still skips the rule (line 404 at d4726df). Expect some legitimate moves to be refused until the label is confirmed; that is the intended trade. If refusals make the demo unusable, raise the label's confidence, not the rule's tolerance.
 
@@ -275,9 +277,10 @@ The class table's fill factors are tuned to within about 20% on known demo objec
 | `WFS_RRT_MAX_NODES` | 4000 | not measured | Nodes per tree: 4000 x 64 bytes = 250 KB | — | — |
 | `WFS_RRT_MAX_PATH` | 512 | not measured | Waypoints the caller's path array should hold; a raw RRT-Connect path is far shorter | — | — |
 | `WFS_SEG_MAX_OBSTACLES` | 128 | not measured | Obstacle boxes per request: 64 objects + 32 places, room for a five-box tote | — | — |
-| `WFS_SEG_GRIP_SQUEEZE_M` | 0.002 | not measured | How much narrower than the object the gripper is told to close. PLACEHOLDER, not measured. Lane L2 has 0.010; that arrives as a separate config edit with its reason | — | — |
+| `WFS_SEG_GRIP_SQUEEZE_M` | 0.010 | not measured | How much narrower than the object the gripper is told to close. Large enough that a force-limited gripper saturates at its limit while it holds, and a missed grasp shows as an opening below width minus tolerance (L2; was 0.002). PLACEHOLDER | — | — |
 | `WFS_SEG_LOCAL_MAX_RAD` | 0.6 | not measured | Largest change of one joint in a straight stage; more means the IK jumped to another arm configuration | — | — |
 | `WFS_TRAJ_GRIP_DWELL_MS` | 400 | not measured | How long the arm stands still while the gripper opens or closes. PLACEHOLDER, not measured | — | — |
+| `WFS_ARM_PARK_Q` | -0.563, -1.224, -0.851, -2.753, -0.788, 1.650, -0.067 rad | not measured | The arm's rest pose between moves: IK for the tool at (0, -0.30, 0.30), pointing down. 0 of 15 demo objects hidden from the camera there, 12 of 15 at HOME_Q (L12). `test_arm_park_pose.c` keeps it inside the limits | — | — |
 
 ## 7.1 Reasoning: speed fraction and the first move
 
@@ -333,7 +336,6 @@ These are named in code or in a decision but are not in `qnx/common/config.h`. N
 | Name | Value | Where it is now | Why it is requested | Status |
 | --- | --- | --- | --- | --- |
 | `WFS_GID_OPERATOR` | 100 | `qnx/safety/estop.h` (lane/L6 and draft/qnx-unverified) | Group id of `operator`, which may re-arm the stop. PLACEHOLDER: the real id comes from the image's `/etc/group` | Requested, not yet applied |
-| `WFS_RULE_TEXT_LEN` | 256 (96 on main) | `qnx/referee/rules.h` | D-110 sets it from 96 to 256. The field holds the rule line with spaces collapsed, for the `why` sentence; `WFS_RULE_LINE_MAX` is 255 | Requested, not yet applied |
 | `WFS_PLANE_MIN_RAY_ANGLE_RAD` | 0.05 rad (2.9°) | `qnx/eyes/plane_ray.h` (merged with L14, 37947d4) | A ray closer than this to the desk plane counts as parallel: the meeting point moves 1 / sin(angle) times as fast as the pixel, so a one-pixel error at 0.05 rad is already 20 pixels' worth of desk | Requested, not yet applied |
 
 ---
@@ -390,6 +392,7 @@ Every change to a value. Append only.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-08 | all | — | initial | First draft; starting guesses | — | — | Opus | — |
 | 2026-12-09 | 44 names in sections 1, 3, 4, 6, 7, 9 and 9b | defined in 13 module headers | defined in `qnx/common/config.h` | CONFIG-REQUEST batch (lane L1, 9cdcd95): same names and values; the IK value on main won | — | — | Sonnet (lane L1) | merged as d4726df |
+| 2026-12-09 | `WFS_SEG_GRIP_SQUEEZE_M`, `WFS_RULE_TEXT_LEN`, `WFS_FRAGILE_MASS_MAX_KG`, `WFS_ARM_PARK_Q` | 0.002; 96 in `rules.h`; —; — | 0.010; 256 in `config.h`; 0.5; the park pose | The squeeze is L2's value so a force-limited gripper saturates while it holds; the rule text length is D-110; the fragile cap is D-119; the park pose keeps the arm out of the camera's view (L12) | not measured | not measured | lane L1 (6672ddb; lands on main with post8) | Opus (pending) |
 
 Template:
 

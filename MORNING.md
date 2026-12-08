@@ -1,10 +1,10 @@
 # MORNING: WorldFS overnight build, 2026-12-08 to 09
 
-Status: 2026-12-09 03:12 IST. Main 3f7fe51 or later. Lanes L1 to L19 running. Cloud mirror, real-camera segment and UI gate are in progress. Opus completes this file at the end.
+Status: 2026-12-09 04:14 IST. Main ae5e7f9 or later. Lanes L1 to L19 running. Cloud mirror, real-camera segment and UI gate are in progress. Opus completes this file at the end.
 
 ## VERIFIED tonight
 - py-test is green: 324 passed, 6 skipped, after the L14, L11 and L19 merges, measured on host (reported by the coordinator; no file for it in `results/host/` yet). It was red from 4d46d80 (BUG-024); the fix is 2d0dc52.
-- Host-test on main (`results/host/`): c5298da 69 passed, 0 failed. Not re-recorded for the merges since.
+- Clean-clone check on c4b5db0 (`results/host/clean_clone.txt`): host-test 83 passed, 0 failed; py-test 244 passed, 6 skipped; demo-host and demo-stop pass. Nothing is recorded for the merges after it.
 - Machine facts (measured): Ubuntu-24.04 installed in WSL2, 1.3 GB used; /dev/kvm present after the kvm_intel module loaded (CPU i7-10875H, vmx); `.wslconfig` memory=10GB.
 - Live calls on 2026-12-09: Gemini direct HTTP 200 (about 10 s for one frame, measured once); Firebase AI Logic HTTP 401 (App Check); Claude model confirmed. See D-102.
 - Vision eval on 20 rendered frames, measured on host (synthetic renders, not a real camera): recall 92.7%, precision 100%, label accuracy 73% (gear read as ball-bearing; prompt fix in L17), median latency 6.6 s.
@@ -22,7 +22,7 @@ Status: 2026-12-09 03:12 IST. Main 3f7fe51 or later. Lanes L1 to L19 running. Cl
 - QNX build and QEMU run: no SDP 8.0 yet (user step). No cloud resource exists yet: L18 waits for Opus to approve its resource list.
 
 ## DECISIONS made on your behalf
-D-32 to D-118, see docs/decisions.md. New today: cloud mirror (D-101, no bucket D-112), Gemini direct (D-102), keys by reference (D-103), real camera (D-104), operator-only .class (D-105), UI gate (D-106), rules fail closed (D-110), rehearsed demo script (D-114), spec and content.md reconciled (D-115).
+D-32 to D-120, see docs/decisions.md. New today: cloud mirror (D-101, no bucket D-112), Gemini direct (D-102), keys by reference (D-103), real camera (D-104), operator-only .class (D-105), UI gate (D-106), rules fail closed (D-110), rehearsed demo script (D-114), spec and content.md reconciled (D-115).
 
 ## User to-do
 - (1) Sign in at the QNX download page and get the Linux QNX Software Center installer (into Windows Downloads).
@@ -36,14 +36,14 @@ D-32 to D-118, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 ## Decisions waiting for you
 - (a) SEC-01: decided fail closed (D-110, Opus): an uncertain label no longer escapes "deny move class=solvent". Overrule if you disagree.
 - (b) constraints.md still says "No database" and "No framework or build step for the dashboard". D-101 (cloud mirror, Firebase SDK in the hosted page) needs your amendment.
-- (c) Spec and content.md are reconciled (D-115). Open in the spec: OP-7 (no kinds for low, short, stale, fresh) and OP-8 (status health lines, timing work-time keys). OP-10 is closed by D-118 (`EHOSTUNREACH` covers no grasp and no path; the why tells them apart); new OP-11 (`.pose` when the height is unknown). OP-9 is closed by D-116: `rmdir` on an object is EPERM and discard is `wfs rm <object>` or `mv <object> /world/bin/` (the `wfs rm` command does not exist yet; features B6 still says plain `rm`).
+- (c) Spec and content.md are reconciled (D-115). Open in the spec: OP-7 (no kinds for low, short, stale, fresh) and OP-8 (status health lines, timing work-time keys). Open: OP-12 (errno and sentence for a fragile object over 0.5 kg, D-119). OP-10 is closed by D-118 (`EHOSTUNREACH` covers no grasp and no path) and OP-11 by D-117 (`unknown` for the centre z, `.pose` included). OP-9 is closed by D-116: `rmdir` on an object is EPERM and discard is `wfs rm <object>` or `mv <object> /world/bin/` (the `wfs rm` command does not exist yet; features B6 still says plain `rm`).
 - (d) FS-6 allows 48 characters; the name buffer holds 47.
 - (e) content.md "gear-2" example (should be gear.2, D-73). Its EFBIG for graspable is fixed (D-115).
 - (f) Missing content.md sentences: "would tip", locked, vanished object, fragile support, and the desk refusal (D-104).
 - (g) Features C7 and AT-C7 (`echo cog > gear/.class`) must now run as operator (D-105).
 
 ## BUGS open
-- BUG-001 IK near-singular (mitigated, D-93). BUG-002 plant realtime stall (S1, render now in its own process). BUG-003 RRT budget (host only). BUG-004 fragile detour overflows the trajectory buffer. BUG-005 ESTALE fallback values differ. BUG-024 py-test was red (fix merged; the green run above is not yet recorded). BUG-026 the demo move fails in physics (S1). BUG-028 no refused event kind in `events.h`.
+- BUG-001 IK near-singular (mitigated, D-93). BUG-002 plant realtime stall (S1, render now in its own process). BUG-003 RRT budget (host only). BUG-004 fragile detour overflows the trajectory buffer. BUG-005 ESTALE fallback values differ. BUG-024 py-test was red (fix merged; the green run above is not yet recorded). BUG-026 the demo move fails in physics (S1). BUG-028 no refused event kind in `events.h`. SEC-01, 02, 04, 05, 06 (BUG-006, 007, 009, 010, 011) were fixed by 0053e78 (merged 50045e0); not re-run by L10.
 - BUG-006 to BUG-023: 18 security findings SEC-01 to SEC-18 from L13, each with an owner lane. An L6 commit cites SEC-29, so the L13 report may hold more than the 18 recorded here.
 
 ## VERIFY IN QNX 8.0 checklist
@@ -52,19 +52,19 @@ D-32 to D-118, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 ## Lanes and tasks finished
 | lane | task | state |
 | --- | --- | --- |
-| L1 | Kinematics, IK, gravity torque, dashboard v1, config batch (44 defines, d4726df) | merged; ctrl law and armdrv limits in |
-| L2 | Planner: collision, RRT-Connect, quintic, grasp | merged (d14b70c); contact stages, flat grasp, via blending in review |
+| L1 | Kinematics, IK, gravity torque, dashboard v1, control core, armdrv limits, config batch (d4726df) | merged; grip payload and a fragile-mass config define ahead |
+| L2 | Planner: collision, RRT-Connect, quintic, grasp | merged (d14b70c); contact stages, flat grasp, IK seeds ahead, needs a rebase |
 | L3 | Perception, colour names, frame pipeline | merged (a104d27) |
 | L4 | Tracking, scene model, coprocessor protocol, held objects | merged (2ee5d66) |
-| L5 | Referee: payload, rules, placement, stability, why | merged (0f8c7ff); 200-move set and rule fixes in progress |
+| L5 | Referee, 200-entry move set, rules SEC fixes | merged (50045e0); SEC-47 and the desk refusal (D-104) not on main |
 | L6 | Tree logic and eyes sanitising | merged (6440676); EROFS views, SEC-03, safety core in progress |
 | L7 | Host plant, demo scene, render process | merged (871197f latest) |
 | L8 | Protected glue: ctrl, armdrv, safety, tree | draft, never merged |
-| L9 | Tools, build scripts, contracts, man pages, WSL and QNX install helpers | merged through 4606138 |
-| L10 | Records | batch 4 here |
-| L11, L12, L13 | Filesystem scripts (merged c4b5db0, NOT RUN), host chain tests, security review | L12 running; L13 reported |
-| L14, L15, L16 | JPEG decoder and camera frames (merged 37947d4); dashboard remake (judge gate); dry move in physics (fails today) | L15, L16 running |
-| L17, L18, L19 | Hosted coprocessor; cloud mirror (phase gate); real camera, host side (merged 3f7fe51) | L17, L18 running |
+| L9 | Tools, hooks (SEC-23 to 28), clean-clone check, WSL and QNX install helpers | merged through 2b1f9b9 |
+| L10 | Records | batch 4 merged (6ef8d4e); later batches on the lane |
+| L11, L12, L13 | Filesystem scripts (c4b5db0, NOT RUN), chain tests 1 to 5 (ae5e7f9), security review | L11, L12 running; L13 reported |
+| L14, L15, L16 | JPEG decoder and camera frames (37947d4); dashboard remake (first judge pass failed); dry move in physics (fails today) | L14, L15, L16 running |
+| L17, L18, L19 | Hosted coprocessor; cloud mirror (phase gate); real camera, host side (merged 3f7fe51) | L17, L18, L19 running |
 
 ## First commands in the morning
 `git -C "D:/Development/AI ML/WorldFS" log --oneline -10`, then `mingw32-make host-test` there, then `cat results/host/*.txt`.

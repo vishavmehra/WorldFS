@@ -506,7 +506,7 @@ Anti-patterns: asking Opus to "look over the whole repo"; asking Sonnet to "figu
 
 So the prompts' inputs and outputs have a fixed transport. One request per line, ASCII, newline-terminated. A request may be followed by a payload of the stated length. The reply is one line, except for `DETECT` and `ASK`, whose reply is a head line and then a counted number of lines.
 
-The grammar below is the one the QNX side parses: `qnx/eyes/coproc_proto.h` (commit e11166d on `lane/L4`), pinned to `host/coproc/server.py` by `tests/unit/test_coproc_proto.c`. Where this section and that header differ, the header is right and this section is a doc nit.
+The grammar below is the one the QNX side parses: `qnx/eyes/coproc_proto.h` (commit e11166d, merged as 940ae0e; `coproc_proto.c` was later split into `coproc_label.c`, `coproc_detect.c` and `coproc_common.c`, merged as 2b6c475), pinned to `host/coproc/server.py` by `tests/unit/test_coproc_proto.c`. Where this section and that header differ, the header is right and this section is a doc nit.
 
 | Request | Reply |
 | --- | --- |
@@ -543,9 +543,7 @@ The first line is a request for a gear that the geometry measured as a cylinder 
 
 Reply rules, applied to every line the coprocessor sends:
 
-- Printable ASCII only (0x20 to 0x7E), at most 256 bytes, fields separated by one space, one optional trailing `
-` or `
-`. A tab, a NUL, a stray CR, an empty field or an extra field makes the whole reply `BAD`.
+- Printable ASCII only (0x20 to 0x7E), at most 256 bytes, fields separated by one space, one optional trailing `\n` or `\r\n`. A tab, a NUL, a stray CR, an empty field or an extra field makes the whole reply `BAD`.
 - `<id>` must be the id that was sent, at most 9 digits. Another id is `BAD`.
 - `OK`: `<label>` is at most `WFS_LABEL_MAX` bytes; `<conf>` is a finite number and is clamped to 0..1; `<fragile>` is 0 or 1; `<mass_kg>` is `-` or a finite number above 0 and at most 50 (`WFS_COPROC_MASS_MAX_KG`).
 - A `BAD` reply fills nothing: the object keeps the name it has.

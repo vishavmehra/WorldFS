@@ -223,11 +223,13 @@ The script text above is intended, not yet run. `ls -d` lists `gear`, `gear.2`, 
 
 | | |
 | --- | --- |
-| Typed | `wfs ask "pack order 1043"` |
-| Intended output | Two or three `mv` lines appear (the gear line names `gear.2`, because scene 3 took `gear`); a line "dry run: all approved"; a prompt to proceed; then the arm executes (marked 4x) |
+| Typed | `wfs ask "pack order 1044"` |
+| Intended output | Three `mv` lines into `/world/orders/1044/`, for `gear.2`, `oil-bottle` and `vial` (the gear line names `gear.2`, because scene 3 took `gear`); a line "dry run: all approved"; a prompt to proceed; then the arm executes (marked 4x) |
 | Narration | "A language model already knows shell. Given only this directory, it writes the commands, and it passes the same permissions and physics as everyone else." |
 | Proves | M4, A4 |
 | Fallback | Cut the scene. Use the 18 seconds to show `sam` moving the solvent (100 mm tall, so it fits), and a `find /world -size +200` inventory query |
+
+Note (D-120): order 1043 is packed by hand in scene 5, and the replay stub answers "pack order 1044" with these three moves. Scene 5 above, as written, also packs order 1044 (`gear.3`, `oil-bottle`, `vial`) with the script, so `oil-bottle` and `vial` would already be in the tote by scene 7. The two scenes must be made to agree before the rehearsal; this file does not choose.
 
 ## Scene 8 — Kill it on camera (2:04 to 2:26)
 

@@ -268,7 +268,7 @@ Note (D-116): `rm -r` is not a discard path in P0. Standard `rm` refuses a direc
 
 Amendment (D-115): where content.md section 5 gives a format ("Formats are a contract"), that format is the contract: `.pos`, `.size`, `.mass`, `.class`, `.color`, `.conf`, `.fragile`, `.state`, `.seen`. The rows above for those names changed from the earlier spec text; `.pose`, `.shape` and `.confidence` stay as the spec had them.
 
-- **FS-124** When an object's height is not a measurement (the scene block field `height_unknown` is 1: a camera without depth gave where the object stands and how wide it is, not how tall), `.size` and `.pos` MUST each show the word `unknown` in place of the third value, for example `0.060 0.060 unknown` and `0.412 -0.180 unknown` (D-117). `.pos` is affected because its third value is the centre of the object, which is the bottom plus half the unknown height. Neither file may show the placeholder height the scene block carries. Routed to L6. Open point OP-11 covers `.pose`.
+- **FS-124** When an object's height is not a measurement (the scene block field `height_unknown` is 1: a camera without depth gave where the object stands and how wide it is, not how tall), `.size` MUST show the word `unknown` in place of its third value (the height), and wherever the tree shows the object's centre z (`.pos` and `.pose`) it MUST show `unknown` in place of z. Examples: `0.060 0.060 unknown`, `0.412 -0.180 unknown`, `x=0.412 y=-0.087 z=unknown roll=0 pitch=0 yaw=37`. The orientation fields are unchanged. No file may show the placeholder height the scene block carries, and the centre z is the bottom plus half that unknown height (D-117). Routed to L6.
 
 Amendment (D-105, security finding SEC-03): `.class` and `.fragile` are writable by `operator` only. The referee's rules and checks decide on them, so an owner who could write them could relabel an object past a deny rule. A caller who is not in `operator` is refused like any other write the caller may not make (FS-76, `EACCES`). The `.mass` rule is unchanged.
 
@@ -479,7 +479,7 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 | Version | Date | Change |
 | --- | --- | --- |
 | 1 | 2026-12-08 | First draft |
-| 1, amended in place | 2026-12-08 to 09 | D-96 and D-97 (FS-25, 29, 54, 62, 63, 89, 117), D-105 (5.2), D-115 (formats and wording reconciled with content.md; see `diff.md`), D-116 (FS-29, FS-59, the note under FS-62: discard is `wfs rm` or `mv`, `rmdir` on an object is `EPERM`), D-117 (FS-124: `.size` and `.pos` show `unknown` for an unknown height), D-118 (FS-125: `EHOSTUNREACH` covers no grasp and no path). The version number was not bumped |
+| 1, amended in place | 2026-12-08 to 09 | D-96 and D-97 (FS-25, 29, 54, 62, 63, 89, 117), D-105 (5.2), D-115 (formats and wording reconciled with content.md; see `diff.md`), D-116 (FS-29, FS-59, the note under FS-62: discard is `wfs rm` or `mv`, `rmdir` on an object is `EPERM`), D-117 (FS-124: `.size`, `.pos` and `.pose` show `unknown` for an unknown height), D-118 (FS-125: `EHOSTUNREACH` covers no grasp and no path). The version number was not bumped |
 
 - `.wfs/version` reports the specification version the build implements.
 - A behaviour change bumps the version and adds a row here and a decision record.
@@ -500,7 +500,8 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 | OP-8 | `status` has no line for each process's health or the degraded flag (FS-123); `timing` has no key for work time | Add lines and keys to content.md 6.1 and 6.6 first | — |
 | OP-9 | FS-29 says `rmdir` on an object fails with `EPERM`; the note under FS-62 said `unlink` and `rmdir` on an empty object directory discard it, so that `rm -r` works (OP-1). **Closed:** FS-29 wins for P0 (D-116) | `rmdir` on an object is `EPERM`; discard is `wfs rm` or `mv` to the bin | — |
 | OP-10 | content.md 4.2 "No grasp" gives `EHOSTUNREACH`; section 8.1 mapped it only to "no collision-free path". **Closed:** `EHOSTUNREACH` covers both planning failures, and the `why` tells them apart (D-118, FS-125) | One errno for both; the sentence differs | — |
-| OP-11 | FS-124 covers `.size` and `.pos`. `.pose` also carries a z value, which is the same unknown centre when `height_unknown` is 1. The spec does not say what `.pose` shows | Needs a ruling; not inferred. The same word `unknown` is the obvious candidate | — |
+| OP-11 | `.pose` also carries a z value, which is the same unknown centre when `height_unknown` is 1. **Closed:** wherever the tree shows the centre z, `.pose` included, it shows `unknown`; the orientation fields are unchanged (D-117 extension, FS-124) | `z=unknown` in `.pose` | — |
+| OP-12 | D-119 makes the referee refuse a fragile object heavier than `WFS_FRAGILE_MASS_MAX_KG` (0.5 kg). Neither section 8.1 nor content.md 4.2 has a row for it, so its errno and `why` sentence are not set | Needs a ruling; not inferred. L5 implements the check | — |
 
 ---
 

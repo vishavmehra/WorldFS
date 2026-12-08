@@ -89,7 +89,21 @@ tests/
   lib/                    helpers: boot QEMU, run a command on the target, read plant truth
 results/
   summary.md  unit.txt  fs.txt  scenes.csv  moves.csv  kill.csv  timing.csv  trace/
+  host/                   host only, no QNX
+    unit.txt  py.txt  summary.md  clean_clone.txt  2026-12-*.txt
 ```
+
+`results/host/` holds the host-only results,. `results/summary.md` is the QNX `make test` file, and `results/host/summary.md` is the host-only one.
+
+| File in `results/host/` | Written by | What it holds |
+| --- | --- | --- |
+| `unit.txt` | `make results-host` | The last 60 lines of `make host-test`, under a header with the command, the full commit hash and "last 60 of N lines" |
+| `py.txt` | `make results-host` | The same for `make py-test` |
+| `summary.md` | `make results-host` | Starts with "measured on host, not QNX". Records the date with its time zone, the commit hash and whether the tree was clean, the machine, the pass, fail and skip counts, the durations, and NOT RUN rows for QNX, QEMU and the scene and move sets |
+| `clean_clone.txt` | `make check-clone` | The clean-clone check: a fresh clone of main and its six steps |
+| `2026-12-*.txt` | earlier runs | History. They stay as they are |
+
+`make results-host` writes the first three files. At the time of writing the target is on lane/L9 (f5e12e4), not on main, where it still writes `unit.txt` and `summary.md` into `results/`.
 
 ## 2.1 Why no test framework
 

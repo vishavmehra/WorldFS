@@ -460,7 +460,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 | --- | --- |
 | Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
 | Severity | S2 (L13: medium) |
-| Status | open, fix assigned to L5 |
+| Status | fixed in 0053e78 (merged as 50045e0, 2026-12-09); L10 did not re-run the tests |
 | Area | referee |
 | Commit seen on | not recorded in the L13 report |
 | Test | none yet |
@@ -482,7 +482,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 | --- | --- |
 | Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
 | Severity | S2 (L13: medium) |
-| Status | open, fix assigned to L5 |
+| Status | fixed in 0053e78 (merged as 50045e0, 2026-12-09); L10 did not re-run the tests |
 | Area | referee |
 | Commit seen on | not recorded in the L13 report |
 | Test | none yet |
@@ -526,7 +526,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 | --- | --- |
 | Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
 | Severity | S3 (L13: low) |
-| Status | open, fix assigned to L5 |
+| Status | fixed in 0053e78 (merged as 50045e0, 2026-12-09); L10 did not re-run the tests |
 | Area | referee |
 | Commit seen on | not recorded in the L13 report |
 | Test | none yet |
@@ -548,7 +548,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 | --- | --- |
 | Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
 | Severity | S3 (L13: low) |
-| Status | open, fix assigned to L5 |
+| Status | fixed in 0053e78 (merged as 50045e0, 2026-12-09); L10 did not re-run the tests |
 | Area | referee |
 | Commit seen on | not recorded in the L13 report |
 | Test | none yet |
@@ -570,7 +570,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 | --- | --- |
 | Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
 | Severity | S2 (L13: medium, design) |
-| Status | open, fix assigned to L5 + L8 glue |
+| Status | L5 part fixed in 0053e78 (merged as 50045e0, 2026-12-09); the L8 boot glue part is open; L10 did not re-run the tests |
 | Area | referee |
 | Commit seen on | not recorded in the L13 report |
 | Test | none yet |
@@ -1042,12 +1042,12 @@ Keep this table in step with section 6.
 | BUG-003 | RRT planning may exceed its budget if collision checks are slow | S2 | open (host measured) | plan | 2026-12-08 | — |
 | BUG-004 | Fragile moves can overflow the trajectory buffer | S2 | investigating | plan | 2026-12-08 | — |
 | BUG-005 | Host-only ESTALE fallback values disagree | S3 | open | tree | 2026-12-08 | — |
-| BUG-006 | SEC-01: A class= deny rule is skipped when the label confidence is low | S2 | open, fix assigned | referee | 2026-12-09 | — |
-| BUG-007 | SEC-02: A name= rule does not match suffixed duplicates | S2 | open, fix assigned | referee | 2026-12-09 | — |
+| BUG-006 | SEC-01: A class= deny rule is skipped when the label confidence is low | S2 | fixed in 0053e78 (merged 50045e0), not re-run by L10 | referee | 2026-12-09 | — |
+| BUG-007 | SEC-02: A name= rule does not match suffixed duplicates | S2 | fixed in 0053e78 (merged 50045e0), not re-run by L10 | referee | 2026-12-09 | — |
 | BUG-008 | SEC-03: .class and .fragile are owner-writable although rules decide on them | S2 | open, fix assigned | tree | 2026-12-09 | — |
-| BUG-009 | SEC-04: The rules parser accepts values that can never match | S3 | open, fix assigned | referee | 2026-12-09 | — |
-| BUG-010 | SEC-05: parse_unless uses strtoul, which saturates or wraps | S3 | open, fix assigned | referee | 2026-12-09 | — |
-| BUG-011 | SEC-06: WFS_RULE_TEXT_LEN rejects long rule lines and the whole file | S2 | open, fix assigned | referee | 2026-12-09 | — |
+| BUG-009 | SEC-04: The rules parser accepts values that can never match | S3 | fixed in 0053e78 (merged 50045e0), not re-run by L10 | referee | 2026-12-09 | — |
+| BUG-010 | SEC-05: parse_unless uses strtoul, which saturates or wraps | S3 | fixed in 0053e78 (merged 50045e0), not re-run by L10 | referee | 2026-12-09 | — |
+| BUG-011 | SEC-06: WFS_RULE_TEXT_LEN rejects long rule lines and the whole file | S2 | L5 part fixed in 0053e78 (merged 50045e0); the L8 boot glue part is open | referee | 2026-12-09 | — |
 | BUG-012 | SEC-07: Status lines can be forged through bytes the cleaners let through | S2 | open, fix assigned | tree | 2026-12-09 | — |
 | BUG-013 | SEC-08: The dashboard parsers raise on nan, inf or huge numbers | S2 | open, fix assigned | dashboard | 2026-12-09 | — |
 | BUG-014 | SEC-09: A __proto__ name breaks the dashboard's plain objects | S3 | open, fix assigned | dashboard | 2026-12-09 | — |

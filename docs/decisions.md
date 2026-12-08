@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/decisions.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active. Latest entry D-118, 2026-12-09 |
+| Status | Active. Latest entry D-120, 2026-12-09 |
 | Owner / authority | The user makes decisions. Agents record them |
 | Edit policy | **Append only.** Never rewrite a past decision. To change one, add a new entry that supersedes it |
 | Related | `design-doc.md`, `technical-doc.md`, `architecture.md`, `constraints.md`, `roadmap.md` |
@@ -1490,7 +1490,7 @@ Revisit if: OP-1 shows that the QNX `rm` walks the tree safely, or the user want
 
 ## D-117 — The scene block is version 2 (height_unknown); `.size` shows "unknown" for an unknown height
 Date:      2026-12-09
-Status:    accepted (coordinator instruction); extended to `.pos` by the Extension below and by D-118
+Status:    accepted (coordinator instruction); extended to `.pos` and `.pose` by the two Extension paragraphs below
 Area:      filesystem, scene
 Context:   A camera without depth sees where an object stands and how wide it is, not how tall. Lane L4 added an explicit flag, `height_unknown`, to the scene object and bumped `WFS_SCENE_VERSION` to 2 (`qnx/common/shm.h`, lane/L4 commit d3a632f; main still has version 1 at the time of writing). When the flag is 1, `size[2]` holds the largest height the system recognises, not a measurement, and `pose.p[2]` is the bottom plus half of that.
 Options:   A. `.size` prints the placeholder height. B. `.size` prints the word `unknown` for the height.
@@ -1503,6 +1503,7 @@ Consequences:
  - Any reader of the scene block must know version 2. A reader that does not must not map it (the existing version gate, D-35).
 Revisit if: a camera with depth makes the flag rare, or the user prefers a different spelling than `unknown`.
 Extension (2026-12-09, coordinator ruling, after the entry above was written): when `height_unknown` is 1, the z of the centre is unknown too, so `.pos` shows `x y unknown` in the same form as `.size`. FS-124 now covers both files, content.md section 5 carries the form as an example line (it wins formats, D-115), and handover next action 14 routes both to L6. This supersedes the bullet above that says `.pos` was not ruled. `.pose` also has a z value and is not ruled (OP-11).
+Extension 2 (2026-12-09, coordinator ruling on OP-11): wherever the tree shows the object's centre z, `.pose` included, it shows `unknown` when `height_unknown` is set: `z=unknown` in `.pose`. The orientation fields (`roll`, `pitch`, `yaw`) are unchanged. FS-124 is widened to say so and OP-11 is closed. Handover next action 14 routes `.size`, `.pos` and `.pose` to L6 together. This supersedes the last sentence of Extension 1.
 
 ## D-118 — EHOSTUNREACH covers both planning failures, no grasp and no collision-free path (closes OP-10)
 Date:      2026-12-09
@@ -1518,6 +1519,36 @@ Consequences:
  - glossary.md's `EHOSTUNREACH` row now names both.
  - Whether the code and the tests already do this was not checked.
 Revisit if: a program needs to tell the two failures apart without reading text.
+
+## D-119 — A fragile object heavier than 0.5 kg is refused; the gentle grip stays low
+Date:      2026-12-09
+Status:    accepted (coordinator ruling)
+Area:      referee, control
+Context:   A fragile object is held with a gentle grip of `WFS_ARM_GRIP_FORCE_FRAGILE_N` (8 N per finger). Raising that force with the object's mass would crush fragile things. L1's rig `tests/py/grip_margin.py` measured, in simulation only, how much mass the plant's gripper holds at a given per-finger force: at the fragile-move acceleration it holds 1.10 kg.
+Options:   A. Raise the grip force with mass. B. Keep the gentle grip and refuse a fragile object above a mass cap.
+Decision:  B. The referee refuses a fragile object heavier than `WFS_FRAGILE_MASS_MAX_KG`, 0.5 kg (`qnx/common/config.h`, section 6). The gentle grip stays at 8 N per finger on purpose. L5 implements the check and its `why`.
+Why:       The cap leaves a margin of 1.10 / 0.5 = 2.2 times over what the simulated plant holds. The demo vial is 0.018 kg, far below the cap.
+Consequences:
+ - The 1.10 kg figure is simulation only (MuJoCo plant, host). It is not measured on a real arm, and the margin is only as good as the simulated friction.
+ - The errno and the `why` sentence for this refusal were not ruled. content.md 4.2 and spec 8.1 have no row for it; the "Too heavy" row is the payload limit (D-92). OP-12 records the gap. L5 owns the wording and must add a row to content.md 4.2 through the records lane.
+ - A fragile object between 0.5 kg and the payload limit used to be movable and now is not. `config-thresholds.md` section 6 says so under "Too high".
+ - Handover next action 15 routes the check to L5.
+Revisit if: a measurement on real hardware gives a different holding mass, or a fragile demo object heavier than 0.5 kg is wanted.
+
+## D-120 — Scene 7 packs order 1044, not 1043
+Date:      2026-12-09
+Status:    accepted (coordinator ruling)
+Area:      demo
+Context:   `docs/demo.md` scene 7 typed `wfs ask "pack order 1043"`. The coordinator's ruling: order 1043 is packed by hand in scene 5, and the replay stub holds order 1044 with `gear.2`, `oil-bottle` and `vial`. L17 is switching its golden test to 1044.
+Options:   A. Scene 7 asks for 1043. B. Scene 7 asks for 1044.
+Decision:  B. Scene 7 types `wfs ask "pack order 1044"` and its expected output is three `mv` lines into `/world/orders/1044/`: `gear.2`, `oil-bottle` and `vial`.
+Why:       The stub entry for 1044 already holds exactly those three moves (`data/cache/agent.json`, read on main), and `gear` is taken by scene 3.
+Consequences:
+ - The stub answers are hand-written: the file has `"stub": true` and its `_meta` says "hand-written stub, not model output". They will be regenerated when real model answers are recorded.
+ - The stub's other pack entry, "pack order 1043", still names `gear`, which scene 3 takes. Nothing in the demo script asks for it now.
+ - Conflict found while editing, not ruled: scene 5 in `docs/demo.md`, as written, packs both order 1044 (`gear.3`, `oil-bottle`, `vial`) and order 1043 with the script. If it does, `oil-bottle` and `vial` are already in tote 1044 when scene 7 runs. demo.md carries a note under scene 7. The coordinator's ruling says 1043 is packed by hand in scene 5, which does not match what scene 5 says.
+ - L17's golden test follows 1044 (coordinator's report; not read here).
+Revisit if: scene 5 is rewritten, or real model answers differ from the stub.
 
 ---
 
