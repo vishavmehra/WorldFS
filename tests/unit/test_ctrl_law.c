@@ -207,7 +207,8 @@ static void test_slew(void) {
 
 /* Anything that is not a finite number in the state, the sample or the payload gives the hold
  * command (1): prev unchanged but for the tick. With no usable prev it gives 2, no safe command:
- * all zero, LAW_MODE_NONE, which nothing can send. Never a NaN, never a pose, never an open gripper. */
+ * all zero, LAW_MODE_NONE, which nothing can send. Never a NaN, never a pose, never an open
+ * gripper. */
 static void test_bad_input_holds(void) {
     wfs_arm_cmd_t prev, c;
     memset(&prev, 0, sizeof prev);
