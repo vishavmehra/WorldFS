@@ -144,3 +144,9 @@ qnx-check:
 	sh tools/qnx_check.sh
 
 .PHONY: qnx-check
+
+# WSL2 Ubuntu-24.04: QEMU and KVM checks (read-only; prints the commands for you to run).
+wsl-check:
+	sh tools/setup_wsl.sh
+
+.PHONY: wsl-check
