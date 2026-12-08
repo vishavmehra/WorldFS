@@ -133,7 +133,7 @@ IDs match `technical-doc.md` section 12 and `datasets.md` section 13. Fill "Answ
 | U-12 | Does `io_notify` make `tail -f` wake correctly? | unknown | — |
 | U-13 | Exact Creative Commons variant of the scanned-objects set? | unknown | — |
 | U-14 | Does offscreen rendering work under WSL2 here? | unknown | — |
-| U-15 | Which vision-language models on the NVIDIA catalogue are currently free? | unknown | — |
+| U-15 | Which vision-language models on the NVIDIA catalogue are currently free? | Not needed (D-98): NVIDIA not used | 2026-12-08 |
 | U-16 | Does the rendered arm show any logo? | unknown | — |
 | U-17 | Is the developer solo, or is a teammate building part of this? | unknown | — |
 | U-18 | Does "crossed-out" in the tool list mean installed? | assumed yes | 2026-12-08 |
