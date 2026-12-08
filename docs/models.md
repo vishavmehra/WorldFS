@@ -267,6 +267,12 @@ One row per merged change. Haiku writes it; the facts come from the end-of-task 
 | 2026-12-08 | — (Phase 0) | Shared `.venv` and arm model set-up (not in git: `.venv` and `host/plant/models/` are ignored, D-45, D-47) | — | Haiku | — | not committed | Set-up only; no review recorded |
 | 2026-12-08 | — (Phase 0) | `qnx/common/math3d.h`, `qnx/plan/kin.h`, `qnx/plan/ik.h` | Opus | Opus | — | e643432 | Frozen interfaces for lanes L1 to L5 (D-49) |
 | 2026-12-08 | — (Phase 0) | `qnx/common/config.h`, `tools/pre-commit`, `tools/check_includes.sh` | Opus | Opus | — | 62b6d19 | Extracted verbatim from the docs. `config.h` is protected; no separate review recorded |
+| 2026-12-08 | L1 maths, kinematics, IK | `qnx/common/math3d.c`, `matn.c`, `qnx/plan/kin.c`, `ik.c`, generated arm model | Opus | Sonnet | Opus | merged 4fe0f74 | Merged to main. Opus reviewed the diff |
+| 2026-12-08 | L4 tracking, relations, scene model, seqlock, coprocessor replay | `qnx/scene/`, `host/coproc/` replay | Opus | Sonnet | Opus | not merged | Opus reviewed; waiting for merge (order in D-71) |
+| 2026-12-08 | L2 planning steps 1 to 4 | `qnx/plan/` (path, RRT, collision steps) | Opus | Sonnet | Opus | not merged | Opus reviewed; waiting for merge |
+| 2026-12-08 | L7 plant task 1 | `host/plant/` | Opus | Sonnet | Opus | not merged | Opus reviewed; waiting for merge |
+| 2026-12-08 | L9 tools | `tests/timing_summary.py`, `tools/run_tests.sh` | Opus | Haiku | Opus | not merged | Opus reviewed; waiting for merge |
+| 2026-12-08 | L10 records | `docs/decisions.md`, `docs/bugs.md`, `docs/models.md`, `docs/handover.md`, `docs/diff.md`, `MORNING.md`, `results/host/` | Opus | Haiku | Opus | pending merge | Records only. Opus reviewed |
 
 Template:
 
