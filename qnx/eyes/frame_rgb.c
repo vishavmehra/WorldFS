@@ -21,9 +21,9 @@ static void set_class(char *dst, size_t cap, const char *src) {
     sanitize_label(src, n, dst, cap);
 }
 
-static int box_in_image(const wfs_rgb_box_t *b, int w, int h) {
-    return b->x0 >= 0 && b->y0 >= 0 && b->x1 <= w && b->y1 <= h && b->x0 < b->x1 &&
-           b->y0 < b->y1;
+static int box_in_image(const wfs_coproc_det_t *b, int w, int h) {
+    return b->kind == WFS_COPROC_KIND_OK && b->x0 >= 0 && b->y0 >= 0 && b->x1 <= w &&
+           b->y1 <= h && b->x0 < b->x1 && b->y0 < b->y1;
 }
 
 static int desk_ok(const wfs_desk_rect_t *r) {
@@ -35,7 +35,7 @@ static int inside(const wfs_desk_rect_t *r, const double p[3]) {
     return p[0] >= r->x0 && p[0] <= r->x1 && p[1] >= r->y0 && p[1] <= r->y1;
 }
 
-static void write_det(wfs_detection_t *d, const wfs_rgb_box_t *b, const plane_footprint_t *f,
+static void write_det(wfs_detection_t *d, const wfs_coproc_det_t *b, const plane_footprint_t *f,
                       double z0) {
     memset(d, 0, sizeof *d);
     d->centre[0] = f->pos[0];
@@ -62,7 +62,7 @@ static void count_geometry_failure(frame_rgb_stats_t *s, int rc) {
 }
 
 int frame_rgb_detect(const framerec_t *rec, double z0, const wfs_desk_rect_t *desk,
-                     const wfs_rgb_box_t *boxes, int n_boxes, wfs_detection_t *out, int max_out,
+                     const wfs_coproc_det_t *boxes, int n_boxes, wfs_detection_t *out, int max_out,
                      frame_rgb_stats_t *stats) {
     frame_rgb_stats_t s;
     memset(&s, 0, sizeof s);
@@ -83,7 +83,7 @@ int frame_rgb_detect(const framerec_t *rec, double z0, const wfs_desk_rect_t *de
         return FRAME_RGB_ERR_ARGS;
     }
     for (int i = 0; i < n_boxes; i++) {
-        const wfs_rgb_box_t *b = &boxes[i];
+        const wfs_coproc_det_t *b = &boxes[i];
         s.n_boxes++;
         if (!box_in_image(b, rec->hdr.width, rec->hdr.height)) {
             s.n_drop_bad_box++;

@@ -40,7 +40,7 @@
  * (scene/tracker.h); frame.h's is the depth path's richer record. One translation unit cannot
  * include both frame.h and this header.
  *
- * Box coordinates are those of wfs_coproc_det_t (lane L4, not on main yet): pixel EDGE
+ * The boxes are wfs_coproc_det_t (coproc_proto.h), as coproc_parse_det_line fills them: pixel EDGE
  * coordinates, 0 <= x0 < x1 <= w and 0 <= y0 < y1 <= h, the right and bottom edges exclusive.
  * A box that reaches the bottom of the image has y1 == h. Pixel centres are half a pixel in from
  * the edges, which is the convention of plane_ray.h; the conversion is done here. */
@@ -50,6 +50,7 @@
 #include <stdint.h>
 
 #include "../scene/tracker.h"      /* wfs_detection_t, the tracker's */
+#include "coproc_proto.h"   /* wfs_coproc_det_t: one DET line */
 #include "framerec.h"
 #include "plane_ray.h"
 
@@ -60,15 +61,6 @@
 #define FRAME_RGB_ERR_ARGS   (-1)   /* NULL, bad count or rectangle, or unusable intrinsics/pose */
 #define FRAME_RGB_ERR_DEPTH  (-2)   /* the frame has depth: use frame_find_objects instead      */
 
-/* One detection box, as the coprocessor's DET line gives it. PLACEHOLDER: when lane L4's
- * wfs_coproc_det_t is on main, the glue can pass its fields (label, conf, x0..y1) straight in;
- * only this struct changes, not the rules. */
-typedef struct {
-    char   label[WFS_LABEL_MAX + 1];   /* NUL-terminated */
-    double conf;                       /* 0..1; anything else (NaN included) counts as low */
-    int    x0, y0, x1, y1;             /* pixel edges, see above */
-} wfs_rgb_box_t;
-
 /* The part of the desk objects may stand on, in the bench frame, metres. A footprint position
  * on the boundary is inside. x0 <= x1 and y0 <= y1, all finite. */
 typedef struct { double x0, y0, x1, y1; } wfs_desk_rect_t;
@@ -78,7 +70,7 @@ typedef struct { double x0, y0, x1, y1; } wfs_desk_rect_t;
 typedef struct {
     uint32_t n_boxes;            /* offered */
     uint32_t n_kept;             /* written to the output */
-    uint32_t n_drop_bad_box;     /* x0 >= x1, y0 >= y1, or outside the image */
+    uint32_t n_drop_bad_box;     /* kind not OK, x0 >= x1, y0 >= y1, or outside the image */
     uint32_t n_drop_low_conf;    /* conf below WFS_LABEL_CONF_MIN, or not a number */
     uint32_t n_drop_below;       /* the camera is not above the desk (plane_ray: E_BELOW) */
     uint32_t n_drop_parallel;    /* a bottom ray within WFS_PLANE_MIN_RAY_ANGLE_RAD of the desk */
@@ -108,7 +100,7 @@ int frame_has_depth(const framerec_t *rec);
  * {width, width, FRAME_RGB_HEIGHT_UNKNOWN}; colour {0,0,0}; label and confidence from the box
  * (confidence clamped to 1). */
 int frame_rgb_detect(const framerec_t *rec, double z0, const wfs_desk_rect_t *desk,
-                     const wfs_rgb_box_t *boxes, int n_boxes, wfs_detection_t *out, int max_out,
+                     const wfs_coproc_det_t *boxes, int n_boxes, wfs_detection_t *out, int max_out,
                      frame_rgb_stats_t *stats);
 
 #endif /* WFS_FRAME_RGB_H */

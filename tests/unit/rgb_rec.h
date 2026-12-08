@@ -74,9 +74,11 @@ static inline int make_rec(const cam_t *c, int has_depth, framerec_t *out) {
     return make_rec_at(c, has_depth, 7, 123456789ull, out);
 }
 
-static inline wfs_rgb_box_t mkbox(const char *label, double conf, int x0, int y0, int x1, int y1) {
-    wfs_rgb_box_t b;
+static inline wfs_coproc_det_t mkbox(const char *label, double conf, int x0, int y0, int x1,
+                                     int y1) {
+    wfs_coproc_det_t b;
     memset(&b, 0, sizeof b);
+    b.kind = WFS_COPROC_KIND_OK;
     snprintf(b.label, sizeof b.label, "%s", label);
     b.conf = conf;
     b.x0 = x0;
@@ -116,7 +118,7 @@ typedef struct { double w, d, h; } obj_t;   /* width along Y, depth along X, hei
  * clip == 0 also 0 if the box leaves the image or touches its bottom or right edge; with
  * clip == 1 the box is cut to the image, as a real detector does, and 0 only if nothing is left. */
 static inline int box_of_object(const cam_t *c, double cx, double cy, const obj_t *o, int clip,
-                                wfs_rgb_box_t *b) {
+                                wfs_coproc_det_t *b) {
     double umin = 1e9, umax = -1e9, vmin = 1e9, vmax = -1e9;
     for (int k = 0; k < 8; k++) {
         const double P[3] = {cx + ((k & 1) ? 0.5 : -0.5) * o->d,

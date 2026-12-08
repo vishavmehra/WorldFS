@@ -40,7 +40,7 @@ static void test_hand_worked(void) {
     cams(nc);
     framerec_t rec;
     CHECK_EQ_INT(make_rec(&nc[2].cam, 0, &rec), FRAMEREC_OK);
-    const wfs_rgb_box_t b = mkbox("gear", 0.9, 300, 200, 360, 300);
+    const wfs_coproc_det_t b = mkbox("gear", 0.9, 300, 200, 360, 300);
     wfs_detection_t d;
     frame_rgb_stats_t st;
     const wfs_desk_rect_t desk = {-1, -1, 1, 1};
@@ -57,7 +57,7 @@ static void test_hand_worked(void) {
 
 /* A box 60 x 90 whose bottom-centre is the pixel of desk point P, cut to whole-pixel edges. The
  * bottom-centre then lies within half a pixel of the exact pixel, in each direction. */
-static int box_at(const cam_t *c, const double P[3], wfs_rgb_box_t *b, double *bound_m) {
+static int box_at(const cam_t *c, const double P[3], wfs_coproc_det_t *b, double *bound_m) {
     double u, v, zc;
     if (!project(c, P, &u, &v, &zc) || elev_sin(c, P) > -SIN_MIN * 1.05) {
         return 0;
@@ -91,7 +91,7 @@ static void test_contact_boxes(void) {
             const double z0 = z0s[zi];
             framerec_t rec;
             CHECK_EQ_INT(make_rec(&nc[ci].cam, 0, &rec), FRAMEREC_OK);
-            wfs_rgb_box_t boxes[121];
+            wfs_coproc_det_t boxes[121];
             double truth[121][3], bound[121];
             int n = 0;
             for (int ix = 0; ix < 11; ix++) {
@@ -110,7 +110,7 @@ static void test_contact_boxes(void) {
             CHECK_EQ_INT(st.n_kept, n);
             CHECK_EQ_INT(st.n_boxes, n);
             for (int i = 0; i < n; i++) {
-                const wfs_rgb_box_t *b = &boxes[i];
+                const wfs_coproc_det_t *b = &boxes[i];
                 double h[3], l[3], r[3];
                 /* Exactly the intersection of the box's own pixels. */
                 CHECK(desk_hit(&nc[ci].cam, 0.5 * (b->x0 + b->x1) - 0.5, b->y1 - 0.5, z0, h));
@@ -161,7 +161,7 @@ static void test_objects(void) {
             for (int ix = 0; ix < 7; ix++) {
                 for (int iy = 0; iy < 5; iy++) {
                     const double cx = 0.25 + 0.06 * ix, cy = -0.20 + 0.10 * iy;
-                    wfs_rgb_box_t b;
+                    wfs_coproc_det_t b;
                     wfs_detection_t d;
                     frame_rgb_stats_t st;
                     if (!box_of_object(cam, cx, cy, &objs[oi], 0, &b)) {
@@ -210,9 +210,9 @@ static void test_fields_and_depth_flag(void) {
     CHECK_EQ_INT(frame_has_depth(&without), 0);
     CHECK_EQ_INT(frame_has_depth(NULL), 0);
 
-    wfs_rgb_box_t boxes[2] = {mkbox("solvent can", 0.75, 250, 250, 330, 330),
+    wfs_coproc_det_t boxes[2] = {mkbox("solvent can", 0.75, 250, 250, 330, 330),
                               mkbox("x", 2.5, 360, 260, 420, 330)};
-    const wfs_rgb_box_t copy[2] = {boxes[0], boxes[1]};
+    const wfs_coproc_det_t copy[2] = {boxes[0], boxes[1]};
     const framerec_t rec_copy = without;
     wfs_detection_t d[2];
     memset(d, 0xAB, sizeof d);

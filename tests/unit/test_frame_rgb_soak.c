@@ -20,7 +20,7 @@ static void test_argument_errors(void) {
     framerec_t rec, depth;
     CHECK_EQ_INT(make_rec(&nc[0].cam, 0, &rec), FRAMEREC_OK);
     CHECK_EQ_INT(make_rec(&nc[0].cam, 1, &depth), FRAMEREC_OK);
-    const wfs_rgb_box_t b = mkbox("b", 0.9, 290, 300, 350, 390);
+    const wfs_coproc_det_t b = mkbox("b", 0.9, 290, 300, 350, 390);
     wfs_detection_t out[2], canary[2];
     memset(out, 0xCD, sizeof out);
     memcpy(canary, out, sizeof out);
@@ -110,7 +110,7 @@ static void test_soak(void) {
             desk.x1 = fmax(desk.x1, desk.x0);
         }
         const int n = rint_(0, 12), mx = rint_(0, 8);
-        wfs_rgb_box_t boxes[12];
+        wfs_coproc_det_t boxes[12];
         for (int i = 0; i < n; i++) {
             char name[8];
             snprintf(name, sizeof name, "B%02d", i);          /* upper case in, lower case out */

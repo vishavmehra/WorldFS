@@ -18,7 +18,7 @@ static const double SIN_MIN = 0.04997917;   /* sin(0.05 rad), WFS_PLANE_MIN_RAY_
 
 /* One box, one call: it must land in `reason` and nowhere else. Returns the detection's count. */
 static int expect_only(const framerec_t *rec, double z0, const wfs_desk_rect_t *desk,
-                       const wfs_rgb_box_t *b, int reason, wfs_detection_t *d) {
+                       const wfs_coproc_det_t *b, int reason, wfs_detection_t *d) {
     wfs_detection_t scratch;
     frame_rgb_stats_t st;
     const int rc = frame_rgb_detect(rec, z0, desk, b, 1, d ? d : &scratch, 1, &st);
@@ -60,7 +60,7 @@ static int find_row(const cam_t *c, int x0, int x1, int kind) {
 }
 
 /* A 60 x 90 box with its bottom-centre on desk point (x, y, z0). */
-static wfs_rgb_box_t box_on(const cam_t *c, const char *label, double x, double y, double z0) {
+static wfs_coproc_det_t box_on(const cam_t *c, const char *label, double x, double y, double z0) {
     const double P[3] = {x, y, z0};
     double u, v, zc;
     CHECK(project(c, P, &u, &v, &zc));
@@ -74,13 +74,13 @@ static void test_each_rule_alone(void) {
     cams(nc);
     framerec_t rec;
     CHECK_EQ_INT(make_rec(&nc[0].cam, 0, &rec), FRAMEREC_OK);
-    const wfs_rgb_box_t ok = box_on(&nc[0].cam, "ok", 0.35, 0.05, 0.0);
+    const wfs_coproc_det_t ok = box_on(&nc[0].cam, "ok", 0.35, 0.05, 0.0);
     wfs_detection_t d;
     expect_only(&rec, 0.0, &BIG_DESK, &ok, R_KEPT, &d);
     CHECK_STR_EQ(d.label, "ok");
 
     /* A box that is not a box, or not in the image. */
-    const wfs_rgb_box_t bad[] = {
+    const wfs_coproc_det_t bad[] = {
         mkbox("b", 0.9, 100, 100, 100, 200),  mkbox("b", 0.9, 100, 100, 200, 100),
         mkbox("b", 0.9, 200, 100, 100, 200),  mkbox("b", 0.9, 100, 200, 200, 100),
         mkbox("b", 0.9, -1, 100, 200, 200),   mkbox("b", 0.9, 100, -1, 200, 200),
@@ -90,25 +90,32 @@ static void test_each_rule_alone(void) {
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
         expect_only(&rec, 0.0, &BIG_DESK, &bad[i], R_BAD, NULL);
     }
+    /* A line the parser refused is not a box, whatever else the struct holds. */
+    const int kinds[] = {WFS_COPROC_KIND_BAD, WFS_COPROC_KIND_NONE, WFS_COPROC_KIND_ERR, 77};
+    for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++) {
+        wfs_coproc_det_t refused = ok;
+        refused.kind = kinds[i];
+        expect_only(&rec, 0.0, &BIG_DESK, &refused, R_BAD, NULL);
+    }
 
     /* Confidence: below WFS_LABEL_CONF_MIN, not a number, or minus infinity is refused; exactly
      * the minimum and anything above (infinity included) is kept. */
     const double lows[] = {nextafter(WFS_LABEL_CONF_MIN, 0.0), 0.0, -1.0, NAN, -INFINITY};
     for (size_t i = 0; i < sizeof lows / sizeof lows[0]; i++) {
-        wfs_rgb_box_t b = ok;
+        wfs_coproc_det_t b = ok;
         b.conf = lows[i];
         expect_only(&rec, 0.0, &BIG_DESK, &b, R_LOW, NULL);
     }
     const double highs[] = {WFS_LABEL_CONF_MIN, 0.99, 1.0, 1.0000001, 5.0, INFINITY};
     for (size_t i = 0; i < sizeof highs / sizeof highs[0]; i++) {
-        wfs_rgb_box_t b = ok;
+        wfs_coproc_det_t b = ok;
         b.conf = highs[i];
         expect_only(&rec, 0.0, &BIG_DESK, &b, R_KEPT, &d);
         CHECK(d.confidence >= (float)WFS_LABEL_CONF_MIN && d.confidence <= 1.0f);
     }
 
     /* The bottom edge at the last row of the image: no contact point. One row up it is fine. */
-    wfs_rgb_box_t edge = mkbox("e", 0.9, 280, 390, 340, 480);
+    wfs_coproc_det_t edge = mkbox("e", 0.9, 280, 390, 340, 480);
     expect_only(&rec, 0.0, &BIG_DESK, &edge, R_CLIP, NULL);
     edge.y1 = 479;
     expect_only(&rec, 0.0, &BIG_DESK, &edge, R_KEPT, NULL);
@@ -137,7 +144,7 @@ static void test_precedence(void) {
     framerec_t rec;
     CHECK_EQ_INT(make_rec(&nc[0].cam, 0, &rec), FRAMEREC_OK);
     const wfs_desk_rect_t nowhere = {10, 10, 11, 11};
-    wfs_rgb_box_t b = box_on(&nc[0].cam, "p", 0.35, 0.05, 0.0);
+    wfs_coproc_det_t b = box_on(&nc[0].cam, "p", 0.35, 0.05, 0.0);
     b.conf = 0.1;                                            /* low and outside: low wins */
     expect_only(&rec, 0.0, &nowhere, &b, R_LOW, NULL);
     b.x1 = b.x0;                                             /* bad and low: bad wins */
@@ -163,7 +170,7 @@ static void test_borders(void) {
         {0, 60, 1}, {1, 61, 0}, {580, 640, 1}, {579, 639, 0}, {0, 640, 1}, {1, 639, 0},
     };
     for (size_t i = 0; i < sizeof sides / sizeof sides[0]; i++) {
-        const wfs_rgb_box_t b = mkbox("s", 0.9, sides[i].x0, 300, sides[i].x1, 400);
+        const wfs_coproc_det_t b = mkbox("s", 0.9, sides[i].x0, 300, sides[i].x1, 400);
         wfs_detection_t d;
         frame_rgb_stats_t st;
         CHECK_EQ_INT(frame_rgb_detect(&rec, 0.0, &BIG_DESK, &b, 1, &d, 1, &st), 1);
@@ -172,7 +179,7 @@ static void test_borders(void) {
         CHECK(d.size[0] > 0.0);
     }
     /* A side-clipped box that is dropped is not counted as side-clipped. */
-    wfs_rgb_box_t gone = mkbox("g", 0.9, 0, 300, 60, 400);
+    wfs_coproc_det_t gone = mkbox("g", 0.9, 0, 300, 60, 400);
     gone.conf = 0.1;
     frame_rgb_stats_t st;
     wfs_detection_t d;
@@ -183,14 +190,14 @@ static void test_borders(void) {
     CHECK_EQ_INT(st.n_side_clipped, 0);
     CHECK_EQ_INT(st.n_drop_clip_bottom, 1);
     /* The top of the image is not a reason: the height is unknown anyway. */
-    const wfs_rgb_box_t top = mkbox("t", 0.9, 250, 0, 330, 300);
+    const wfs_coproc_det_t top = mkbox("t", 0.9, 250, 0, 330, 300);
     CHECK_EQ_INT(frame_rgb_detect(&rec, 0.0, &BIG_DESK, &top, 1, &d, 1, &st), 1);
     CHECK_EQ_INT(st.n_side_clipped, 0);
     /* The whole image: the bottom is clipped. */
-    const wfs_rgb_box_t all = mkbox("a", 0.9, 0, 0, 640, 480);
+    const wfs_coproc_det_t all = mkbox("a", 0.9, 0, 0, 640, 480);
     expect_only(&rec, 0.0, &BIG_DESK, &all, R_CLIP, NULL);
     /* The smallest box there is: one pixel. */
-    const wfs_rgb_box_t one = mkbox("o", 0.9, 320, 300, 321, 301);
+    const wfs_coproc_det_t one = mkbox("o", 0.9, 320, 300, 321, 301);
     CHECK_EQ_INT(frame_rgb_detect(&rec, 0.0, &BIG_DESK, &one, 1, &d, 1, &st), 1);
     CHECK(d.size[0] > 0.0 && d.size[0] < 0.01);
 }
@@ -199,7 +206,7 @@ static void test_camera_geometry(void) {
     named_cam_t nc[5];
     cams(nc);
     framerec_t rec;
-    wfs_rgb_box_t boxes[3];
+    wfs_coproc_det_t boxes[3];
     wfs_detection_t d[3];
     frame_rgb_stats_t st;
 
@@ -222,7 +229,7 @@ static void test_camera_geometry(void) {
     const cam_t up = make_cam(-0.30, 0.0, 0.45, fwd_up, 0.0);
     CHECK_EQ_INT(make_rec(&up, 0, &rec), FRAMEREC_OK);
     for (int y1 = 120; y1 < 480; y1 += 120) {
-        const wfs_rgb_box_t b = mkbox("u", 0.9, 280, y1 - 60, 340, y1);
+        const wfs_coproc_det_t b = mkbox("u", 0.9, 280, y1 - 60, 340, y1);
         CHECK_EQ_INT(frame_rgb_detect(&rec, 0.0, &BIG_DESK, &b, 1, d, 1, &st), 0);
         CHECK_EQ_INT(st.n_drop_behind + st.n_drop_parallel + st.n_drop_clip_bottom, 1);
         CHECK_EQ_INT(st.n_drop_behind, y1 < 480);
@@ -238,13 +245,13 @@ static void test_camera_geometry(void) {
     const int rows[3] = {row_down, row_par, row_up};
     const int want[3] = {R_KEPT, R_PAR, R_BEHIND};
     for (int i = 0; i < 3; i++) {
-        const wfs_rgb_box_t b = mkbox("r", 0.9, 290, rows[i] - 40, 350, rows[i]);
+        const wfs_coproc_det_t b = mkbox("r", 0.9, 290, rows[i] - 40, 350, rows[i]);
         expect_only(&rec, 0.0, &BIG_DESK, &b, want[i], NULL);
     }
     /* One bottom corner over the limit is enough: the box is refused as a whole. A box whose
      * left corner ray is exactly at the limit row but whose middle is steeper is still refused
      * by whichever of its three rays fails first, never kept with a made-up corner. */
-    const wfs_rgb_box_t wide = mkbox("w", 0.9, 0, row_par - 40, 640, row_par);
+    const wfs_coproc_det_t wide = mkbox("w", 0.9, 0, row_par - 40, 640, row_par);
     CHECK_EQ_INT(frame_rgb_detect(&rec, 0.0, &BIG_DESK, &wide, 1, d, 1, &st), 0);
     CHECK(st.n_drop_parallel + st.n_drop_behind == 1);
 }
@@ -254,7 +261,7 @@ static void test_caps_and_order(void) {
     cams(nc);
     framerec_t rec;
     CHECK_EQ_INT(make_rec(&nc[0].cam, 0, &rec), FRAMEREC_OK);
-    wfs_rgb_box_t boxes[7];
+    wfs_coproc_det_t boxes[7];
     const char *names[7] = {"a", "b", "c", "d", "e", "f", "g"};
     for (int i = 0; i < 7; i++) {
         boxes[i] = box_on(&nc[0].cam, names[i], 0.30 + 0.05 * i, -0.1 + 0.03 * i, 0.0);
@@ -294,7 +301,7 @@ static void test_caps_and_order(void) {
      * full 32-character label is cut to what a detection holds; an unterminated label array is
      * never read past its end; a hostile label is made harmless or, when nothing is left, empty
      * (the tracker's "no model named it"). */
-    wfs_rgb_box_t l = box_on(&nc[0].cam, "x", 0.4, 0.0, 0.0);
+    wfs_coproc_det_t l = box_on(&nc[0].cam, "x", 0.4, 0.0, 0.0);
     memset(l.label, 'Q', sizeof l.label);                     /* no terminator at all */
     memset(out, 0xCD, sizeof out);
     CHECK_EQ_INT(frame_rgb_detect(&rec, 0.0, &BIG_DESK, &l, 1, out, 1, &st), 1);
@@ -322,7 +329,7 @@ static void test_mixed_scene(void) {
     const int row_par = find_row(&nc[4].cam, 290, 350, 1);
     const int row_up = find_row(&nc[4].cam, 290, 350, 2);
     CHECK(row_par > 0 && row_up > 0);
-    wfs_rgb_box_t bx[8] = {
+    wfs_coproc_det_t bx[8] = {
         box_on(&nc[4].cam, "kept", 0.40, 0.0, 0.0),
         mkbox("bad", 0.9, 100, 100, 100, 200),
         mkbox("low", 0.1, 200, 300, 260, 400),
