@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/decisions.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active. Latest entry D-115, 2026-12-09 |
+| Status | Active. Latest entry D-116, 2026-12-09 |
 | Owner / authority | The user makes decisions. Agents record them |
 | Edit policy | **Append only.** Never rewrite a past decision. To change one, add a new entry that supersedes it |
 | Related | `design-doc.md`, `technical-doc.md`, `architecture.md`, `constraints.md`, `roadmap.md` |
@@ -1467,6 +1467,26 @@ Consequences:
  - technical-doc 3.6 now shows the content.md audit line. flow.md, features.md (W4) and testing.md still use the old capital event names `LOW`, `SHORT`, `LEAVE`, `REFUSED`: not changed here.
  - L11's full list of ten conflicts was not seen. Any conflict outside the rulings above is not settled by this record.
 Revisit if: The user wants the spec's formats, or the audit line with uid and pid, back; or L11's list shows a conflict these rulings miss.
+
+## D-116 — rmdir on an object is EPERM in P0; rm -r is not a discard path (closes OP-9, FS-29 wins)
+Date:      2026-12-09
+Status:    accepted (Opus ruling, relayed by the coordinator)
+Area:      filesystem
+Context:   FS-29 says rmdir on an object fails with EPERM. The note under FS-62 said unlink and rmdir on an empty object directory discard it, so that `rm -r` works. Lane L11 listed the two as conflict 5; `tests/fs/fs_dir.sh` follows FS-29.
+Options:   A. The note: rmdir on an empty object discards it, so `rm -r` works. B. FS-29: rmdir on an object is EPERM; discard goes through one explicit command.
+Decision:  B, for P0.
+ - `rmdir` on an object fails with `EPERM` (FS-29 stands).
+ - FS-59 stays: `unlink` on an object is a move to `/world/bin`.
+ - In P0 the documented discard commands are `wfs rm <object>` and `mv <object> /world/bin/`. `rm -r` is not a discard path.
+ - OP-9 is closed. OP-1 (how the QNX `rm` utility walks our tree) stays open and is P1.
+ - FS-59 gets a VERIFY marker: whether the resource manager can tell `rmdir()` from `unlink()` in the connect unlink handler. If it cannot, both are `EPERM` on an object in P0.
+Why:       A recursive walk of /world cannot be made safe until we have seen how the QNX rm utility walks our tree (OP-1). A typo such as `rm -r /world/shelf` must never bin a shelf of objects one by one. Discard keeps the same physical meaning through one explicit command.
+Consequences:
+ - The note under FS-62 is rewritten and the `rm` row of the spec's commands table (section 11) now reads `wfs rm object` / `mv object /world/bin/`.
+ - `tests/fs/fs_dir.sh` needs no change.
+ - The `wfs` helper has no `rm` command yet: it is not in `qnx/tools/man/wfs.1`, in ui-design.md or in code on main (checked at d4726df). It must be added for P0. features.md B6 and AT-B6 still say plain `rm /world/bench/wrapper`, which standard `rm` refuses for a directory; they need the same change.
+ - If the VERIFY answer is that the handler cannot tell `rmdir()` from `unlink()`, then plain `unlink` on an object is `EPERM` too, and `mv` to the bin and `wfs rm` are the only discard paths.
+Revisit if: OP-1 shows that the QNX `rm` walks the tree safely, or the user wants `rm -r` as a discard path (P1).
 
 ---
 

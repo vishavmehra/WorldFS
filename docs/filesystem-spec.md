@@ -122,7 +122,7 @@ This document fixes the behaviour of every operation, once.
 
 - **FS-27** `rmdir` on an empty zone MUST remove it.
 - **FS-28** `rmdir` on a non-empty zone MUST fail with `ENOTEMPTY`.
-- **FS-29** `rmdir` on an object, a configured place, a view directory itself or a control directory MUST fail with `EPERM`. `rmdir` of a directory inside a view MUST fail with `EROFS` (D-96). (Objects are discarded with `rm`, which here means unlink of the object directory; see 4.3.)
+- **FS-29** `rmdir` on an object, a configured place, a view directory itself or a control directory MUST fail with `EPERM`. `rmdir` of a directory inside a view MUST fail with `EROFS` (D-96). (In P0 an object is discarded by `wfs rm <object>` or `mv <object> /world/bin/`, never by `rmdir`; see 4.3 and D-116.)
 
 ---
 
@@ -207,11 +207,12 @@ This document fixes the behaviour of every operation, once.
 ## 4.3 `unlink` on an object (discard)
 
 - **FS-59** MUST behave as a move to `/world/bin`, with the same checks and blocking.
+  *VERIFY IN QNX 8.0: whether the resource manager can tell rmdir() from unlink() in the connect unlink handler. If it cannot, both are EPERM on an object in P0.*
 - **FS-60** If no `bin` place exists, MUST fail with `EROFS`.
 - **FS-61** `unlink` on a user symbolic link MUST remove the link only.
 - **FS-62** `unlink` on a property or control file MUST fail with `EPERM`. `unlink` of an entry inside a view MUST fail with `EROFS` (D-96).
 
-Note: standard `rm` refuses directories without `-r`. Because objects are directories, the documented commands are `rm -r <object>` or `wfs rm <object>`. `wfs-tree` treats `unlink`/`rmdir` on an object directory as discard **only** when the object is empty; discarding a loaded container requires emptying it or moving it to the bin with `mv`. *(Open point OP-1: confirm how the QNX `rm` utility walks our tree; adjust so `rm -r tote` cannot discard contents one by one unintentionally.)*
+Note (D-116): `rm -r` is not a discard path in P0. Standard `rm` refuses a directory without `-r`, and objects are directories. `rmdir` on an object fails with `EPERM` (FS-29), so `rm -r <object>` and `rm -r /world/shelf` fail on the first object and bin nothing. A recursive walk of `/world` cannot be made safe until we have seen how the QNX `rm` utility walks our tree (OP-1, now P1), and a typo such as `rm -r /world/shelf` must never bin a shelf of objects one by one. In P0 the documented discard commands are `wfs rm <object>` and `mv <object> /world/bin/`: one explicit command, one object, with the same checks and the same physical move (FS-59). Discarding a loaded container requires emptying it or moving it to the bin with `mv`.
 
 ## 4.4 Creation
 
@@ -442,7 +443,7 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 | `mv` across places | One `rename` | **U-01** |
 | `mv a b` same directory | Relabel | — |
 | `mv place/* dest/` | One `rename` per object, in shell order | Long-running; each blocks |
-| `rm -r object` | Discard | OP-1 |
+| `wfs rm object` / `mv object /world/bin/` | Discard | D-116 |
 | `cp` out of `/world` | Copies property text and thumbnails | — |
 | `cp` into `/world` | `EPERM` on the first create | Message wording varies by tool |
 | `find` with `-name`, `-size`, `-newer`, `-type` | Work | `-size` units: use `-size +Nc` semantics carefully; document in the cookbook |
@@ -486,7 +487,7 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 
 | ID | Question | Leaning | Blocks |
 | --- | --- | --- | --- |
-| OP-1 | How does QNX `rm -r` walk an object directory with property files? It may try to unlink each property first | Make property unlink return success silently when the parent is being discarded in the same pass; or document `wfs rm` | B6 |
+| OP-1 | **P1.** How does QNX `rm -r` walk an object directory with property files? It may try to unlink each property first. `rm -r` is not a discard path in P0 (D-116) | Make property unlink return success silently when the parent is being discarded in the same pass; or keep `wfs rm` as the only path | B6 (P1) |
 | OP-2 | End-of-file versus streaming on property reads | Return end of file once per open, then block | A1 |
 | OP-3 | Should `rename` onto an existing empty tote be allowed (as replacing it)? | No. `EEXIST` | — |
 | OP-4 | Does a zone created by `mkdir` need a way to set its region? | A writable `.region` file, P1 | A7 |
@@ -494,7 +495,7 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 | OP-6 | Should `.history` be bounded? | Last 100 lines | — |
 | OP-7 | Event kinds `low`, `short`, `stale` and `fresh` are required by feature W4 and flow.md (and stood in the earlier 6.2) but have no kind in content.md 7.1 or in `qnx/tree/events.c` | Add them to content.md 7.1 in lower case, then to the code | W4 |
 | OP-8 | `status` has no line for each process's health or the degraded flag (FS-123); `timing` has no key for work time | Add lines and keys to content.md 6.1 and 6.6 first | — |
-| OP-9 | FS-29 says `rmdir` on an object fails with `EPERM`; the note under FS-62 says `unlink` and `rmdir` on an empty object directory discard it, so that `rm -r` works (OP-1). Both cannot hold for `rmdir` on an empty object. `tests/fs/fs_dir.sh` follows FS-29 | The note, so `rm -r` works; FS-29 would stop it. Needs a ruling | B6 |
+| OP-9 | FS-29 says `rmdir` on an object fails with `EPERM`; the note under FS-62 said `unlink` and `rmdir` on an empty object directory discard it, so that `rm -r` works (OP-1). **Closed:** FS-29 wins for P0 (D-116) | `rmdir` on an object is `EPERM`; discard is `wfs rm` or `mv` to the bin | — |
 
 ---
 

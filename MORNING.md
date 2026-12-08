@@ -7,6 +7,7 @@ Status: 2026-12-09 03:12 IST. Main 3f7fe51 or later. Lanes L1 to L19 running. Cl
 - Host-test on main (`results/host/`): c5298da 69 passed, 0 failed. Not re-recorded for the merges since.
 - Machine facts (measured): Ubuntu-24.04 installed in WSL2, 1.3 GB used; /dev/kvm present after the kvm_intel module loaded (CPU i7-10875H, vmx); `.wslconfig` memory=10GB.
 - Live calls on 2026-12-09: Gemini direct HTTP 200 (about 10 s for one frame, measured once); Firebase AI Logic HTTP 401 (App Check); Claude model confirmed. See D-102.
+- Vision eval on 20 rendered frames, measured on host (synthetic renders, not a real camera): recall 92.7%, precision 100%, label accuracy 73% (gear read as ball-bearing; prompt fix in L17), median latency 6.6 s.
 
 ## WRITTEN BUT NOT VERIFIED
 - The demo move FAILS in physics as of 02:35 IST: the planner refuses it (BUG-026, L16's dry run). Fixes are in flight in L7 and L2; L16 re-checks. The paper rehearsal of the script against the referee (D-114) does not show it works.
@@ -21,7 +22,7 @@ Status: 2026-12-09 03:12 IST. Main 3f7fe51 or later. Lanes L1 to L19 running. Cl
 - QNX build and QEMU run: no SDP 8.0 yet (user step). No cloud resource exists yet: L18 waits for Opus to approve its resource list.
 
 ## DECISIONS made on your behalf
-D-32 to D-115, see docs/decisions.md. New today: cloud mirror (D-101, no bucket D-112), Gemini direct (D-102), keys by reference (D-103), real camera (D-104), operator-only .class (D-105), UI gate (D-106), rules fail closed (D-110), rehearsed demo script (D-114), spec and content.md reconciled (D-115).
+D-32 to D-116, see docs/decisions.md. New today: cloud mirror (D-101, no bucket D-112), Gemini direct (D-102), keys by reference (D-103), real camera (D-104), operator-only .class (D-105), UI gate (D-106), rules fail closed (D-110), rehearsed demo script (D-114), spec and content.md reconciled (D-115).
 
 ## User to-do
 - (1) Sign in at the QNX download page and get the Linux QNX Software Center installer (into Windows Downloads).
@@ -29,12 +30,12 @@ D-32 to D-115, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 - (3) Rotate the service-account key and the Claude user token you pasted in chat.
 - (4) Approve or decline the Firebase resources: database `worldfs` and hosting site `worldfs-qnx`, both new, touching nothing existing. Steps: `cloud/MORNING-CLOUD.md` (L18 has not landed it yet).
 - (5) If you approve, add the two authorised domains in the Firebase Console.
-- (6) Real camera, optional (L19; full text goes in `data/camera/README.md` on lane/L19): allow desktop apps under Windows Settings, Privacy, Camera; run `python host/camera/snap.py --list-devices`; snap one frame with `snap.py --source ffmpeg --device "<name>" --count 1`; put an A4 sheet on the desk and run `calibrate.py <jpeg> --a4 X0,Y0 --px U,V` (four corners; it refuses above 3 px error); then `realcam.py --source ffmpeg --device "<name>"`.
+- (6) Real camera, optional (PY = the venv python; full commands in `data/camera/README.md` on lane/L19): enable the camera in Windows Settings > Privacy > Camera; `PY host/camera/snap.py --list-devices`; with the A4 sheet in view snap one frame: `PY host/camera/snap.py --source ffmpeg --device "<name>" --count 1`; `PY host/camera/calibrate.py <frame> --a4 X0,Y0 --px U,V` (four times) `--probe U,V` (it refuses if the RMS is over 3 px); `PY host/camera/realcam.py --source ffmpeg --device "<name>"` on 127.0.0.1:47003 (do not run it together with the plant's frame server).
 
 ## Decisions waiting for you
 - (a) SEC-01: decided fail closed (D-110, Opus): an uncertain label no longer escapes "deny move class=solvent". Overrule if you disagree.
 - (b) constraints.md still says "No database" and "No framework or build step for the dashboard". D-101 (cloud mirror, Firebase SDK in the hosted page) needs your amendment.
-- (c) Spec and content.md are reconciled (D-115). Open in the spec: OP-7 (no kinds for low, short, stale, fresh) and OP-8 (status health lines, timing work-time keys).
+- (c) Spec and content.md are reconciled (D-115). Open in the spec: OP-7 (no kinds for low, short, stale, fresh) and OP-8 (status health lines, timing work-time keys). OP-9 is closed by D-116: `rmdir` on an object is EPERM and discard is `wfs rm <object>` or `mv <object> /world/bin/` (the `wfs rm` command does not exist yet; features B6 still says plain `rm`).
 - (d) FS-6 allows 48 characters; the name buffer holds 47.
 - (e) content.md "gear-2" example (should be gear.2, D-73). Its EFBIG for graspable is fixed (D-115).
 - (f) Missing content.md sentences: "would tip", locked, vanished object, fragile support, and the desk refusal (D-104).

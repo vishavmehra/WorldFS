@@ -70,7 +70,7 @@ This file lists everything WorldFS depends on, why, under what licence, and what
 | DEP-19 | An NFS or similar client on the host | Host | The file-manager scene | Optional | Part of the host OS |
 | DEP-20 | Node.js 20 or newer, runtime only: built-in modules, no npm packages | Host, `host/cloud/` only | The cloud mirror writer (D-101) | Optional | MIT. VERIFY. Approved by user directive 2026-12-09 |
 | DEP-21 | Firebase JavaScript SDK 13.4.0, loaded from Google's gstatic CDN, pinned | The hosted dashboard page only, never the local dashboard | Sign-in and reading the mirror in the browser (D-101) | Optional | Apache-2.0. VERIFY. Approved by user directive 2026-12-09 |
-| DEP-22 | ffmpeg, an external program | Host, `host/camera/` only | The optional real-camera source (D-104) | Optional | The installed build is GPL-3.0 (VERIFY); a tool we run, never linked or shipped. Approved by the user's yes to the camera segment |
+| DEP-22 | ffmpeg (external executable, not a Python package) | Host, `host/camera/` only | Real-camera source only (D-104). `host/camera/sources.py` runs it as a subprocess to read a DirectShow webcam as an MJPEG pipe and to list device names | Optional. The folder and url sources, and everything else, run without it | The installed build is Gyan "full" 9.0.2, configured with `--enable-gpl --enable-version3`, so GPL-3.0 (VERIFY on the build's page; build details reported by L19). A tool we run, not linked or redistributed. Approved by the user's yes to the camera segment |
 
 "Tool" licences (GPL for QEMU, make, git) do not affect our code's licence: we run them; we do not link or ship them.
 
@@ -209,10 +209,10 @@ Note (D-98): the standard library was chosen for both hosted providers: the Gemi
 
 | Item | Note |
 | --- | --- |
-| Why this one | It captures from a webcam and writes JPEG, which is all the observe-only camera segment needs (D-104) |
+| Why this one | It captures from a webcam and writes JPEG, which is all the observe-only camera segment needs (D-104). `host/camera/sources.py` runs it as a subprocess to read a DirectShow webcam as an MJPEG pipe and to list device names |
 | Rule | An external program on the user's PATH, started by `host/camera/` only when the real camera is chosen. Not linked, not shipped, not required |
 | Not needed by | The plant, replay mode, the tests, or `make demo` |
-| Licence | The installed build is GPL-3.0 (VERIFY: read it on the project's page and record it in section 10). We run it as a separate program and never link or ship it. VERIFY that this keeps its licence out of this repository (Apache-2.0) |
+| Licence | The installed build is Gyan "full" 9.0.2, configured with `--enable-gpl --enable-version3`, so GPL-3.0 (VERIFY: read it on the build's page and record it in section 10; the build details are from L19). We run it as a separate program and never link or ship it. VERIFY that this keeps its licence out of this repository (Apache-2.0) |
 | Privacy | Frames show a real desk. In hosted mode they go to a cloud model (D-104) |
 | Fallback | Recorded frames from an earlier run, or another capture tool that writes JPEG |
 
@@ -353,7 +353,7 @@ Add a row whenever something is installed, upgraded or removed.
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-09 | Node.js (DEP-20) | not yet recorded | Approved; not installed by this change | The user, by directive 2026-12-09 | Cloud mirror writer (D-101) | Not yet |
 | 2026-12-09 | Firebase JavaScript SDK (DEP-21) | 13.4.0 (pinned in the L18 hosted page) | Approved; not added by this change | The user, by directive 2026-12-09 | Hosted dashboard sign-in and read (D-101) | Not yet |
-| 2026-12-09 | ffmpeg (DEP-22) | not yet recorded | Approved; not installed by this change | The user, by the yes to the camera segment (D-104) | Optional real-camera source | Not yet |
+| 2026-12-09 | ffmpeg (DEP-22) | Gyan "full" 9.0.2 (reported by L19) | Approved; not installed by this change | The user, by the yes to the camera segment (D-104) | Optional real-camera source | Not yet |
 | | | | | | | |
 
 ---

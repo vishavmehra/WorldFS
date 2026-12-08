@@ -586,6 +586,42 @@ Section 6 (summary by day) gives the build story.
 
 ---
 
+## 2026-12-09 03:25 IST — D-116: rmdir on an object is EPERM, rm -r is not a discard path (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), OP-9 ruling |
+| Models | Opus: ruling, relayed by the coordinator · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | the commit holding this entry, on lane/L10 after 33044a7 |
+| Tests | not run: documentation only. No code, no `tests/contracts` file, no `docs/constraints.md` was touched |
+
+**Goal.** Record the ruling on L11 conflict 5 (FS-29 against the note under FS-62).
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/decisions.md` | edit | D-116 appended; header says latest entry D-116 | OP-9 ruling |
+| `docs/filesystem-spec.md` | edit | FS-29 parenthetical (discard is `wfs rm` or `mv` to the bin); VERIFY line under FS-59; note under FS-62 rewritten; commands-table `rm` row; OP-1 marked P1; OP-9 closed | D-116 |
+| `docs/dependencies.md` | edit | DEP-22 (ffmpeg) row, detail table and section 10 log row now carry L19's wording: external executable, run as a subprocess by `host/camera/sources.py`, Gyan "full" 9.0.2 with `--enable-gpl --enable-version3`, GPL-3.0 (VERIFY). Edited in place: DEP-22 already is ffmpeg, so no second row (DEP-23) was added | Coordinator, from L19 |
+| `MORNING.md` | edit | Camera to-do (6) rewritten with the venv-python shorthand (PY) and the L19 commands; one measured vision-eval line (20 rendered frames, synthetic, not a real camera); D-116 and OP-9 mentioned. 79 lines | Coordinator |
+
+**Filesystem-spec ids changed in this batch.** FS-29 (parenthetical only, the rule is unchanged), FS-59 (adds a VERIFY marker), the note under FS-62 (rewritten). OP-1 and OP-9 changed.
+
+**Protected files touched.** none
+
+**Verified.** `tests/fs/fs_dir.sh` follows FS-29 (checked by the lane earlier; no change needed). BUG-029 is routed to L6 in handover (row L6 and next action 13).
+
+**Not verified.** Nothing was run. The ffmpeg build details and the vision-eval figures (recall 92.7%, precision 100%, label accuracy 73%, median latency 6.6 s, 20 synthetic renders) are the coordinator's relay of L19 and the eval run; no result file for them was read. The camera flags in MORNING.md follow the coordinator's text; `data/camera/README.md` on lane/L19 does not list them yet. The VERIFY marker under FS-59 is open: whether the resource manager can tell `rmdir()` from `unlink()` in the connect unlink handler.
+
+**Left open.** The `wfs` helper has no `rm` command (not in `qnx/tools/man/wfs.1`, ui-design.md or code, checked at d4726df); features.md B6 and AT-B6 still say plain `rm /world/bench/wrapper`. OP-1 is open and P1. OP-7 and OP-8 are open.
+
+**Docs updated.** the files above · **Docs that now need updating.** features.md (B6, AT-B6), ui-design.md and `qnx/tools/man/wfs.1` (add `wfs rm`)
+
+**Bugs.** none new · **Decisions.** D-116
+
+---
+
 # 6. Summary by day
 
 One line per day, added at the end of each day. This becomes the build story.
