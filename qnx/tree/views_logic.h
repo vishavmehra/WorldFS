@@ -57,9 +57,10 @@ typedef enum {
     VOP_COUNT
 } views_op_e;
 
-/* The errno for a refused operation on a view (views are read-only, FS-89). Always non-zero.
- * Unknown op: EINVAL. The choice per row is in views_logic.c, including where the spec
- * contradicts itself. */
+/* The errno for a refused change to a node BELOW a view directory (D-96): EROFS for every
+ * operation, EMLINK for link() (FS-65, FS-93). Always non-zero. Unknown op: EINVAL. Not for the
+ * view directories themselves (/world/by-class, /world/by-color): those keep the fixed-directory
+ * rows (rmdir EPERM, FS-29), which the glue applies. */
 int views_op_errno(views_op_e op);
 
 #endif /* WFS_VIEWS_LOGIC_H */

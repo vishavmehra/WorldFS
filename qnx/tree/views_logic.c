@@ -22,21 +22,22 @@ int views_color_ok(const char *word) {
     return 0;
 }
 
-/* Table of refusals. FS-89 says create, rename and unlink inside a view fail with EROFS; FS-25,
- * FS-29, FS-37 and FS-62 name mkdir, rmdir, chmod and unlink-of-a-view-entry and say EPERM.
- * The spec contradicts itself on unlink and mkdir. Rule used: the clause that names the exact
- * call wins, FS-89 covers the rest. Flip one row to change it. */
+/* Table of refusals for a node BELOW a view directory (D-96, FS-89): every change fails with
+ * EROFS, so `rm` says "Read-only file system". The one exception is link(): hard links fail
+ * everywhere with EMLINK (FS-65, FS-93). The view directories themselves (/world/by-class and
+ * /world/by-color) are NOT covered here: they keep the fixed-directory rows (rmdir EPERM per
+ * FS-29, chmod EPERM per FS-37, and so on), which the glue applies. */
 static const int op_errno[VOP_COUNT] = {
-    [VOP_CREATE]      = EROFS,   /* FS-89 (over FS-63, FS-64: those speak of /world in general) */
-    [VOP_SYMLINK]     = EROFS,   /* FS-89 (FS-67 allows links only where the caller can write)  */
-    [VOP_MKDIR]       = EPERM,   /* FS-25; contradicts FS-89 */
-    [VOP_RMDIR]       = EPERM,   /* FS-29 */
-    [VOP_LINK]        = EMLINK,  /* FS-65, FS-93: no hard link anywhere */
-    [VOP_RENAME_FROM] = EROFS,   /* FS-89 */
-    [VOP_RENAME_INTO] = EROFS,   /* FS-89 (over FS-54, which would say ENOTDIR) */
-    [VOP_UNLINK]      = EPERM,   /* FS-62; contradicts FS-89 */
-    [VOP_CHMOD]       = EPERM,   /* FS-37 */
-    [VOP_CHOWN]       = EPERM,   /* spec silent: chown on a view; FS-38's EPERM used */
+    [VOP_CREATE]      = EROFS,   /* D-96 */
+    [VOP_SYMLINK]     = EROFS,   /* D-96 */
+    [VOP_MKDIR]       = EROFS,   /* D-96 (was EPERM from FS-25) */
+    [VOP_RMDIR]       = EROFS,   /* D-96 (was EPERM from FS-29) */
+    [VOP_LINK]        = EMLINK,  /* FS-65, FS-93: the one exception in D-96 */
+    [VOP_RENAME_FROM] = EROFS,   /* D-96 */
+    [VOP_RENAME_INTO] = EROFS,   /* D-96 (was ENOTDIR from FS-54) */
+    [VOP_UNLINK]      = EROFS,   /* D-96 (was EPERM from FS-62) */
+    [VOP_CHMOD]       = EROFS,   /* D-96 (was EPERM from FS-37) */
+    [VOP_CHOWN]       = EROFS,   /* D-96 (was spec silent) */
 };
 
 int views_op_errno(views_op_e op) {

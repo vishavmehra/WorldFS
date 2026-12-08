@@ -207,19 +207,19 @@ static void test_computed_each_read(void) {
     CHECK_EQ_INT(views_target(&sc, i, path, sizeof path), -1);
 }
 
-/* FS-89: views are read-only. The errno of every operation, and that none is success. */
+/* FS-89, D-96: below a view directory every change fails with EROFS; link() keeps EMLINK
+ * (FS-65, FS-93). The rows FS-25, FS-29, FS-37 and FS-62 once said EPERM here; D-96 replaced them. */
 static void test_read_only_errnos(void) {
-    CHECK_EQ_INT(views_op_errno(VOP_CREATE), EROFS);        /* FS-89 create */
-    CHECK_EQ_INT(views_op_errno(VOP_SYMLINK), EROFS);       /* FS-89 create */
-    CHECK_EQ_INT(views_op_errno(VOP_RENAME_FROM), EROFS);   /* FS-89 rename */
-    CHECK_EQ_INT(views_op_errno(VOP_RENAME_INTO), EROFS);   /* FS-89 rename */
-    /* FS-89 also says unlink gives EROFS; FS-62 and FS-25 name EPERM. See views_logic.c. */
-    CHECK_EQ_INT(views_op_errno(VOP_UNLINK), EPERM);        /* FS-62 */
-    CHECK_EQ_INT(views_op_errno(VOP_MKDIR), EPERM);         /* FS-25 */
-    CHECK_EQ_INT(views_op_errno(VOP_RMDIR), EPERM);         /* FS-29 */
-    CHECK_EQ_INT(views_op_errno(VOP_CHMOD), EPERM);         /* FS-37 */
-    CHECK_EQ_INT(views_op_errno(VOP_LINK), EMLINK);         /* FS-65 */
-    CHECK_EQ_INT(views_op_errno(VOP_CHOWN), EPERM);         /* spec silent */
+    CHECK_EQ_INT(views_op_errno(VOP_CREATE), EROFS);        /* FS-89, D-96 */
+    CHECK_EQ_INT(views_op_errno(VOP_SYMLINK), EROFS);       /* FS-89, D-96 */
+    CHECK_EQ_INT(views_op_errno(VOP_MKDIR), EROFS);         /* D-96 (FS-25 amended) */
+    CHECK_EQ_INT(views_op_errno(VOP_RMDIR), EROFS);         /* D-96 (FS-29 amended) */
+    CHECK_EQ_INT(views_op_errno(VOP_RENAME_FROM), EROFS);   /* FS-89, D-96 */
+    CHECK_EQ_INT(views_op_errno(VOP_RENAME_INTO), EROFS);   /* D-96 (FS-54 amended) */
+    CHECK_EQ_INT(views_op_errno(VOP_UNLINK), EROFS);        /* D-96 (FS-62 amended) */
+    CHECK_EQ_INT(views_op_errno(VOP_CHMOD), EROFS);         /* D-96 (FS-37 amended) */
+    CHECK_EQ_INT(views_op_errno(VOP_CHOWN), EROFS);         /* D-96 */
+    CHECK_EQ_INT(views_op_errno(VOP_LINK), EMLINK);         /* FS-65, FS-93: the exception */
     for (int op = 0; op < VOP_COUNT; op++) {
         CHECK(views_op_errno((views_op_e)op) > 0);          /* a view never says yes */
     }
