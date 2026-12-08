@@ -1,0 +1,125 @@
+"""Replay mode: answers come from the cache files in data/cache/, no model, no key, no network.
+
+Two cache files, both JSON (docs/assets.md 4.4):
+
+  labels.json  RP-1/RP-2. entries: key -> {"label", "conf", "fragile", "mass_kg"}
+  agent.json   RP-3.      entries: key -> {"cmds": [...]}  or  {"cannot": "<reason>"}
+
+Every file carries "v": 1 and "stub": true or false (true: hand-written, not model output), and a
+"_meta" with the prompt "version" it was built with. A version that differs from prompts.py is an
+error, never a silent miss (docs/prompts.md rule R-7). Nothing is read except these two files.
+
+Lookup keys:
+  label  the sha256 of the crop (docs/assets.md 4.4), else the stub key "<class> <color>" taken
+         from the request line. A hand-written stub has no crop to hash, so it uses the second.
+  ask    the request sentence, lower-cased, whitespace collapsed.
+"""
+import hashlib
+import json
+import re
+from pathlib import Path
+
+from prompts import PROMPT_VERSIONS
+
+ROOT = Path(__file__).resolve().parents[2]
+CACHE_FORMAT = 1
+
+LABEL_RE = re.compile(r"^[a-z]+(-[a-z]+)*$")
+_PATH = r"/world(?:/[A-Za-z0-9._-]+)+"
+_CMD_RES = [re.compile(p) for p in (
+    rf"^mv ({_PATH}) ({_PATH})/$",
+    rf"^ls ({_PATH})$",
+    rf"^cat ({_PATH})$",
+    rf"^wfs plan ({_PATH}) ({_PATH})$",
+)]
+
+
+class CacheError(Exception):
+    """A cache file is missing, malformed, or built with another prompt version."""
+
+
+def config_int(name):
+    """A plain integer #define from qnx/common/config.h, so Python never copies a tunable."""
+    text = (ROOT / "qnx" / "common" / "config.h").read_text(encoding="utf-8")
+    m = re.search(rf"^#define\s+{name}\s+(\d+)\b", text, re.M)
+    if not m:
+        raise CacheError(f"{name} not found in qnx/common/config.h")
+    return int(m.group(1))
+
+
+def normalize_sentence(s):
+    return " ".join(s.lower().split())
+
+
+def valid_command(line):
+    """True if line is one of the four whitelisted command forms of docs/prompts.md 1.3."""
+    for rx in _CMD_RES:
+        m = rx.match(line)
+        if m:
+            comps = [c for g in m.groups() for c in g.split("/")[2:]]
+            # no dot components, nothing under /world/.wfs
+            return not any(c in (".", "..") for c in comps) and not any(
+                g.startswith("/world/.wfs") for g in m.groups())
+    return False
+
+
+def _load(path, kind):
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise CacheError(f"{path.name}: cannot read: {e}") from e
+    if not isinstance(doc, dict) or doc.get("v") != CACHE_FORMAT:
+        raise CacheError(f'{path.name}: "v" must be {CACHE_FORMAT}')
+    if not isinstance(doc.get("stub"), bool):
+        raise CacheError(f'{path.name}: "stub" must be true or false')
+    meta = doc.get("_meta")
+    if not isinstance(meta, dict) or meta.get("prompt_version") != PROMPT_VERSIONS[kind]:
+        raise CacheError(f"{path.name}: prompt version differs from prompts.py "
+                         f"(code {PROMPT_VERSIONS[kind]}, file "
+                         f"{meta.get('prompt_version') if isinstance(meta, dict) else None})")
+    if not isinstance(doc.get("entries"), dict):
+        raise CacheError(f'{path.name}: "entries" must be an object')
+    return doc["entries"]
+
+
+def _check_label(path, key, e):
+    ok = (isinstance(e, dict) and isinstance(e.get("label"), str)
+          and LABEL_RE.match(e["label"]) and len(e["label"]) <= config_int("WFS_LABEL_MAX")
+          and isinstance(e.get("conf"), (int, float)) and 0 <= e["conf"] <= 1
+          and isinstance(e.get("fragile"), bool)
+          and (e.get("mass_kg") is None
+               or (isinstance(e["mass_kg"], (int, float)) and e["mass_kg"] >= 0)))
+    if not ok:
+        raise CacheError(f"{path.name}: bad label entry {key!r}")
+
+
+def _check_agent(path, key, e, max_cmds):
+    if isinstance(e, dict) and isinstance(e.get("cannot"), str) and len(e) == 1:
+        ok = e["cannot"].isascii() and e["cannot"].isprintable() and e["cannot"] != ""
+    else:
+        cmds = e.get("cmds") if isinstance(e, dict) and len(e) == 1 else None
+        ok = (isinstance(cmds, list) and 0 < len(cmds) <= max_cmds
+              and all(isinstance(c, str) and valid_command(c) for c in cmds))
+    if not ok or key != normalize_sentence(key):
+        raise CacheError(f"{path.name}: bad agent entry {key!r}")
+
+
+class Cache:
+    def __init__(self, cache_dir):
+        d = Path(cache_dir)
+        self.labels = _load(d / "labels.json", "rp1")
+        self.agent = _load(d / "agent.json", "rp3")
+        for k, e in self.labels.items():
+            _check_label(d / "labels.json", k, e)
+        max_cmds = config_int("WFS_ASK_MAX_CMDS")
+        for k, e in self.agent.items():
+            _check_agent(d / "agent.json", k, e, max_cmds)
+
+    def label(self, png, cls, color):
+        """The cached entry for this crop, or None. The crop's hash wins over the stub key."""
+        return (self.labels.get(hashlib.sha256(png).hexdigest())
+                or self.labels.get(f"{cls} {color}".lower()))
+
+    def ask(self, sentence):
+        """{"cmds": [...]} or {"cannot": "..."} for this sentence, or None."""
+        return self.agent.get(normalize_sentence(sentence))
