@@ -228,6 +228,13 @@ static void test_malformed_and_not_finite(void) {
     c = pos_cmd(&s, 1);
     c.mode = 7;
     CHECK_EQ_INT(judge(&c, &s), ARMDRV_LIM_BAD_MSG);
+    /* What wfs-ctrl's "no safe command" looks like (law.h): all zero, or mode no-such-mode. */
+    c = pos_cmd(&s, 1);
+    c.mode = 0xFFFFFFFFu;
+    CHECK_EQ_INT(judge(&c, &s), ARMDRV_LIM_BAD_MSG);
+    memset(&c, 0, sizeof c);
+    CHECK_EQ_INT(judge(&c, &s), ARMDRV_LIM_BAD_MSG);
+    CHECK_EQ_INT(armdrv_limits_errno(ARMDRV_LIM_BAD_MSG), EINVAL);
 
     for (int i = 0; i < NJ; i++) {
         c = pos_cmd(&s, 1);
@@ -320,6 +327,72 @@ static void test_hold_cmd(void) {
     CHECK_NEAR(c.grip_target_m, 0.04, 0.0);
 }
 
+/* The driver's own hold command is the baseline once the driver has sent it. */
+static void test_note_sent(void) {
+    armdrv_limits_t l;
+    wfs_arm_state_t s = mid_state();
+    wfs_arm_cmd_t hold, c;
+    s.tick = 40;
+    armdrv_limits_hold_cmd(&s, &hold);                        /* position mode, tick 40 */
+
+    /* Hold, then a torque command: the mode changed, so the comparison is with the measured
+     * torque, not with the hold's joint angles. Joint 0 carries -0.9 TAU_MAX and the command
+     * repeats it: no step from the state, but 0.9 TAU_MAX from the angle the hold holds. */
+    armdrv_limits_init(&l);
+    armdrv_limits_note_sent(&l, &hold);
+    wfs_arm_state_t loaded = mid_state();
+    loaded.tau[0] = -0.9 * WFS_ARM_TAU_MAX[0];
+    c = tau_cmd(41);
+    c.val[0] = -0.9 * WFS_ARM_TAU_MAX[0];
+    CHECK_EQ_INT(armdrv_limits_check(&l, &c, &loaded), ARMDRV_LIM_OK);
+    CHECK(fabs(c.val[0] - hold.val[0]) > WFS_ARM_CMD_RATE_FRAC * WFS_ARM_TAU_MAX[0]);
+    /* Same stream, same mode: the baseline is the command, and that same step is a rate error. */
+    armdrv_limits_init(&l);
+    wfs_arm_cmd_t zero_tau = tau_cmd(40);
+    armdrv_limits_note_sent(&l, &zero_tau);
+    CHECK_EQ_INT(armdrv_limits_check(&l, &c, &loaded), ARMDRV_LIM_RATE);
+
+    /* Hold, then position: one tick later the baseline is the hold, not the measured state
+     * (which may have moved on): a step of one tick's speed from the hold passes even though it
+     * is far from the state; the same step from the state would not. */
+    armdrv_limits_init(&l);
+    armdrv_limits_note_sent(&l, &hold);
+    wfs_arm_state_t away = mid_state();
+    away.q[0] += 0.5;
+    c = pos_cmd(&s, 41);
+    c.val[0] += WFS_ARM_QD_MAX[0] * DT_S;
+    CHECK_EQ_INT(armdrv_limits_check(&l, &c, &away), ARMDRV_LIM_OK);
+    armdrv_limits_init(&l);
+    CHECK_EQ_INT(armdrv_limits_check(&l, &c, &away), ARMDRV_LIM_VELOCITY);   /* no baseline */
+
+    /* After a stall (gap past WFS_ARMDRV_TICK_GAP_MAX) the command is compared with the MEASURED
+     * q: resuming from the old position is refused, resuming from where the arm is is accepted. */
+    armdrv_limits_init(&l);
+    armdrv_limits_note_sent(&l, &hold);
+    uint32_t late = hold.tick + WFS_ARMDRV_TICK_GAP_MAX + 1;
+    c = pos_cmd(&s, late);                                    /* the hold's pose */
+    CHECK_EQ_INT(armdrv_limits_check(&l, &c, &away), ARMDRV_LIM_VELOCITY);
+    c = pos_cmd(&away, late);                                 /* the measured pose */
+    c.val[0] += WFS_ARM_QD_MAX[0] * DT_S;
+    CHECK_EQ_INT(armdrv_limits_check(&l, &c, &away), ARMDRV_LIM_OK);
+    /* ... one tick before the gap closes, the old baseline still counts */
+    armdrv_limits_init(&l);
+    armdrv_limits_note_sent(&l, &hold);
+    c = pos_cmd(&s, hold.tick + WFS_ARMDRV_TICK_GAP_MAX);
+    c.val[0] += WFS_ARMDRV_TICK_GAP_MAX * WFS_ARM_QD_MAX[0] * DT_S;
+    CHECK_EQ_INT(armdrv_limits_check(&l, &c, &away), ARMDRV_LIM_OK);
+
+    /* It records, it does not judge: no count, no rejection flag raised or cleared. */
+    armdrv_limits_init(&l);
+    c = pos_cmd(&s, 1);
+    c.val[0] = WFS_ARM_Q_MAX[0] + PAST;
+    CHECK_EQ_INT(armdrv_limits_check(&l, &c, &s), ARMDRV_LIM_POSITION);
+    armdrv_limits_note_sent(&l, &hold);
+    CHECK_EQ_INT(l.rejected, 1);
+    CHECK_EQ_INT(armdrv_limits_state_flags(&l), WFS_ARM_F_REJECTED);
+    CHECK_EQ_INT(l.last_reason, ARMDRV_LIM_POSITION);
+}
+
 int main(void) {
     test_position_range();
     test_position_speed();
@@ -331,5 +404,6 @@ int main(void) {
     test_malformed_and_not_finite();
     test_errno_and_counters();
     test_hold_cmd();
+    test_note_sent();
     return UT_DONE();
 }

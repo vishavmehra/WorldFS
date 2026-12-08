@@ -12,7 +12,12 @@
 #include "ipc.h"
 
 /* Largest gap in ticks between two commands that still counts as "the same stream". Past it
- * the next command is compared with the measured state, not with the stale previous one. */
+ * the next command is compared with the measured state, not with the stale previous one.
+ *
+ * Consequence for position mode: after a gap of more than this many ticks, a command must be
+ * within QD_MAX * dt of the MEASURED q, so resuming position mode after a stall needs a re-plan
+ * from the measured state. That is intended: a stall is a fault, and the arm may have moved.
+ * (A change of mode counts as a gap too: torque and position commands are not comparable.) */
 #define WFS_ARMDRV_TICK_GAP_MAX 10   /* CONFIG-REQUEST: move to config.h */
 
 typedef enum {
@@ -39,13 +44,27 @@ void armdrv_limits_init(armdrv_limits_t *l);
 /* Validate cmd against the limits; state is the latest measured state (may be NULL, then the
  * checks that need it are skipped; a state with a NaN or an infinity is refused as
  * ARMDRV_LIM_NOT_FINITE, never trusted). On ARMDRV_LIM_OK the command becomes the new baseline.
- * Otherwise the rejection is counted and the baseline stays. */
+ * Otherwise the rejection is counted and the baseline stays.
+ *
+ * WHAT THE GLUE MUST DO WITH A NOT_FINITE STATE. The result cannot tell a bad command from a bad
+ * state; the glue knows which it passed. When it is the STATE that is not finite (the plant or
+ * the encoder gave a NaN or an infinity), the driver must NEVER build a hold command from it
+ * (armdrv_limits_hold_cmd would copy the NaN into the motors' target). It sends no command at
+ * all and raises a fault to wfs-safety, which owns the stop. This pure code cannot do that; it
+ * only refuses to trust the state. */
 armdrv_lim_e armdrv_limits_check(armdrv_limits_t *l, const wfs_arm_cmd_t *cmd,
                                  const wfs_arm_state_t *state);
 
 /* errno for a rejection: EINVAL for a malformed message, ERANGE for a limit (technical-doc
  * 6.2). 0 for ARMDRV_LIM_OK. */
 int armdrv_limits_errno(armdrv_lim_e reason);
+
+/* Record cmd as the baseline: the driver calls this when it SENDS a command of its own (the
+ * hold command above), which armdrv_limits_check never saw. The next command is then compared
+ * with what the motors really got. A change of mode against this baseline falls back to the
+ * measured state, like any other mode change. Counts nothing and does not touch the last
+ * rejection. */
+void armdrv_limits_note_sent(armdrv_limits_t *l, const wfs_arm_cmd_t *cmd);
 
 /* A command that holds the arm where state says it is: position mode, joints clamped into
  * their limits, gripper kept at its opening with the full closing force. Built by the driver

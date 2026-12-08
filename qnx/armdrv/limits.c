@@ -5,7 +5,7 @@
  * position mode the check that really protects the arm is the implied-speed check against
  * QD_MAX, which runs first and is far tighter: with the model's limits a step that passes it
  * can never fail the range-based rate check, so that one is a second line that no test can
- * reach. Decision pending with Opus (keep as defence in depth, or delete).
+ * reach. It is kept as defence in depth (Opus 2026-12-09); unreachable with the model's limits.
  *
  * Every number comes from config.h and the generated limits, except WFS_ARMDRV_TICK_GAP_MAX.
  * No allocation, no lock, no clock, no OS call.
@@ -135,6 +135,11 @@ armdrv_lim_e armdrv_limits_check(armdrv_limits_t *l, const wfs_arm_cmd_t *cmd,
 int armdrv_limits_errno(armdrv_lim_e reason) {
     if (reason == ARMDRV_LIM_OK) return 0;
     return reason == ARMDRV_LIM_BAD_MSG ? EINVAL : ERANGE;
+}
+
+void armdrv_limits_note_sent(armdrv_limits_t *l, const wfs_arm_cmd_t *cmd) {
+    l->last = *cmd;
+    l->have_last = 1;
 }
 
 uint32_t armdrv_limits_state_flags(const armdrv_limits_t *l) {
