@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 typedef struct { char s[24]; } num_t;
 
@@ -119,8 +120,50 @@ int why_format_load_limit(char *buf, size_t len, const char *place, double now_k
                place, num(now_kg).s, num(limit_kg).s, obj, num(adds_kg).s);
 }
 
+/* "<head><text><tail>", where only text may be cut (with "...") when buf is short, so the
+ * sentence always ends the way a sentence must (content.md 4.1). A rule line can be 255 long. */
+static int out_cut(char *buf, size_t len, const char *head, const char *text, const char *tail) {
+    if (buf == NULL || len == 0) {
+        return -1;
+    }
+    size_t hl = strlen(head), tl = strlen(tail), xl = strlen(text);
+    if (hl + xl + tl < len) {
+        return snprintf(buf, len, "%s%s%s", head, text, tail);
+    }
+    size_t room = (len > hl + tl + 4) ? len - hl - tl - 4 : 0;
+    return snprintf(buf, len, "%s%.*s...%s", head, (int)room, text, tail);
+}
+
 int why_format_rule(char *buf, size_t len, unsigned line, const char *rule_text) {
-    return OUT("Rule %u in /world/.wfs/rules: %s.\n", line, rule_text);
+    char head[48];
+    snprintf(head, sizeof head, "Rule %u in /world/.wfs/rules: ", line);
+    return out_cut(buf, len, head, rule_text, ".\n");
+}
+
+int why_format_rule_unsure(char *buf, size_t len, unsigned line, const char *rule_text,
+                           const char *name) {
+    /* PLACEHOLDER sentence, see why.h. */
+    char head[48], tail[128];
+    snprintf(head, sizeof head, "Rule %u in /world/.wfs/rules: ", line);
+    snprintf(tail, sizeof tail, ". The label of %.40s is uncertain, so the rule applies to be "
+             "safe.\n", name != NULL ? name : "");
+    return out_cut(buf, len, head, rule_text, tail);
+}
+
+int why_format_rules_failed(char *buf, size_t len, const char *file, unsigned line,
+                            const char *reason) {
+    /* PLACEHOLDER sentence, see why.h. The reason is the part that may be cut. */
+    char head[128];
+    if (file == NULL) {
+        file = "";
+    }
+    if (line == 0) {
+        snprintf(head, sizeof head, "The site rules in %.64s did not load: ", file);
+    } else {
+        snprintf(head, sizeof head, "The site rules in %.64s did not load: line %u, ", file, line);
+    }
+    return out_cut(buf, len, head, reason != NULL ? reason : "",
+                   ". Every move is refused until the file is fixed.\n");
 }
 
 int why_format_perm_object(char *buf, size_t len, const char *obj, const char *owner,

@@ -153,12 +153,14 @@ static void test_limits_of_the_format(void) {
     CHECK_EQ_INT(e.line, 0);
     CHECK_EQ_INT(rules_parse(NULL, 5, &g_tab, &e), -1);
 
-    /* Too many words in one rule text: the collapsed text must fit WFS_RULE_TEXT_LEN. */
+    /* A 139-character rule. It was refused while WFS_RULE_TEXT_LEN was 96, so one long line cost
+     * the whole file; SEC-06 (Opus decision) raised the text to the line limit, 256. It loads,
+     * and the stored text is the whole line. A line over 255 is still too long: see above. */
     CHECK_EQ_INT(parse("deny move name=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "
                        "on name=bbbbbbbbbbbbbb"
                        "bbbbbbbbbbbbbbbbbbbbbbbbb unless group="
-                       "cccccccccccccccccccccccc\n", &e), -1);
-    CHECK_EQ_INT(e.code, RULES_ERR_TOO_LONG);
+                       "cccccccccccccccccccccccc\n", &e), 0);
+    CHECK_EQ_INT((int)strlen(g_tab.r[0].text), 139);
 }
 
 static void test_error_text(void) {

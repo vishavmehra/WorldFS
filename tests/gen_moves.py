@@ -87,6 +87,7 @@ MASS_SRC = {"prior": 0, "vlm": 1, "measured": 2}
 SETUP_KEYS = {"mode", "stopped", "hand_present", "scene_age_s", "unseen", "unsettled", "busy",
               "locked", "rules", "rules_add", "mass", "resize", "chmod", "limit", "on_top", "fell"}
 FAR_M = 1.0          # beyond the 0.85 m reach of content.md 4.3, with room to spare
+STAB_K = 0.15        # an object needs this fraction of its height as support (WFS_STAB_HEIGHT_K)
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,47}$")      # FS-6
 
 
@@ -235,6 +236,7 @@ class Layout:
         self.places = {p["path"] for p in world.places} | {"lost+found", "by-class", "by-color",
                                                            ".wfs"}
         self.parent = {o["name"]: o["parent"] for o in world.scene(scene)}
+        self.cls = {o["name"]: o["cls"] for o in world.scene(scene)}
         self.names = set(self.parent)
         if "fell" in setup:
             self.parent[setup["fell"]["object"]] = "lost+found"
@@ -245,6 +247,11 @@ class Layout:
     def path_of_object(self, name):
         par = self.parent[name] or "lost+found"      # no known place: it shows in lost+found
         return f"{par}/{name}"
+
+    def object_at(self, path):
+        """The name of the object that path names, or None (a place, or nothing)."""
+        leaf = path.rpartition("/")[2]
+        return leaf if leaf in self.names and self.path_of_object(leaf) == path else None
 
     def exists(self, path):
         if path == "" or path in self.places:
@@ -313,6 +320,10 @@ def check_entry(w, e, errs):
         head = dst.rpartition("/")[0] if not lay.exists(dst) else dst
         if not lay.exists(head):
             bad(f"destination {dst} is not in {e['scene']}")
+        into = lay.object_at(dst)       # FS-54: only a place or a container object is a directory
+        if cmd[0] == "mv" and into is not None and w.props[lay.cls[into]]["container"] != "1":
+            bad(f"{dst} is an object, not a container: the tree answers ENOTDIR (FS-54) and the "
+                f"referee never sees it, so this entry cannot test the referee")
     if e["group"] == "relabel":
         if cmd[0] != "mv" or src.rpartition("/")[0] != paths[1].rpartition("/")[0]:
             bad("a relabel is mv within one parent")
@@ -342,6 +353,25 @@ def check_entry(w, e, errs):
             bad(f"setup {key}: state is one of {sorted(vals)}")
     if "mass" in setup and setup["mass"].get("src") not in MASS_SRC:
         bad(f"setup mass: src is one of {sorted(MASS_SRC)}")
+    if e["group"] == "stability":  # read tall and thin, put on a surface: it would topple
+        mover = next((o for o in w.scene(e["scene"]) if o["name"] == src.rpartition("/")[2]), None)
+        target = next((p for p in w.places if p["path"] == paths[-1]), None)
+        rz = setup.get("resize")
+        if mover is None or rz is None or rz.get("object") != mover["name"]:
+            bad("a stability entry resizes the object it moves, tall and thin")
+        elif target is None or target["kind"] != "surface":
+            bad("a stability entry puts the object on a surface; a container's walls hold it")
+        else:
+            sz = rz["size"]
+            if mover["shape"] == 0:                       # box w, d, h
+                half, height = min(sz[0], sz[1]) / 2, sz[2]
+            elif mover["shape"] == 1:                     # cylinder r, r, h
+                half, height = sz[0], sz[2]
+            else:                                         # sphere r, r, r
+                half, height = sz[0], 2 * sz[0]
+            if not half < STAB_K * height:
+                bad(f"half-width {half} m is not below {STAB_K} x height {height} m: it would "
+                    f"stand")
     if e["group"] == "reach":      # the object lies on the floor, beyond the arm's reach
         far = setup.get("fell", {}).get("pos")
         if far is None or math.dist(far, (0.0, 0.0, 0.0)) < FAR_M:

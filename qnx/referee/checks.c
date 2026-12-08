@@ -254,8 +254,19 @@ static int chk_rules(judge_t *j, referee_verdict_t *v) {
         dt = (wfs_rules_thing_t){"", j->d.place->name, j->d.path, 1.0, 0, j->d.container};
     }
     rules_match(j->rules, &who, &ot, &dt, (int)q->world.hand_present, &j->eff);
+    if (j->eff.unloaded) {
+        /* The rules file did not load (SEC-06): no rules is not the same as these rules. */
+        return FAIL(v, WFS_CHECK_RULES, wfs_check_errno(WFS_CHECK_RULES), 0,
+                    why_format_rules_failed, j->rules->fail_file, j->rules->fail_line,
+                    rules_error_text(j->rules->fail_code));
+    }
     if (j->eff.deny_line != 0) {
         const wfs_rule_t *r = rules_find_line(j->rules, j->eff.deny_line);
+        if (j->eff.deny_uncertain != 0) {      /* SEC-01: it fired because a label is uncertain */
+            const char *who_name = (j->eff.deny_uncertain & 1) ? ot.name : dt.name;
+            return FAIL(v, WFS_CHECK_RULES, wfs_check_errno(WFS_CHECK_RULES), j->eff.deny_line,
+                        why_format_rule_unsure, j->eff.deny_line, r ? r->text : "", who_name);
+        }
         return FAIL(v, WFS_CHECK_RULES, wfs_check_errno(WFS_CHECK_RULES), j->eff.deny_line,
                     why_format_rule, j->eff.deny_line, r ? r->text : "");
     }
@@ -427,6 +438,13 @@ static const check_fn CHAIN[] = {chk_mode, chk_exist, chk_fresh, chk_busy, chk_r
                                  chk_grasp, chk_clear, chk_capacity, chk_load, chk_fit,
                                  chk_stability};
 
+/* Checks 3 and later read j->obj and the destination, which check 2 sets. Check 2 always runs
+ * first, so this cannot be false for any request; if the chain is ever edited so that it is, the
+ * request is refused (EIO) and not dereferenced. */
+static int judge_ready(const judge_t *j) {
+    return j->obj != NULL && (j->d.obj != NULL || j->d.place != NULL);
+}
+
 static void verdict_init(referee_verdict_t *v) {
     memset(v, 0, sizeof *v);
     v->check_id = WFS_CHECK_NONE;
@@ -452,6 +470,11 @@ int referee_judge(const wfs_scene_t *scene, const referee_request_t *request, ui
     j.rules = rules;
     j.grid = grid;
     for (size_t i = 0; i < sizeof CHAIN / sizeof CHAIN[0]; i++) {
+        if (CHAIN[i] != chk_mode && CHAIN[i] != chk_exist && !judge_ready(&j)) {
+            return FAIL(v, WFS_CHECK_EXISTENCE, EIO, 0, why_format_missing,
+                        j.obj == NULL ? "object" : "place",
+                        j.obj == NULL ? request->msg.object_id : request->msg.dst_id);
+        }
         if (CHAIN[i](&j, v) != 0) {
             return v->err;
         }

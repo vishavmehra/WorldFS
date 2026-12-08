@@ -30,3 +30,26 @@ def test_generated_header_is_current(entries):
 def test_every_refusal_is_a_motionless_refusal(entries):
     refusals = [e for e in entries if e["expect"] != "ok"]
     assert len(refusals) == 80 and all(e["no_motion"] is True for e in refusals)
+
+
+def _errors_for(entries, entry_id, **changes):
+    e = dict(next(x for x in entries if x["id"] == entry_id), **changes)
+    errs = []
+    gen.check_entry(gen.World(cfg.REPO), e, errs)
+    return errs
+
+
+def test_a_stacking_destination_is_rejected(entries):
+    """FS-54: a destination that is an object, not a container, is ENOTDIR from the tree."""
+    errs = _errors_for(entries, "M-001", cmd="mv /world/shelf/upper/gear /world/shelf/lower/vial")
+    assert any("FS-54" in x for x in errs), errs
+
+
+def test_a_stability_entry_must_be_tall_and_thin(entries):
+    stab = next(e for e in entries if e["group"] == "stability")
+    assert _errors_for(entries, stab["id"]) == []
+    wide = dict(stab["setup"]["resize"], size=[0.05, 0.05, 0.05])
+    errs = _errors_for(entries, stab["id"], setup={"resize": wide})
+    assert any("would stand" in x for x in errs), errs
+    errs = _errors_for(entries, stab["id"], setup={})
+    assert any("resizes the object" in x for x in errs), errs

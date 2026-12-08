@@ -5,6 +5,10 @@
  * everything after a '#' are ignored. Words are separated by spaces or tabs. Values contain
  * letters, digits and . _ - / : only.
  *
+ * A value that could never match is refused at load, with its line number (RULES_ERR_FORM):
+ * paths (zone, on=) are written like bench/left, in lower case, with no /world prefix, no
+ * trailing /, no // and no . or .. component; class= and name= are lower case and hold no /.
+ *
  *   deny  move|place <subject> [on <cond>] [unless group=<name|gid>|uid=<n>]
  *   limit place on=<path> load<=<grams>
  *   keep  <subject> upright
@@ -15,11 +19,20 @@
  *
  * <subject> describes the object being moved; "on <cond>" describes the destination.
  * Matching walks the table top to bottom. The FIRST deny or closed zone that matches wins;
- * limit, keep and slow accumulate (tightest limit, lowest speed). class=<c> matches only when
- * the label confidence is at least WFS_LABEL_CONF_MIN (config-thresholds 6).
+ * limit, keep and slow accumulate (tightest limit, lowest speed).
+ *
+ *   class=<c>  Fails closed (SEC-01). When the label confidence is below WFS_LABEL_CONF_MIN, or
+ *              is NaN, or the class is unknown, the thing could be anything, so the condition
+ *              counts as matched; the effect says so (deny_uncertain) and the why says the
+ *              label is uncertain. There is no allow verb, so nothing ever matches the other way.
+ *   name=<n>   Matches the name exactly, or the name without one trailing ".<digits>" (SEC-02:
+ *              the second gear is "gear.2", and "name=gear" covers it).
+ *   zone <p>   Covers p and everything below it, by whole path components (SEC-04): "orders"
+ *              covers "orders/1042" and not "orders2".
  *
  * A parse error leaves nothing half-loaded for the caller: parse into a scratch table and
- * swap it in only on success, so the old rules stay active (technical-doc 5.17).
+ * swap it in only on success, so the old rules stay active (technical-doc 5.17). At boot there
+ * are no old rules: call rules_load(), which never yields "no rules" (SEC-06, see below).
  */
 #ifndef WFS_RULES_H
 #define WFS_RULES_H
@@ -31,9 +44,13 @@
 
 #define WFS_RULES_MAX       64
 #define WFS_RULE_VAL_LEN    48
-#define WFS_RULE_TEXT_LEN   96
+/* CONFIG-REQUEST: move to config.h. Was 96. Why: the line limit is 255 characters, but a rule
+ * text over 95 made the whole file unloadable (SEC-06); one stored text must hold any line the
+ * parser accepts, so it is the line limit plus the terminating NUL. */
+#define WFS_RULE_TEXT_LEN   256
 #define WFS_RULE_LINE_MAX   255
 #define WFS_RULE_TOKENS_MAX 12
+#define WFS_RULE_FILE_LEN   64      /* a file name kept for the failure sentence, cut to fit */
 
 typedef enum { RULE_DENY = 1, RULE_LIMIT, RULE_KEEP, RULE_SLOW, RULE_ZONE } wfs_rule_verb_e;
 typedef enum { RULE_OP_NONE = 0, RULE_OP_MOVE, RULE_OP_PLACE } wfs_rule_op_e;
@@ -54,7 +71,9 @@ typedef enum {
     RULES_ERR_TOO_LONG,    /* a line or a rule text is too long          */
     RULES_ERR_TOO_MANY,    /* more than WFS_RULES_MAX rules              */
     RULES_ERR_CHAR,        /* a control or non-ASCII character           */
-    RULES_ERR_TOO_BIG      /* text longer than WFS_RULES_MAX_BYTES       */
+    RULES_ERR_TOO_BIG,     /* text longer than WFS_RULES_MAX_BYTES       */
+    RULES_ERR_FORM,        /* a value that could never match: see the top */
+    RULES_ERR_UNREADABLE   /* the file could not be read at all          */
 } wfs_rules_err_e;
 
 typedef struct {
@@ -82,7 +101,15 @@ typedef struct {
 } wfs_rule_t;
 
 typedef struct {
-    uint32_t   n;
+    uint32_t n;
+    /* failed: the rules did not load. n is 0, and the table is NOT "no rules": the referee
+     * refuses every move (check "rules") with a sentence naming fail_file, fail_line and the
+     * reason for fail_code. rules_parse() sets it on every failure, so a half-used failed
+     * parse can never read as an empty, permissive rule set. */
+    uint32_t failed;
+    uint32_t fail_line;                /* 1-based; 0 when the whole file is at fault */
+    int      fail_code;                /* wfs_rules_err_e                            */
+    char     fail_file[WFS_RULE_FILE_LEN];   /* set by rules_load(), else empty      */
     wfs_rule_t r[WFS_RULES_MAX];
 } wfs_rules_t;
 
@@ -92,8 +119,22 @@ typedef struct {
 } wfs_rules_error_t;
 
 /* Parses len bytes of text into *out (cleared first). Returns 0, or -1 with *err (may be
- * NULL) naming the first bad line. On -1 the contents of *out must not be used. */
+ * NULL) naming the first bad line. On -1 *out is a failed table (failed = 1, n = 0): a caller
+ * that keeps old rules on a bad reload throws it away; one that uses it refuses every move. */
 int rules_parse(const char *text, size_t len, wfs_rules_t *out, wfs_rules_error_t *err);
+
+/* BOOT. For the process that reads the rules file (wfs-referee's main, lane L8): call this once
+ * with the file's name and the bytes it read, and pass &table to every referee_judge() call.
+ * Returns 0 and a usable table on success. On any parse error it returns -1 and the table is
+ * "failed": n is 0, failed is 1, and referee_judge() refuses every move with a sentence that
+ * names the file, the line and the reason (why_format_rules_failed). Log the same sentence at
+ * boot. Never pass NULL as the rules: NULL means "no rules, on purpose" and is kept only for
+ * tests. A later live reload keeps the old table on a parse error; this is for the first load.
+ * file is cut to WFS_RULE_FILE_LEN - 1 characters; NULL is read as "". */
+int rules_load(const char *file, const char *text, size_t len, wfs_rules_t *out);
+
+/* Same fail-closed table, when the file could not be read at all (missing, I/O error). */
+void rules_load_unreadable(const char *file, wfs_rules_t *out);
 
 /* One short English phrase for an error code, for logs and the control file. */
 const char *rules_error_text(int code);
@@ -125,11 +166,15 @@ typedef struct {                       /* the object being moved, or the destina
 } wfs_rules_thing_t;
 
 typedef struct {
+    int      unloaded;                 /* the table is a failed load: refuse everything */
     uint32_t deny_line;                /* first matching deny or closed zone; 0 = none */
+    int      deny_uncertain;           /* bit 0: it fired because the moved object's label is
+                                        * uncertain; bit 1: the destination's. 0 = certain */
     uint32_t limit_line;               /* tightest matching limit; 0 = none            */
     double   limit_kg;
     uint32_t slow_line;                /* lowest matching slow; 0 = none               */
     double   speed_frac;               /* 1.0 when no slow rule matched                */
+    int      slow_uncertain;           /* the slowest rule matched an uncertain label  */
     int      upright;                  /* a matching keep rule asks for upright        */
 } wfs_rules_effect_t;
 
