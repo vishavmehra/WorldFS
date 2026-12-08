@@ -56,9 +56,9 @@ If a memory tool (Mem0, mempalace, Cognee, Agent memory, Beads) disagrees with t
 | QNX SDP 8.0 installed | ⏳ | Not installed. User step: sign in at the QNX download page and get the Linux QNX Software Center installer (section 5, user to-do) |
 | QNX boots in QEMU on this laptop | ⏳ | Not tried. WSL2 Ubuntu-24.04 is installed and `/dev/kvm` was present after `kvm_intel` loaded (MORNING.md, measured). The WSL default user is root: a non-root user is still to be made |
 | MuJoCo installed on host | 🟡 | In the shared `.venv` (mujoco 4.1.0). The plant and its tests have run there on Windows |
-| Any code | 🟡 | Main d810dc6 as of 2026-12-09 01:41 IST. Last recorded results are for c5298da (`results/host/2026-12-09-0018-*`): host-test 69 passed, 0 failed; py-test 115 passed. Not re-recorded for the merges since. py-test has been red since 4d46d80 (BUG-024). Not built for QNX |
-| Merged lanes | 🟡 | L1 (IK, BUG-001 mitigated; dashboard b5290e3; gravity torque a8ce72f), L2 (planner d14b70c), L3 (perception, colour), L4 (tracking, coprocessor protocol), L5 (referee), L6 (tree, sanitising), L7 (plant, demo scene, render process 4d46d80), L9 (tools; deb0ca6), L10 (records, through batch 3). Glue L8 on draft/qnx-unverified. Lane status is in section 1.1 |
-| Open | 🟡 | Bugs BUG-001 (mitigated), 002 (plant stall, S1), 003, 004, 005, 024 (main py-test red), and the 18 security findings BUG-006 to BUG-023. Decisions D-32 to D-108; open questions in MORNING.md |
+| Any code | 🟡 | Main 2ee5d66 as of 2026-12-09 01:55 IST. Last recorded results are for c5298da (`results/host/2026-12-09-0018-*`): host-test 69 passed, 0 failed; py-test 115 passed. Not re-recorded for the merges since. py-test was red from 4d46d80 (BUG-024); the fix 2d0dc52 is merged as 871197f, but no green run on main is recorded yet. Not built for QNX |
+| Merged lanes | 🟡 | L1 (IK, BUG-001 mitigated; dashboard b5290e3; gravity torque a8ce72f), L2 (planner d14b70c), L3 (perception, colour, frame pipeline a104d27), L4 (tracking, coprocessor protocol, held-object tracking 2ee5d66), L5 (referee), L6 (tree, sanitising), L7 (plant, demo scene, render process 4d46d80), L9 (tools; deb0ca6), L10 (records, through batch 3). Glue L8 on draft/qnx-unverified. Lane status is in section 1.1 |
+| Open | 🟡 | Bugs BUG-001 (mitigated), 002 (plant stall, S1), 003, 004, 005, 024 (main py-test red; fix merged, unconfirmed), and the 18 security findings BUG-006 to BUG-023. Decisions D-32 to D-108; open questions in MORNING.md |
 | Any feature | ⏳ | 0 of 75 P0; 0 of 15 core |
 | API keys | 🟡 | The Gemini key, the Claude key and a Firebase service account exist in local files outside the repo and are read by reference (D-103). None is in `.env`. Two were pasted in chat and must be rotated (section 5, user to-do) |
 | Cloud mirror (D-101) | ⏳ | Lane L18. Phase gate: no cloud write until Opus approves the resource list. No resource exists yet. The hosted dashboard waits on that approval |
@@ -69,7 +69,7 @@ If a memory tool (Mem0, mempalace, Cognee, Agent memory, Beads) disagrees with t
 
 Status icons: ✅ verified · 🟡 partial · ⏳ not started · ❌ broken · 🚫 cut.
 
-## 1.1 Lanes L1 to L19 (as of 2026-12-09 01:41 IST)
+## 1.1 Lanes L1 to L19 (as of 2026-12-09 01:55 IST)
 
 Each lane has a worktree under `D:/Development/AI ML/WorldFS-wt/` and its own branch. Opus merges; no lane pushes. Sonnet implements every lane started on or after 2026-12-09 (D-107).
 
@@ -77,22 +77,22 @@ Each lane has a worktree under `D:/Development/AI ML/WorldFS-wt/` and its own br
 | --- | --- | --- | --- |
 | L1 | `lane/L1` | Gravity torque merged (a8ce72f). Now: the payload switch in `payload.c`, then the pure core of ctrl and armdrv (law, exec, timing, limits) with a closed-loop py test | Running |
 | L2 | `lane/L2` | Planner: contact stages, flat grasp, via-point blending (tip 5ad36e0). Waits for review nits and a rebase | Running |
-| L3 | `lane/L3` | Eyes frame pipeline (`frame_find_objects`). d6b7e17 is approved, host only, to merge | Running |
-| L4 | `lane/L4` | Sizes helper, colour words in `labels.json`, held-object tracking and `verify.c` | Running |
+| L3 | `lane/L3` | Eyes frame pipeline (`frame_find_objects`) merged as a104d27 | Running |
+| L4 | `lane/L4` | Held-object tracking, move verification and full extents in LABEL merged as 2ee5d66 | Running |
 | L5 | `lane/L5` | 200-entry move set and its dry run through the referee; `why_format_reach` and `why_format_path`. Owns the rules findings (SEC-01, 02, 04, 05, 06) and the desk refusal (D-104) | Running |
 | L6 | `lane/L6` | Views fail with EROFS (D-96), one colour source, one ESTALE fallback; then the safety pure core. Owns SEC-03 (D-105), the C side of SEC-07, SEC-13 | Running |
-| L7 | `lane/L7` | Fixing main's red py-test (BUG-024). Owns the plant findings SEC-14 and SEC-15 | Running |
+| L7 | `lane/L7` | The test fix for BUG-024 is merged (871197f). Owns the plant findings SEC-14 and SEC-15 | Running |
 | L8 | `draft/qnx-unverified` | QNX glue drafts. Never merged until QNX verifies them. Owns the boot glue part of SEC-06 | Running |
 | L9 | `lane/L9` | Tools merged through 4606138 (deb0ca6). Later WSL and QNX install helpers (467b2d6, 2d29760) are not merged yet. A clean-clone check (L9b) runs separately | Done |
 | L10 | `lane/L10` | Records: this file, decisions, bugs, models. Batch 4 | This batch |
 | L11 | `lane/L11` | `tests/fs` conformance scripts. NOT RUN until QNX exists | Running |
 | L12 | `lane/L12` | Host chain tests, perception to names | Running |
 | L13 | `lane/L13` | Read-only security review. Report delivered: SEC-01 to SEC-18, recorded as BUG-006 to BUG-023 | Running |
-| L14 | `lane/L14` | JPEG decoder and frame record (D-86, D-108): approved, to merge after a rebase. Next: the plane path for the real camera (D-104) | Running |
+| L14 | `lane/L14` | JPEG decoder and frame record (D-86, D-108): approved, to merge after a rebase. For the real camera (D-104) the lane also has JPEG-only frames in `framerec` and pixel rays with the desk-plane footprint (`plane_ray`), not yet reviewed | Running |
 | L15 | `lane/L15` | Dashboard remake against the judge gate (D-106). Owns the dashboard parts of SEC-07 to SEC-10 and SEC-18 | Running |
 | L16 | `lane/L16` | Dry move in physics: the planner library and the plant in lock-step (after the photoreal assets, D-94) | Running |
-| L17 | `lane/L17` | Coprocessor hosted mode: Gemini for LABEL, Claude for ASK (D-98, D-102), `record.py`; DETECT for the real camera. Owns SEC-10 to SEC-12 | Running |
-| L18 | `lane/L18` | Cloud mirror (D-101). Phase gate: no cloud write until Opus approves the resource list. No commits yet | Running |
+| L17 | `lane/L17` | Coprocessor hosted mode: Gemini for LABEL, Claude for ASK (D-98, D-102), `record.py`; DETECT for the real camera. Owns SEC-10 to SEC-12 (candidate fix commits on the lane, not yet reviewed) | Running |
+| L18 | `lane/L18` | Cloud mirror (D-101). Two commits on the lane: the one-way writer with REST helpers and tests, and the hosted read-only dashboard build with Firebase config and rules. Not reviewed. Phase gate: no cloud write until Opus approves the resource list; no cloud resource has been created | Running |
 | L19 | `lane/L19` | Host camera source for the real-camera segment (D-104). No live capture yet. No commits yet | Running |
 
 ---
@@ -182,7 +182,7 @@ In order. Do not skip ahead. Rows 1 to 3 are the user's.
 | 1 | Sign in at the QNX download page and get the Linux QNX Software Center installer (the licence step is the user's, D-95). Opus then installs SDP 8.0 in WSL2 Ubuntu-24.04 and records the path in section 13 | The user, then Opus | `qcc -V` lists an 8.0 target |
 | 2 | Create a non-root user in WSL Ubuntu-24.04. The default user is root, and the SDP tools should not run as root | The user | `whoami` in that distro prints a non-root name |
 | 3 | Rotate the Firebase service-account key and the Claude user token that were pasted in chat on 2026-12-09 | The user | New keys in place; the old ones revoked. The files named in D-103 are updated |
-| 4 | Fix main's red py-test (BUG-024), then merge the approved lanes in the order of D-71: L3 d6b7e17 (host only), the L9 follow-ups, L2 (after nits and a rebase), L14 (after a rebase) | Sonnet fixes; Opus reviews and merges | `make host-test` and `make py-test` both pass on main, and the results are saved in `results/host/` |
+| 4 | Run both test suites on main and save the results (BUG-024's fix is merged but unconfirmed), then merge the approved lanes in the order of D-71: the L9 follow-ups, L2 (after nits and a rebase), L14 (after a rebase) | Opus reviews and merges; Sonnet fixes any red | `make host-test` and `make py-test` both pass on main, and the results are saved in `results/host/` |
 | 5 | Approve the cloud mirror's exact resource list (D-101). The hosted dashboard waits on this | Opus, with the user's yes | L18 may create the new, isolated resources, and nothing else |
 | 6 | Pass the dashboard judge gate (D-106): three independent judges, each 8 of 10 or better, none below 7 on any criterion | Sonnet (L15); Opus runs the panel | Three judge reports, all with `Pass: yes` |
 | 7 | Close the security findings, starting with SEC-01 (deny-rule bypass, needs the user's decision: fail closed) and SEC-03 (D-105) | Sonnet by owner lane; Opus reviews every protected-file change | BUG-006 to BUG-023 each have a fix commit and a test |
@@ -436,7 +436,7 @@ These rows predate the code. Pure logic for most modules exists on `main` and ha
 
 # 15. Today's brief for the next session
 
-> **Goal:** get QNX installed (the user's steps in section 5.1), turn main's py-test green again (BUG-024), merge the approved lanes, and pass the dashboard judge gate (D-106).
+> **Goal:** get QNX installed (the user's steps in section 5.1), confirm main's py-test is green again (BUG-024), merge the approved lanes, and pass the dashboard judge gate (D-106).
 > **Then:** build the glue with `qcc`, boot QEMU, and answer U-01 with the real resource manager.
 > **Do not:** write any cloud resource before Opus approves L18's list (D-101). Do not copy, print or commit a key (D-103). Do not claim a QNX number: none has been measured.
 > **Watch:** one build day was lost. The host-side code is well ahead, but QNX is not installed, so the 2026-12-09 row below is at risk. If the toolchain is not working by midday on 2026-12-09, tell the user and apply the cut order.
