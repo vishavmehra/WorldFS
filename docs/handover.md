@@ -56,7 +56,9 @@ If a memory tool (Mem0, mempalace, Cognee, Agent memory, Beads) disagrees with t
 | QNX SDP 8.0 installed | ⏳ | Not confirmed |
 | QNX boots in QEMU on this laptop | ⏳ | Not tried |
 | MuJoCo installed on host | ⏳ | Not tried |
-| Any code | 🟡 | Phase 0 only: scaffolding, shared headers, host tests (62b6d19, e643432). No feature code |
+| Any code | 🟡 | Main c5298da (tag night1-cp3). Host-tested: host-test 69 passed, 0 failed; py-test 115 passed. Not built for QNX |
+| Merged lanes | 🟡 | L1 (IK, BUG-001 mitigated; dashboard b5290e3), L2 (planner), L3 (perception, colour), L4 (tracking, coprocessor protocol), L5 (referee), L6 (tree, sanitising), L7 (plant, demo scene), L9 (tools). L10 records. Glue L8 on draft/qnx-unverified |
+| Open | 🟡 | Bugs BUG-001 (mitigated), 002 (plant stall, S1), 003, 004, 005. Decisions D-32 to D-100; open questions in MORNING.md |
 | Any feature | ⏳ | 0 of 75 P0; 0 of 15 core |
 | API keys | ⏳ | None created |
 | Video | ⏳ | Nothing recorded |
@@ -148,16 +150,13 @@ In order. Do not skip ahead.
 
 | # | Action | Model | Done when |
 | --- | --- | --- | --- |
-| 1 | ~~Finish the documentation pack~~ Done 2026-12-08: all 34 files are on disk. The user reads them, starting with `CLAUDE.md`, `roadmap.md` 9b and this file | The user | The user has read the three and answered section 17 |
-| 2 | `git init`; first commit of the docs; create the public remote | Haiku | Remote shows the commit |
-| 3 | Install SDP 8.0; record the path in section 13 | The user | `qcc -V` lists an 8.0 target |
-| 4 | Build and boot the stock QEMU image | Haiku runs; the user watches | A QNX shell prompt |
-| 5 | Answer U-04: is hardware virtualisation on? | Haiku | Written in section 4 |
-| 6 | Answer U-01 and U-02 with a 60-line stub resource manager that logs what it receives for `mv` | Opus plans; Sonnet writes | Log shows a rename message with both names |
-| 7 | Install `mujoco`; load the arm; answer U-14 | Sonnet | A rendered colour and depth frame saved to disk |
-| 8 | Answer U-05 with a 40-line timer-pulse program that prints lateness | Opus plans; Sonnet writes | A lateness histogram for 60 s |
-| 9 | Start feature B8 (arm driver) and B10 (plant bridge) | Opus plans; Sonnet | `AT-B8` |
-| 10 | Start feature B9 (loop) and R2 (timing) | Opus plans; Sonnet; Opus reviews | `AT-B9` |
+| 1 | Install QNX SDP 8.0 (licence step is the user's); record the path in section 13 | The user | `qcc -V` lists an 8.0 target |
+| 2 | Batch the CONFIG-REQUEST defines into `qnx/common/config.h` (one pass, lane L1) | Opus plans; Sonnet | `make host-test` still passes; no define left outside config.h |
+| 3 | Verify the glue on QNX: build with `qcc`, check every VERIFY marker, boot QEMU | Opus | A QNX shell prompt and each VERIFY marker answered |
+| 4 | Put the L16 photoreal assets into the plant (visual geoms only, D-94) | Sonnet | Plant loads the assets; collision and the 50-scene set unchanged |
+| 5 | Finish the L15 dashboard design pass (D-90) | Sonnet; Opus reviews | Dashboard shows FAKE on each measurement-like number in fake mode |
+| 6 | Dry move in physics: one `mv` through the plant with no arm hardware | Sonnet | Object reaches the destination in the plant; no stop |
+| 7 | Answer the open question (MORNING.md item g): real-camera segment, real arm, or neither | The user | Recorded in decisions.md |
 
 **If action 6 answers "no":** stop and tell the user before anything else. The fallback is `wfs mv` plus programs that call `rename` directly, and the demo script changes.
 
