@@ -55,5 +55,10 @@ for f in $staged; do
   [ -f "$f" ] && [ "$(wc -c < "$f")" -gt 1048576 ] && { echo "LARGE FILE: $f"; fail=1; }
 done
 
+# 6. Include audit when anything under qnx/ is staged
+if echo "$staged" | grep -q '^qnx/'; then
+  sh tools/check_includes.sh || { echo "INCLUDE AUDIT FAILED: check 6"; fail=1; }
+fi
+
 [ $fail -eq 1 ] && { echo; echo "Guard tripped. If intended and reviewed: git commit --no-verify"; exit 1; }
 exit 0
