@@ -378,6 +378,9 @@ def main(argv=None):
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=None)
     ap.add_argument("--cache-dir", type=Path, default=None)
+    ap.add_argument("--detect-dir", type=Path, default=None,
+                    help="folder with the detect.json to answer DETECT from (default: --cache-dir),"
+                         " for example data/camera/eval")
     args = ap.parse_args(argv)
 
     if args.mode == "local":
@@ -394,7 +397,7 @@ def main(argv=None):
     cache_dir = args.cache_dir or default_cache_dir()
     try:
         cache = Cache(cache_dir)
-        detects = detect.DetectCache(cache_dir)
+        detects = detect.DetectCache(args.detect_dir or cache_dir)
     except (CacheError, OSError) as e:
         print(f"cache error: {e}")
         return 1

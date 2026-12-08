@@ -417,7 +417,8 @@ def test_prompt_texts_match_the_document():
                       prompts.DETECT_USER]
     # PONG reports PROMPT_VERSIONS and the QNX parser pins its three keys; RP-5 has its own version
     assert prompts.PROMPT_VERSIONS == {"rp1": 1, "rp3": 1, "rp4": 1}
-    assert prompts.DETECT_VERSION == 1
+    assert prompts.DETECT_VERSION == 2
     assert copy.deepcopy(prompts.RP3_SYSTEM).format(max_cmds=20)   # the one str.format field
-    assert prompts.DETECT_USER.format(classes="gear, tote") == (
-        "Classes: gear, tote\n\nDetect the objects on the workbench.\n")
+    assert prompts.DETECT_USER.format(classes="- gear: a disc\n- tote") == (
+        "Classes (name: description):\n- gear: a disc\n- tote\n\n"
+        "Detect the objects on the workbench.\n")

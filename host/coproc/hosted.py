@@ -50,7 +50,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import detect
-from prompts import DETECT_SYSTEM, DETECT_USER, RP1_SYSTEM, RP1_USER, RP3_SYSTEM, RP3_USER
+from prompts import (DETECT_LOOKS, DETECT_SYSTEM, DETECT_USER, RP1_SYSTEM, RP1_USER, RP3_SYSTEM,
+                     RP3_USER)
 from replay import LABEL_RE, ROOT, config_int, valid_command
 
 CLASS_TABLE = ROOT / "data" / "class_properties.csv"
@@ -419,15 +420,21 @@ def gemini_request(cfg, png, shape, sizes, color):
     return url, {"x-goog-api-key": cfg.vlm_key, "Content-Type": "application/json"}, body
 
 
+def class_lines(classes):
+    """The {classes} of the DETECT prompt: "- name: look" for each class of the table but unknown,
+    in table order. A class with no look is listed by name only."""
+    return "\n".join(f"- {c}: {DETECT_LOOKS[c]}" if c in DETECT_LOOKS else f"- {c}"
+                     for c in classes if c != "unknown")
+
+
 def detect_request(cfg, jpeg, classes):
     """(url, headers, body) for one DETECT: one inline JPEG, the detection prompt (RP-5) and the
-    class names the model must pick from."""
-    names = ", ".join(c for c in classes if c != "unknown")
+    classes, each with its look, that the model must pick from."""
     body = {
         "systemInstruction": {"parts": [{"text": DETECT_SYSTEM}]},
         "contents": [{"parts": [
             {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(jpeg).decode()}},
-            {"text": DETECT_USER.format(classes=names)}]}],
+            {"text": DETECT_USER.format(classes=class_lines(classes))}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0,
                              "maxOutputTokens": GEMINI_MAX_TOKENS}}
     url = f"{cfg.vlm_base}/v1beta/models/{cfg.vlm_model}:generateContent"
@@ -643,7 +650,11 @@ class Hosted:
         except detect.BadReply:
             raise ModelError("gemini", "invalid") from None
         for d in dets:                  # the same table guard as LABEL: any other label is unknown
-            d["label"] = class_label(d["label"], self.classes)
+            label = class_label(d["label"], self.classes)
+            if label != d["label"] and label == "unknown":
+                d["conf"] = min(d["conf"], detect.UNKNOWN_CONF)   # said little about the object
+            d["label"] = label
+        dets.sort(key=lambda d: -d["conf"])      # stable; the reply is most confident first
         return dets
 
     def ask(self, sentence, user="alex", groups="mover", listing=""):

@@ -39,6 +39,8 @@ JPEG_MAGIC = b"\xff\xd8\xff"
 MAX_TEXT = 1 << 14             # bytes of model text looked at
 MAX_ITEMS = 64                 # entries of the model's list looked at
 DEFAULT_CONF = 0.5
+UNKNOWN_CONF = 0.3             # most conf left to a label the class table does not know (the QNX
+                               # side applies a label only from WFS_LABEL_CONF_MIN, 0.5, upward)
 LABEL_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*\Z")
 SHA_RE = re.compile(r"^[0-9a-f]{64}\Z")
 

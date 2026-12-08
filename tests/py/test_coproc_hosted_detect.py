@@ -4,8 +4,12 @@ the hosted call goes through the faked transport of test_coproc_hosted_fakes.py.
 import base64
 import hashlib
 import json
+import os
+import re
+import shutil
 import socket
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -199,8 +203,8 @@ def test_the_hosted_request_is_one_inline_jpeg_and_the_detection_prompt(net):
     parts = seen.body["contents"][0]["parts"]
     assert parts[0]["inlineData"]["mimeType"] == "image/jpeg"
     assert parts[0]["inlineData"]["data"] == base64.b64encode(JPEG).decode()
-    assert parts[1]["text"] == prompts.DETECT_USER.format(
-        classes="gear, bracket, ball-bearing, vial, tote")
+    assert parts[1]["text"] == prompts.DETECT_USER.format(classes=hosted.class_lines(CLASSES))
+    assert "- gear: flat round medium grey metal disc" in parts[1]["text"]
     assert seen.body["systemInstruction"]["parts"][0]["text"] == prompts.DETECT_SYSTEM
     cfg = seen.body["generationConfig"]
     assert cfg["responseMimeType"] == "application/json" and cfg["temperature"] == 0
@@ -405,14 +409,65 @@ def test_main_gives_the_server_a_detect_source_for_each_mode(tmp_path, monkeypat
 
 # ---- follow-ups from the first live run: class labels and things that are not objects ---------
 
-def test_the_class_names_in_the_prompt_are_the_table_without_unknown(net):
-    net.push(gem_ok("[]"))
-    hosted.Hosted(make_cfg(), hosted.load_classes()).detect(JPEG, W, H)
+def sent_classes(net):
+    """{name: look or None} from the "- name: look" lines of the user turn that went out."""
     text = net.seen[0].body["contents"][0]["parts"][1]["text"]
-    line = text.splitlines()[0]
-    names = hosted.load_classes()
-    assert line == "Classes: " + ", ".join(n for n in names if n != "unknown")
-    assert "gear" in line and "tote" in line and "unknown" not in line
+    head, _, rest = text.partition("\n")
+    assert head == "Classes (name: description):"
+    lines = rest.split("\n\n")[0].split("\n")
+    assert all(ln.startswith("- ") for ln in lines)
+    return {n: look or None for n, _, look in (ln[2:].partition(": ") for ln in lines)}
+
+
+def test_the_allowed_labels_in_the_prompt_are_the_table_without_unknown_each_with_a_look(net):
+    net.push(gem_ok("[]"))
+    table = hosted.load_classes()
+    hosted.Hosted(make_cfg(), table).detect(JPEG, W, H)
+    sent = sent_classes(net)
+    assert list(sent) == [n for n in table if n != "unknown"]         # table order, no unknown
+    assert {"gear", "tote", "solvent", "oil-bottle", "ball-bearing"} <= set(sent)
+    assert all(sent.values())                                          # no class without a look
+
+
+def test_every_class_of_the_table_has_a_look_and_every_look_a_class():
+    table = hosted.load_classes()
+    assert set(prompts.DETECT_LOOKS) == {n for n in table if n != "unknown"}
+    for name, look in prompts.DETECT_LOOKS.items():
+        assert look.isascii() and look.isprintable() and 3 <= len(look) <= 90, name
+        assert not set("{}\n") & set(look) and look == look.strip(), name
+
+
+def test_the_looks_in_the_document_are_the_ones_the_code_sends():
+    text = (ROOT / "docs" / "prompts.md").read_text(encoding="utf-8")
+    sec = text[text.index("## 1.4.1 RP-5"):text.index("## 1.5 Runtime prompt rules")]
+    rows = re.findall(r"^\| `([a-z0-9-]+)` \| (.+?) \|$", sec, re.M)
+    assert dict(rows) == prompts.DETECT_LOOKS and len(rows) == len(prompts.DETECT_LOOKS)
+
+
+def test_the_looks_tell_the_confused_classes_apart():
+    """L19's eval: 12 of 16 gears came back as ball-bearing and 7 of 9 solvent bottles as
+    oil-bottle, with the names alone. Each pair now differs in shape or colour in the text."""
+    looks = prompts.DETECT_LOOKS
+    assert "disc" in looks["gear"] and "wider than it is tall" in looks["gear"]
+    assert "ball" in looks["ball-bearing"] and "disc" not in looks["ball-bearing"]
+    assert "medium grey" in looks["gear"] and "dark grey" in looks["ball-bearing"]
+    assert "orange" in looks["solvent"] and "yellow" not in looks["solvent"]
+    assert "yellow" in looks["oil-bottle"] and "orange" not in looks["oil-bottle"]
+    assert len(set(looks.values())) == len(looks)
+
+
+def test_a_class_without_a_look_is_listed_by_name_only(net):
+    net.push(gem_ok("[]"))
+    table = {**CLASSES, "widget": hosted.ClassRow(1000, 0.5, False)}
+    hosted.Hosted(make_cfg(), table).detect(JPEG, W, H)
+    sent = sent_classes(net)
+    assert sent["widget"] is None and sent["gear"] and "unknown" not in sent
+
+
+def test_the_system_prompt_names_the_one_way_to_answer(net):
+    s = prompts.DETECT_SYSTEM
+    assert "written exactly as listed" in s and '"unknown"' in s and "Never invent a class" in s
+    assert prompts.DETECT_VERSION == 2 and detect.DETECT_VERSION == 2
 
 
 def test_the_default_class_table_is_the_one_in_data():
@@ -429,10 +484,27 @@ def test_labels_outside_the_table_become_unknown_as_label_does(net):
         item("../etc/passwd", box=(0, 600, 100, 700)), item("red-ball", box=(0, 700, 100, 800))])))
     table = hosted.load_classes()
     dets = hosted.Hosted(make_cfg(), table).detect(JPEG, W, H)
-    assert [d["label"] for d in dets] == ["gear", "unknown", "unknown", "ball-bearing", "tote",
-                                          "unknown", "unknown", "unknown"]
+    by_x = {d["box"][0]: d for d in dets}              # x0 says which reply entry it was
+    assert [by_x[x]["label"] for x in range(0, 512, 64)] == [
+        "gear", "unknown", "unknown", "ball-bearing", "tote", "unknown", "unknown", "unknown"]
     assert all(d["label"] in table for d in dets)      # so the table's fragile flag applies to all
     assert table["unknown"].fragile                      # and an unknown thing is handled gently
+
+
+def test_a_label_the_table_does_not_know_keeps_little_confidence_and_sorts_last(net):
+    """Anything outside the class ids is unknown AND at most UNKNOWN_CONF, so the QNX side (which
+    applies a label from conf 0.5) does not name an object after a guess; a class the model did
+    pick, and an unknown it chose on purpose, keep their conf."""
+    net.push(gem_ok(json.dumps([
+        item("blue-bin", box=(0, 0, 100, 100), conf=0.95), item("gear", box=(0, 100, 100, 200), conf=0.8),
+        item("unknown", box=(0, 200, 100, 300), conf=0.6), item("red-ball", box=(0, 300, 100, 400),
+                                                                 conf=0.2)])))
+    dets = hosted.Hosted(make_cfg(), hosted.load_classes()).detect(JPEG, W, H)
+    assert [(d["label"], d["conf"]) for d in dets] == [
+        ("gear", 0.8), ("unknown", 0.6), ("unknown", detect.UNKNOWN_CONF), ("unknown", 0.2)]
+    cfg = (ROOT / "qnx" / "common" / "config.h").read_text(encoding="utf-8")
+    floor = float(re.search(r"^#define\s+WFS_LABEL_CONF_MIN\s+([0-9.]+)", cfg, re.M).group(1))
+    assert detect.UNKNOWN_CONF < floor              # the QNX side would not apply such a label
 
 
 @pytest.mark.parametrize("label", [
@@ -474,4 +546,113 @@ def test_a_cached_entry_with_a_hand_is_refused_when_the_file_loads(tmp_path):
     key = hashlib.sha256(JPEG).hexdigest()
     write_detect(tmp_path, {key: {"w": W, "h": H, "dets": [{**GEAR, "label": "person"}]}})
     with pytest.raises(CacheError):
+        detect.DetectCache(tmp_path)
+
+
+# ---- replaying a recorded folder: data/camera/eval, 20 rendered frames -------------------------
+
+# The folder lands with lane L19's merge. Until then WFS_EVAL_DIR may name a checkout's copy for a
+# local check; nothing here knows where that is.
+EVAL = Path(os.environ.get("WFS_EVAL_DIR") or ROOT / "data" / "camera" / "eval")
+needs_eval = pytest.mark.skipif(not (EVAL / "detect.json").is_file(),
+                                reason="data/camera/eval lands with lane L19's merge")
+
+
+def eval_folder(tmp_path):
+    """EVAL itself, or, when its detect.json was recorded with another prompt version, a copy with
+    the version brought up to date: replaying recorded answers does not depend on the prompt text.
+    The stale file itself must be refused, never half used (docs/prompts.md R-7)."""
+    doc = json.loads((EVAL / "detect.json").read_text(encoding="utf-8"))
+    if doc["_meta"]["prompt_version"] == detect.DETECT_VERSION:
+        return EVAL, doc
+    with pytest.raises(CacheError):
+        detect.DetectCache(EVAL)
+    doc["_meta"]["prompt_version"] = detect.DETECT_VERSION
+    (tmp_path / "detect.json").write_text(json.dumps(doc), encoding="utf-8")
+    return tmp_path, doc
+
+
+@needs_eval
+def test_a_folder_of_recorded_answers_replays_offline_by_the_sha256_of_each_frame(tmp_path,
+                                                                                  monkeypatch):
+    def refuse(*_a, **_k):
+        raise AssertionError("replay must not build a hosted client or make a call")
+    monkeypatch.setattr(hosted, "Hosted", refuse)
+    monkeypatch.setattr(hosted, "post_json", refuse)         # and block_network is on for urllib
+    folder, doc = eval_folder(tmp_path)
+    frames = sorted(EVAL.glob("frame_*.jpg"))
+    entries = doc["entries"]
+    assert len(frames) == len(entries) == 20
+    cache = detect.DetectCache(folder)
+    classes = hosted.load_classes()
+    server = srv.Server(("127.0.0.1", 0), srv.Cache(ROOT / "data" / "cache"), "replay", None, cache)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        c = Client(socket.create_connection(server.server_address, timeout=8))
+        for ident, path in enumerate(frames, 1):
+            jpeg = path.read_bytes()
+            e = entries[hashlib.sha256(jpeg).hexdigest()]      # every frame was recorded
+            assert cache.detect(jpeg, e["w"], e["h"]) == e["dets"]
+            assert cache.detect(jpeg, e["w"] + 1, e["h"]) is None    # another size: not this answer
+            assert all(d["label"] in classes for d in e["dets"]), path.name
+            want = detect.format_reply(ident, detect.fit(e["dets"], e["w"], e["h"])).split("\n")
+            got = c.detect(ident=ident, w=e["w"], h=e["h"], jpeg=jpeg, lines=len(want))
+            assert [ln.rstrip("\n") for ln in got] == want, path.name
+        assert c.detect(ident=99, jpeg=JPEG + b"never recorded") == ["NONE 99\n"]
+        assert c.call("PING\n").startswith("PONG replay")
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(5)
+
+
+@needs_eval
+def test_the_eval_answers_hold_no_arm_and_no_hand():
+    doc = json.loads((EVAL / "detect.json").read_text(encoding="utf-8"))
+    labels = {d["label"] for e in doc["entries"].values() for d in e["dets"]}
+    assert labels and not any(detect.is_non_object(lb) for lb in labels)
+
+
+def test_detect_dir_names_the_folder_whose_detect_json_answers(tmp_path, monkeypatch, capsys):
+    seen = []
+    monkeypatch.delenv("WFS_COPROC_MODE", raising=False)
+
+    class FakeServer:
+        def __init__(self, addr, cache, mode, answers=None, detects=None):
+            seen.append(detects)
+            self.server_address = ("127.0.0.1", 1)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def serve_forever(self):
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(srv, "Server", FakeServer)
+    cache_dir, other = tmp_path / "cache", tmp_path / "other"
+    cache_dir.mkdir()
+    other.mkdir()
+    for name in ("labels.json", "agent.json"):
+        (cache_dir / name).write_text((ROOT / "data" / "cache" / name).read_text(encoding="utf-8"),
+                                      encoding="utf-8")
+    key = hashlib.sha256(JPEG).hexdigest()
+    write_detect(other, {key: {"w": W, "h": H, "dets": [GEAR]}})
+    assert srv.main(["--cache-dir", str(cache_dir), "--port", "0"]) == 0
+    assert seen[0].entries == {}                          # no detect.json beside the others
+    assert srv.main(["--cache-dir", str(cache_dir), "--detect-dir", str(other), "--port", "0"]) == 0
+    assert seen[1].detect(JPEG, W, H) == [GEAR]
+    (other / "detect.json").write_text("{bad", encoding="utf-8")
+    assert srv.main(["--cache-dir", str(cache_dir), "--detect-dir", str(other), "--port", "0"]) == 1
+    assert "cache error: detect.json" in capsys.readouterr().out
+
+
+def test_a_detect_json_of_the_old_prompt_version_is_refused_not_half_used(tmp_path):
+    key = hashlib.sha256(JPEG).hexdigest()
+    write_detect(tmp_path, {key: {"w": W, "h": H, "dets": [GEAR]}},
+                 _meta={"prompt_version": detect.DETECT_VERSION - 1})
+    with pytest.raises(CacheError, match="prompt_version"):
         detect.DetectCache(tmp_path)
