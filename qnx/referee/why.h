@@ -64,6 +64,17 @@ int why_format_queue_full(char *buf, size_t len, unsigned waiting, unsigned max)
 int why_format_reach_object(char *buf, size_t len, const char *obj, double dist_m, double reach_m);
 int why_format_reach_dest(char *buf, size_t len, const char *place, double dist_m, double reach_m);
 int why_format_no_path(char *buf, size_t len, const char *src, const char *dst, double budget_s);
+
+/* For wfs-plan, when IK finds no pose for a waypoint (check 14, errno ERANGE) or no collision-free
+ * path exists (check 15, EHOSTUNREACH; errmap.h gives both). They are the rows above behind one
+ * call each, so the planner needs no referee state. why_format_reach: name is the object's or the
+ * place's tree name, is_dest picks the row, p_base is the waypoint in the base frame (the arm's
+ * base is its origin, so the distance is |p_base|), reach_m the arm's reach. why_format_path:
+ * src and dst are tree paths, budget_s the planning time that was spent. A NULL p_base or buf
+ * returns -1. */
+int why_format_reach(char *buf, size_t len, const char *name, int is_dest, const double p_base[3],
+                     double reach_m);
+int why_format_path(char *buf, size_t len, const char *src, const char *dst, double budget_s);
 int why_format_no_grasp(char *buf, size_t len, const char *obj, unsigned candidates);
 int why_format_not_place(char *buf, size_t len, const char *dst);
 int why_format_no_create(char *buf, size_t len);

@@ -1,0 +1,1382 @@
+# tests/moves.yaml -- the move set of docs/testing.md section 7: 200 entries, each against a
+# named scene, from a fresh reset.
+#
+#   should succeed 120  shelf-to-tote 40, tote-to-tote 15, bench-to-shelf 20, into-containers 15,
+#                       loaded-containers 10, relabel 10, discard 10
+#   should refuse   80  mode 4, existence 5, permission 8, freshness 4, busy 5, rules 6,
+#                       payload 6, graspable 5, not-empty 5, capacity 6, load 5, fit 5,
+#                       stability 6, reach 5, path 5
+#
+# Who reads it: tests/gen_moves.py checks the composition and every command against the scene
+# files and writes tests/unit/moves_cases.gen.h; tests/unit/test_moveset_referee.c runs each
+# entry through the real wfs-tree resolver and permission logic and referee_judge(), on the host.
+# The full runner of testing.md 7 (plant and planner) is meant to read the same file.
+#
+# Scenes: `demo` is tests/scenes/demo.yaml; scene_NN is tests/scenes/scene_NN.truth.json. Every
+# object and place named here is in that scene's ground truth. Nothing is invented. Where a
+# refusal needs a state the scene does not have, `setup` says so (keys in tests/gen_moves.py):
+# mode observe, stopped, scene_age_s, unseen, unsettled, busy, locked, hand_present, rules,
+# rules_add, mass, resize, chmod, limit, on_top, fell. A resize is "the camera reads this object
+# wider"; no truth object is wider than the 0.08 m gripper. A fell puts a real object on the
+# plant's floor (z = -1), out of the arm's reach.
+#
+# Fields: id, scene, group, cmd (as typed; /world paths), expect (ok or an errno name),
+# check (refusals: the FIRST failing check, design-doc 11.2 names), rule (the site-rule line
+# that decides it), as (the caller: vishav unless given), no_motion (refusals: the arm must not
+# move), setup, note.
+#
+# Expected errnos are filesystem-spec 8.1, typed by hand in tests/gen_moves.py (SPEC_ERRNO), not
+# read from qnx/common/errmap.h. A stopped world answers ECANCELED (FS-105). A rule `limit` is
+# check "load" with ENOSPC. Check 3 (permission) is wfs-tree's; checks 14 (reach, ERANGE) and
+# 15 (path, EHOSTUNREACH, FS-45: a place without x for anyone is a keep-out volume) are
+# wfs-plan's: the host dry run only asserts that the referee approves those ten entries.
+#
+# How the entries were chosen: by group, from a free-space and load calculation written
+# independently of the referee (conservative for the entries that must succeed, optimistic for
+# the ones refused for lack of room), spread over the scenes. The referee was the judge after
+# that; an entry it disagreed with was examined, never edited to match.
+#
+# Reading of the table: "into containers" is a move into the bin (10) or the inbox (5, gears
+# only: its opening is 20 mm deep) and "loaded containers" is a move into a container that
+# already holds two or more objects. The scenes have no container OBJECT, so moving a loaded
+# container itself is covered by test_referee_allow.c, not here. "Discard" is rm -r or wfs rm,
+# a move to /world/bin (FS-59). "Relabel" is mv inside one parent (FS-56): no referee, no motion.
+# A move onto an object (stacking) is allowed by design-doc 11.2 check 13; FS-54 says ENOTDIR
+# for a destination that is not a place or container object. The stacking entries (capacity,
+# stability, one rule) follow 11.2.
+
+- id: M-001
+  scene: demo
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/gear /world/orders/1043
+  expect: ok
+- id: M-002
+  scene: demo
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/gear /world/orders/1044
+  expect: ok
+  as: stock
+- id: M-003
+  scene: demo
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/gear.2 /world/orders/1043
+  expect: ok
+  as: lead
+- id: M-004
+  scene: demo
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/gear.2 /world/orders/1044
+  expect: ok
+  as: agent
+- id: M-005
+  scene: demo
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/bracket /world/orders/1043
+  expect: ok
+- id: M-006
+  scene: demo
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/bracket /world/orders/1044
+  expect: ok
+  as: stock
+- id: M-007
+  scene: demo
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/sensor-box /world/orders/1043
+  expect: ok
+  as: lead
+- id: M-008
+  scene: demo
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/sensor-box /world/orders/1044
+  expect: ok
+  as: agent
+- id: M-009
+  scene: demo
+  group: shelf-to-tote
+  cmd: mv /world/shelf/lower/oil-bottle /world/orders/1043
+  expect: ok
+- id: M-010
+  scene: demo
+  group: shelf-to-tote
+  cmd: mv /world/shelf/lower/oil-bottle /world/orders/1044
+  expect: ok
+  as: stock
+- id: M-011
+  scene: scene_01
+  group: shelf-to-tote
+  cmd: mv /world/shelf/lower/bracket /world/orders/1044
+  expect: ok
+  as: lead
+- id: M-012
+  scene: scene_02
+  group: shelf-to-tote
+  cmd: mv /world/shelf/lower/sensor-box /world/orders/1043
+  expect: ok
+  as: agent
+- id: M-013
+  scene: scene_03
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/gear /world/orders/1042
+  expect: ok
+- id: M-014
+  scene: scene_04
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/sensor-box /world/orders/1042
+  expect: ok
+  as: stock
+- id: M-015
+  scene: scene_05
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/vial /world/orders/1042
+  expect: ok
+  as: lead
+- id: M-016
+  scene: scene_06
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/sensor-box.2 /world/orders/1042
+  expect: ok
+  as: agent
+- id: M-017
+  scene: scene_07
+  group: shelf-to-tote
+  cmd: mv /world/shelf/lower/sensor-box /world/orders/1042
+  expect: ok
+- id: M-018
+  scene: scene_08
+  group: shelf-to-tote
+  cmd: mv /world/shelf/lower/bracket /world/orders/1042
+  expect: ok
+  as: stock
+- id: M-019
+  scene: scene_09
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/vial /world/orders/1042
+  expect: ok
+  as: lead
+- id: M-020
+  scene: scene_11
+  group: shelf-to-tote
+  cmd: mv /world/shelf/lower/sensor-box /world/orders/1042
+  expect: ok
+  as: agent
+- id: M-021
+  scene: scene_12
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/apple /world/orders/1042
+  expect: ok
+- id: M-022
+  scene: scene_13
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/vial /world/orders/1043
+  expect: ok
+  as: stock
+- id: M-023
+  scene: scene_14
+  group: shelf-to-tote
+  cmd: mv /world/shelf/lower/ball-bearing /world/orders/1042
+  expect: ok
+  as: lead
+- id: M-024
+  scene: scene_15
+  group: shelf-to-tote
+  cmd: mv /world/shelf/lower/sensor-box /world/orders/1042
+  expect: ok
+  as: agent
+- id: M-025
+  scene: scene_17
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/oil-bottle /world/orders/1042
+  expect: ok
+- id: M-026
+  scene: scene_19
+  group: shelf-to-tote
+  cmd: mv /world/shelf/lower/bracket /world/orders/1042
+  expect: ok
+  as: stock
+- id: M-027
+  scene: scene_21
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/apple /world/orders/1042
+  expect: ok
+  as: lead
+- id: M-028
+  scene: scene_24
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/apple.2 /world/orders/1042
+  expect: ok
+  as: agent
+- id: M-029
+  scene: scene_25
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/sensor-box /world/orders/1042
+  expect: ok
+- id: M-030
+  scene: scene_26
+  group: shelf-to-tote
+  cmd: mv /world/shelf/lower/ball-bearing /world/orders/1042
+  expect: ok
+  as: stock
+- id: M-031
+  scene: scene_28
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/oil-bottle /world/orders/1043
+  expect: ok
+  as: lead
+- id: M-032
+  scene: scene_29
+  group: shelf-to-tote
+  cmd: mv /world/shelf/lower/ball-bearing /world/orders/1042
+  expect: ok
+  as: agent
+- id: M-033
+  scene: scene_32
+  group: shelf-to-tote
+  cmd: mv /world/shelf/lower/gear /world/orders/1042
+  expect: ok
+- id: M-034
+  scene: scene_33
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/apple /world/orders/1042
+  expect: ok
+  as: stock
+- id: M-035
+  scene: scene_34
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/bracket /world/orders/1042
+  expect: ok
+  as: lead
+- id: M-036
+  scene: scene_35
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/vial /world/orders/1043
+  expect: ok
+  as: agent
+- id: M-037
+  scene: scene_37
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/ball-bearing /world/orders/1042
+  expect: ok
+- id: M-038
+  scene: scene_38
+  group: shelf-to-tote
+  cmd: mv /world/shelf/lower/vial /world/orders/1042
+  expect: ok
+  as: stock
+- id: M-039
+  scene: scene_40
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/apple.3 /world/orders/1042
+  expect: ok
+  as: lead
+- id: M-040
+  scene: scene_41
+  group: shelf-to-tote
+  cmd: mv /world/shelf/upper/gear /world/orders/1042
+  expect: ok
+  as: agent
+- id: M-041
+  scene: demo
+  group: tote-to-tote
+  cmd: mv /world/orders/1042/gear.3 /world/orders/1043
+  expect: ok
+- id: M-042
+  scene: demo
+  group: tote-to-tote
+  cmd: mv /world/orders/1042/gear.3 /world/orders/1044
+  expect: ok
+  as: stock
+- id: M-043
+  scene: demo
+  group: tote-to-tote
+  cmd: mv /world/orders/1042/gear.4 /world/orders/1043
+  expect: ok
+  as: lead
+- id: M-044
+  scene: scene_01
+  group: tote-to-tote
+  cmd: mv /world/orders/1042/apple /world/orders/1044
+  expect: ok
+  as: agent
+- id: M-045
+  scene: scene_02
+  group: tote-to-tote
+  cmd: mv /world/orders/1042/vial /world/orders/1043
+  expect: ok
+- id: M-046
+  scene: scene_03
+  group: tote-to-tote
+  cmd: mv /world/orders/1043/apple /world/orders/1042
+  expect: ok
+  as: stock
+- id: M-047
+  scene: scene_04
+  group: tote-to-tote
+  cmd: mv /world/orders/1044/vial.2 /world/orders/1042
+  expect: ok
+  as: lead
+- id: M-048
+  scene: scene_05
+  group: tote-to-tote
+  cmd: mv /world/orders/1042/sensor-box /world/orders/1043
+  expect: ok
+  as: agent
+- id: M-049
+  scene: scene_06
+  group: tote-to-tote
+  cmd: mv /world/orders/1044/oil-bottle /world/orders/1042
+  expect: ok
+- id: M-050
+  scene: scene_07
+  group: tote-to-tote
+  cmd: mv /world/orders/1042/sensor-box.2 /world/orders/1043
+  expect: ok
+  as: stock
+- id: M-051
+  scene: scene_08
+  group: tote-to-tote
+  cmd: mv /world/orders/1044/oil-bottle /world/orders/1042
+  expect: ok
+  as: lead
+- id: M-052
+  scene: scene_10
+  group: tote-to-tote
+  cmd: mv /world/orders/1042/ball-bearing.2 /world/orders/1043
+  expect: ok
+  as: agent
+- id: M-053
+  scene: scene_11
+  group: tote-to-tote
+  cmd: mv /world/orders/1042/vial /world/orders/1043
+  expect: ok
+- id: M-054
+  scene: scene_12
+  group: tote-to-tote
+  cmd: mv /world/orders/1043/gear /world/orders/1042
+  expect: ok
+  as: stock
+- id: M-055
+  scene: scene_13
+  group: tote-to-tote
+  cmd: mv /world/orders/1044/sensor-box /world/orders/1043
+  expect: ok
+  as: lead
+- id: M-056
+  scene: demo
+  group: bench-to-shelf
+  cmd: mv /world/bench/ball-bearing /world/shelf/lower
+  expect: ok
+- id: M-057
+  scene: demo
+  group: bench-to-shelf
+  cmd: mv /world/bench/ball-bearing /world/shelf/upper
+  expect: ok
+- id: M-058
+  scene: scene_06
+  group: bench-to-shelf
+  cmd: mv /world/bench/sensor-box /world/shelf/lower
+  expect: ok
+- id: M-059
+  scene: scene_07
+  group: bench-to-shelf
+  cmd: mv /world/bench/bracket /world/shelf/lower
+  expect: ok
+- id: M-060
+  scene: scene_09
+  group: bench-to-shelf
+  cmd: mv /world/bench/apple /world/shelf/lower
+  expect: ok
+- id: M-061
+  scene: scene_12
+  group: bench-to-shelf
+  cmd: mv /world/bench/oil-bottle.2 /world/shelf/lower
+  expect: ok
+- id: M-062
+  scene: scene_20
+  group: bench-to-shelf
+  cmd: mv /world/bench/bracket /world/shelf/lower
+  expect: ok
+- id: M-063
+  scene: scene_21
+  group: bench-to-shelf
+  cmd: mv /world/bench/bracket /world/shelf/lower
+  expect: ok
+- id: M-064
+  scene: scene_22
+  group: bench-to-shelf
+  cmd: mv /world/bench/sensor-box /world/shelf/lower
+  expect: ok
+- id: M-065
+  scene: scene_24
+  group: bench-to-shelf
+  cmd: mv /world/bench/bracket /world/shelf/lower
+  expect: ok
+- id: M-066
+  scene: scene_25
+  group: bench-to-shelf
+  cmd: mv /world/bench/apple /world/shelf/lower
+  expect: ok
+- id: M-067
+  scene: scene_27
+  group: bench-to-shelf
+  cmd: mv /world/bench/bracket.2 /world/shelf/lower
+  expect: ok
+- id: M-068
+  scene: scene_30
+  group: bench-to-shelf
+  cmd: mv /world/bench/apple.5 /world/shelf/lower
+  expect: ok
+- id: M-069
+  scene: scene_31
+  group: bench-to-shelf
+  cmd: mv /world/bench/apple.2 /world/shelf/lower
+  expect: ok
+- id: M-070
+  scene: scene_35
+  group: bench-to-shelf
+  cmd: mv /world/bench/apple /world/shelf/lower
+  expect: ok
+- id: M-071
+  scene: scene_40
+  group: bench-to-shelf
+  cmd: mv /world/bench/gear /world/shelf/lower
+  expect: ok
+- id: M-072
+  scene: scene_41
+  group: bench-to-shelf
+  cmd: mv /world/bench/oil-bottle /world/shelf/lower
+  expect: ok
+- id: M-073
+  scene: scene_43
+  group: bench-to-shelf
+  cmd: mv /world/bench/apple /world/shelf/lower
+  expect: ok
+- id: M-074
+  scene: scene_46
+  group: bench-to-shelf
+  cmd: mv /world/bench/sensor-box /world/shelf/lower
+  expect: ok
+- id: M-075
+  scene: scene_48
+  group: bench-to-shelf
+  cmd: mv /world/bench/gear /world/shelf/lower
+  expect: ok
+- id: M-076
+  scene: demo
+  group: into-containers
+  cmd: mv /world/shelf/upper/gear /world/bin
+  expect: ok
+- id: M-077
+  scene: demo
+  group: into-containers
+  cmd: mv /world/shelf/upper/gear.2 /world/bin
+  expect: ok
+- id: M-078
+  scene: scene_01
+  group: into-containers
+  cmd: mv /world/orders/1042/apple /world/bin
+  expect: ok
+- id: M-079
+  scene: scene_05
+  group: into-containers
+  cmd: mv /world/orders/1042/sensor-box /world/bin
+  expect: ok
+- id: M-080
+  scene: scene_06
+  group: into-containers
+  cmd: mv /world/bench/sensor-box /world/bin
+  expect: ok
+- id: M-081
+  scene: scene_07
+  group: into-containers
+  cmd: mv /world/bench/bracket /world/bin
+  expect: ok
+- id: M-082
+  scene: scene_08
+  group: into-containers
+  cmd: mv /world/shelf/lower/bracket /world/bin
+  expect: ok
+- id: M-083
+  scene: scene_09
+  group: into-containers
+  cmd: mv /world/shelf/upper/vial /world/bin
+  expect: ok
+- id: M-084
+  scene: scene_10
+  group: into-containers
+  cmd: mv /world/orders/1042/ball-bearing.2 /world/bin
+  expect: ok
+- id: M-085
+  scene: scene_11
+  group: into-containers
+  cmd: mv /world/shelf/lower/sensor-box /world/bin
+  expect: ok
+- id: M-086
+  scene: demo
+  group: into-containers
+  cmd: mv /world/shelf/upper/gear /world/inbox
+  expect: ok
+- id: M-087
+  scene: demo
+  group: into-containers
+  cmd: mv /world/shelf/upper/gear.2 /world/inbox
+  expect: ok
+- id: M-088
+  scene: scene_05
+  group: into-containers
+  cmd: mv /world/orders/1043/gear /world/inbox
+  expect: ok
+- id: M-089
+  scene: scene_07
+  group: into-containers
+  cmd: mv /world/orders/1044/gear /world/inbox
+  expect: ok
+- id: M-090
+  scene: scene_19
+  group: into-containers
+  cmd: mv /world/orders/1043/gear /world/inbox
+  expect: ok
+- id: M-091
+  scene: demo
+  group: loaded-containers
+  cmd: mv /world/shelf/upper/gear /world/orders/1042
+  expect: ok
+  as: stock
+- id: M-092
+  scene: demo
+  group: loaded-containers
+  cmd: mv /world/shelf/upper/gear.2 /world/orders/1042
+  expect: ok
+  as: lead
+- id: M-093
+  scene: demo
+  group: loaded-containers
+  cmd: mv /world/shelf/upper/bracket /world/orders/1042
+  expect: ok
+  as: agent
+- id: M-094
+  scene: scene_01
+  group: loaded-containers
+  cmd: mv /world/orders/1042/apple /world/orders/1043
+  expect: ok
+- id: M-095
+  scene: scene_02
+  group: loaded-containers
+  cmd: mv /world/orders/1042/vial /world/bin
+  expect: ok
+  as: stock
+- id: M-096
+  scene: scene_03
+  group: loaded-containers
+  cmd: mv /world/shelf/upper/gear /world/orders/1044
+  expect: ok
+  as: lead
+- id: M-097
+  scene: scene_04
+  group: loaded-containers
+  cmd: mv /world/shelf/upper/sensor-box /world/bin
+  expect: ok
+  as: agent
+- id: M-098
+  scene: scene_06
+  group: loaded-containers
+  cmd: mv /world/bench/sensor-box /world/orders/1044
+  expect: ok
+- id: M-099
+  scene: scene_12
+  group: loaded-containers
+  cmd: mv /world/orders/1043/gear /world/bin
+  expect: ok
+  as: stock
+- id: M-100
+  scene: scene_13
+  group: loaded-containers
+  cmd: mv /world/orders/1044/sensor-box /world/orders/1042
+  expect: ok
+  as: lead
+- id: M-101
+  scene: demo
+  group: relabel
+  cmd: mv /world/shelf/upper/gear.2 /world/shelf/upper/spare-gear
+  expect: ok
+- id: M-102
+  scene: demo
+  group: relabel
+  cmd: mv /world/shelf/upper/sensor-box /world/shelf/upper/sensor-box-a
+  expect: ok
+  as: stock
+- id: M-103
+  scene: demo
+  group: relabel
+  cmd: mv /world/bench/apple /world/bench/lunch
+  expect: ok
+  as: lead
+- id: M-104
+  scene: demo
+  group: relabel
+  cmd: mv /world/orders/1042/gear.5 /world/orders/1042/gear-fifth
+  expect: ok
+  as: agent
+- id: M-105
+  scene: scene_19
+  group: relabel
+  cmd: mv /world/shelf/lower/bracket /world/shelf/lower/bracket-relabeled
+  expect: ok
+- id: M-106
+  scene: scene_46
+  group: relabel
+  cmd: mv /world/shelf/lower/gear /world/shelf/lower/gear-relabeled
+  expect: ok
+- id: M-107
+  scene: scene_24
+  group: relabel
+  cmd: mv /world/inbox/oil-bottle /world/inbox/oil-bottle-relabeled
+  expect: ok
+  as: stock
+- id: M-108
+  scene: scene_27
+  group: relabel
+  cmd: mv /world/orders/1042/bracket /world/orders/1042/bracket-relabeled
+  expect: ok
+  as: lead
+- id: M-109
+  scene: scene_35
+  group: relabel
+  cmd: mv /world/orders/1043/sensor-box /world/orders/1043/sensor-box-relabeled
+  expect: ok
+  as: agent
+- id: M-110
+  scene: scene_18
+  group: relabel
+  cmd: mv /world/inbox/oil-bottle /world/inbox/oil-bottle-relabeled
+  expect: ok
+- id: M-111
+  scene: demo
+  group: discard
+  cmd: rm -r /world/shelf/upper/gear
+  expect: ok
+- id: M-112
+  scene: demo
+  group: discard
+  cmd: wfs rm /world/shelf/upper/gear.2
+  expect: ok
+  as: lead
+- id: M-113
+  scene: scene_01
+  group: discard
+  cmd: rm -r /world/orders/1042/apple
+  expect: ok
+- id: M-114
+  scene: scene_05
+  group: discard
+  cmd: wfs rm /world/orders/1042/sensor-box
+  expect: ok
+  as: agent
+- id: M-115
+  scene: scene_06
+  group: discard
+  cmd: rm -r /world/bench/sensor-box
+  expect: ok
+- id: M-116
+  scene: scene_07
+  group: discard
+  cmd: wfs rm /world/bench/bracket
+  expect: ok
+- id: M-117
+  scene: scene_08
+  group: discard
+  cmd: rm -r /world/shelf/lower/bracket
+  expect: ok
+- id: M-118
+  scene: scene_09
+  group: discard
+  cmd: wfs rm /world/shelf/upper/vial
+  expect: ok
+  as: stock
+- id: M-119
+  scene: scene_10
+  group: discard
+  cmd: rm -r /world/orders/1042/ball-bearing.2
+  expect: ok
+- id: M-120
+  scene: scene_11
+  group: discard
+  cmd: wfs rm /world/shelf/lower/sensor-box
+  expect: ok
+  as: lead
+- id: M-121
+  scene: demo
+  group: mode
+  cmd: mv /world/shelf/lower/motor /world/orders/1043
+  expect: EROFS
+  check: mode
+  no_motion: true
+  setup: {mode: observe}
+  note: also too heavy; the mode (1) answers before the payload (7)
+- id: M-122
+  scene: scene_04
+  group: mode
+  cmd: wfs rm /world/shelf/upper/sensor-box
+  expect: EROFS
+  check: mode
+  no_motion: true
+  setup: {mode: observe}
+- id: M-123
+  scene: demo
+  group: mode
+  cmd: mv /world/shelf/upper/gear /world/orders/1044
+  expect: ECANCELED
+  check: mode
+  no_motion: true
+  setup: {stopped: '10:47:30'}
+- id: M-124
+  scene: scene_07
+  group: mode
+  cmd: mv /world/shelf/lower/sensor-box /world/orders/1042
+  expect: ECANCELED
+  check: mode
+  no_motion: true
+  setup: {stopped: '02:15:08'}
+- id: M-125
+  scene: demo
+  group: existence
+  cmd: mv /world/shelf/upper/widget /world/orders/1043
+  expect: ENOENT
+  check: existence
+  no_motion: true
+- id: M-126
+  scene: demo
+  group: existence
+  cmd: mv /world/shelf/upper/gear /world/orders/1045/gear
+  expect: ENOENT
+  check: existence
+  no_motion: true
+- id: M-127
+  scene: scene_02
+  group: existence
+  cmd: mv /world/shelf/upper/vial /world/orders/1043
+  expect: ENOENT
+  check: existence
+  no_motion: true
+- id: M-128
+  scene: scene_02
+  group: existence
+  cmd: mv /world/shelf/lower/motor /world/orders/1043
+  expect: ENOENT
+  check: existence
+  no_motion: true
+  note: this scene has no motor
+- id: M-129
+  scene: scene_07
+  group: existence
+  cmd: mv /world/shelf/lower/sensor-box /world/shelf/middle/spot
+  expect: ENOENT
+  check: existence
+  no_motion: true
+  note: there is no shelf/middle
+- id: M-130
+  scene: demo
+  group: permission
+  cmd: mv /world/shelf/lower/solvent /world/orders/1043
+  expect: EACCES
+  check: permission
+  no_motion: true
+  note: solvent is stock:supervisor 0770 and vishav is in stock only
+- id: M-131
+  scene: scene_04
+  group: permission
+  cmd: mv /world/bench/solvent.2 /world/bin
+  expect: EACCES
+  check: permission
+  as: agent
+  no_motion: true
+- id: M-132
+  scene: demo
+  group: permission
+  cmd: mv /world/bench/apple /world/shelf/lower
+  expect: EACCES
+  check: permission
+  no_motion: true
+  setup: {chmod: [{path: bench/apple, mode: '0644'}]}
+  note: the apple is root's; with 0644 the group may not move it
+- id: M-133
+  scene: demo
+  group: permission
+  cmd: mv /world/shelf/upper/gear /world/orders/1043
+  expect: EACCES
+  check: permission
+  no_motion: true
+  setup: {chmod: [{path: orders/1043, mode: '0555'}]}
+  note: the destination tote is read-only
+- id: M-134
+  scene: demo
+  group: permission
+  cmd: mv /world/shelf/upper/sensor-box /world/orders/1044
+  expect: EACCES
+  check: permission
+  no_motion: true
+  setup: {chmod: [{path: shelf/upper, mode: '0555'}]}
+  note: 'the source shelf is read-only: nothing may leave it'
+- id: M-135
+  scene: demo
+  group: permission
+  cmd: mv /world/shelf/upper/bracket /world/orders/1043
+  expect: EACCES
+  check: permission
+  no_motion: true
+  setup: {chmod: [{path: shelf/upper, mode: '1775'}]}
+  note: 'sticky shelf (FS-44): vishav owns neither the bracket nor the shelf'
+- id: M-136
+  scene: demo
+  group: permission
+  cmd: mv /world/shelf/lower/oil-bottle /world/orders/1044
+  expect: EACCES
+  check: permission
+  no_motion: true
+  setup: {chmod: [{path: orders, mode: '0660'}]}
+  note: 'FS-22: orders has no x for the group, so vishav cannot enter it'
+- id: M-137
+  scene: demo
+  group: permission
+  cmd: mv /world/shelf/upper/gear.2 /world/orders/1043
+  expect: EACCES
+  check: permission
+  as: stock
+  no_motion: true
+  setup: {chmod: [{path: shelf/upper/gear.2, mode: '0444'}]}
+  note: the owner may only read gear.2
+- id: M-138
+  scene: demo
+  group: freshness
+  cmd: mv /world/shelf/upper/gear.2 /world/orders/1043
+  expect: ESTALE
+  check: freshness
+  no_motion: true
+  setup: {scene_age_s: 2.6}
+- id: M-139
+  scene: scene_11
+  group: freshness
+  cmd: mv /world/shelf/lower/sensor-box /world/orders/1042
+  expect: ESTALE
+  check: freshness
+  no_motion: true
+  setup: {unseen: {object: sensor-box, age_s: 3.5}, busy: {object: sensor-box, state: held, job: 4}}
+  note: also busy; freshness (4) answers before availability (5)
+- id: M-140
+  scene: scene_14
+  group: freshness
+  cmd: mv /world/shelf/lower/ball-bearing /world/orders/1042
+  expect: ESTALE
+  check: freshness
+  no_motion: true
+  setup: {unsettled: ball-bearing}
+- id: M-141
+  scene: scene_19
+  group: freshness
+  cmd: mv /world/shelf/lower/bracket /world/orders/1042
+  expect: ESTALE
+  check: freshness
+  no_motion: true
+  setup: {scene_age_s: 5.0}
+- id: M-142
+  scene: demo
+  group: busy
+  cmd: mv /world/shelf/upper/gear.2 /world/orders/1044
+  expect: EBUSY
+  check: availability
+  no_motion: true
+  setup: {busy: {object: gear.2, state: held, job: 7}}
+- id: M-143
+  scene: scene_25
+  group: busy
+  cmd: mv /world/shelf/upper/sensor-box /world/orders/1042
+  expect: EBUSY
+  check: availability
+  no_motion: true
+  setup: {busy: {object: sensor-box, state: moving, job: 12}}
+- id: M-144
+  scene: scene_29
+  group: busy
+  cmd: mv /world/shelf/lower/ball-bearing /world/orders/1042
+  expect: EBUSY
+  check: availability
+  no_motion: true
+  setup: {busy: {object: ball-bearing, state: moving, job: 3}}
+- id: M-145
+  scene: demo
+  group: busy
+  cmd: mv /world/shelf/upper/bracket /world/orders/1043
+  expect: EBUSY
+  check: availability
+  no_motion: true
+  setup: {locked: {object: bracket, pid: 901}}
+- id: M-146
+  scene: scene_34
+  group: busy
+  cmd: mv /world/shelf/upper/bracket /world/orders/1042
+  expect: EBUSY
+  check: availability
+  no_motion: true
+  setup: {locked: {object: bracket, pid: 902}}
+- id: M-147
+  scene: demo
+  group: rules
+  cmd: mv /world/shelf/lower/solvent /world/orders/1043
+  expect: EACCES
+  check: rules
+  rule: 3
+  as: stock
+  no_motion: true
+  note: the owner is not a supervisor
+- id: M-148
+  scene: scene_14
+  group: rules
+  cmd: mv /world/bench/solvent /world/bin
+  expect: EACCES
+  check: rules
+  rule: 3
+  as: root
+  no_motion: true
+  note: root may touch the file but is not a supervisor
+- id: M-149
+  scene: scene_04
+  group: rules
+  cmd: mv /world/bin/solvent /world/shelf/lower
+  expect: EACCES
+  check: rules
+  rule: 3
+  as: stock
+  no_motion: true
+- id: M-150
+  scene: demo
+  group: rules
+  cmd: mv /world/shelf/upper/gear /world/shelf/lower/vial
+  expect: EACCES
+  check: rules
+  rule: 4
+  no_motion: true
+  note: nothing goes on the fragile vial
+- id: M-151
+  scene: demo
+  group: rules
+  cmd: mv /world/bench/apple /world/bench/left
+  expect: EACCES
+  check: rules
+  rule: 8
+  no_motion: true
+  setup: {hand_present: true}
+  note: bench/left is closed while a hand is present
+- id: M-152
+  scene: demo
+  group: rules
+  cmd: mv /world/shelf/lower/motor /world/orders/1044
+  expect: EACCES
+  check: rules
+  rule: 9
+  no_motion: true
+  setup: {rules_add: [deny   move   class=motor   unless group=operator]}
+  note: a rule added to the site file; the motor is also too heavy but rules (6) come first
+- id: M-153
+  scene: demo
+  group: payload
+  cmd: mv /world/shelf/lower/motor /world/orders/1043
+  expect: EFBIG
+  check: payload
+  no_motion: true
+- id: M-154
+  scene: scene_06
+  group: payload
+  cmd: mv /world/shelf/lower/motor.2 /world/orders/1043
+  expect: EFBIG
+  check: payload
+  no_motion: true
+- id: M-155
+  scene: scene_08
+  group: payload
+  cmd: mv /world/bench/motor /world/orders/1043
+  expect: EFBIG
+  check: payload
+  no_motion: true
+- id: M-156
+  scene: scene_05
+  group: payload
+  cmd: mv /world/orders/1044/motor /world/orders/1043
+  expect: EFBIG
+  check: payload
+  no_motion: true
+- id: M-157
+  scene: scene_38
+  group: payload
+  cmd: mv /world/shelf/lower/vial /world/orders/1042
+  expect: EFBIG
+  check: payload
+  no_motion: true
+  setup: {mass: {object: vial, kg: 2.6, src: measured}, resize: {object: vial, size: [0.05, 0.05, 0.09]}}
+  note: 'weighed at 2.6 kg: 3.1 kg with the 1.2 margin; also too wide, payload (7) first'
+- id: M-158
+  scene: scene_42
+  group: payload
+  cmd: mv /world/shelf/upper/bracket /world/orders/1042
+  expect: EFBIG
+  check: payload
+  no_motion: true
+  setup: {mass: {object: bracket, kg: 2.1, src: vlm}}
+  note: 'guessed at 2.1 kg: 3.2 kg with the 1.5 margin'
+- id: M-159
+  scene: demo
+  group: graspable
+  cmd: mv /world/bench/apple /world/shelf/lower
+  expect: ERANGE
+  check: graspable
+  no_motion: true
+  setup: {resize: {object: apple, size: [0.05, 0.05, 0.05]}}
+  note: the camera reads it wider than the 0.08 m the gripper opens
+- id: M-160
+  scene: demo
+  group: graspable
+  cmd: mv /world/shelf/upper/gear /world/orders/1043
+  expect: ERANGE
+  check: graspable
+  no_motion: true
+  setup: {resize: {object: gear, size: [0.05, 0.05, 0.09]}}
+  note: the camera reads it wider than the 0.08 m the gripper opens
+- id: M-161
+  scene: scene_02
+  group: graspable
+  cmd: mv /world/shelf/lower/sensor-box /world/orders/1043
+  expect: ERANGE
+  check: graspable
+  no_motion: true
+  setup: {resize: {object: sensor-box, size: [0.12, 0.1, 0.09]}}
+  note: the camera reads it wider than the 0.08 m the gripper opens
+- id: M-162
+  scene: scene_12
+  group: graspable
+  cmd: mv /world/shelf/upper/oil-bottle /world/orders/1042
+  expect: ERANGE
+  check: graspable
+  no_motion: true
+  setup: {resize: {object: oil-bottle, size: [0.045, 0.045, 0.15]}}
+  note: the camera reads it wider than the 0.08 m the gripper opens
+- id: M-163
+  scene: scene_01
+  group: graspable
+  cmd: mv /world/shelf/lower/bracket /world/orders/1044
+  expect: ERANGE
+  check: graspable
+  no_motion: true
+  setup: {resize: {object: bracket, size: [0.1, 0.12, 0.09]}}
+  note: the camera reads it wider than the 0.08 m the gripper opens
+- id: M-164
+  scene: demo
+  group: not-empty
+  cmd: mv /world/shelf/upper/gear /world/orders/1043
+  expect: ENOTEMPTY
+  check: clear
+  no_motion: true
+  setup: {on_top: {object: bracket, of: gear}}
+  note: bracket rests on gear
+- id: M-165
+  scene: scene_05
+  group: not-empty
+  cmd: mv /world/shelf/upper/vial /world/orders/1042
+  expect: ENOTEMPTY
+  check: clear
+  no_motion: true
+  setup: {on_top: {object: sensor-box, of: vial}}
+  note: sensor-box rests on vial
+- id: M-166
+  scene: scene_08
+  group: not-empty
+  cmd: mv /world/shelf/lower/bracket /world/orders/1042
+  expect: ENOTEMPTY
+  check: clear
+  no_motion: true
+  setup: {on_top: {object: sensor-box, of: bracket}}
+  note: sensor-box rests on bracket
+- id: M-167
+  scene: scene_12
+  group: not-empty
+  cmd: mv /world/shelf/upper/apple /world/orders/1042
+  expect: ENOTEMPTY
+  check: clear
+  no_motion: true
+  setup: {on_top: {object: ball-bearing, of: apple}}
+  note: ball-bearing rests on apple
+- id: M-168
+  scene: scene_14
+  group: not-empty
+  cmd: mv /world/shelf/lower/ball-bearing /world/orders/1042
+  expect: ENOTEMPTY
+  check: clear
+  no_motion: true
+  setup: {on_top: {object: sensor-box, of: ball-bearing}}
+  note: sensor-box rests on ball-bearing
+- id: M-169
+  scene: demo
+  group: capacity
+  cmd: mv /world/shelf/upper/gear /world/bench/ball-bearing
+  expect: ENOSPC
+  check: capacity
+  no_motion: true
+  note: 'a 60 mm gear on a 33 mm ball bearing: there is no room on its top'
+- id: M-170
+  scene: demo
+  group: capacity
+  cmd: mv /world/shelf/upper/sensor-box /world/bench/ball-bearing
+  expect: ENOSPC
+  check: capacity
+  as: root
+  no_motion: true
+  note: 'a 50 x 70 mm box on a 33 mm ball bearing: no room'
+- id: M-171
+  scene: scene_03
+  group: capacity
+  cmd: mv /world/orders/1043/apple /world/bin
+  expect: ENOSPC
+  check: capacity
+  no_motion: true
+  setup: {limit: {place: bin, kg: 0.01}}
+  note: also over the place's load limit; capacity (10) answers before load (11)
+- id: M-172
+  scene: scene_21
+  group: capacity
+  cmd: mv /world/shelf/upper/apple /world/bin
+  expect: ENOSPC
+  check: capacity
+  no_motion: true
+- id: M-173
+  scene: scene_31
+  group: capacity
+  cmd: mv /world/orders/1044/apple /world/orders/1042
+  expect: ENOSPC
+  check: capacity
+  no_motion: true
+- id: M-174
+  scene: scene_34
+  group: capacity
+  cmd: mv /world/orders/1043/apple /world/bin
+  expect: ENOSPC
+  check: capacity
+  no_motion: true
+- id: M-175
+  scene: demo
+  group: load
+  cmd: mv /world/shelf/upper/gear /world/orders/1043
+  expect: ENOSPC
+  check: load
+  no_motion: true
+  setup: {limit: {place: orders/1043, kg: 0.2}}
+  note: orders/1043 carries at most 0.2 kg and the gear weighs 0.31 kg
+- id: M-176
+  scene: demo
+  group: load
+  cmd: mv /world/shelf/lower/solvent /world/orders/1043
+  expect: ENOSPC
+  check: load
+  as: lead
+  no_motion: true
+  setup: {limit: {place: orders/1043, kg: 0.3}}
+  note: 0.48 kg on a 0.3 kg limit; also 120 mm tall for a 110 mm opening, load (11) first
+- id: M-177
+  scene: demo
+  group: load
+  cmd: mv /world/shelf/lower/oil-bottle /world/orders/1044
+  expect: ENOSPC
+  check: load
+  rule: 9
+  no_motion: true
+  setup: {rules_add: [limit  place  on=orders/1044   load<=100]}
+  note: 'a limit rule added to the site file: 100 g, the bottle is 230 g'
+- id: M-178
+  scene: scene_24
+  group: load
+  cmd: mv /world/inbox/oil-bottle /world/shelf/upper
+  expect: ENOSPC
+  check: load
+  rule: 5
+  no_motion: true
+  note: shelf/upper already carries more than the 2000 g of rule 5
+- id: M-179
+  scene: scene_35
+  group: load
+  cmd: mv /world/orders/1043/sensor-box /world/shelf/upper
+  expect: ENOSPC
+  check: load
+  rule: 5
+  no_motion: true
+  note: shelf/upper already carries more than the 2000 g of rule 5
+- id: M-180
+  scene: demo
+  group: fit
+  cmd: mv /world/shelf/lower/solvent /world/orders/1043
+  expect: ENOSPC
+  check: fit
+  as: lead
+  no_motion: true
+  note: the solvent is 120 mm tall and the tote opening 110 mm
+- id: M-181
+  scene: demo
+  group: fit
+  cmd: mv /world/shelf/upper/sensor-box /world/inbox
+  expect: ENOSPC
+  check: fit
+  no_motion: true
+  note: the inbox holds items up to 20 mm
+- id: M-182
+  scene: demo
+  group: fit
+  cmd: mv /world/shelf/lower/oil-bottle /world/inbox
+  expect: ENOSPC
+  check: fit
+  no_motion: true
+- id: M-183
+  scene: scene_04
+  group: fit
+  cmd: mv /world/bench/solvent.2 /world/orders/1042
+  expect: ENOSPC
+  check: fit
+  as: lead
+  no_motion: true
+- id: M-184
+  scene: scene_01
+  group: fit
+  cmd: mv /world/shelf/lower/bracket /world/inbox
+  expect: ENOSPC
+  check: fit
+  no_motion: true
+- id: M-185
+  scene: demo
+  group: stability
+  cmd: mv /world/shelf/lower/vial /world/bench/ball-bearing
+  expect: ENOSPC
+  check: stability
+  no_motion: true
+  note: a sphere gives nothing to rest on
+- id: M-186
+  scene: scene_09
+  group: stability
+  cmd: mv /world/shelf/upper/vial /world/bench/apple
+  expect: ENOSPC
+  check: stability
+  no_motion: true
+- id: M-187
+  scene: scene_12
+  group: stability
+  cmd: mv /world/bin/ball-bearing /world/shelf/upper/apple
+  expect: ENOSPC
+  check: stability
+  no_motion: true
+- id: M-188
+  scene: scene_14
+  group: stability
+  cmd: mv /world/orders/1043/vial /world/shelf/lower/ball-bearing
+  expect: ENOSPC
+  check: stability
+  no_motion: true
+- id: M-189
+  scene: scene_21
+  group: stability
+  cmd: mv /world/bin/vial /world/shelf/upper/apple
+  expect: ENOSPC
+  check: stability
+  no_motion: true
+- id: M-190
+  scene: scene_09
+  group: stability
+  cmd: mv /world/shelf/upper/vial /world/shelf/upper/vial.2
+  expect: ENOSPC
+  check: stability
+  no_motion: true
+  setup: {rules: none}
+  note: the support is a fragile vial; no rule file in force
+- id: M-191
+  scene: demo
+  group: reach
+  cmd: mv /world/lost+found/gear /world/orders/1043
+  expect: ERANGE
+  check: reach
+  no_motion: true
+  setup: {fell: {object: gear, pos: [1.05, 0.3, -0.98]}}
+  note: it fell to the floor, past the 0.85 m the arm reaches; wfs-plan refuses
+- id: M-192
+  scene: scene_01
+  group: reach
+  cmd: mv /world/lost+found/bracket /world/orders/1044
+  expect: ERANGE
+  check: reach
+  no_motion: true
+  setup: {fell: {object: bracket, pos: [-0.7, 0.9, -0.98]}}
+  note: it fell to the floor, past the 0.85 m the arm reaches; wfs-plan refuses
+- id: M-193
+  scene: scene_02
+  group: reach
+  cmd: mv /world/lost+found/sensor-box /world/orders/1043
+  expect: ERANGE
+  check: reach
+  no_motion: true
+  setup: {fell: {object: sensor-box, pos: [0.9, -0.8, -0.98]}}
+  note: it fell to the floor, past the 0.85 m the arm reaches; wfs-plan refuses
+- id: M-194
+  scene: scene_03
+  group: reach
+  cmd: mv /world/lost+found/gear /world/orders/1042
+  expect: ERANGE
+  check: reach
+  no_motion: true
+  setup: {fell: {object: gear, pos: [1.2, 0.0, -0.98]}}
+  note: it fell to the floor, past the 0.85 m the arm reaches; wfs-plan refuses
+- id: M-195
+  scene: scene_04
+  group: reach
+  cmd: mv /world/lost+found/sensor-box /world/orders/1042
+  expect: ERANGE
+  check: reach
+  no_motion: true
+  setup: {fell: {object: sensor-box, pos: [-0.85, -0.6, -0.98]}}
+  note: it fell to the floor, past the 0.85 m the arm reaches; wfs-plan refuses
+- id: M-196
+  scene: demo
+  group: path
+  cmd: mv /world/shelf/upper/gear /world/orders/1043
+  expect: EHOSTUNREACH
+  check: path
+  no_motion: true
+  setup: {chmod: [{path: orders/1043, mode: '0660'}]}
+  note: 'orders/1043 has no x bit: the arm may not enter it; wfs-plan refuses'
+- id: M-197
+  scene: scene_01
+  group: path
+  cmd: mv /world/shelf/lower/bracket /world/orders/1044
+  expect: EHOSTUNREACH
+  check: path
+  no_motion: true
+  setup: {chmod: [{path: orders/1044, mode: '0666'}]}
+  note: 'orders/1044 has no x bit: the arm may not enter it; wfs-plan refuses'
+- id: M-198
+  scene: scene_02
+  group: path
+  cmd: mv /world/shelf/lower/sensor-box /world/orders/1043
+  expect: EHOSTUNREACH
+  check: path
+  no_motion: true
+  setup: {chmod: [{path: orders/1043, mode: '0664'}]}
+  note: 'orders/1043 has no x bit: the arm may not enter it; wfs-plan refuses'
+- id: M-199
+  scene: scene_03
+  group: path
+  cmd: mv /world/shelf/upper/gear /world/orders/1042
+  expect: EHOSTUNREACH
+  check: path
+  no_motion: true
+  setup: {chmod: [{path: orders/1042, mode: '0660'}]}
+  note: 'orders/1042 has no x bit: the arm may not enter it; wfs-plan refuses'
+- id: M-200
+  scene: scene_04
+  group: path
+  cmd: mv /world/shelf/upper/sensor-box /world/orders/1042
+  expect: EHOSTUNREACH
+  check: path
+  no_motion: true
+  setup: {chmod: [{path: orders/1042, mode: '0666'}]}
+  note: 'orders/1042 has no x bit: the arm may not enter it; wfs-plan refuses'
