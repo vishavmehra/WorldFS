@@ -93,7 +93,7 @@ int main(void) {
     /* outside the gate */
     wfs_resolved_t r;
     CHECK_EQ_INT(old_not_occluded, 0);
-    CHECK(by_id(ball_id) == NULL);                           /* LOST: not in the scene, nor the tree */
+    CHECK(by_id(ball_id) == NULL);  /* LOST: not in the scene, nor the tree */
     CHECK(resolve_path(&C.scene, "/world/bench/ball-bearing", NULL, &r) == ENOENT);
     CHECK(tracker_find_track(&C.tr, ball_id) != NULL);       /* the tracker keeps the LOST track */
     CHECK(tracker_find_track(&C.tr, ball_id)->state == ST_LOST);
