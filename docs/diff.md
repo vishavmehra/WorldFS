@@ -494,6 +494,57 @@ Section 6 (summary by day) gives the build story.
 
 **What and why.** Tools: contracts c_pure_files and c_single_door, run_tests host mode, man pages, cookbook. Why: the checks that keep the layout honest (D-70).
 
+## 2026-12-09 02:50 IST — Records batch 4: decisions D-101 to D-115, BUG-006 to BUG-028, spec reconciled with content.md (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), batch 4 and its additions |
+| Models | Opus: none in this lane (review pending) · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | 94b59d8..bf7640b on lane/L10 (22 commits; the commit holding this entry follows them) |
+| Tests | not run: documentation only. No code, no `tests/contracts` file was touched |
+
+**Goal.** Record the decisions, bugs, dependencies, measured facts and lane states of the night, and reconcile `filesystem-spec.md` with `content.md`.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/decisions.md` | edit | D-101 to D-115 appended; D-98 and D-101 status notes; claim rows | Cloud mirror, vision provider, keys by reference, real camera, SEC-03, UI gate, model routing, JPEG chroma, stacking, rules fail closed, support places, no Storage bucket, plane_ray, demo rehearsal, spec reconciliation |
+| `docs/filesystem-spec.md` | edit | 5.2 and 8.3 changed; FS-44, 111, 112, 121 changed; 6.1, 6.2, 6.3 rewritten; OP-7 and OP-8 added; section 13 row. The FS ids are listed below | D-105, D-115 |
+| `docs/content.md` | edit | 7.1 gains the `refused` kind; 4.2 "Too big for the gripper" errno `EFBIG` to `ERANGE` | D-115, D-74 |
+| `docs/technical-doc.md` | edit | 3.6 audit line; 6.3 and 6.4 | D-115; D-43, D-64, D-38, D-86, D-104 |
+| `docs/prompts.md` | edit | Section 7: LABEL with full extents, DETECT, DETS head, DET line grammar, PONG token | Grammar of `qnx/eyes/coproc_proto.h` at e11166d (lane/L4) |
+| `docs/bugs.md` | edit | BUG-006 to BUG-023 (security), 024 to 028; BUG-024 named as the flaky frame-client start | L13 report, L16, orchestrator reports |
+| `docs/dependencies.md` | edit | DEP-20 Node.js, DEP-21 Firebase SDK 13.4.0, DEP-22 ffmpeg (GPL-3.0, VERIFY) | D-101, D-104 |
+| `docs/datasets.md` | edit | Measured vision call facts of 2026-12-09; U-09 stays open | D-102 |
+| `docs/demo.md` | edit | Scene 3 into 1042, three gears, pack.sh first free instance, solvent 100 mm | D-114 |
+| `docs/handover.md`, `docs/models.md`, `MORNING.md` | edit | Snapshot, lanes L1 to L19, user to-do, attribution rows | State at 02:40 IST |
+
+**Filesystem-spec ids changed in this reconciliation (D-115).**
+| Id or section | Change |
+| --- | --- |
+| FS-44 | Says the sticky-bit refusal is `EACCES`, not `EPERM` |
+| FS-111 | The event is `refused` (lower case) |
+| FS-112 | The `why` text gives the fact and limit with numbers and the rule number; wording is content.md 4.2; it need not name the check |
+| FS-121 | The audit line is the content.md 7.2 line (user, result word, op, src -> dst, duration, errno name); no uid, pid or rule id |
+| 5.2 catalogue (no id) | Formats and names of `.pos`, `.size`, `.mass`, `.conf`, `.seen`, `.state`, `.fragile` follow content.md 5; `.pos` and `.conf` added; `.pose`, `.shape`, `.confidence` kept |
+| 6.1, 6.2, 6.3 (no id) | `status`, `events` and `timing` follow content.md 6.1, 7.1 and 6.6 |
+| 8.3 (no id) | The pattern table is withdrawn; the sentences are content.md 4.2 (D-75) |
+| Already amended in batch 3, unchanged here | FS-25, 29, 54, 62, 63, 89 (D-96) and FS-117 (D-97). FS-55 (`EINVAL`) and FS-54 (`ENOTDIR`) already agreed with the rulings |
+| Section 8.1 | Not changed |
+
+**Protected files touched.** none
+
+**Verified.** The code on main (`qnx/tree/props.c`, `events.c`, `audit.h`, `qnx/referee/why.c`, `tests/unit/test_referee_refusals.c`) was read and agrees with the content.md formats and with `ERANGE` for the gripper check. The 104-byte frame header and the DET grammar were read from the headers on the lanes cited.
+
+**Not verified.** Nothing was run. No test, build or link check. Lane L11's own list of ten conflicts was not found in git, so the amendments follow the coordinator's rulings and a comparison of the two documents; a conflict outside them may remain.
+
+**Left open.** BUG-028 (no `refused` event kind in `qnx/tree/events.c`). OP-7 and OP-8 in the spec. flow.md, features.md (W4) and testing.md still use capital event names (`LOW`, `SHORT`, `LEAVE`, `REFUSED`). content.md has a `gear-2` example (D-73 says `gear.2`) and "No grasp" with `EHOSTUNREACH`, which section 8.1 does not cover. The `.class` example in content.md 5 is `cylinder` where the spec gives `gear`, and `props.c` serves the shape word for `.class`. The specification version is still 1.
+
+**Docs updated.** the files above · **Docs that now need updating.** flow.md, features.md, testing.md (event names)
+
+**Bugs.** BUG-006 to BUG-028 · **Decisions.** D-101 to D-115
+
 ---
 
 # 6. Summary by day
