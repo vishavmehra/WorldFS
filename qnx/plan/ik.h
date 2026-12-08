@@ -8,6 +8,22 @@
 
 #include "shm.h"
 
+/* Tunables the solver needs that config.h does not have yet. All three are CONFIG-REQUESTs: they
+ * move to config.h (planner section) when Opus merges; the names stay.
+ *
+ * Most attempts per call: one from the seed, then one from mid-range, then fixed
+ * pseudo-random configurations inside the joint limits. */
+#define WFS_IK_RESTARTS      32    /* CONFIG-REQUEST: move to config.h */
+/* Largest change of any one joint in one iteration. The whole step is scaled down to fit, so
+ * its direction is kept. */
+#define WFS_IK_STEP_MAX_RAD  0.3   /* CONFIG-REQUEST: move to config.h */
+/* Smallest damping used anywhere. It is the floor of the task damping (which falls with the
+ * error, from WFS_IK_LAMBDA far away to this near the target) and the damping of the projector
+ * (I - J+ J) that keeps the pull toward mid-range out of the way of the task. It is much
+ * smaller than WFS_IK_LAMBDA on purpose: with the full damping the projector leaks a part of
+ * the pull into the tool motion and the solver settles millimetres short of the target. */
+#define WFS_IK_DAMP_MIN      0.001 /* CONFIG-REQUEST: move to config.h */
+
 typedef struct {
     int    iters;         /* iterations used, over all attempts      */
     int    attempts;      /* 1 + restarts from other seeds          */

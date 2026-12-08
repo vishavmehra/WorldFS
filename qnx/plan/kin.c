@@ -1,0 +1,57 @@
+/* qnx/plan/kin.c -- forward kinematics and Jacobian of the 7-joint arm (pure).
+ *
+ * Link transforms, joint axes and the tool offset come from arm_model.gen.h, which
+ * tests/gen_kin.py reads out of the arm model. No allocation, no OS calls, no globals.
+ */
+#include "kin.h"
+
+#include "math3d.h"
+#include "arm_model.gen.h"
+
+void kin_compute_frames(const double q[WFS_ARM_NJOINTS], wfs_pose_t frames[WFS_KIN_NFRAMES]) {
+    math3d_identity_pose(&frames[0]);
+    for (int i = 0; i < WFS_ARM_NJOINTS; i++) {
+        /* Link i+1 is its fixed placement in the parent frame, then a turn about its own axis.
+         * The joint sits at the link's origin, so the turn only changes the orientation. */
+        wfs_pose_t fixed;
+        math3d_copy_v3(WFS_ARM_LINK_POS[i], fixed.p);
+        math3d_copy_quat(WFS_ARM_LINK_QUAT[i], fixed.q);
+        wfs_pose_t placed;
+        math3d_compose_pose(&frames[i], &fixed, &placed);
+
+        double turn[4];
+        math3d_make_quat(WFS_ARM_JOINT_AXIS[i], q[i], turn);
+        math3d_copy_v3(placed.p, frames[i + 1].p);
+        math3d_mul_quat(placed.q, turn, frames[i + 1].q);
+    }
+
+    wfs_pose_t tool;
+    math3d_copy_v3(WFS_ARM_TOOL_POS, tool.p);
+    math3d_copy_quat(WFS_ARM_TOOL_QUAT, tool.q);
+    math3d_compose_pose(&frames[WFS_ARM_NJOINTS], &tool, &frames[WFS_ARM_NJOINTS + 1]);
+}
+
+void kin_compute_tool(const double q[WFS_ARM_NJOINTS], wfs_pose_t *tool) {
+    wfs_pose_t frames[WFS_KIN_NFRAMES];
+    kin_compute_frames(q, frames);
+    *tool = frames[WFS_ARM_NJOINTS + 1];
+}
+
+void kin_compute_jacobian(const double q[WFS_ARM_NJOINTS], double J[6][WFS_ARM_NJOINTS]) {
+    wfs_pose_t frames[WFS_KIN_NFRAMES];
+    kin_compute_frames(q, frames);
+    const double *tool_p = frames[WFS_ARM_NJOINTS + 1].p;
+
+    for (int i = 0; i < WFS_ARM_NJOINTS; i++) {
+        /* Joint i+1 turns about its axis through the origin of frame i+1, both in the bench
+         * frame. A turn by dq moves the tool by (z x r) dq and rotates it by z dq. */
+        double z[3], r[3], lin[3];
+        math3d_rotate_v3(frames[i + 1].q, WFS_ARM_JOINT_AXIS[i], z);
+        math3d_sub_v3(tool_p, frames[i + 1].p, r);
+        math3d_cross_v3(z, r, lin);
+        for (int k = 0; k < 3; k++) {
+            J[k][i] = lin[k];
+            J[3 + k][i] = z[k];
+        }
+    }
+}

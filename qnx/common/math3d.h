@@ -213,4 +213,34 @@ static inline void math3d_invert_pose(const wfs_pose_t *T, wfs_pose_t *O) {
     math3d_copy_quat(qc, O->q);
 }
 
+/* ---- Added by lane L1 ---------------------------------------------------------------------- */
+
+/* Rotation vector (axis times angle, rad) of the unit quaternion q, taking the shorter way
+ * round: the angle is in 0..pi whatever the sign of q. Small angles are exact to first order. */
+static inline void math3d_rotvec_quat(const double q[4], double o[3]) {
+    double s = sqrt(q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    double w = q[0];
+    double k;
+    if (s < 1e-8) {
+        k = (w < 0.0) ? -2.0 : 2.0;               /* sin(a/2) ~ a/2 and w ~ +-1 */
+    } else {
+        k = 2.0 * atan2(s, fabs(w)) / s * ((w < 0.0) ? -1.0 : 1.0);
+    }
+    o[0] = k * q[1]; o[1] = k * q[2]; o[2] = k * q[3];
+}
+
+/* ---- Defined in math3d.c ------------------------------------------------------------------- */
+
+/* Eigen-decomposition of the real symmetric 3x3 matrix A by cyclic Jacobi rotations. A is read
+ * only (its upper and lower triangles are averaged, so tiny asymmetry is tolerated).
+ * evals is ascending. evecs holds the matching unit eigenvectors as COLUMNS (evecs[row][col]):
+ * orthonormal and right-handed (det = +1). Returns 0, or -1 (outputs unspecified) if A has a
+ * NaN or infinity or the rotations did not converge. No allocation; deterministic. */
+int math3d_eig_sym3(double A[3][3], double evals[3], double evecs[3][3]);
+
+/* Unit quaternion (w, x, y, z) of the rotation matrix R, with w >= 0. Shepperd's method: it
+ * divides by the largest of 4w, 4x, 4y, 4z, so it is accurate for every rotation. If R is only
+ * nearly orthonormal the result is the nearest unit quaternion to first order. */
+void math3d_quat_from_mat3(double R[3][3], double q[4]);
+
 #endif /* WFS_MATH3D_H */
