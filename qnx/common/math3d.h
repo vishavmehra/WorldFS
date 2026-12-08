@@ -213,7 +213,23 @@ static inline void math3d_invert_pose(const wfs_pose_t *T, wfs_pose_t *O) {
     math3d_copy_quat(qc, O->q);
 }
 
-/* ---- Added by lane L1 (defined in math3d.c) ----------------------------------------------- */
+/* ---- Added by lane L1 ---------------------------------------------------------------------- */
+
+/* Rotation vector (axis times angle, rad) of the unit quaternion q, taking the shorter way
+ * round: the angle is in 0..pi whatever the sign of q. Small angles are exact to first order. */
+static inline void math3d_rotvec_quat(const double q[4], double o[3]) {
+    double s = sqrt(q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    double w = q[0];
+    double k;
+    if (s < 1e-8) {
+        k = (w < 0.0) ? -2.0 : 2.0;               /* sin(a/2) ~ a/2 and w ~ +-1 */
+    } else {
+        k = 2.0 * atan2(s, fabs(w)) / s * ((w < 0.0) ? -1.0 : 1.0);
+    }
+    o[0] = k * q[1]; o[1] = k * q[2]; o[2] = k * q[3];
+}
+
+/* ---- Defined in math3d.c ------------------------------------------------------------------- */
 
 /* Eigen-decomposition of the real symmetric 3x3 matrix A by cyclic Jacobi rotations. A is read
  * only (its upper and lower triangles are averaged, so tiny asymmetry is tolerated).

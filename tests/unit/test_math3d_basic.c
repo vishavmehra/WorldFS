@@ -472,6 +472,31 @@ static void test_quat_from_mat3(void) {
     CHECK_NEAR(math3d_angle_quat(q, r2), 0.0, 1e-8);
 }
 
+static void test_rotvec(void) {
+    double ax[3] = {2.0, -1.0, 2.0}, q[4], rv[3];
+    math3d_normalize_v3(ax);
+    double angles[] = {0.0, 1e-12, 1e-10, 1e-5, 0.3, 1.5, 3.0, 4.0, -0.4, -3.5};
+    for (unsigned k = 0; k < sizeof angles / sizeof angles[0]; k++) {
+        double a = angles[k];
+        double want = a;                                      /* the shorter way round, in -pi..pi */
+        while (want > PI) { want -= 2.0 * PI; }
+        while (want < -PI) { want += 2.0 * PI; }
+        math3d_make_quat(ax, a, q);
+        math3d_rotvec_quat(q, rv);
+        CHECK_NEAR(rv[0], want * ax[0], 1e-12 * (fabs(want) + 1e-3));
+        CHECK_NEAR(rv[1], want * ax[1], 1e-12 * (fabs(want) + 1e-3));
+        CHECK_NEAR(rv[2], want * ax[2], 1e-12 * (fabs(want) + 1e-3));
+        double nq[4] = {-q[0], -q[1], -q[2], -q[3]};          /* q and -q: same rotation */
+        double rv2[3];
+        math3d_rotvec_quat(nq, rv2);
+        check_v3(rv2, rv[0], rv[1], rv[2]);
+    }
+    double id[4];
+    math3d_identity_quat(id);
+    math3d_rotvec_quat(id, rv);
+    check_v3(rv, 0.0, 0.0, 0.0);
+}
+
 int main(void) {
     test_vectors();
     test_vector_aliasing();
@@ -482,5 +507,6 @@ int main(void) {
     test_angle();
     test_poses();
     test_quat_from_mat3();
+    test_rotvec();
     return UT_DONE();
 }
