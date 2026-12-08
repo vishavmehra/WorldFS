@@ -99,7 +99,7 @@ BAD=""
 acc_err() { _w=$1; _d=$2; shift 2; P "$@"; [ "$R" = "ERR $_w" ] || BAD="$BAD [$_d: want ERR $_w, got: $R]"; }
 acc_errU() { _w=$1; _d=$2; _uu=$3; shift 3; PU "$_uu" "$@"; [ "$R" = "ERR $_w" ] || BAD="$BAD [$_d: want ERR $_w, got: $R]"; }
 acc_ok() { _d=$1; shift; P "$@"; is_ok || BAD="$BAD [$_d: want OK, got: $R]"; }
-verdict() { if [ -z "$BAD" ]; then t_pass "$1"; else t_fail "$1" "$BAD"; fi; BAD=""; }
+verdict() { if [ -z "$BAD" ]; then t_pass "$1"; else t_fail "$1" "${BAD# }"; fi; BAD=""; }
 expect_err() { _en=$1; shift; acc_err "$@"; verdict "$_en"; }      # expect_err N ENAME DESC args
 
 # ---- hooks ------------------------------------------------------------------------------------
