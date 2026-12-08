@@ -2,8 +2,9 @@
 # tools/check_includes.sh — fail if qnx/ includes anything not allowed.
 # Allowed: our own headers ("..."), and system headers on the list below.
 ALLOWED='^(assert|ctype|errno|fcntl|float|inttypes|limits|math|pthread|sched|signal|spawn|stdarg|stdatomic|stdbool|stddef|stdint|stdio|stdlib|string|time|unistd|dirent|arpa/inet|netinet/in|netinet/tcp|sys/dispatch|sys/iofunc|sys/iomsg|sys/mman|sys/neutrino|sys/netmgr|sys/procmgr|sys/resmgr|sys/siginfo|sys/socket|sys/stat|sys/syspage|sys/trace|sys/types|sys/wait)\.h$'
-bad=$(grep -rhoE '#include[[:space:]]*<[^>]+>' qnx/ \
-      | sed -E 's/#include[[:space:]]*<([^>]+)>/\1/' \
+# "# include <x>" and "#  include <x>" are legal C, so the pattern allows space after the hash.
+bad=$(grep -rhoE '#[[:space:]]*include[[:space:]]*<[^>]+>' qnx/ \
+      | sed -E 's/#[[:space:]]*include[[:space:]]*<([^>]+)>/\1/' \
       | sort -u | grep -vE "$ALLOWED")
 if [ -n "$bad" ]; then
   echo "Headers not on the allowed list:"; echo "$bad"

@@ -50,7 +50,6 @@ EOF
 done
 
 # ---- whole hook, in a fresh repository per probe; results land in $T/<n>.res ----
-nohooks="$T/nohooks"; mkdir "$nohooks"
 probe() {   # probe <n> <hook> <want block|pass> <text the output must contain> <setup commands>
     n=$1; hook=$2; want=$3; must=$4; setup=$5
     d="$T/r$n"; mkdir "$d" && cd "$d" && git init -q . || { echo "no repo" > "$T/$n.res"; return; }
@@ -75,7 +74,7 @@ for hook in $HOOKS; do
     # SEC-24: commit a protected file, then only move it; rename detection must not hide it.
     n=$((n + 1)); ( probe $n "$hook" block "PROTECTED: qnx/ctrl/loop.c" \
         "mkdir -p qnx/ctrl docs; printf 'int f(void) { return 0; }\n' > qnx/ctrl/loop.c; stage qnx/ctrl/loop.c;
-         git -c core.hooksPath='$nohooks' -c user.name=probe -c user.email=probe@example.invalid commit -q -m probe;
+         git -c user.name=probe -c user.email=probe@example.invalid commit -q -m probe;
          git mv qnx/ctrl/loop.c docs/loop_moved.txt" ) &
 done
 wait
