@@ -3,10 +3,25 @@
 
 #include "grasp.h"
 #include "math3d.h"
+#include "arm_capsules.gen.h"
+#include "arm_model.gen.h"
 
 #define PI        3.14159265358979323846
 /* Margins closer than this are a tie (1 nm: rounding, not a tolerance on the grasp). */
 #define TIE_M     1.0e-9
+/* The farthest a fingertip is from the tool point sideways, for the slack below. */
+#define FINGER_LEVER_M  0.08
+
+/* How far the lowest point of the fingers is below the tool point when tool z points down:
+ * the far end of each finger capsule, plus its radius, minus the tool point's height on link 7. */
+static double finger_below_tool_m(void) {
+    double below = 0.0;
+    for (int i = WFS_ARM_FIRST_FINGER_CAPSULE; i < WFS_ARM_NCAPSULES; i++) {
+        const wfs_arm_capsule_def_t *c = &WFS_ARM_CAPSULES[i];
+        below = fmax(below, fmax(c->a[2], c->b[2]) + c->r - WFS_ARM_TOOL_POS[2]);
+    }
+    return below;
+}
 
 /* Length of a cylinder (axis a, radius r, height h) along the unit vector u:
  * h |a.u| for the body plus 2 r sin(angle) for the round ends. */
@@ -62,6 +77,11 @@ static int better(const wfs_grasp_t *a, const wfs_grasp_t *b, double wrist) {
 
 int grasp_list_candidates(const wfs_object_t *o, double wrist_yaw_rad,
                           wfs_grasp_t out[WFS_GRASP_CANDIDATES]) {
+    return grasp_list_candidates_on(o, wrist_yaw_rad, -HUGE_VAL, out);
+}
+
+int grasp_list_candidates_on(const wfs_object_t *o, double wrist_yaw_rad, double support_top_z,
+                             wfs_grasp_t out[WFS_GRASP_CANDIDATES]) {
     if (!o || !out || o->shape > SHAPE_SPHERE) {
         return -1;
     }
@@ -78,8 +98,19 @@ int grasp_list_candidates(const wfs_object_t *o, double wrist_yaw_rad,
 
     const double up[3] = {0, 0, 1};
     double height = extent_along(o, R, up);
-    double depth = WFS_GRASP_DEPTH_FRAC * height;
-    double tool_z = o->pose.p[2] + 0.5 * height - depth;
+    double top = o->pose.p[2] + 0.5 * height;
+    double tool_z = top - WFS_GRASP_DEPTH_FRAC * height;
+    if (isfinite(support_top_z)) {
+        /* Low enough to hold the object, not so low that the fingertips touch the surface it
+         * stands on. The tool is only reached to the IK tolerance, so that much more room. */
+        double slack = WFS_IK_POS_TOL_M + FINGER_LEVER_M * WFS_IK_ROT_TOL_RAD;
+        tool_z = fmax(tool_z, support_top_z + finger_below_tool_m() +
+                              WFS_GRASP_FINGER_CLEAR_M + slack);
+    }
+    double depth = top - tool_z;
+    if (depth < WFS_GRASP_MIN_DEPTH_M) {
+        return 0;                                       /* too flat to hold */
+    }
 
     double yaws[WFS_GRASP_CANDIDATES];
     int n_yaw;

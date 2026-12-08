@@ -132,8 +132,47 @@ static void test_destination_in_the_floor_is_refused(void) {
                  WFS_SEG_ERR_BLOCKED);
 }
 
+/* Flat objects. 5 mm and 12 mm tall boxes leave less than WFS_GRASP_MIN_DEPTH_M between the
+ * fingers (see test_grasp_flat.c) and are refused; a 15 mm one is held with the tool point
+ * 0.010073 m over the shelf, and the whole move keeps its fingertips off both surfaces. */
+static void test_flat_objects(void) {
+    scene_t sc;
+    wfs_move_plan_t pl;
+    build_scene(&sc, SHAPE_BOX, 0.005);
+    CHECK_EQ_INT(segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl),
+                 WFS_SEG_ERR_GRASP);
+    build_scene(&sc, SHAPE_BOX, 0.012);
+    CHECK_EQ_INT(segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl),
+                 WFS_SEG_ERR_GRASP);
+
+    build_scene(&sc, SHAPE_BOX, 0.015);
+    int n = segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl);
+    CHECK(n > 1000);
+    CHECK_NEAR(pl.tool_pick.p[2], 0.12 + 0.005877435 + 0.003 + 0.0005 + 0.08 * 0.0087, 1e-9);
+    const int dwell = WFS_TRAJ_GRIP_DWELL_MS * 1000 / WFS_CTRL_PERIOD_US;
+    double low_pick = 1.0e9, low_place = 1.0e9;
+    for (int k = 0; k <= pl.idx_grasped + 300 && k < n; k++) {
+        low_pick = fmin(low_pick, lowest_finger(k));
+    }
+    for (int k = pl.idx_released - dwell; k < n; k++) {
+        low_place = fmin(low_place, lowest_finger(k));
+    }
+    CHECK(low_pick >= 0.12 + WFS_GRASP_FINGER_CLEAR_M);
+    CHECK(low_place >= 0.02 + WFS_GRASP_FINGER_CLEAR_M);
+    /* the object, carried rigidly, ends on its destination */
+    wfs_pose_t t, inv_pick, in_hand, now;
+    kin_compute_tool(g_out[pl.idx_released].q, &t);
+    math3d_invert_pose(&pl.tool_pick, &inv_pick);
+    math3d_compose_pose(&inv_pick, &sc.obj.pose, &in_hand);
+    math3d_compose_pose(&t, &in_hand, &now);
+    CHECK(math3d_dist_v3(now.p, sc.rq.dest.p) <= 0.002);
+    printf("flat 15 mm object: %d samples, fingertips %.4f over the shelf, %.4f over the floor\n",
+           n, low_pick - 0.12, low_place - 0.02);
+}
+
 int main(void) {
     test_fingertips_stay_above_the_surface();
     test_destination_in_the_floor_is_refused();
+    test_flat_objects();
     return UT_DONE();
 }

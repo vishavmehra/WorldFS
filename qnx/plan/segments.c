@@ -244,7 +244,9 @@ int segments_plan_move(const wfs_move_req_t *rq, wfs_seg_scratch_t *s,
     kin_compute_tool(rq->q_start, &tool0);
     double ey[3] = {0, 1, 0}, y[3];
     math3d_rotate_v3(tool0.q, ey, y);
-    int n_g = grasp_list_candidates(rq->obj, atan2(y[1], y[0]), g);
+    double support_top = rq->pick_support >= 0 ? collide_box_top_z(&rq->obstacles[rq->pick_support])
+                                               : -HUGE_VAL;
+    int n_g = grasp_list_candidates_on(rq->obj, atan2(y[1], y[0]), support_top, g);
     if (n_g <= 0) {
         return WFS_SEG_ERR_GRASP;
     }

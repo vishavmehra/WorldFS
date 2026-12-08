@@ -20,6 +20,10 @@
  * config.h. PLACEHOLDER: not measured on any gripper. */
 #define WFS_GRASP_FINGER_CLEAR_M  0.003   /* CONFIG-REQUEST: move to config.h */
 
+/* Least depth of the object that must be between the finger pads, measured from the object's
+ * top to the tool point. Less than this and the grasp is refused. PLACEHOLDER: not measured. */
+#define WFS_GRASP_MIN_DEPTH_M     0.004   /* CONFIG-REQUEST: move to config.h */
+
 typedef struct {
     wfs_pose_t tool;        /* tool-point pose in the bench frame, tool z down            */
     double     yaw_rad;     /* heading of the finger closing axis                         */
@@ -40,5 +44,17 @@ typedef struct {
  * object tilted more than WFS_GRASP_TILT_MAX_RAD. */
 int grasp_list_candidates(const wfs_object_t *obj, double wrist_yaw_rad,
                           wfs_grasp_t out[WFS_GRASP_CANDIDATES]);
+
+/* As grasp_list_candidates, for an object that stands on a surface whose top is at
+ * support_top_z (bench frame; pass -HUGE_VAL or NAN when there is none). The tool point sits at
+ * the higher of
+ *   the usual height (WFS_GRASP_DEPTH_FRAC of the object's height below its top), and
+ *   support_top_z + (how far the lowest fingertip hangs below the tool point, from the arm's
+ *   capsules) + WFS_GRASP_FINGER_CLEAR_M + the IK tolerance's worth of position,
+ * so a flat object is held higher and the fingertips never meet the surface. With less than
+ * WFS_GRASP_MIN_DEPTH_M of the object left between the fingers there is no grasp: returns 0.
+ */
+int grasp_list_candidates_on(const wfs_object_t *obj, double wrist_yaw_rad, double support_top_z,
+                             wfs_grasp_t out[WFS_GRASP_CANDIDATES]);
 
 #endif /* WFS_GRASP_H */
