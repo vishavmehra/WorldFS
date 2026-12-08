@@ -1,0 +1,75 @@
+{
+  "v": 1,
+  "stub": true,
+  "_meta": {
+    "kind": "label-cache",
+    "prompt_version": 1,
+    "model": "none: hand-written stub, not model output",
+    "created": "2026-12-08",
+    "command": "hand-written; make cache-labels replaces it with recorded answers",
+    "commit": "n/a",
+    "note": "Keys are '<class> <color>' from the LABEL request line, because a stub has no crop to hash. conf values and colour words are invented placeholders. mass_kg comes from docs/assets.md where it gives one, else null."
+  },
+  "entries": {
+    "cylinder grey": {
+      "label": "gear",
+      "conf": 0.91,
+      "fragile": false,
+      "mass_kg": 0.31
+    },
+    "box silver": {
+      "label": "bracket",
+      "conf": 0.88,
+      "fragile": false,
+      "mass_kg": null
+    },
+    "box white": {
+      "label": "sensor-box",
+      "conf": 0.87,
+      "fragile": false,
+      "mass_kg": null
+    },
+    "cylinder yellow": {
+      "label": "oil-bottle",
+      "conf": 0.86,
+      "fragile": false,
+      "mass_kg": null
+    },
+    "cylinder blue": {
+      "label": "vial",
+      "conf": 0.84,
+      "fragile": true,
+      "mass_kg": 0.018
+    },
+    "cylinder amber": {
+      "label": "solvent",
+      "conf": 0.89,
+      "fragile": false,
+      "mass_kg": 0.48
+    },
+    "box black": {
+      "label": "motor",
+      "conf": 0.9,
+      "fragile": false,
+      "mass_kg": 3.1
+    },
+    "sphere grey": {
+      "label": "ball-bearing",
+      "conf": 0.85,
+      "fragile": false,
+      "mass_kg": null
+    },
+    "sphere red": {
+      "label": "apple",
+      "conf": 0.93,
+      "fragile": false,
+      "mass_kg": 0.18
+    },
+    "box blue": {
+      "label": "tote",
+      "conf": 0.9,
+      "fragile": false,
+      "mass_kg": null
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "v": 1,
+  "stub": true,
+  "_meta": {
+    "kind": "agent-cache",
+    "prompt_version": 1,
+    "model": "none: hand-written stub, not model output",
+    "created": "2026-12-08",
+    "command": "hand-written; make cache-agent replaces it with recorded answers",
+    "commit": "n/a",
+    "note": "Keys are the request sentence, lower-cased. Paths follow docs/demo.md 1.2. The pack lists follow data/orders.csv in docs/datasets.md 7.5."
+  },
+  "entries": {
+    "pack order 1043": {
+      "cmds": [
+        "mv /world/shelf/upper/gear /world/orders/1043/",
+        "mv /world/shelf/upper/bracket /world/orders/1043/",
+        "mv /world/shelf/upper/sensor-box /world/orders/1043/"
+      ]
+    },
+    "pack order 1044": {
+      "cmds": [
+        "mv /world/shelf/upper/gear.2 /world/orders/1044/",
+        "mv /world/shelf/lower/oil-bottle /world/orders/1044/",
+        "mv /world/shelf/lower/vial /world/orders/1044/"
+      ]
+    },
+    "move the solvent to order 1043": {
+      "cmds": [
+        "mv /world/shelf/lower/solvent /world/orders/1043/"
+      ]
+    },
+    "put the apple in the bin": {
+      "cmds": [
+        "mv /world/bench/apple /world/bin/"
+      ]
+    },
+    "list the shelf": {
+      "cmds": [
+        "ls /world/shelf/upper",
+        "ls /world/shelf/lower"
+      ]
+    },
+    "what is in order 1043": {
+      "cmds": [
+        "ls /world/orders/1043"
+      ]
+    },
+    "show me the gear": {
+      "cmds": [
+        "cat /world/shelf/upper/gear/.pos"
+      ]
+    },
+    "plan moving the gear to order 1043": {
+      "cmds": [
+        "wfs plan /world/shelf/upper/gear /world/orders/1043"
+      ]
+    },
+    "delete the apple": {
+      "cannot": "rm is not an allowed command"
+    }
+  }
+}
