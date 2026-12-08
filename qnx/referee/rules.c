@@ -397,8 +397,12 @@ static int cond_match(const wfs_rule_cond_t *c, const wfs_rules_thing_t *x) {
     switch (c->key) {
     case RULE_KEY_ANY:
         return 1;
-    case RULE_KEY_CLASS:     /* an uncertain label must not trigger a rule meant for a class */
-        return x->confidence >= WFS_LABEL_CONF_MIN && x->cls != NULL && strcmp(x->cls, c->val) == 0;
+    case RULE_KEY_CLASS:
+        /* Documented behaviour (config-thresholds, label-confidence row): a class rule is skipped
+         * when the label is uncertain. Open question, see MORNING.md: this lets a mislabelled
+         * solvent slip past a deny rule. Pinned by test_label_confidence_gate. */
+        return x->confidence >= WFS_LABEL_CONF_MIN && x->cls != NULL &&
+               strcmp(x->cls, c->val) == 0;
     case RULE_KEY_NAME:
         return x->name != NULL && strcmp(x->name, c->val) == 0;
     case RULE_KEY_FRAGILE:
