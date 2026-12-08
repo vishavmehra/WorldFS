@@ -10,6 +10,7 @@
 
 #include "ut.h"
 #include "../../qnx/plan/segments.h"
+#include "../../qnx/plan/seg_world.h"
 #include "../../qnx/plan/ik.h"
 #include "math3d.h"
 
@@ -77,12 +78,14 @@ static void build_scene(scene_t *sc, int column, double speed_frac) {
     ik_solve_pose(&hover, HOME, rq->q_start, NULL);
 }
 
-/* The measures of test_traj_limits.c over the planned samples. */
-static int limit_violations(int n, double frac) {
+/* The measures of test_traj_limits.c over the planned samples: at the referee's factor up to
+ * the sample idx_home (the retreat), at normal speed on the way home after it. */
+static int limit_violations(int n, double move_frac, int idx_home) {
     const double dt = WFS_CTRL_PERIOD_US * 1e-6;
     int bad = 0;
     for (int k = 0; k < n; k++) {
         const wfs_traj_sample_t *s = &g_out[k];
+        const double frac = k <= idx_home ? move_frac : 1.0;
         for (int j = 0; j < WFS_ARM_NJOINTS; j++) {
             double v_lim = frac * WFS_TRAJ_SPEED_FRAC * WFS_ARM_QD_MAX[j];
             double a_lim = frac * WFS_TRAJ_ACC_FRAC * WFS_ARM_QDD_MAX[j];
@@ -113,11 +116,22 @@ static int collisions(const scene_t *sc, const wfs_move_plan_t *pl, int n) {
     }
     wfs_capsule_t held;
     CHECK_EQ_INT(collide_make_held_capsule(&sc->gear, &pl->tool_pick, &held), 0);
+    /* where the object ends up, and its box: an obstacle once the arm has retreated from it */
+    wfs_pose_t inv_pick, in_hand, at_place;
+    wfs_obb_t placed;
+    math3d_invert_pose(&pl->tool_pick, &inv_pick);
+    math3d_compose_pose(&inv_pick, &sc->gear.pose, &in_hand);
+    math3d_compose_pose(&pl->tool_place, &in_hand, &at_place);
+    seg_object_box(&sc->gear, &at_place, &placed);
     for (int k = 0; k < n; k++) {
         wfs_pose_t f[WFS_KIN_NFRAMES];
         kin_compute_frames(g_out[k].q, f);
         int carrying = k >= pl->idx_grasped && k < pl->idx_released;
-        bad += collide_check_arm_held(f, carrying ? &held : NULL, others, m, NULL) != 0;
+        int cnt = m;
+        if (k > pl->idx_home) {
+            others[cnt++] = placed;
+        }
+        bad += collide_check_arm_held(f, carrying ? &held : NULL, others, cnt, NULL) != 0;
     }
     return bad;
 }
@@ -140,11 +154,21 @@ static void test_case(const char *name, int column, double frac, int max_n) {
     if (n <= 0) {
         return;
     }
-    int n_rest = traj_build(g_scratch.wp, pl.n_wp, frac, g_ref, WFS_TRAJ_MAX_SAMPLES);
+    /* rest to rest: the move up to the retreat at the referee's factor, the way home at normal
+     * speed (the retreat is the first waypoint at sample idx_home) */
+    int home_wp = 0;
+    for (int acc = 0; acc < pl.idx_home; home_wp++) {
+        acc += g_scratch.ticks[home_wp];
+    }
+    int n_up = traj_build(g_scratch.wp, home_wp + 1, frac, g_ref, WFS_TRAJ_MAX_SAMPLES);
+    int n_home = traj_build(g_scratch.wp + home_wp, pl.n_wp - home_wp, 1.0, g_ref,
+                            WFS_TRAJ_MAX_SAMPLES);
+    int n_rest = n_up + n_home - 1;
+    CHECK(n_up > 0 && n_home > 0);
     CHECK(n_rest > 1000);
     CHECK(n < n_rest);                         /* blending shortened the move */
     CHECK(n <= max_n);
-    CHECK_EQ_INT(limit_violations(n, frac), 0);
+    CHECK_EQ_INT(limit_violations(n, frac, pl.idx_home), 0);
     CHECK_EQ_INT(collisions(&sc, &pl, n), 0);
 
     /* the lengths add up; only inner vertices of an RRT path move; the gripper stands still

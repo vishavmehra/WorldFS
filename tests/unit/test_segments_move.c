@@ -10,11 +10,14 @@
 
 #include "ut.h"
 #include "../../qnx/plan/segments.h"
+#include "../../qnx/plan/seg_world.h"
 #include "../../qnx/plan/ik.h"
 #include "math3d.h"
 
 #define PI 3.14159265358979323846
 #define SLACK 1e-9
+
+static const double park_q[WFS_ARM_NJOINTS] = WFS_SEG_PARK_Q;
 
 static wfs_seg_scratch_t g_scratch;
 static wfs_traj_sample_t g_out[WFS_TRAJ_MAX_SAMPLES];
@@ -89,11 +92,13 @@ static uint64_t fnv(const wfs_traj_sample_t *s, int n) {
     return h;
 }
 
-/* Speed, acceleration and jerk limits and the joint range at every sample. */
-static int limit_violations(int n, double frac) {
+/* Speed, acceleration and jerk limits and the joint range at every sample: at the referee's
+ * factor up to the sample idx_home (the retreat), at normal speed on the way home after it. */
+static int limit_violations(int n, double move_frac, int idx_home) {
     int bad = 0;
     const double dt = WFS_CTRL_PERIOD_US * 1e-6;
     for (int k = 0; k < n; k++) {
+        const double frac = k <= idx_home ? move_frac : 1.0;
         for (int j = 0; j < WFS_ARM_NJOINTS; j++) {
             const wfs_traj_sample_t *s = &g_out[k];
             if (fabs(s->qd[j]) > frac * WFS_TRAJ_SPEED_FRAC * WFS_ARM_QD_MAX[j] + SLACK) bad++;
@@ -120,11 +125,22 @@ static int collisions(const scene_t *sc, const wfs_move_plan_t *pl, int n) {
     }
     wfs_capsule_t held;
     CHECK_EQ_INT(collide_make_held_capsule(&sc->gear, &pl->tool_pick, &held), 0);
+    /* where the object ends up, and its box: an obstacle once the arm has retreated from it */
+    wfs_pose_t inv_pick, in_hand, at_place;
+    wfs_obb_t placed;
+    math3d_invert_pose(&pl->tool_pick, &inv_pick);
+    math3d_compose_pose(&inv_pick, &sc->gear.pose, &in_hand);
+    math3d_compose_pose(&pl->tool_place, &in_hand, &at_place);
+    seg_object_box(&sc->gear, &at_place, &placed);
     for (int k = 0; k < n; k++) {
         wfs_pose_t f[WFS_KIN_NFRAMES];
         kin_compute_frames(g_out[k].q, f);
         int carrying = k >= pl->idx_grasped && k < pl->idx_released;
-        if (collide_check_arm_held(f, carrying ? &held : NULL, others, m, NULL) != 0) {
+        int cnt = m;
+        if (k > pl->idx_home) {
+            others[cnt++] = placed;
+        }
+        if (collide_check_arm_held(f, carrying ? &held : NULL, others, cnt, NULL) != 0) {
             bad++;
         }
     }
@@ -138,7 +154,7 @@ static void test_gear_shelf_to_tote(void) {
     int n = segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl);
     CHECK(n > 1000);
     CHECK_EQ_INT(pl.n_samples, n);
-    CHECK_EQ_INT(limit_violations(n, 1.0), 0);
+    CHECK_EQ_INT(limit_violations(n, 1.0, pl.idx_home), 0);
     CHECK_EQ_INT(collisions(&sc, &pl, n), 0);
     /* starts where the arm is and ends at rest */
     for (int j = 0; j < WFS_ARM_NJOINTS; j++) {
@@ -180,11 +196,16 @@ static void test_gear_shelf_to_tote(void) {
     math3d_compose_pose(&t, &in_hand, &gear_now);
     CHECK(math3d_dist_v3(gear_now.p, sc.rq.dest.p) <= WFS_IK_POS_TOL_M + WFS_IK_ROT_TOL_RAD * 0.2);
     CHECK_NEAR(gear_now.p[2], 0.05, 0.002);
-    /* the rise afterwards ends WFS_RETREAT_M above the release */
-    kin_compute_tool(g_out[n - 1].q, &t);
+    /* the rise afterwards ends WFS_RETREAT_M above the release (the retreat waypoint, where the
+     * way home starts) and the move then ends at PARK */
+    kin_compute_tool(g_out[pl.idx_home].q, &t);
     CHECK_NEAR(t.p[2] - pl.tool_place.p[2], WFS_RETREAT_M, WFS_IK_POS_TOL_M);
     CHECK_NEAR(t.p[0], pl.tool_place.p[0], WFS_IK_POS_TOL_M);
     CHECK_NEAR(t.p[1], pl.tool_place.p[1], WFS_IK_POS_TOL_M);
+    for (int j = 0; j < WFS_ARM_NJOINTS; j++) {
+        CHECK_NEAR(g_out[n - 1].q[j], park_q[j], 1e-9);
+        CHECK_NEAR(g_out[n - 1].qd[j], 0.0, 0.0);
+    }
     printf("gear move: %d samples (%.2f s), %d waypoints, carry %d, grasp %d\n", n,
            (n - 1) * 1e-3, pl.n_wp, pl.n_transit_wp, pl.grasp_index);
 }
@@ -247,7 +268,7 @@ static void test_column_forces_the_rrt(void) {
     CHECK(nc > 0);
     CHECK(pc.n_transit_wp > pp.n_transit_wp);
     CHECK_EQ_INT(collisions(&col, &pc, nc), 0);
-    CHECK_EQ_INT(limit_violations(nc, 1.0), 0);
+    CHECK_EQ_INT(limit_violations(nc, 1.0, pc.idx_home), 0);
     printf("column move: %d samples (%.2f s), carry %d waypoints (%d without the column)\n",
            nc, (nc - 1) * 1e-3, pc.n_transit_wp, pp.n_transit_wp);
 }
@@ -257,9 +278,20 @@ static void test_fragile_speed(void) {
     scene_t sc;
     build_scene(&sc, 0);
     sc.rq.speed_frac = WFS_FRAGILE_SPEED_FRAC;
-    int n = segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, NULL);
+    wfs_move_plan_t pl;
+    int n = segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl);
     CHECK(n > 0);
-    CHECK_EQ_INT(limit_violations(n, WFS_FRAGILE_SPEED_FRAC), 0);
+    CHECK_EQ_INT(limit_violations(n, WFS_FRAGILE_SPEED_FRAC, pl.idx_home), 0);
+    /* the way home is not slowed: somewhere after the retreat a joint goes faster than the
+     * fragile limit allows */
+    int fast = 0;
+    for (int k = pl.idx_home; k < n; k++) {
+        for (int j = 0; j < WFS_ARM_NJOINTS; j++) {
+            fast |= fabs(g_out[k].qd[j]) >
+                    WFS_FRAGILE_SPEED_FRAC * WFS_TRAJ_SPEED_FRAC * WFS_ARM_QD_MAX[j] + SLACK;
+        }
+    }
+    CHECK(fast);
     printf("fragile move: %d samples of %d allowed\n", n, WFS_TRAJ_MAX_SAMPLES);
 }
 
@@ -285,7 +317,7 @@ static void test_neighbour_rules_out_the_best_grasp(void) {
     int n = segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl);
     CHECK(n > 0);
     CHECK(pl.grasp_index > 0);
-    CHECK_EQ_INT(limit_violations(n, 1.0), 0);
+    CHECK_EQ_INT(limit_violations(n, 1.0, pl.idx_home), 0);
     CHECK_EQ_INT(collisions(&sc, &pl, n), 0);
     printf("neighbours: grasp %d of the ranking used\n", pl.grasp_index);
 }

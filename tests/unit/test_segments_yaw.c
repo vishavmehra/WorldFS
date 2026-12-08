@@ -16,6 +16,7 @@
 
 #include "ut.h"
 #include "../../qnx/plan/segments.h"
+#include "../../qnx/plan/seg_world.h"
 #include "../../qnx/plan/ik.h"
 #include "math3d.h"
 
@@ -113,11 +114,22 @@ static int collisions(const scene_t *sc, const wfs_move_plan_t *pl, int n) {
     }
     wfs_capsule_t held;
     CHECK_EQ_INT(collide_make_held_capsule(&sc->obj, &pl->tool_pick, &held), 0);
+    /* where the object ends up, and its box: an obstacle once the arm has retreated from it */
+    wfs_pose_t inv_pick, in_hand, at_place;
+    wfs_obb_t placed;
+    math3d_invert_pose(&pl->tool_pick, &inv_pick);
+    math3d_compose_pose(&inv_pick, &sc->obj.pose, &in_hand);
+    math3d_compose_pose(&pl->tool_place, &in_hand, &at_place);
+    seg_object_box(&sc->obj, &at_place, &placed);
     for (int k = 0; k < n; k += 5) {
         wfs_pose_t f[WFS_KIN_NFRAMES];
         kin_compute_frames(g_out[k].q, f);
         int carrying = k >= pl->idx_grasped && k < pl->idx_released;
-        bad += collide_check_arm_held(f, carrying ? &held : NULL, others, m, NULL) != 0;
+        int cnt = m;
+        if (k > pl->idx_home) {
+            others[cnt++] = placed;
+        }
+        bad += collide_check_arm_held(f, carrying ? &held : NULL, others, cnt, NULL) != 0;
     }
     return bad;
 }
@@ -346,11 +358,21 @@ static void test_another_ik_seed_clears_the_arm(void) {
         }
         wfs_capsule_t held;
         CHECK_EQ_INT(collide_make_held_capsule(&sc.obj, &pl.tool_pick, &held), 0);
+        wfs_pose_t inv_pick, in_hand, at_place;
+        wfs_obb_t placed;
+        math3d_invert_pose(&pl.tool_pick, &inv_pick);
+        math3d_compose_pose(&inv_pick, &sc.obj.pose, &in_hand);
+        math3d_compose_pose(&pl.tool_place, &in_hand, &at_place);
+        seg_object_box(&sc.obj, &at_place, &placed);
         for (int k = 0; k < n; k += 5) {
             wfs_pose_t f[WFS_KIN_NFRAMES];
             kin_compute_frames(g_out[k].q, f);
             int carrying = k >= pl.idx_grasped && k < pl.idx_released;
-            bad += collide_check_arm_held(f, carrying ? &held : NULL, others, m, NULL) != 0;
+            int cnt = m;
+            if (k > pl.idx_home) {
+                others[cnt++] = placed;
+            }
+            bad += collide_check_arm_held(f, carrying ? &held : NULL, others, cnt, NULL) != 0;
             bad += collide_check_self(f, NULL) != 0;
         }
         CHECK_EQ_INT(bad, 0);
@@ -361,7 +383,7 @@ static void test_another_ik_seed_clears_the_arm(void) {
 
 typedef struct { double t; int reads; } jump_clock_t;
 
-static double jump_ms(void *ctx) {              /* every read is a second later: each RRT times out */
+static double jump_ms(void *ctx) {       /* every read is a second later: each RRT times out */
     jump_clock_t *c = ctx;
     c->reads++;
     c->t += 1000.0;

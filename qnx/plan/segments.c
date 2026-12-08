@@ -7,6 +7,7 @@
 #include "kin.h"
 #include "math3d.h"
 #include "path.h"
+#include "seg_wp.h"
 #include "seg_world.h"
 
 static uint32_t mix32(uint32_t h) {
@@ -29,6 +30,9 @@ static void pose_up(const wfs_pose_t *t, double dz, wfs_pose_t *o) {
     o->p[2] += dz;
 }
 
+/* The rest pose every move ends at (segments.h). */
+static const double PARK_Q[WFS_ARM_NJOINTS] = WFS_SEG_PARK_Q;
+
 /* Internal: the IK solver itself failed, after its own restarts. Another seed will not help. */
 #define SEG_UNREACHABLE  (-100)
 
@@ -45,78 +49,6 @@ static int ik_stage(const wfs_pose_t *target, const double seed[WFS_ARM_NJOINTS]
         }
     }
     return 0;
-}
-
-/* Appends waypoint q with gripper opening grip_m; returns the new count. */
-static int wp_add(wfs_traj_wp_t *wp, int n, const double q[WFS_ARM_NJOINTS], double grip_m) {
-    for (int j = 0; j < WFS_ARM_NJOINTS; j++) {
-        wp[n].q[j] = q[j];
-    }
-    wp[n].grip_m = grip_m;
-    return n + 1;
-}
-
-/* RRT from a to b in world w; on success appends the path (without its first vertex, which is
- * a) to the waypoints and returns the new count, else a WFS_SEG_ERR_*. *runs counts the RRTs of
- * the request; with WFS_SEG_RRT_RUNS done there is no time for another (NO_PATH). */
-static int wp_add_rrt(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, const seg_world_t *w,
-                      const double a[WFS_ARM_NJOINTS], const double b[WFS_ARM_NJOINTS],
-                      double grip_m, int n_wp, int *runs) {
-    if ((*runs)++ >= WFS_SEG_RRT_RUNS) {
-        return WFS_SEG_ERR_NO_PATH;
-    }
-    wfs_rrt_ctx_t rc = {
-        .is_free = seg_is_free, .free_ctx = (void *)w,
-        .now_ms = rq->now_ms, .clock_ctx = rq->clock_ctx,
-        .seed = segments_seed(rq->req_id, rq->obj->id, rq->dest_id),
-        .pool_start = s->pool_a, .pool_goal = s->pool_b,
-    };
-    int n = rrt_plan(&rc, a, b, s->path, WFS_RRT_MAX_PATH);
-    if (n < 2) {
-        if (n == WFS_RRT_ERR_ENDPOINT) {
-            return WFS_SEG_ERR_BLOCKED;
-        }
-        return n == WFS_RRT_ERR_ARGS ? WFS_SEG_ERR_ARGS : WFS_SEG_ERR_NO_PATH;
-    }
-    for (int i = 1; i < n; i++) {
-        n_wp = wp_add(s->wp, n_wp, s->path[i], grip_m);
-    }
-    return n_wp;
-}
-
-/* Ticks from waypoint 0 to waypoint k, of the segment lengths traj_build_blended left. */
-static int ticks_to(const int *ticks, int k) {
-    int total = 0;
-    for (int i = 0; i < k; i++) {
-        total += ticks[i];
-    }
-    return total;
-}
-
-/* Marks waypoints from..to-1 as blended: the inside vertices of an RRT path. */
-static void via_mark(wfs_seg_scratch_t *s, int from, int to) {
-    for (int i = from; i < to; i++) {
-        s->via[i] = 1;
-    }
-}
-
-/* What traj_build_blended asks about a curve: the first RRT path is checked in the arm-only
- * world, the carry in the one with the object in the hand. Both have every obstacle. */
-typedef struct {
-    seg_world_t free_w, carry_w;
-    int         free_end;                  /* segments below this belong to the first path    */
-    int         carry_from, carry_to;      /* segments carry_from..carry_to-1: the carry path  */
-} seg_blend_ctx_t;
-
-static int seg_curve_free(int seg, const double q[WFS_ARM_NJOINTS], void *ctx) {
-    const seg_blend_ctx_t *c = ctx;
-    if (seg < c->free_end) {
-        return seg_is_free(q, (void *)&c->free_w);
-    }
-    if (seg >= c->carry_from && seg < c->carry_to) {
-        return seg_is_free(q, (void *)&c->carry_w);
-    }
-    return 0;                                   /* only the RRT paths are ever blended */
 }
 
 /* A rotationally symmetric object (cylinder, sphere) looks the same turned about its own
@@ -202,15 +134,14 @@ static int place_solve(const wfs_move_req_t *rq, double spin_rad,
     return 0;
 }
 
-/* The steps of an attempt, in the order they are tried. A failure at a later one means the
- * attempt got further, which decides the error reported when every attempt fails. */
-enum { RK_PICK_IK, RK_DESCENT, RK_RISE, RK_PLACE_IK, RK_LOWER, RK_RETREAT, RK_START_RRT,
-       RK_CARRY_RRT };
+/* The steps of an attempt (WFS_SEG_STEP_*, segments.h) are in the order they are tried. A failure
+ * at a later one means the attempt got further, which decides the error reported when every
+ * attempt fails. */
 
 /* The stage number of each step in the order of the stages of segments.h: 0 an IK, 1 the RRT to
- * the approach, 2 descent, 3 rise, 4 carry, 5 lowering, 6 retreat. It is what the dry-run
- * diagnostics report (tests/dry), so it does not follow the order of the steps. */
-static const int STAGE_OF_RANK[] = {0, 2, 3, 0, 5, 6, 1, 4};
+ * the approach, 2 descent, 3 rise, 4 carry, 5 lowering, 6 retreat, 7 the way to PARK. It is what
+ * the dry-run diagnostics report (tests/dry), so it does not follow the order of the steps. */
+static const int STAGE_OF_RANK[] = {0, 2, 3, 0, 5, 6, 1, 4, 7};
 
 typedef struct {
     int n_wp, n_transit, i_close, i_open;
@@ -218,9 +149,11 @@ typedef struct {
     wfs_pose_t tool_place;
     wfs_capsule_t held;       /* the object in the hand, for the carry */
     double close_m;           /* the gripper's commanded opening while it holds the object */
-    int rank;                 /* the furthest step a failure reached (RK_*), for the error    */
-    int stage;                /* the same as a stage number (STAGE_OF_RANK)                   */
+    int rank;                 /* the furthest step a failure reached (WFS_SEG_STEP_*) */
+    int stage;                /* the same as a stage number (STAGE_OF_RANK)           */
     int rrt_runs;             /* RRTs run so far in this request (WFS_SEG_RRT_RUNS)           */
+    int home_from, home_to;   /* the way home, as segment indices (seg_blend_ctx_t)           */
+    wfs_obb_t placed;         /* the object where it was put down, an obstacle for the way home */
     int place_index;          /* which place yaw worked */
     double place_yaw_rad;
 } seg_attempt_t;
@@ -256,19 +189,19 @@ static int try_place(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, seg_stages_
 
     for (int a = 0; a < WFS_SEG_IK_SEEDS && !stop; a++) {
         double seed[WFS_ARM_NJOINTS];
-        int r = RK_PLACE_IK, ea;
+        int r = WFS_SEG_STEP_PLACE_IK, ea;
         alt_seed(rq, a, st->q_lift, seed);
         if ((ea = place_solve(rq, yaw, seed, st)) == 0) {
             ea = WFS_SEG_ERR_BLOCKED;
-            r = RK_LOWER;
+            r = WFS_SEG_STEP_LOWER;
             world_set(&w, rq, s, -1, &at->held);
             if (seg_is_free(st->q_papp, &w)) {   /* the carry's goal; the straight stage skips it */
                 world_set(&w, rq, s, rq->place_support, &at->held);  /* lowering onto the place */
                 if (path_check_segment(st->q_papp, st->q_pl, seg_is_free, &w)) {
-                    r = RK_RETREAT;
+                    r = WFS_SEG_STEP_RETREAT;
                     world_set(&w, rq, s, rq->place_support, NULL);   /* retreat: object is down */
                     if (path_check_segment(st->q_pl, st->q_ret, seg_is_free, &w)) {
-                        best = RK_RETREAT + 1;           /* a seed that works */
+                        best = WFS_SEG_STEP_RETREAT + 1;           /* a seed that works */
                         break;
                     }
                 }
@@ -283,17 +216,17 @@ static int try_place(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, seg_stages_
             *rank = r;
         }
     }
-    if (best <= RK_RETREAT) {
+    if (best <= WFS_SEG_STEP_RETREAT) {
         return e;
     }
     if (*n_pick < 0) {
-        *rank = RK_START_RRT;
+        *rank = WFS_SEG_STEP_START_RRT;
         if ((e = pick_waypoints(rq, s, st, at)) < 0) {
             return e;
         }
         *n_pick = e;
     }
-    *rank = RK_CARRY_RRT;
+    *rank = WFS_SEG_STEP_CARRY_RRT;
     world_set(&w, rq, s, -1, &at->held);                 /* carry: everything is an obstacle */
     n = *n_pick;
     if ((n = wp_add_rrt(rq, s, &w, st->q_lift, st->q_papp, at->close_m, n,
@@ -308,6 +241,20 @@ static int try_place(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, seg_stages_
     at->i_open = n;
     n = wp_add(s->wp, n, st->q_pl, WFS_ARM_GRIP_MAX_M);  /* the gripper opens */
     n = wp_add(s->wp, n, st->q_ret, WFS_ARM_GRIP_MAX_M);
+    *rank = WFS_SEG_STEP_HOME_RRT;                       /* home: the object is down, in the way */
+    wfs_pose_t in_tool, at_place;
+    math3d_invert_pose(&st->inv_in, &in_tool);
+    math3d_compose_pose(&st->place, &in_tool, &at_place);
+    seg_object_box(rq->obj, &at_place, &at->placed);
+    world_home(&w, rq, s, &at->placed);
+    int from = n;
+    if ((n = wp_add_rrt(rq, s, &w, st->q_ret, PARK_Q, WFS_ARM_GRIP_MAX_M, n,
+                         &at->rrt_runs)) < 0) {
+        return n;
+    }
+    via_mark(s, from, n - 1);
+    at->home_from = from - 1;
+    at->home_to = n - 1;
     at->n_wp = n;
     at->tool_place = st->place;
     at->place_index = k;
@@ -326,16 +273,16 @@ static int pick_stages(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, const wfs
     at->rank = -1;
     for (int a = 0; a < WFS_SEG_IK_SEEDS && !stop; a++) {
         double seed[WFS_ARM_NJOINTS];
-        int r = RK_PICK_IK, e;
+        int r = WFS_SEG_STEP_PICK_IK, e;
         alt_seed(rq, a, rq->q_start, seed);
         if ((e = pick_solve(rq, g, seed, st)) == 0) {
             e = WFS_SEG_ERR_BLOCKED;
-            r = RK_DESCENT;
+            r = WFS_SEG_STEP_DESCENT;
             world_set(&w, rq, s, -1, NULL);
             if (seg_is_free(st->q_app, &w)) {     /* the straight stage does not test its start */
                 world_set(&w, rq, s, rq->pick_support, NULL);    /* descent: support aside */
                 if (path_check_segment(st->q_app, st->q_gr, seg_is_free, &w)) {
-                    r = RK_RISE;
+                    r = WFS_SEG_STEP_RISE;
                     world_set(&w, rq, s, rq->pick_support, &at->held);  /* object comes along */
                     if (path_check_segment(st->q_gr, st->q_lift, seg_is_free, &w)) {
                         return 0;
@@ -392,11 +339,39 @@ static int attempt_grasp(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, const w
             at->stage = STAGE_OF_RANK[rank];
             worst = e;
         }
-        if (rank == RK_START_RRT) {
+        if (rank == WFS_SEG_STEP_START_RRT) {
             break;                       /* the same RRT again would fail the same way */
         }
     }
     return worst;
+}
+
+/* Samples the waypoints. The move up to the retreat runs at the referee's speed, the way home
+ * (retreat to PARK) at normal speed: what the speed was cut for is down by then. The retreat is
+ * a rest point, so the two builds join without a step. Returns the samples or a negative. */
+static int build_traj(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, const seg_attempt_t *at,
+                      wfs_traj_sample_t *out, int capacity) {
+    seg_blend_ctx_t bc = {.free_end = at->free_end, .carry_from = at->carry_from,
+                          .carry_to = at->carry_to, .home_from = at->home_from,
+                          .home_to = at->home_to};
+    world_set(&bc.free_w, rq, s, -1, NULL);              /* s->obs: every obstacle */
+    bc.carry_w = bc.free_w;
+    bc.carry_w.held = &at->held;
+    world_home(&bc.home_w, rq, s, &at->placed);
+    wfs_traj_blend_t bl = {.via = s->via, .is_free = seg_curve_free, .free_ctx = &bc,
+                           .vel = s->vel, .ticks = s->ticks};
+    int n_ret = at->home_from + 1;                       /* waypoints up to the retreat */
+    int n1 = traj_build_blended(s->wp, n_ret, rq->speed_frac, &bl, out, capacity);
+    if (n1 < 0) {
+        return n1;
+    }
+    bc.base = at->home_from;
+    wfs_traj_blend_t home = {.via = s->via + at->home_from, .is_free = seg_curve_free,
+                             .free_ctx = &bc, .vel = s->vel + at->home_from,
+                             .ticks = s->ticks + at->home_from};
+    int n2 = traj_build_blended(s->wp + at->home_from, at->n_wp - at->home_from, 1.0, &home,
+                                out + n1 - 1, capacity - (n1 - 1));
+    return n2 < 0 ? n2 : n1 + n2 - 1;
 }
 
 static int request_ok(const wfs_move_req_t *rq, const wfs_seg_scratch_t *s,
@@ -413,8 +388,14 @@ static int request_ok(const wfs_move_req_t *rq, const wfs_seg_scratch_t *s,
 int segments_plan_move(const wfs_move_req_t *rq, wfs_seg_scratch_t *s,
                        wfs_traj_sample_t *out, int capacity, wfs_move_plan_t *plan) {
     wfs_grasp_t g[WFS_GRASP_CANDIDATES];
+    if (plan) {
+        plan->fail_step = -1;
+    }
     if (!request_ok(rq, s, out) || capacity < 1) {
         return WFS_SEG_ERR_ARGS;
+    }
+    if (rq->place_top_unknown) {
+        return WFS_SEG_ERR_SUPPORT;
     }
     wfs_pose_t tool0;
     kin_compute_tool(rq->q_start, &tool0);
@@ -439,14 +420,7 @@ int segments_plan_move(const wfs_move_req_t *rq, wfs_seg_scratch_t *s,
             }
             continue;
         }
-        seg_blend_ctx_t bc = {.free_end = at.free_end, .carry_from = at.carry_from,
-                              .carry_to = at.carry_to};
-        world_set(&bc.free_w, rq, s, -1, NULL);          /* s->obs: every obstacle */
-        bc.carry_w = bc.free_w;
-        bc.carry_w.held = &at.held;
-        wfs_traj_blend_t bl = {.via = s->via, .is_free = seg_curve_free, .free_ctx = &bc,
-                               .vel = s->vel, .ticks = s->ticks};
-        int n = traj_build_blended(s->wp, at.n_wp, rq->speed_frac, &bl, out, capacity);
+        int n = build_traj(rq, s, &at, out, capacity);
         if (n < 0) {
             return WFS_SEG_ERR_TRAJ;
         }
@@ -463,8 +437,15 @@ int segments_plan_move(const wfs_move_req_t *rq, wfs_seg_scratch_t *s,
             plan->idx_released = ticks_to(s->ticks, at.i_open);
             plan->tool_pick = g[i].tool;
             plan->tool_place = at.tool_place;
+            plan->idx_home = ticks_to(s->ticks, at.home_from);
         }
         return n;
+    }
+    if (plan) {
+        plan->fail_step = worst_rank;
+    }
+    if (grasp_height_unknown(rq->obj) && worst_rank <= WFS_SEG_STEP_RISE) {
+        return WFS_SEG_ERR_GRASP;   /* the one pinch height there is cannot be used: no grasp */
     }
     return worst;
 }

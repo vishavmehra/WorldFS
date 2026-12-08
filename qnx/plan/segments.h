@@ -11,14 +11,18 @@
  *                       WFS_TRANSIT_CLEAR_M above the placement
  *   place_app -> place  straight descent; the gripper opens there (a dwell, no motion)
  *   place -> retreat    straight rise of WFS_RETREAT_M, gripper open
+ *   retreat -> PARK     RRT around everything, the object just placed included; arm only
  * The straight stages end where the gripper is deliberately next to a surface (pick_support,
  * place_support). On them the arm's links still keep clear of that surface; the hand, fingers
  * and the object in the hand are let past it, and the fingertips must stay at least
  * WFS_GRASP_FINGER_CLEAR_M above its top at every sample. Everything else is checked as ever.
  * The object itself is not an obstacle: the caller leaves it out of obstacles[].
  * The result is sampled at 1 kHz by traj_build_blended: the straight stages and the gripper
- * dwells are rest to rest, but the vertices inside the two RRT paths are passed at speed where the
- * path is straight enough and the curve between them is free (traj.h).
+ * dwells are rest to rest, but the vertices inside the three RRT paths are passed at speed where
+ * the path is straight enough and the curve between them is free (traj.h).
+ * Every move ends at PARK, where the arm rests between moves and the camera sees the whole
+ * bench. The way home runs at normal speed whatever the object: what the referee slowed the
+ * arm for (a fragile or heavy object) is down by then.
  *
  * The grasps are tried jointly with the place yaws: for each grasp, best first, the pick half
  * is checked once, then the place yaws in turn (for a cylinder or sphere WFS_SEG_PLACE_YAWS of
@@ -63,6 +67,29 @@
  * request the straight stages let through but the RRT cannot solve. CONFIG-REQUEST. */
 #define WFS_SEG_RRT_RUNS       6      /* CONFIG-REQUEST: move to config.h */
 
+/* The arm's rest pose between moves: every move ends here, and the arm is expected to start
+ * from it. Joint angles, rad. CONFIG-REQUEST to lane L1: config.h as WFS_ARM_PARK_Q.
+ * Where it comes from: lane L12 (tests/unit/chain_common.h, CH_PARK) solved the IK for the tool
+ * at (0, -0.30, 0.30) pointing down, { -0.563, -1.224, -0.851, -2.753, -0.788, 1.650, -0.067 },
+ * and checked with the real capsules that none of the 15 objects of the demo scene is hidden from
+ * the camera there (at the old HOME_Q, 12 of 15 were). Those numbers do not pass this planner's
+ * own self-collision rule: link 1 and link 5 are 0.0016 m apart, the margin is 0.015
+ * (WFS_COLLISION_MARGIN_M), so no plan could start or end there. Hill-climbing from them, with
+ * every joint kept within 0.1 rad, the tool within 2 cm of that point and 3 degrees of straight
+ * down, gives the pose below: the same arm shape, with 0.019 m between those two links. Its
+ * camera visibility has NOT been checked: lane L12 has the tool for that. The tool is at
+ * (0.000, -0.309, 0.318), 1.7 degrees off vertical. tests/unit/test_segments_park.c holds the
+ * facts (joint range, self and scene clearance, where the tool is). */
+#define WFS_SEG_PARK_Q { -0.566, -1.124, -0.823, -2.673, -0.688, 1.646, 0.028 }
+
+/* Every obstacle is checked this much bigger than it is. The collision checks run at joint-space
+ * samples WFS_PATH_CHECK_RAD apart, and a trajectory is sampled at 1 kHz, so between two checked
+ * samples the arm can come a hair inside WFS_COLLISION_MARGIN_M (the bench audits planned moves
+ * every 20 ms: 0.1 mm inside with 1 mm of slack, 0.8 mm on a long fragile carry with 2 mm, none
+ * with 3 mm in the first 40 requests). This keeps that dip inside the margin: it adds to the
+ * margin for the obstacles, it takes none away. CONFIG-REQUEST. */
+#define WFS_SEG_CHECK_SLACK_M  0.003  /* CONFIG-REQUEST: move to config.h */
+
 /* Result codes (all negative). */
 #define WFS_SEG_ERR_ARGS     (-1)   /* a null pointer, a bad count, a bad speed fraction     */
 #define WFS_SEG_ERR_GRASP    (-2)   /* the object has no grasp the gripper can make          */
@@ -70,13 +97,25 @@
 #define WFS_SEG_ERR_BLOCKED  (-4)   /* a stage pose or a straight stage is in collision      */
 #define WFS_SEG_ERR_NO_PATH  (-5)   /* the RRT found no way within its budget                */
 #define WFS_SEG_ERR_TRAJ     (-6)   /* the motion does not fit the sample buffer             */
+#define WFS_SEG_ERR_SUPPORT  (-7)   /* the destination stands on an object of unknown height  */
+
+/* The steps of an attempt at a move, in the order they are tried. When a move fails, the plan's
+ * fail_step is the furthest step any grasp reached: the one that failed. The pick half comes
+ * first (its IK, the descent to the grasp, the rise), then the place half (its IK, the lowering
+ * to the place, the retreat), and last the three RRTs (to the approach, the carry, the way
+ * home), which run only for what the straight stages let through. */
+enum {
+    WFS_SEG_STEP_PICK_IK, WFS_SEG_STEP_DESCENT, WFS_SEG_STEP_RISE, WFS_SEG_STEP_PLACE_IK,
+    WFS_SEG_STEP_LOWER, WFS_SEG_STEP_RETREAT, WFS_SEG_STEP_START_RRT, WFS_SEG_STEP_CARRY_RRT,
+    WFS_SEG_STEP_HOME_RRT, WFS_SEG_N_STEPS
+};
 
 typedef struct {
     wfs_rrt_node_t pool_a[WFS_RRT_MAX_NODES];
     wfs_rrt_node_t pool_b[WFS_RRT_MAX_NODES];
     double         path[WFS_RRT_MAX_PATH][WFS_ARM_NJOINTS];
     wfs_traj_wp_t  wp[WFS_SEG_MAX_WP];
-    wfs_obb_t      obs[WFS_SEG_MAX_OBSTACLES];
+    wfs_obb_t      obs[WFS_SEG_MAX_OBSTACLES + 1];   /* +1: the placed object, on the way home */
     unsigned char  via[WFS_SEG_MAX_WP];                   /* blended waypoints (traj.h)  */
     double         vel[WFS_SEG_MAX_WP][WFS_ARM_NJOINTS];  /* their velocities            */
     int            ticks[WFS_SEG_MAX_WP];                 /* length of each segment      */
@@ -96,6 +135,11 @@ typedef struct {
     double              speed_frac;   /* the referee's factor, in (0, 1]                     */
     wfs_now_ms_fn_t     now_ms;       /* clock for the RRT budget                            */
     void               *clock_ctx;
+    /* appended after the first release of this struct, so the older fields keep their place */
+    int                 place_top_unknown;  /* 1: the destination is on top of an object whose
+                                             * height is unknown (height_unknown): its top is not
+                                             * a surface to place on, so the move is refused
+                                             * with WFS_SEG_ERR_SUPPORT                         */
 } wfs_move_req_t;
 
 typedef struct {
@@ -113,6 +157,9 @@ typedef struct {
                                * hand between the pick and the place (0 for a box)            */
     double     grip_hold_m;   /* the opening the fingers settle at on the object (its width)  */
     double     grip_close_m;  /* the opening commanded while holding: hold - the squeeze      */
+    int        fail_step;     /* a failed move: the WFS_SEG_STEP_* it got furthest to; else -1 */
+    int        idx_home;      /* sample at which the way home starts (the retreat); from there
+                               * the motion is at normal speed whatever speed_frac was       */
 } wfs_move_plan_t;
 
 /* A seed for the RRT from the request: the same request gives the same path, another request

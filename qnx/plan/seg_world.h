@@ -39,7 +39,11 @@ static inline void world_set(seg_world_t *w, const wfs_move_req_t *rq, wfs_seg_s
     int n = 0;
     for (int i = 0; i < rq->n_obstacles; i++) {
         if (i != support) {
-            s->obs[n++] = rq->obstacles[i];
+            s->obs[n] = rq->obstacles[i];
+            for (int k = 0; k < 3; k++) {
+                s->obs[n].half[k] += WFS_SEG_CHECK_SLACK_M;
+            }
+            n++;
         }
     }
     w->obs = s->obs;
@@ -47,6 +51,58 @@ static inline void world_set(seg_world_t *w, const wfs_move_req_t *rq, wfs_seg_s
     w->held = held;
     w->support = support >= 0 ? &rq->obstacles[support] : NULL;
     w->floor_z = support >= 0 ? collide_box_top_z(w->support) + WFS_GRASP_FINGER_CLEAR_M : 0.0;
+}
+
+/* The box a placed object stands for in the world of the way home: its bounding box at pose p,
+ * as the referee passes the other objects (a cylinder's is the box around it, a sphere's the cube
+ * around it). Not smaller than the object under any yaw it was turned to. */
+static inline void seg_object_box(const wfs_object_t *o, const wfs_pose_t *p, wfs_obb_t *b) {
+    b->pose = *p;
+    for (int i = 0; i < 3; i++) {
+        b->half[i] = o->shape == SHAPE_BOX ? 0.5 * o->size[i] : o->size[i < 2 ? 0 : 2];
+    }
+    if (o->shape == SHAPE_CYLINDER) {
+        b->half[2] = 0.5 * o->size[2];
+    }
+}
+
+/* Every obstacle, and the box of the object just put down (it is in the way once released; it
+ * is not in the request's obstacles). The scratch has the room (WFS_SEG_MAX_OBSTACLES + 1). */
+static inline void world_home(seg_world_t *w, const wfs_move_req_t *rq, wfs_seg_scratch_t *s,
+                              const wfs_obb_t *placed) {
+    world_set(w, rq, s, -1, NULL);
+    s->obs[w->n] = *placed;
+    for (int k = 0; k < 3; k++) {
+        s->obs[w->n].half[k] += WFS_SEG_CHECK_SLACK_M;
+    }
+    w->n++;
+}
+
+/* What traj_build_blended asks about a curve: the first RRT path is checked in the arm-only
+ * world, the carry in the one with the object in the hand, the way home in the one with the
+ * object put down. All have every obstacle. The builder is called twice (the move up to the
+ * retreat, the way home), each numbering its segments from 0: base is the first one's index. */
+typedef struct {
+    seg_world_t free_w, carry_w, home_w;
+    int         free_end;                  /* segments below this belong to the first path    */
+    int         carry_from, carry_to;      /* segments carry_from..carry_to-1: the carry path  */
+    int         home_from, home_to;        /* likewise the way home                            */
+    int         base;
+} seg_blend_ctx_t;
+
+static inline int seg_curve_free(int seg, const double q[WFS_ARM_NJOINTS], void *ctx) {
+    const seg_blend_ctx_t *c = ctx;
+    seg += c->base;
+    if (seg < c->free_end) {
+        return seg_is_free(q, (void *)&c->free_w);
+    }
+    if (seg >= c->carry_from && seg < c->carry_to) {
+        return seg_is_free(q, (void *)&c->carry_w);
+    }
+    if (seg >= c->home_from && seg < c->home_to) {
+        return seg_is_free(q, (void *)&c->home_w);
+    }
+    return 0;                                   /* only the RRT paths are ever blended */
 }
 
 #endif /* WFS_SEG_WORLD_H */
