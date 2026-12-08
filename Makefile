@@ -114,7 +114,7 @@ models:
 # Scene set for the vision tests (testing.md 6). Needs the host Python.
 scenes:
 	@if [ ! -f tests/gen_scenes.py ]; then echo "scenes: NOT RUN: tests/gen_scenes.py missing"; exit 1; fi
-	"$(PYTHON)" tests/gen_scenes.py
+	"$(PYTHON)" tests/gen_scenes.py --seed 20261208
 
 .PHONY: all image demo test versions host-test test-host py-test clean
 .PHONY: models scenes
