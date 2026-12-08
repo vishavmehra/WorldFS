@@ -119,9 +119,8 @@ def test_regeneration_matches_the_committed_prefix(tmp_path):
     # .gitattributes has no eol rule for *.json, so a Windows checkout may hold CRLF; compare
     # with line ends normalised. The two-run test above stays strictly byte for byte.
     for p in sorted(tmp_path.iterdir()):
-        assert p.read_bytes() == (SCENES / p.name).read_bytes().replace(b"
-", b"
-"), p.name
+        committed = (SCENES / p.name).read_bytes().replace(b"\r\n", b"\n")
+        assert p.read_bytes() == committed, p.name
 
 
 def test_different_seed_gives_a_different_set(tmp_path):
