@@ -122,6 +122,7 @@ export function createMirror(o = {}) {
   const st = { lastKey: null, lastStateAt: -Infinity, seq: 0, queue: [], event: undefined, audit: undefined,
                pendingFrame: null, frameDueAt: 0, frameHash: null, frameAtMs: null, failures: 0,
                backoffUntil: 0, got401: false, stopped: null, bridgeUp: null, tooBig: false, said: new Set() };
+  const done = (msg) => { if (!dryRun) log(msg); };                  // a dry run already said "would ..."
   const once = (key, msg) => { if (!st.said.has(key)) { st.said.add(key); log(msg); } };
 
   function stop(reason) {
@@ -158,7 +159,7 @@ export function createMirror(o = {}) {
   function outcome(res, what) {
     if (res.ok) { st.failures = 0; st.got401 = false; return 'ok'; }
     const s = res.status, why = res.error && res.fromToken ? res.error : errorSummary(res);
-    if (res.fromToken && (res.fatal || [400, 401, 403].includes(s))) { stop(`${what}: ${why}. The service account key was rejected`); return 'stop'; }
+    if (res.fromToken && (res.fatal || [400, 401, 403].includes(s))) { stop(`${what}: ${why}${res.fatal ? '' : '. The service account key was rejected'}`); return 'stop'; }
     if (s === 401 && !st.got401) { st.got401 = true; tokens?.invalidate(); log(`${what}: HTTP 401, fetching a fresh token and trying again`); return 'retry'; }
     if (s === 401) { stop(`${what}: ${why}. The access token was rejected twice`); return 'stop'; }
     if (s === 403) { stop(`${what}: ${why}. The service account is not allowed to do this, or a rule denies it`); return 'stop'; }
@@ -200,7 +201,7 @@ export function createMirror(o = {}) {
     const res = await send(`upload frame to gs://${TARGETS.bucket}/${FRAME_OBJECT}`, f.buf.length,
       { method: 'POST', url: uploadUrl(FRAME_OBJECT), body: f.buf, contentType: 'image/jpeg' });
     const r = outcome(res, 'frame upload');
-    if (r === 'ok') { st.pendingFrame = null; st.frameHash = f.hash; st.frameAtMs = t; log(`frame uploaded (${f.buf.length} B)`); }
+    if (r === 'ok') { st.pendingFrame = null; st.frameHash = f.hash; st.frameAtMs = t; done(`frame uploaded (${f.buf.length} B)`); }
     return r;
   }
 
@@ -216,14 +217,14 @@ export function createMirror(o = {}) {
     const res = await send(`commit ${batch.length} event doc(s) under ${WORLD}/events`, size,
       { method: 'POST', url: commitUrl(), json: { writes } });
     const r = outcome(res, 'event write');
-    if (r === 'ok') { st.queue.splice(0, batch.length); log(`${batch.length} event(s) written`); }
+    if (r === 'ok') { st.queue.splice(0, batch.length); done(`${batch.length} event(s) written`); }
     return r;
   }
 
   async function writeState(doc, key, t, size) {
     const res = await send(`PATCH ${STATE_DOC}`, size, { method: 'PATCH', url: docUrl(STATE_DOC), json: { fields: encodeFields(doc) } });
     const r = outcome(res, 'state write');
-    if (r === 'ok') { st.lastKey = key; st.lastStateAt = t; log(`state written (${size} B)`); }
+    if (r === 'ok') { st.lastKey = key; st.lastStateAt = t; done(`state written (${size} B)`); }
     return r;
   }
 

@@ -76,3 +76,22 @@ test('cloud.js: SDK pinned to one version, only the worldfs database and bucket,
   assert.ok(!/\b(setDoc|addDoc|updateDoc|deleteDoc|writeBatch|uploadBytes|runTransaction)\b/.test(js), 'the page only reads');
   assert.ok(!/innerHTML|insertAdjacentHTML|document\.write|eval\(/.test(js), 'cloud strings go in with textContent');
 });
+
+test('serve_local sends the firebase.json headers and stays inside the build folder', async () => {
+  const { makeServer } = await import('../../host/cloud/serve_local.mjs');
+  const b = build(); b.run();
+  const srv = makeServer({ dir: b.outDir }).listen(0, '127.0.0.1');
+  await new Promise((r) => srv.once('listening', r));
+  try {
+    const base = `http://127.0.0.1:${srv.address().port}`;
+    const home = await fetch(`${base}/`);
+    assert.equal(home.status, 200);
+    assert.match(home.headers.get('content-security-policy'), /^default-src 'none'; script-src 'self' https:\/\/www\.gstatic\.com/);
+    assert.equal(home.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(await home.text(), /cloud\.js/);
+    assert.equal((await fetch(`${base}/app.js`)).headers.get('content-type'), 'text/javascript; charset=utf-8');
+    assert.equal((await fetch(`${base}/%2e%2e/%2e%2e/package.json`)).status, 404);
+    assert.equal((await fetch(`${base}/..%2f..%2fREADME.md`)).status, 404);
+    assert.equal((await fetch(`${base}/`, { method: 'POST' })).status, 404);
+  } finally { srv.close(); }
+});
