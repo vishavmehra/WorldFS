@@ -278,11 +278,10 @@ static int chk_payload(judge_t *j, referee_verdict_t *v) {
 }
 
 static int chk_grasp(judge_t *j, referee_verdict_t *v) {
-    if (j->obj->container) {
-        return 0;       /* a tote is carried by its rim; wall thickness is not in the scene */
-    }
-    /* Narrowest way across: the smaller footprint width or the height, whichever is less.
-     * Objects thinner than WFS_ARM_GRIP_MIN_M are not judged: perception drops them first. */
+    /* Narrowest way across: the smaller footprint width or the height, whichever is less. A
+     * container is no different: the planner's top-down grasp closes across the object, and
+     * nothing in the docs grasps a container by its rim. Objects thinner than
+     * WFS_ARM_GRIP_MIN_M are not judged: perception drops them first. */
     double width = fmin(2.0 * fmin(j->foot.hx, j->foot.hy), j->foot.height);
     if (width <= WFS_ARM_GRIP_MAX_M + EPS) {
         return 0;

@@ -237,16 +237,16 @@ static void test_speed(void) {
     CHECK_NEAR(g_v.speed_frac, 0.25, 0.0);
 }
 
-static wfs_object_t *add_crate(void) {              /* 20 x 15 x 8 cm container on the shelf */
-    wfs_object_t *c = add_box(EXTRA, SHELF, "crate", 0.20, 0.15, 0.08, 0.30, 0.20, 0.44, 0.3);
+static wfs_object_t *add_crate(void) {              /* 20 x 15 x 7 cm container on the shelf */
+    wfs_object_t *c = add_box(EXTRA, SHELF, "crate", 0.20, 0.15, 0.07, 0.30, 0.20, 0.435, 0.3);
     c->container = 1;
     return c;
 }
 
 static void test_container(void) {
-    /* The crate's floor is at 0.40; a 3 cm bolt on it tops out at 0.43, under the rim (0.48)
-     * less the 5 mm rim allowance. It rides along at WFS_LOADED_SPEED_FRAC (0.5). A crate is
-     * carried by its rim, so its 15 cm width is not tested against the 8 cm gripper. */
+    /* The crate's floor is at 0.40; a 3 cm bolt on it tops out at 0.43, under the rim (0.47)
+     * less the 5 mm rim allowance. It rides along at WFS_LOADED_SPEED_FRAC (0.5). The crate
+     * is gripped like any object: its narrowest way across is its 7 cm height, under 8 cm. */
     world();
     add_crate();
     add_box(BOLT, EXTRA, "bolt", 0.04, 0.04, 0.03, 0.30, 0.20, 0.415, 0.2);
@@ -254,7 +254,7 @@ static void test_container(void) {
     APPROVED();
     CHECK_NEAR(g_v.speed_frac, WFS_LOADED_SPEED_FRAC, 0.0);
     CHECK_NEAR(g_v.speed_frac, 0.5, 0.0);
-    AT(0.40, 0.0, 0.34);               /* centre 40 mm above the bench */
+    AT(0.40, 0.0, 0.335);              /* centre 35 mm above the bench */
     g_sc.objects[1].fragile = 1;       /* a fragile crate: the slower of 0.25 and 0.5 */
     CHECK_EQ_INT(go(EXTRA, BENCH), 0);
     CHECK_NEAR(g_v.speed_frac, 0.25, 0.0);
@@ -273,6 +273,35 @@ static void test_container(void) {
 }
 
 /* ---- Limits: the value exactly at the limit is allowed ----------------------------------- */
+
+static void test_container_is_gripped_like_anything(void) {
+    /* The planner's top-down grasp closes across the object, containers included. A crate
+     * 20 x 15 x 12 cm is 120 mm at its narrowest (the 150 mm width and the 120 mm height, the
+     * smaller): refused. 7 cm tall it is 70 mm across: allowed. A small tray is allowed. */
+    world();
+    add_crate()->size[2] = 0.12;
+    go(EXTRA, BENCH);
+    CHECK_EQ_INT(g_v.err, ERANGE);
+    CHECK_EQ_INT(g_v.check_id, WFS_CHECK_GRASPABLE);
+    CHECK_STR_EQ(g_v.why, "crate is 120 mm across at its narrowest. The gripper opens to 80 mm.\n");
+    world();                           /* 20 cm wide, 30 cm deep, 7 cm tall: 70 mm */
+    add_crate()->size[1] = 0.30;
+    CHECK_EQ_INT(go(EXTRA, BENCH), 0);
+    world();                           /* a squat 12 x 11 x 20 cm box: 110 mm */
+    wfs_object_t *c = add_crate();
+    c->size[0] = 0.12;
+    c->size[1] = 0.11;
+    c->size[2] = 0.20;
+    go(EXTRA, BENCH);
+    CHECK_EQ_INT(g_v.err, ERANGE);
+    CHECK_STR_EQ(g_v.why, "crate is 110 mm across at its narrowest. The gripper opens to 80 mm.\n");
+    world();                           /* a small tray, 10 x 7 x 5 cm, goes */
+    c = add_crate();
+    c->size[0] = 0.10;
+    c->size[1] = 0.07;
+    c->size[2] = 0.05;
+    CHECK_EQ_INT(go(EXTRA, BENCH), 0);
+}
 
 static void test_edges(void) {
     /* Gripper opening 80 mm: an 80 mm cube goes, an 81 mm cube does not. */
@@ -325,6 +354,7 @@ int main(void) {
     test_modes_and_flags();
     test_speed();
     test_container();
+    test_container_is_gripped_like_anything();
     test_edges();
     test_verdict_is_clean();
     return UT_DONE();
