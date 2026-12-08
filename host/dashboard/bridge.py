@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""WorldFS dashboard bridge: serves the page and a JSON view of /world. Display only.
+
+    python host/dashboard/bridge.py --world /world [--frames HOST:PORT]
+    python host/dashboard/bridge.py --fake              # scripted demo stream, no QNX needed
+
+Standard library only. Listens on 127.0.0.1 and nowhere else; there is no option to change that.
+It only reads: no route writes to the tree, talks to the arm driver, or sends to the plant.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import dash_fake                                              # noqa: E402
+from dash_parse import PROCS, clean, parse_events, parse_status, parse_timing  # noqa: E402
+from dash_sources import FrameLink, WorldSource               # noqa: E402
+
+HOLD_S = 4.0                    # ui-design 4.4: how long the refusal banner stays up
+DEFAULT_STALE_S = 2.0
+CONFIG_H = os.path.join(HERE, "..", "..", "qnx", "common", "config.h")
+PAGE = {"/": ("index.html", "text/html; charset=utf-8"),
+        "/index.html": ("index.html", "text/html; charset=utf-8"),
+        "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+        "/style.css": ("style.css", "text/css; charset=utf-8")}
+HOSTS = ("127.0.0.1", "localhost", "[::1]")
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+       "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
+def stale_limit_s():
+    """The referee's own limit, so the page and the refusals agree. Falls back to 2.0 s."""
+    try:
+        with open(CONFIG_H, encoding="utf-8") as f:
+            m = re.search(r"#define\s+WFS_STALE_LIMIT_NS\s+(\d+)", f.read())
+        return int(m.group(1)) / 1e9 if m else DEFAULT_STALE_S
+    except OSError:
+        return DEFAULT_STALE_S
+
+
+class RefusalBanner:
+    """Notices a refusal and holds its sentence for HOLD_S seconds.
+
+    A refusal shows as a changed 'last' line with result refused/failed, a changed 'why' file,
+    or a new REFUSED event. The first poll only records the starting point, so a refusal that
+    happened before the bridge started does not flash up. `why` is per caller (FS-83): the
+    bridge only sees its own, so the 'last' line is the fallback text.
+    VERIFY with QNX: whether the bridge's uid is allowed to read the demo user's refusal."""
+
+    def __init__(self, hold_s=HOLD_S):
+        self.hold_s, self.primed = hold_s, False
+        self.prev_last = self.prev_why = None
+        self.seen_events = 0
+        self.text, self.t0, self.kind = None, 0.0, "refused"
+
+    def update(self, status, why, events, now):
+        last = status["last"]["line"] if status["last"] and \
+            status["last"]["result"] in ("refused", "failed") else None
+        why = (why or "").strip() or None
+        refused_ev = sum(1 for e in events if e["kind"] == "refused")
+        if self.primed:
+            if why and why != self.prev_why:
+                self._show(why, now, "refused")
+            elif last and last != self.prev_last:
+                self._show(why or status["last"]["text"], now, status["last"]["result"])
+            elif refused_ev > self.seen_events:
+                self._show(why or events[-1]["line"], now, "refused")
+        self.primed = True
+        self.prev_last, self.prev_why, self.seen_events = last, why, refused_ev
+        if self.text is not None and now - self.t0 < self.hold_s:
+            return {"kind": self.kind, "text": self.text, "age_s": round(now - self.t0, 2),
+                    "hold_s": self.hold_s}
+        self.text = None
+        return None
+
+    def _show(self, text, now, kind):
+        if self.text is None or now - self.t0 >= self.hold_s:
+            self.t0 = now
+        self.text, self.kind = clean(text, 200), kind
+
+
+class Dashboard:
+    """Turns whatever the source returns into the one JSON object the page polls."""
+
+    def __init__(self, world=None, fake=False, frames=None, stale_s=None):
+        self.fake = fake
+        self.source = WorldSource(world) if world else None
+        self.frames = frames
+        self.stale_s = stale_s if stale_s is not None else stale_limit_s()
+        self.banner = RefusalBanner()
+        self.t0 = time.monotonic()
+
+    def _t(self, t):
+        return time.monotonic() - self.t0 if t is None else t
+
+    def state(self, t=None):
+        t = self._t(t)
+        raw = dash_fake.scenario(t) if self.fake else (self.source.read() if self.source else None)
+        out = {"fake": self.fake, "connected": raw is not None, "clock": time.strftime("%H:%M:%S"),
+               "mode": None, "stop": None, "scene_age_s": None, "stale": False,
+               "stale_limit_s": self.stale_s, "scene_objects": None, "arm": None, "loop": None,
+               "queue": None, "tree": [], "last_event": None, "event": None, "banner": None,
+               "processes": [{"name": n, "state": "unknown"} for n in PROCS],
+               "frame": self._frame_info(t, raw is not None)}
+        if raw is None:
+            return out
+        st = parse_status(raw["status"])
+        events = parse_events(raw.get("events") or [])
+        timing = parse_timing(raw.get("timing"))
+        loop = st["loop"] or {}
+        if timing:
+            worst = timing.get("max_us", timing.get("late_max_us", loop.get("worst_us")))
+            loop = {"hz": loop.get("hz"), "worst_us": worst,
+                    "overruns": timing.get("overruns", loop.get("overruns"))}
+        age = st["scene_age_s"]
+        out.update(
+            clock=raw.get("clock", out["clock"]), mode=st["mode"], stop=st["stop"],
+            scene_age_s=age, stale=age is not None and age > self.stale_s,
+            scene_objects=st["scene_objects"], arm=st["arm"], loop=loop or None,
+            queue=st["queue"], tree=raw["tree"] or [],
+            last_event=st["last"]["line"] if st["last"] else None,
+            event=events[-1]["line"] if events else None,
+            processes=[{"name": n, "state": st["procs"].get(n, "unknown")} for n in PROCS])
+        # The script knows when its refusal happens; a real tree has to be watched for one.
+        out["banner"] = raw.get("banner") if self.fake else self.banner.update(
+            st, raw.get("why"), events, time.monotonic())
+        return out
+
+    def _frame_info(self, t, connected):
+        if self.fake:
+            return {"available": connected, "age_s": 0.0 if connected else None}
+        jpeg, age = self.frames.latest() if self.frames else (None, None)
+        return {"available": jpeg is not None, "age_s": None if age is None else round(age, 2)}
+
+    def frame(self, t=None):
+        if self.fake:
+            return dash_fake.frame_bytes(self._t(t))
+        return self.frames.latest()[0] if self.frames else None
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "wfs-dashboard"
+    sys_version = ""
+    timeout = 10
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def _send(self, code, body, ctype, head=False):
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", CSP)
+        self.end_headers()
+        if not head:
+            self.wfile.write(body)
+
+    def _route(self, head):
+        host = self.headers.get("Host", "")
+        if host.rpartition(":")[0] not in HOSTS and host not in HOSTS:   # DNS-rebinding guard
+            return self._send(403, "forbidden\n", "text/plain; charset=utf-8", head)
+        url = urlsplit(self.path)
+        dash = self.server.dashboard
+        try:
+            t = float(parse_qs(url.query)["t"][0]) if dash.fake else None
+        except (KeyError, ValueError):
+            t = None
+        if url.path in PAGE:
+            name, ctype = PAGE[url.path]
+            try:
+                with open(os.path.join(HERE, name), "rb") as f:
+                    return self._send(200, f.read(), ctype, head)
+            except OSError:
+                return self._send(404, "missing\n", "text/plain; charset=utf-8", head)
+        if url.path == "/favicon.ico":                  # no icon, and no 404 in the console
+            return self._send(204, b"", "image/x-icon", head)
+        if url.path == "/api/state":
+            return self._send(200, json.dumps(dash.state(t), separators=(",", ":")),
+                              "application/json", head)
+        if url.path == "/api/frame.jpg":
+            jpeg = dash.frame(t)
+            if jpeg is None:
+                return self._send(404, "no frame\n", "text/plain; charset=utf-8", head)
+            return self._send(200, jpeg, "image/jpeg", head)
+        self._send(404, "not found\n", "text/plain; charset=utf-8", head)
+
+    def do_GET(self):
+        self._route(False)
+
+    def do_HEAD(self):
+        self._route(True)
+
+    def _no(self):
+        self._send(405, "read only\n", "text/plain; charset=utf-8")
+
+    do_POST = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _no
+
+
+def make_server(world=None, fake=False, frames=None, port=0, stale_s=None):
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv.daemon_threads = True
+    srv.dashboard = Dashboard(world, fake, frames, stale_s)
+    return srv
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="WorldFS dashboard bridge (read-only, loopback only)")
+    src = ap.add_mutually_exclusive_group()
+    src.add_argument("--world", metavar="DIR", help="the /world tree (reads DIR/.wfs/*)")
+    src.add_argument("--fake", action="store_true", help="scripted demo stream, labelled FAKE DATA")
+    ap.add_argument("--frames", metavar="HOST:PORT", help="plant frame link, for the camera image")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--stale-s", type=float, help="scene age shown as stale (default: config.h)")
+    a = ap.parse_args(argv)
+    link = None
+    if a.frames:
+        host, _, port = a.frames.rpartition(":")
+        link = FrameLink(host or "127.0.0.1", int(port))
+        link.start()
+    if not (a.world or a.fake):
+        print("no --world and no --fake: the page will say 'no connection'", file=sys.stderr)
+    srv = make_server(a.world, a.fake, link, a.port, a.stale_s)
+    print("dashboard on http://127.0.0.1:%d/%s"
+          % (srv.server_port, "  (FAKE DATA)" if a.fake else ""))
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

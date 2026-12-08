@@ -1,0 +1,109 @@
+"""Scripted demo stream for `bridge.py --fake`. Every number here is invented.
+
+scenario(t) returns what WorldSource.read() would return at second t of a looping 40 s
+script, as the same text the real tree serves, so the real parsers run on it. The loop
+visits every state the page designs for (ui-design 3.5) so the page can be checked without
+QNX, a plant or a camera. The page labels all of it FAKE DATA.
+"""
+import os
+
+PERIOD = 40.0
+FRAME_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake")
+N_FRAMES = 14
+HOLD_S = 4.0
+BASE = 10 * 3600 + 40 * 60          # clock starts at 10:40:00
+
+EVENTS = (                          # (second, text after the time stamp)
+    (1.0, "appear bench/apple"),
+    (4.0, "state shelf/gear moving"),
+    (12.0, "moved shelf/gear -> orders/1042"),
+    (20.0, "stop set by lead"),
+    (24.0, "clear by lead"),
+    (32.0, "proc wfs-eyes restarted"),
+)
+
+
+def clock(sec):
+    s = int(BASE + sec) % 86400
+    return "%02d:%02d:%02d" % (s // 3600, s // 60 % 60, s % 60)
+
+
+def frame_index(t):
+    t %= PERIOD
+    if t < 4.0 or t >= 36.0:
+        return 0
+    if t < 12.0:
+        return 1 + int((t - 4.0) / 8.0 * 10.999)
+    return N_FRAMES - 1
+
+
+def _tree(t):
+    gear_in_tote = 12.0 <= t < 36.0
+    rows = [("bench", "place", None), ("bench/apple", "object", "180 g"),
+            ("bench/motor", "object", "3.1 kg"), ("inbox", "place", None),
+            ("orders", "place", None), ("orders/1042", "place", None)]
+    gear = ("orders/1042/gear", "object", "310 g") if gear_in_tote else None
+    if gear:
+        rows.append(gear)
+    rows += [("shelf", "place", None), ("shelf/bearing", "object", "142 g")]
+    if not gear_in_tote:
+        rows.append(("shelf/gear", "object", "310 g"))
+    rows += [("shelf/solvent", "object", "480 g"), ("shelf/vial", "object", "18 g"),
+             ("unsorted", "place", None)]
+    out = []
+    for path, kind, mass in rows:
+        name = path.rsplit("/", 1)[-1]
+        state = "visible" if kind == "object" else None
+        if name == "gear" and 4.0 <= t < 12.0:
+            state = "moving"
+        out.append({"path": path, "name": name, "depth": path.count("/"), "kind": kind,
+                    "mass": mass, "state": state})
+    return out
+
+
+def _last(t):
+    if 15.0 <= t < 36.0:
+        return "%s refused   mv bench/motor -> shelf/top   EFBIG" % clock(15.0)
+    if 12.0 <= t < 15.0:
+        return "%s ok   mv shelf/gear -> orders/1042   8.2 s   by vishav" % clock(12.0)
+    return "10:39:02 ok   mv bench/apple -> inbox   5.4 s   by lead"
+
+
+def scenario(t):
+    """Raw source data at second t, or None while the script plays 'disconnected'."""
+    t %= PERIOD
+    if 36.0 <= t < 38.0:
+        return None
+    stopped = 20.0 <= t < 24.0
+    stale = 25.0 <= t < 29.0
+    moving = 4.0 <= t < 12.0
+    eyes = "dead" if 30.0 <= t < 32.0 else "restarting" if 32.0 <= t < 34.0 else "healthy"
+    tree = _tree(t)
+    n_obj = sum(1 for r in tree if r["kind"] == "object")
+    arm = ("moving shelf/gear -> orders/1042" if moving else
+           "holding position" if stopped else "idle at home")
+    status = (
+        "WorldFS 0.1.0   mode: act   stop: %s\n"
+        "arm     %-27s loop 1000 Hz  worst late 41 us  overruns 0\n"
+        "scene   %d objects, %s s old       camera %d fps\n"
+        "queue   0 waiting\n"
+        "last    %s\n"
+        "tree=healthy referee=healthy plan=healthy ctrl=healthy armdrv=healthy\n"
+        "safety=healthy scene=healthy eyes=%s ask=absent\n"
+    ) % ("STOPPED" if stopped else "clear", arm, n_obj, "2.4" if stale else "0.07",
+         0 if stale else 15, _last(t), eyes)
+    shown = [e for e in EVENTS if e[0] <= t][-6:]
+    why = ("motor is about 3.1 kg (estimated, treated as 4.7 kg). The arm's limit is 3.0 kg.\n"
+           if t >= 15.0 else "")
+    raw = {"status": status, "timing": "period_us 1000\nsamples 600000\nmedian_us 18\n"
+           "p99_us 44\nmax_us 41\noverruns 0\n", "why": why, "tree": tree,
+           "events": ["%s %s" % (clock(s), txt) for s, txt in shown], "clock": clock(t)}
+    if 15.0 <= t < 15.0 + HOLD_S:            # the real source finds this by watching for a change
+        raw["banner"] = {"kind": "refused", "text": why.strip(), "age_s": t - 15.0,
+                         "hold_s": HOLD_S}
+    return raw
+
+
+def frame_bytes(t):
+    with open(os.path.join(FRAME_DIR, "frame_%02d.jpg" % frame_index(t)), "rb") as f:
+        return f.read()

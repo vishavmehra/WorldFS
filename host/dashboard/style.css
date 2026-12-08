@@ -1,0 +1,104 @@
+/* WorldFS dashboard. Tokens and sizes from ui-design.md section 4. One monospace family, no
+   web fonts: the page must work with no network. Colour never carries a meaning alone; every
+   light, state and banner also has a word. */
+:root {
+  --bg: #0E1116; --panel: #161B22; --line: #2A313C; --text: #E6EDF3; --muted: #8B949E;
+  --accent: #4CC2FF; --ok: #3FB950; --warn: #D29922; --stop: #F85149;
+  --font: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --gap: 8px; --pad: 16px; --radius: 6px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font: 16px/1.4 var(--font); min-height: 100vh; display: grid;
+       grid-template-rows: auto 1fr auto; gap: var(--gap); padding: var(--gap); }
+h1, h2, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+h2 { font-size: 13px; font-weight: normal; color: var(--muted); margin-bottom: var(--gap); }
+
+header { position: relative; display: flex; flex-wrap: wrap; align-items: baseline;
+         gap: var(--gap) calc(var(--gap) * 3); padding: var(--gap) var(--pad);
+         background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+h1 { font-size: 22px; font-weight: bold; }
+#status { display: flex; flex-wrap: wrap; gap: var(--gap) calc(var(--gap) * 3); font-size: 22px;
+          flex: 1; }
+#clock { margin-left: auto; font-size: 22px; color: var(--muted); }
+#conn, #scene.stale { color: var(--warn); }
+#stop.stopped { color: var(--stop); font-weight: bold; }
+#fake { font-weight: bold; color: var(--stop); border: 2px solid var(--stop);
+        border-radius: var(--radius); padding: 0 var(--gap); }
+
+#banner { position: absolute; left: 0; right: 0; top: 100%; z-index: 2; margin-top: var(--gap);
+          padding: var(--gap) var(--pad); background: var(--panel); color: var(--text);
+          border: 1px solid var(--stop); border-radius: var(--radius); visibility: hidden;
+          opacity: 0; transform: translateY(-100%);
+          transition: opacity 300ms, visibility 0s 300ms; }
+#banner.show { visibility: visible; opacity: 1; transform: none;
+               transition: transform 150ms, opacity 150ms, visibility 0s; }
+#banner-kind { color: var(--stop); }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: var(--gap); min-height: 0; }
+#view, #treepanel, #procs { background: var(--panel); border: 1px solid var(--line);
+                            border-radius: var(--radius); padding: var(--pad); }
+#view { display: flex; flex-direction: column; gap: var(--gap); min-height: 0;
+        align-items: center; justify-content: center; }
+#cam { display: block; width: 100%; min-height: 0; flex: 1; object-fit: contain; }
+#cam[hidden], #nocam[hidden] { display: none; }
+#nocam, #arm { color: var(--muted); font-size: 13px; }
+#arm { align-self: flex-start; }
+aside { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
+#treepanel { flex: 1; min-height: 160px; overflow: auto; }
+
+#tree ul { margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--line); }
+#tree li { position: relative; }
+#tree ul > li::before { content: ""; position: absolute; left: -12px; top: 12px; width: 8px;
+                        border-top: 1px solid var(--line); }
+.row { display: flex; gap: var(--gap); }
+.row .mass { margin-left: auto; color: var(--muted); }
+.row .state { color: var(--muted); font-size: 13px; align-self: center; }
+li.place > .row .name { font-weight: bold; }
+li.moving > .row .name, li.moving > .row .state { color: var(--accent); }
+li.moving > .row .state { font-weight: bold; }
+li.enter { animation: fade-in 150ms; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+#lights { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--pad) var(--gap); }
+#lights li { display: grid; grid-template-columns: 12px 1fr; align-items: center;
+             column-gap: var(--gap); }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); }
+.word { grid-column: 2; color: var(--muted); font-size: 13px; }
+li[data-state="healthy"] .dot { background: var(--ok); border-color: var(--ok); }
+li[data-state="healthy"] .word { color: var(--ok); }
+li[data-state="restarting"] .dot, li[data-state="starting"] .dot, li[data-state="degraded"] .dot {
+  background: var(--warn); border-color: var(--warn); }
+li[data-state="restarting"] .word, li[data-state="starting"] .word,
+li[data-state="degraded"] .word { color: var(--warn); }
+li[data-state="dead"] .dot { background: var(--stop); border-color: var(--stop);
+                             border-radius: 2px; }
+li[data-state="dead"] .word { color: var(--stop); font-weight: bold; }
+#loop { margin-top: var(--gap); color: var(--muted); font-size: 13px; }
+
+footer { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+         padding: var(--gap) var(--pad); min-height: 40px; }
+#fakenote { color: var(--stop); font-size: 13px; }
+#fakenote[hidden], #fake[hidden], #conn[hidden] { display: none; }
+
+/* States (ui-design 3.5). Stale and stopped change the picture and the tree, not just a word. */
+body.stopped #view { border: 2px solid var(--stop); }
+body.stale #cam { opacity: 0.45; }
+body.stale #tree { opacity: 0.55; }
+body.down #cam, body.down #nocam, body.down #arm { visibility: hidden; }
+body.down #tree, body.down #loop { visibility: hidden; }
+
+@media (min-width: 901px) {
+  body { height: 100vh; }
+  main { overflow: hidden; }
+}
+@media (max-width: 900px) {
+  body { min-height: 0; }
+  main { grid-template-columns: minmax(0, 1fr); }
+  #cam { flex: none; height: auto; }
+  h1, #status, #clock { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
