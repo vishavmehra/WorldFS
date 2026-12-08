@@ -24,12 +24,19 @@ typedef struct {
 
 void watchdog_init(watchdog_t *w);
 
-/* A heartbeat pulse arrived. It is fresh only when its tick moved FORWARD from the last fresh
- * one, wrap-safe: (int32_t)(tick - last_tick) > 0, so UINT32_MAX -> 0 is forward. A repeat, a
- * backwards jump and a stuck controller alternating A,B,A,B are ignored: they cannot keep the
- * monitor quiet. The first heartbeat after init arms the watchdog whatever its tick is.
- * Limit: a jump of 2^31 or more counts as backwards, and a restarted controller whose counter
- * starts again at 0 is ignored until its ticks pass the old last_tick (it stays stopped). */
+/* A heartbeat pulse arrived. While the watchdog is live it is fresh only when its tick moved
+ * FORWARD from the last fresh one, wrap-safe: (int32_t)(tick - last_tick) > 0, so UINT32_MAX ->
+ * 0 is forward. A repeat, a backwards jump and a stuck controller alternating A,B,A,B are
+ * ignored: they cannot keep the monitor quiet. The first heartbeat after init arms the
+ * watchdog whatever its tick is.
+ *
+ * Once the watchdog has EXPIRED, the next heartbeat starts a new run with any tick (a restarted
+ * wfs-ctrl counts from 0 again; it self-heals within one expiry window and can then be
+ * re-armed). That beat is a lapse: the watchdog was expired at that instant. A stuck controller
+ * therefore gets one beat accepted per N periods, and the watchdog reads expired only AT that
+ * instant, so a poll between beats never sees it. The caller must record the lapse and stop on
+ * it: safety_heartbeat / safety_poll do (core.c).
+ * Limit: a jump of 2^31 or more counts as backwards while the watchdog is live. */
 void watchdog_heartbeat(watchdog_t *w, uint32_t tick, uint64_t now_ns);
 
 /* Whole heartbeat periods that have passed since the last fresh one; saturates at UINT32_MAX.

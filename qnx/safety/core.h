@@ -29,6 +29,7 @@ typedef struct {
     int          have_state;    /* that check had a state record */
     int          driver_fault;  /* that record carried WFS_ARM_F_FAULT */
     uint32_t     polls;         /* wraps; a reader only checks that it changes */
+    int          lapse;         /* a heartbeat landed on an expired watchdog; the next poll stops */
 } safety_core_t;
 
 typedef struct {
@@ -44,7 +45,10 @@ typedef struct {
 /* Latched, reason ESTOP_STARTUP, no heartbeat expected yet. The caller brakes the driver once. */
 void safety_init(safety_core_t *c);
 
-/* A WFS_PULSE_HEARTBEAT arrived. */
+/* A WFS_PULSE_HEARTBEAT arrived. One that finds the watchdog already expired is accepted (a
+ * restarted wfs-ctrl starts a new run) but is remembered as a lapse: the next safety_poll sets
+ * the latch for it, and safety_rearm refuses until that poll has run. Without this a stuck
+ * controller beating exactly at the expiry instant would never be seen expired by a poll. */
 void safety_heartbeat(safety_core_t *c, uint32_t tick, uint64_t now_ns);
 
 /* One monitor tick. st is the latest state record, or NULL when the read failed. Checks, in
@@ -58,8 +62,9 @@ int safety_user_stop(safety_core_t *c, uint64_t now_ns);
 /* Someone wrote 0. st is the state record read now, or NULL when the read failed; it is checked
  * afresh here, exactly as safety_poll checks it (and c->last_mon is updated from it). Returns 0
  * on success or when nothing was latched, EPERM when the caller is not an operator, EBUSY when a
- * check fails: no state, driver fault, a limit, or a silent wfs-ctrl. EPERM comes first. *enable
- * is 1 only when the latch went from set to clear (the caller then enables the driver). */
+ * check fails: no state, driver fault, a limit, a silent wfs-ctrl or a lapse the next poll has
+ * not stopped on yet. EPERM comes first. *enable is 1 only when the latch went from set to
+ * clear (the caller then enables the driver). */
 int safety_rearm(safety_core_t *c, const wfs_arm_state_t *st, uint32_t uid, uint32_t gid,
                  const uint32_t *groups, uint32_t ngroups, uint64_t now_ns, int *enable);
 

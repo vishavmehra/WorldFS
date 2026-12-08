@@ -16,8 +16,11 @@ void watchdog_init(watchdog_t *w) {
 
 void watchdog_heartbeat(watchdog_t *w, uint32_t tick, uint64_t now_ns) {
     /* Fresh only when the tick moved forward. The signed difference makes a counter wrap count
-     * as forward; a repeat, a replayed old value and an A,B,A,B stutter do not feed it. */
-    if (w->armed && (int32_t)(tick - w->last_tick) <= 0) {
+     * as forward; a repeat, a replayed old value and an A,B,A,B stutter do not feed it.
+     * Once the watchdog has expired the next heartbeat starts a new run with any tick: a
+     * restarted wfs-ctrl counts from 0 again, and must not wait for its counter to pass the
+     * old one. That beat is a lapse; safety_heartbeat records it (core.c). */
+    if (w->armed && !watchdog_expired(w, now_ns) && (int32_t)(tick - w->last_tick) <= 0) {
         return;
     }
     w->armed = 1;

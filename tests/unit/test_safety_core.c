@@ -253,29 +253,139 @@ static void test_heartbeat_stop_and_precedence(void) {
     CHECK_EQ_INT(c.estop.latched, 0);
 }
 
-/* Change 1 of the line review, through the core: a controller stuck alternating tick values
- * A,B,A,B does not keep the monitor quiet; the heartbeat stop comes N periods after the last
- * forward step. */
+/* A controller stuck alternating tick values A,B,A,B does not keep the monitor quiet. It feeds
+ * the watchdog once (the forward step), then the first beat on the expired watchdog lands exactly
+ * at fed + N periods: accepted as a new run, and recorded as a lapse. Polls just before and just
+ * after that beat see a live watchdog, yet the poll after it stops the arm. */
 static void test_stuck_controller_stops_the_arm(void) {
     safety_core_t c;
-    int enable;
+    int enable, stopped = 0;
     uint64_t fed;
 
     healthy(&c, T0);                                            /* heartbeat 1 at T0 */
     CHECK_EQ_INT(rearm_op(&c, T0, &enable), 0);
     safety_heartbeat(&c, 2, T0 + P / 2);                        /* the last forward step */
     fed = T0 + P / 2;
-    for (uint64_t k = 2; k < 4 * N; k++) {                      /* then 1,2,1,2,... again */
-        safety_heartbeat(&c, (uint32_t)(1 + (k & 1)), T0 + k * (P / 2));
-        if (T0 + k * (P / 2) < fed + N * P) {
-            CHECK_EQ_INT(poll(&c, S_GOOD, T0 + k * (P / 2)), 0);
+    for (uint64_t k = 2; !stopped && k < 4 * N + 4; k++) {      /* then 1,2,1,2,... again */
+        uint64_t t = T0 + k * (P / 2);
+
+        CHECK_EQ_INT(poll(&c, S_GOOD, t - 1), 0);               /* just before the beat: live */
+        safety_heartbeat(&c, (uint32_t)(1 + (k & 1)), t);
+        stopped = poll(&c, S_GOOD, t + 1);
+        CHECK_EQ_INT(stopped, t >= fed + N * P);                /* the first stop: fed + N * P */
+        CHECK_EQ_INT(c.estop.latched, stopped);
+    }
+    CHECK_EQ_INT(stopped, 1);
+    CHECK_EQ_INT(c.estop.reason, ESTOP_HEARTBEAT);
+}
+
+/* The lapse is what the poll stops on: a stutter beating exactly on the boundary, polled just
+ * after every beat and never on the boundary. After every operator re-arm the arm is stopped
+ * again within one more window, whatever the beat period. */
+static void test_stutter_latches_every_window(void) {
+    for (int half = 0; half < 2; half++) {
+        uint64_t step = half ? P / 2 : P;
+        safety_core_t c;
+        int enable, latches = 0;
+        uint64_t since = T0, last_latch = 0;
+
+        healthy(&c, T0);                                        /* tick 1 */
+        CHECK_EQ_INT(rearm_op(&c, T0, &enable), 0);
+        for (uint64_t k = 1; k <= 60 * N; k++) {
+            uint64_t t = T0 + k * step;
+
+            safety_heartbeat(&c, (k & 1) ? 2 : 1, t);           /* 2,1,2,1,...: one step forward */
+            if (poll(&c, S_GOOD, t + 1)) {
+                CHECK_EQ_INT(c.estop.reason, ESTOP_HEARTBEAT);
+                if (latches > 0) {
+                    CHECK(t - last_latch >= N * P);
+                    CHECK(t - last_latch <= (N + 1) * P);
+                }
+                last_latch = t;
+                latches++;
+                CHECK_EQ_INT(rearm_op(&c, t + 1, &enable), 0);  /* the beat is accepted: re-arm ok */
+                CHECK_EQ_INT(enable, 1);
+                since = t + 1;
+            }
+            CHECK(t + 1 - since <= (N + 2) * P);                /* never enabled past a window */
         }
+        CHECK(latches >= 20);
+    }
+}
+
+/* A restart after expiry (a). wfs-ctrl ran an hour at 1 kHz (counter 3,600,000), dies, and comes
+ * back counting from 0. The silence latched the arm; the restart does not clear it; its first
+ * beat is a lapse the next poll sees; then the operator re-arms and the run goes on. */
+static void test_restart_after_expiry(void) {
+    safety_core_t c;
+    int enable;
+    uint64_t t;
+
+    safety_init(&c);
+    safety_heartbeat(&c, 3600000u, T0);
+    poll(&c, S_GOOD, T0);
+    CHECK_EQ_INT(rearm_op(&c, T0, &enable), 0);
+    CHECK_EQ_INT(poll(&c, S_GOOD, T0 + N * P - 1), 0);
+    CHECK_EQ_INT(poll(&c, S_GOOD, T0 + N * P), 1);              /* silent: stopped */
+    CHECK_EQ_INT(c.estop.reason, ESTOP_HEARTBEAT);
+    t = T0 + N * P + 3 * P;
+    safety_heartbeat(&c, 0, t);                                 /* the restart: counter 0 */
+    CHECK_EQ_INT(c.wd.last_tick, 0);
+    CHECK_EQ_INT(c.estop.latched, 1);                           /* a beat clears nothing */
+    CHECK_EQ_INT(rearm_op(&c, t, &enable), EBUSY);              /* the lapse is not yet seen */
+    CHECK_EQ_INT(enable, 0);
+    CHECK_EQ_INT(poll(&c, S_GOOD, t + 1), 0);                   /* seen; already latched */
+    CHECK_EQ_INT(c.estop.reason, ESTOP_HEARTBEAT);
+    CHECK_EQ_INT(rearm_op(&c, t + 1, &enable), 0);
+    CHECK_EQ_INT(enable, 1);
+    for (uint32_t tick = 1; tick < 200; tick++) {               /* it keeps the arm alive */
+        t += P;
+        safety_heartbeat(&c, tick, t);
+        CHECK_EQ_INT(poll(&c, S_GOOD, t + 1), 0);
     }
     CHECK_EQ_INT(c.estop.latched, 0);
-    CHECK_EQ_INT(poll(&c, S_GOOD, fed + N * P - 1), 0);
-    CHECK_EQ_INT(poll(&c, S_GOOD, fed + N * P), 1);
+
+    /* No poll saw the silence at all: the lapse alone stops the arm, and a re-arm follows. */
+    safety_init(&c);
+    safety_heartbeat(&c, 3600000u, T0);
+    poll(&c, S_GOOD, T0);
+    CHECK_EQ_INT(rearm_op(&c, T0, &enable), 0);
+    safety_heartbeat(&c, 0, T0 + N * P + 5);
+    CHECK_EQ_INT(poll(&c, S_GOOD, T0 + N * P + 6), 1);
     CHECK_EQ_INT(c.estop.reason, ESTOP_HEARTBEAT);
-    CHECK_EQ_INT(rearm_op(&c, fed + N * P, &enable), EBUSY);    /* and it cannot be re-armed */
+    CHECK_EQ_INT(rearm_op(&c, T0 + N * P + 6, &enable), 0);
+    CHECK_EQ_INT(c.estop.latched, 0);
+}
+
+/* A restart before expiry (b): the low ticks are ignored while the watchdog is live, so the arm
+ * is stopped N periods after the last good beat; the first beat after that starts the new run,
+ * the poll sees the lapse, and one operator re-arm later it is running again. */
+static void test_restart_before_expiry(void) {
+    safety_core_t c;
+    int enable;
+    uint64_t t;
+    uint32_t tick = 0;
+
+    healthy(&c, T0);
+    safety_heartbeat(&c, 3600000u, T0);
+    CHECK_EQ_INT(rearm_op(&c, T0, &enable), 0);
+    for (t = T0 + P / 2; t < T0 + N * P; t += P / 2, tick++) {
+        safety_heartbeat(&c, tick, t);                          /* 0, 1, 2, ...: ignored */
+        CHECK_EQ_INT(c.wd.last_tick, 3600000u);
+        CHECK_EQ_INT(poll(&c, S_GOOD, t + 1), 0);
+    }
+    safety_heartbeat(&c, tick, t);                              /* on the expired watchdog */
+    CHECK_EQ_INT(c.wd.last_tick, tick);
+    CHECK_EQ_INT(poll(&c, S_GOOD, t + 1), 1);
+    CHECK_EQ_INT(c.estop.reason, ESTOP_HEARTBEAT);
+    CHECK_EQ_INT(rearm_op(&c, t + 1, &enable), 0);
+    for (int i = 0; i < 200; i++) {
+        tick++;
+        t += P;
+        safety_heartbeat(&c, tick, t);
+        CHECK_EQ_INT(poll(&c, S_GOOD, t + 1), 0);
+    }
+    CHECK_EQ_INT(c.estop.latched, 0);
 }
 
 /* FS-81: anyone stops, with no credential at all, from any state; one brake per latch. */
@@ -371,7 +481,7 @@ static void test_snapshot(void) {
 static void test_against_a_model(void) {
     safety_core_t c;
     uint64_t s = 2026, t = T0, hb_t = 0;
-    int m_latched = 1, hb_armed = 0, cleared = 0;
+    int m_latched = 1, hb_armed = 0, cleared = 0, m_lapse = 0;
     uint32_t tick = 0;
 
     safety_init(&c);
@@ -386,12 +496,16 @@ static void test_against_a_model(void) {
         case 1: {                                               /* a poll, mostly healthy */
             cls_e k = (r >> 4) % 4 == 0 ? (cls_e)((r >> 8) % S_COUNT) : S_GOOD;
             int late = hb_armed && t > hb_t && (t - hb_t) / P >= N;
-            int stop = k != S_GOOD || late;
+            int stop = k != S_GOOD || late || m_lapse;
             CHECK_EQ_INT(poll(&c, k, t), stop && !m_latched);
             m_latched = m_latched || stop;
+            m_lapse = 0;                                        /* every poll consumes a lapse */
             break;
         }
         case 2:
+            if (hb_armed && t > hb_t && (t - hb_t) / P >= N) {
+                m_lapse = 1;                                    /* a beat on an expired watchdog */
+            }
             safety_heartbeat(&c, ++tick, t);
             hb_armed = 1;
             hb_t = t;
@@ -403,7 +517,7 @@ static void test_against_a_model(void) {
         default: {                                              /* a re-arm, operator or not */
             int op = (r >> 4) & 1, enable = -1;
             cls_e k = (r >> 9) % 3 == 0 ? (cls_e)((r >> 12) % S_COUNT) : S_GOOD;
-            int live = hb_armed && !(t > hb_t && (t - hb_t) / P >= N);
+            int live = hb_armed && !m_lapse && !(t > hb_t && (t - hb_t) / P >= N);
             int err = rearm_with(&c, k, op ? 7 : 1000, op ? OP : 1000, NULL, 0, t, &enable);
             int want = !m_latched ? 0 : (!op ? EPERM : (!(k == S_GOOD && live) ? EBUSY : 0));
             CHECK_EQ_INT(err, want);
@@ -435,6 +549,9 @@ int main(void) {
     test_reasons_and_first_reason();
     test_heartbeat_stop_and_precedence();
     test_stuck_controller_stops_the_arm();
+    test_stutter_latches_every_window();
+    test_restart_after_expiry();
+    test_restart_before_expiry();
     test_user_stop();
     test_rearm_credentials();
     test_cycles_and_wrap();

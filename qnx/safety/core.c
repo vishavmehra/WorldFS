@@ -15,6 +15,9 @@ void safety_init(safety_core_t *c) {
 }
 
 void safety_heartbeat(safety_core_t *c, uint32_t tick, uint64_t now_ns) {
+    if (c->wd.armed && watchdog_expired(&c->wd, now_ns)) {
+        c->lapse = 1;
+    }
     watchdog_heartbeat(&c->wd, tick, now_ns);
 }
 
@@ -41,9 +44,10 @@ static estop_reason_e check_arm(safety_core_t *c, const wfs_arm_state_t *st) {
 int safety_poll(safety_core_t *c, const wfs_arm_state_t *st, uint64_t now_ns) {
     c->polls++;
     estop_reason_e why = check_arm(c, st);
-    if (why == ESTOP_NONE && watchdog_expired(&c->wd, now_ns)) {
+    if (why == ESTOP_NONE && (c->lapse || watchdog_expired(&c->wd, now_ns))) {
         why = ESTOP_HEARTBEAT;
     }
+    c->lapse = 0;                       /* this poll has seen it: a stop, or one already set */
     if (why == ESTOP_NONE) {
         return 0;
     }
@@ -61,7 +65,7 @@ int safety_rearm(safety_core_t *c, const wfs_arm_state_t *st, uint32_t uid, uint
      * about the arm at this moment. A NULL state, a faulted driver and an out-of-limit arm all
      * refuse here, whatever the last poll found. */
     int arm_ok = check_arm(c, st) == ESTOP_NONE;
-    int ok = arm_ok && c->wd.armed && !watchdog_expired(&c->wd, now_ns);
+    int ok = arm_ok && c->wd.armed && !c->lapse && !watchdog_expired(&c->wd, now_ns);
     int err = estop_rearm(&c->estop, estop_may_rearm(uid, gid, groups, ngroups), ok);
     *enable = err == 0 && was_latched && !c->estop.latched;
     return err;
