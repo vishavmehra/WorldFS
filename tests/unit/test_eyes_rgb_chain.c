@@ -1,6 +1,7 @@
-// SOURCES: qnx/eyes/frame_rgb.c qnx/eyes/plane_ray.c qnx/eyes/framerec.c qnx/eyes/coproc_proto.c
-// SOURCES: qnx/eyes/sanitize.c qnx/scene/tracker.c qnx/scene/relations.c
-// SOURCES: qnx/scene/mass.c qnx/scene/names.c qnx/scene/scene_model.c qnx/common/math3d.c
+// SOURCES: qnx/eyes/frame_rgb.c qnx/eyes/plane_ray.c qnx/eyes/framerec.c qnx/eyes/sanitize.c
+// SOURCES: qnx/eyes/coproc_common.c qnx/eyes/coproc_detect.c qnx/scene/tracker.c
+// SOURCES: qnx/scene/relations.c qnx/scene/mass.c qnx/scene/names.c qnx/scene/scene_model.c
+// SOURCES: qnx/common/math3d.c
 /* tests/unit/test_eyes_rgb_chain.c -- the real-camera path, end to end on the host.
  *
  * A desk scene with known objects is seen by a synthetic camera that gives a JPEG and no depth
