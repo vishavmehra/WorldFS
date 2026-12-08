@@ -24,13 +24,13 @@ from prompts import PROMPT_VERSIONS
 ROOT = Path(__file__).resolve().parents[2]
 CACHE_FORMAT = 1
 
-LABEL_RE = re.compile(r"^[a-z]+(-[a-z]+)*$")
+LABEL_RE = re.compile(r"^[a-z]+(-[a-z]+)*\Z")
 _PATH = r"/world(?:/[A-Za-z0-9._-]+)+"
 _CMD_RES = [re.compile(p) for p in (
-    rf"^mv ({_PATH}) ({_PATH})/$",
-    rf"^ls ({_PATH})$",
-    rf"^cat ({_PATH})$",
-    rf"^wfs plan ({_PATH}) ({_PATH})$",
+    rf"^mv ({_PATH}) ({_PATH})/\Z",
+    rf"^ls ({_PATH})\Z",
+    rf"^cat ({_PATH})\Z",
+    rf"^wfs plan ({_PATH}) ({_PATH})\Z",
 )]
 
 

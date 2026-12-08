@@ -5,6 +5,7 @@ The server is started as a subprocess on 127.0.0.1 with an ephemeral port, the w
 import copy
 import hashlib
 import json
+import os
 import re
 import socket
 import subprocess
@@ -306,12 +307,25 @@ def test_two_clients_at_once(port):
 
 # ---- Modes and binding ---------------------------------------------------------------------
 
-@pytest.mark.parametrize("mode", ["local", "hosted"])
-def test_other_modes_are_not_available(mode):
-    r = subprocess.run([sys.executable, str(COPROC / "server.py"), "--mode", mode, "--port", "0"],
+def test_local_mode_is_not_available():
+    r = subprocess.run([sys.executable, str(COPROC / "server.py"), "--mode", "local", "--port", "0"],
                        capture_output=True, text=True, timeout=20)
     assert r.returncode == 2
-    assert r.stdout.strip() == f"NOT AVAILABLE tonight: {mode} needs a model or a key"
+    assert r.stdout.strip() == "NOT AVAILABLE tonight: local needs a model or a key"
+
+
+def test_hosted_mode_without_any_key_is_not_available(monkeypatch, capsys):
+    """In process, so that this machine's keys, its .env file and an installed `ant` cannot
+    change the answer: all three are cleared here."""
+    import shutil
+    import hosted
+    import server
+    for name in [n for n in os.environ if n.startswith(("WFS_VLM_", "WFS_LLM_"))]:
+        monkeypatch.delenv(name)
+    monkeypatch.setattr(hosted, "load_dotenv", lambda *_a, **_k: 0)    # whatever .env there is
+    monkeypatch.setattr(shutil, "which", lambda *_a, **_k: None)       # and no `ant` on the PATH
+    assert server.main(["--mode", "hosted", "--port", "0"]) == 2
+    assert capsys.readouterr().out.strip() == "NOT AVAILABLE tonight: hosted needs a model or a key"
 
 
 def test_refuses_to_bind_beyond_loopback():
@@ -399,6 +413,11 @@ def test_prompt_texts_match_the_document():
     sec = text[text.index("# 1. Runtime prompts"):text.index("## 1.5 Runtime prompt rules")]
     blocks = re.findall(r"```\n(.*?)```", sec, re.S)
     assert blocks == [prompts.RP1_SYSTEM, prompts.RP1_USER, prompts.RP3_SYSTEM,
-                      prompts.RP3_USER, prompts.RP4_TEMPLATE]
+                      prompts.RP3_USER, prompts.RP4_TEMPLATE, prompts.DETECT_SYSTEM,
+                      prompts.DETECT_USER]
+    # PONG reports PROMPT_VERSIONS and the QNX parser pins its three keys; RP-5 has its own version
     assert prompts.PROMPT_VERSIONS == {"rp1": 1, "rp3": 1, "rp4": 1}
+    assert prompts.DETECT_VERSION == 1
     assert copy.deepcopy(prompts.RP3_SYSTEM).format(max_cmds=20)   # the one str.format field
+    assert prompts.DETECT_USER.format(classes="gear, tote") == (
+        "Classes: gear, tote\n\nDetect the objects on the workbench.\n")
