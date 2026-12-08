@@ -3,19 +3,22 @@
 #include <string.h>
 
 #include "frame_rgb.h"
+#include "sanitize.h"
 
 int frame_has_depth(const framerec_t *rec) {
     return rec != NULL && rec->has_depth != 0;
 }
 
-/* The source is a fixed array of WFS_LABEL_MAX + 1 bytes; never read past it, always terminate. */
-static void copy_label(char *dst, size_t cap, const char *src) {
-    size_t i = 0;
-    while (i + 1 < cap && i <= WFS_LABEL_MAX && src[i] != '\0') {
-        dst[i] = src[i];
-        i++;
+/* The label is a model's text. It becomes the class that the tracker, the name table and the
+ * .class property hold, so it goes through sanitize_label: lower case, a-z 0-9 and single hyphens,
+ * "" when nothing usable is left ("../.."). The source is a fixed array of WFS_LABEL_MAX + 1
+ * bytes: never read past it, whether or not it is terminated. */
+static void set_class(char *dst, size_t cap, const char *src) {
+    size_t n = 0;
+    while (n <= WFS_LABEL_MAX && src[n] != '\0') {
+        n++;
     }
-    dst[i] = '\0';
+    sanitize_label(src, n, dst, cap);
 }
 
 static int box_in_image(const wfs_rgb_box_t *b, int w, int h) {
@@ -42,7 +45,7 @@ static void write_det(wfs_detection_t *d, const wfs_rgb_box_t *b, const plane_fo
     d->size[1] = f->width_m;                    /* depth is not seen: a square footprint */
     d->size[2] = FRAME_RGB_HEIGHT_UNKNOWN;
     d->shape = SHAPE_BOX;
-    copy_label(d->label, sizeof d->label, b->label);
+    set_class(d->label, sizeof d->label, b->label);
     d->confidence = (float)fmin(b->conf, 1.0);
 }
 

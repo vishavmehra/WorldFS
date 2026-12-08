@@ -1,4 +1,5 @@
-// SOURCES: qnx/eyes/frame_rgb.c qnx/eyes/plane_ray.c qnx/eyes/framerec.c qnx/common/math3d.c
+// SOURCES: qnx/eyes/frame_rgb.c qnx/eyes/plane_ray.c qnx/eyes/framerec.c qnx/eyes/sanitize.c
+// SOURCES: qnx/common/math3d.c
 /* tests/unit/test_frame_rgb.c -- boxes to desk detections: where the objects land.
  *
  * Synthetic desk scenes. Known desk points and known boxes of known size are pushed through a
@@ -27,24 +28,6 @@
 #define PX_H      90
 
 static const double SIN_MIN = 0.04997917;   /* sin(0.05 rad), WFS_PLANE_MIN_RAY_ANGLE_RAD */
-
-/* The ray through pixel (u, v), in centre coordinates, against the plane z = z0, from the
- * rotation matrix alone. 0 if it never arrives (camera not above, or the ray does not go down). */
-static int desk_hit(const cam_t *c, double u, double v, double z0, double out[3]) {
-    const double dc[3] = {(u - K.cx) / K.fx, (v - K.cy) / K.fy, 1.0};
-    double d[3];
-    for (int i = 0; i < 3; i++) {
-        d[i] = c->R[i][0] * dc[0] + c->R[i][1] * dc[1] + c->R[i][2] * dc[2];
-    }
-    if (!(c->pose.p[2] > z0 && d[2] < 0.0)) {
-        return 0;
-    }
-    const double t = (z0 - c->pose.p[2]) / d[2];
-    for (int i = 0; i < 3; i++) {
-        out[i] = c->pose.p[i] + t * d[i];
-    }
-    return 1;
-}
 
 /* ---- 1. A hand-worked answer -------------------------------------------------------------- */
 
@@ -162,38 +145,6 @@ static void test_contact_boxes(void) {
 
 /* ---- 3. Whole objects --------------------------------------------------------------------- */
 
-/* The distance from p to the rectangle [x0, x1] x [y0, y1]; 0 inside. */
-static double dist_to_rect(const double p[3], double x0, double y0, double x1, double y1) {
-    return hypot(fmax(fmax(x0 - p[0], 0.0), p[0] - x1), fmax(fmax(y0 - p[1], 0.0), p[1] - y1));
-}
-
-typedef struct { double w, d, h; } obj_t;   /* width along Y, depth along X, height */
-
-/* Bounding box of the eight corners, to whole-pixel edges. 0 if a corner is behind the camera or
- * the box leaves the image or touches its bottom. */
-static int box_of_object(const cam_t *c, double cx, double cy, const obj_t *o, wfs_rgb_box_t *b) {
-    double umin = 1e9, umax = -1e9, vmin = 1e9, vmax = -1e9;
-    for (int k = 0; k < 8; k++) {
-        const double P[3] = {cx + ((k & 1) ? 0.5 : -0.5) * o->d,
-                             cy + ((k & 2) ? 0.5 : -0.5) * o->w, (k & 4) ? o->h : 0.0};
-        double u, v, zc;
-        if (!project(c, P, &u, &v, &zc)) {
-            return 0;
-        }
-        umin = fmin(umin, u + 0.5);
-        umax = fmax(umax, u + 0.5);
-        vmin = fmin(vmin, v + 0.5);
-        vmax = fmax(vmax, v + 0.5);
-    }
-    const int x0 = (int)floor(umin), y0 = (int)floor(vmin);
-    const int x1 = (int)ceil(umax), y1 = (int)ceil(vmax);
-    if (x0 < 1 || y0 < 1 || x1 > 639 || y1 > 479) {
-        return 0;
-    }
-    *b = mkbox("obj", 0.9, x0, y0, x1, y1);
-    return 1;
-}
-
 static void test_objects(void) {
     static const obj_t objs[3] = {{0.040, 0.040, 0.050}, {0.060, 0.030, 0.030},
                                   {0.030, 0.050, 0.080}};
@@ -213,7 +164,7 @@ static void test_objects(void) {
                     wfs_rgb_box_t b;
                     wfs_detection_t d;
                     frame_rgb_stats_t st;
-                    if (!box_of_object(cam, cx, cy, &objs[oi], &b)) {
+                    if (!box_of_object(cam, cx, cy, &objs[oi], 0, &b)) {
                         continue;
                     }
                     const int rc = frame_rgb_detect(&rec, 0.0, &BIG_DESK, &b, 1, &d, 1, &st);
@@ -267,7 +218,7 @@ static void test_fields_and_depth_flag(void) {
     memset(d, 0xAB, sizeof d);
     frame_rgb_stats_t st;
     CHECK_EQ_INT(frame_rgb_detect(&without, 0.0, &BIG_DESK, boxes, 2, d, 2, &st), 2);
-    CHECK_STR_EQ(d[0].label, "solvent can");
+    CHECK_STR_EQ(d[0].label, "solvent-can");   /* the space becomes a hyphen */
     CHECK_STR_EQ(d[1].label, "x");
     CHECK_NEAR(d[0].confidence, 0.75, 1e-7);
     CHECK_NEAR(d[1].confidence, 1.0, 0.0);              /* clamped */

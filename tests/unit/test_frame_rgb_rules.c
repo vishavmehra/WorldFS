@@ -1,4 +1,5 @@
-// SOURCES: qnx/eyes/frame_rgb.c qnx/eyes/plane_ray.c qnx/eyes/framerec.c qnx/common/math3d.c
+// SOURCES: qnx/eyes/frame_rgb.c qnx/eyes/plane_ray.c qnx/eyes/framerec.c qnx/eyes/sanitize.c
+// SOURCES: qnx/common/math3d.c
 /* tests/unit/test_frame_rgb_rules.c -- boxes to desk detections: what is refused, and why.
  *
  * Every drop rule alone, with the exact counter it must bump and every other counter at zero;
@@ -289,22 +290,27 @@ static void test_caps_and_order(void) {
     CHECK_EQ_INT(st.n_boxes, 0);
     CHECK_EQ_INT(frame_rgb_detect(&rec, 0.0, &BIG_DESK, boxes, 7, out, 7, NULL), 6);
 
-    /* Labels: a full 32-character box label is cut to what a detection holds; an unterminated
-     * label array is never read past its end; a hostile name is copied verbatim for the
-     * caller to sanitise. */
+    /* Labels become classes through sanitize_label: lower case, a-z 0-9 and single hyphens. A
+     * full 32-character label is cut to what a detection holds; an unterminated label array is
+     * never read past its end; a hostile label is made harmless or, when nothing is left, empty
+     * (the tracker's "no model named it"). */
     wfs_rgb_box_t l = box_on(&nc[0].cam, "x", 0.4, 0.0, 0.0);
     memset(l.label, 'Q', sizeof l.label);                     /* no terminator at all */
     memset(out, 0xCD, sizeof out);
     CHECK_EQ_INT(frame_rgb_detect(&rec, 0.0, &BIG_DESK, &l, 1, out, 1, &st), 1);
     CHECK_EQ_INT(strlen(out[0].label), WFS_CLASS_LEN - 1);
+    CHECK(out[0].label[0] == 'q' && out[0].label[WFS_CLASS_LEN - 2] == 'q');
     CHECK_EQ_INT(out[0].label[WFS_CLASS_LEN - 1], 0);
-    memset(&l.label, 0, sizeof l.label);
-    strcpy(l.label, "../../etc/x");
-    CHECK_EQ_INT(frame_rgb_detect(&rec, 0.0, &BIG_DESK, &l, 1, out, 1, &st), 1);
-    CHECK_STR_EQ(out[0].label, "../../etc/x");
-    l.label[0] = '\0';                                        /* no name: the tracker's "" */
-    CHECK_EQ_INT(frame_rgb_detect(&rec, 0.0, &BIG_DESK, &l, 1, out, 1, &st), 1);
-    CHECK_STR_EQ(out[0].label, "");
+    static const char *const raw[] = {"../../etc/x", "Gear", "A_b..C", "../..", "---", "%s%n",
+                                      "caf\xc3\xa9", "-x-", "vial2", ""};
+    static const char *const cls[] = {"etc-x", "gear", "a-b-c", "", "", "s-n", "caf", "x",
+                                      "vial2", ""};
+    for (size_t i = 0; i < sizeof raw / sizeof raw[0]; i++) {
+        memset(&l.label, 0, sizeof l.label);
+        snprintf(l.label, sizeof l.label, "%s", raw[i]);
+        CHECK_EQ_INT(frame_rgb_detect(&rec, 0.0, &BIG_DESK, &l, 1, out, 1, &st), 1);
+        CHECK_STR_EQ(out[0].label, cls[i]);
+    }
 }
 
 static void test_mixed_scene(void) {

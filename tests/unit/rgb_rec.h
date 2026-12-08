@@ -8,6 +8,7 @@
 #define WFS_TEST_RGB_REC_H
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "plane_cam.h"
@@ -41,7 +42,8 @@ static inline void rec_putd(uint8_t *p, double d) {
 
 /* Packs '<IHHHHIQII4f7d' for camera c (K from plane_cam.h), parses it, returns framerec_parse's
  * code. has_depth selects encoding JPEG|DEPTH_RAW16 with a depth section, or JPEG alone. */
-static inline int make_rec(const cam_t *c, int has_depth, framerec_t *out) {
+static inline int make_rec_at(const cam_t *c, int has_depth, uint32_t seq, uint64_t t_ns,
+                              framerec_t *out) {
     uint8_t *h = g_recbuf;
     memset(g_recbuf, 0, sizeof g_recbuf);
     rec_put(h + 0, 0x46534657u, 4);
@@ -49,8 +51,8 @@ static inline int make_rec(const cam_t *c, int has_depth, framerec_t *out) {
     rec_put(h + 6, has_depth ? 5 : 1, 2);
     rec_put(h + 8, 640, 2);
     rec_put(h + 10, 480, 2);
-    rec_put(h + 12, 7, 4);
-    rec_put(h + 16, 123456789ull, 8);
+    rec_put(h + 12, seq, 4);
+    rec_put(h + 16, t_ns, 8);
     rec_put(h + 24, RGB_REC_COLOR_LEN, 4);
     rec_put(h + 28, has_depth ? RGB_REC_DEPTH_LEN : 0u, 4);
     rec_putf(h + 32, (float)K.fx);
@@ -68,16 +70,81 @@ static inline int make_rec(const cam_t *c, int has_depth, framerec_t *out) {
     return framerec_parse(g_recbuf, len, out);
 }
 
+static inline int make_rec(const cam_t *c, int has_depth, framerec_t *out) {
+    return make_rec_at(c, has_depth, 7, 123456789ull, out);
+}
+
 static inline wfs_rgb_box_t mkbox(const char *label, double conf, int x0, int y0, int x1, int y1) {
     wfs_rgb_box_t b;
     memset(&b, 0, sizeof b);
-    strncpy(b.label, label, WFS_LABEL_MAX);
+    snprintf(b.label, sizeof b.label, "%s", label);
     b.conf = conf;
     b.x0 = x0;
     b.y0 = y0;
     b.x1 = x1;
     b.y1 = y1;
     return b;
+}
+
+/* The ray through pixel (u, v), in centre coordinates, against the plane z = z0, from the
+ * rotation matrix alone. 0 if it never arrives (camera not above, or the ray does not go down). */
+static inline int desk_hit(const cam_t *c, double u, double v, double z0, double out[3]) {
+    const double dc[3] = {(u - K.cx) / K.fx, (v - K.cy) / K.fy, 1.0};
+    double d[3];
+    for (int i = 0; i < 3; i++) {
+        d[i] = c->R[i][0] * dc[0] + c->R[i][1] * dc[1] + c->R[i][2] * dc[2];
+    }
+    if (!(c->pose.p[2] > z0 && d[2] < 0.0)) {
+        return 0;
+    }
+    const double t = (z0 - c->pose.p[2]) / d[2];
+    for (int i = 0; i < 3; i++) {
+        out[i] = c->pose.p[i] + t * d[i];
+    }
+    return 1;
+}
+
+/* The distance from p to the rectangle [x0, x1] x [y0, y1]; 0 inside. */
+static inline double dist_to_rect(const double p[3], double x0, double y0, double x1, double y1) {
+    return hypot(fmax(fmax(x0 - p[0], 0.0), p[0] - x1), fmax(fmax(y0 - p[1], 0.0), p[1] - y1));
+}
+
+typedef struct { double w, d, h; } obj_t;   /* width along Y, depth along X, height */
+
+/* Bounding box of the object's eight corners (footprint centre cx, cy on the desk z = 0), to
+ * whole-pixel edges, the way a detector gives it. 0 if a corner is behind the camera. With
+ * clip == 0 also 0 if the box leaves the image or touches its bottom or right edge; with
+ * clip == 1 the box is cut to the image, as a real detector does, and 0 only if nothing is left. */
+static inline int box_of_object(const cam_t *c, double cx, double cy, const obj_t *o, int clip,
+                                wfs_rgb_box_t *b) {
+    double umin = 1e9, umax = -1e9, vmin = 1e9, vmax = -1e9;
+    for (int k = 0; k < 8; k++) {
+        const double P[3] = {cx + ((k & 1) ? 0.5 : -0.5) * o->d,
+                             cy + ((k & 2) ? 0.5 : -0.5) * o->w, (k & 4) ? o->h : 0.0};
+        double u, v, zc;
+        if (!project(c, P, &u, &v, &zc)) {
+            return 0;
+        }
+        umin = fmin(umin, u + 0.5);
+        umax = fmax(umax, u + 0.5);
+        vmin = fmin(vmin, v + 0.5);
+        vmax = fmax(vmax, v + 0.5);
+    }
+    int x0 = (int)floor(umin), y0 = (int)floor(vmin);
+    int x1 = (int)ceil(umax), y1 = (int)ceil(vmax);
+    if (clip) {
+        x0 = x0 < 0 ? 0 : x0;
+        y0 = y0 < 0 ? 0 : y0;
+        x1 = x1 > 640 ? 640 : x1;
+        y1 = y1 > 480 ? 480 : y1;
+        if (x0 >= x1 || y0 >= y1) {
+            return 0;
+        }
+    } else if (x0 < 1 || y0 < 1 || x1 > 639 || y1 > 479) {
+        return 0;
+    }
+    *b = mkbox("obj", 0.9, x0, y0, x1, y1);
+    return 1;
 }
 
 enum { R_KEPT, R_BAD, R_LOW, R_BELOW, R_PAR, R_BEHIND, R_CLIP, R_OUT, R_OVER, R_N };

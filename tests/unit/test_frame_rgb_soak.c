@@ -1,4 +1,5 @@
-// SOURCES: qnx/eyes/frame_rgb.c qnx/eyes/plane_ray.c qnx/eyes/framerec.c qnx/common/math3d.c
+// SOURCES: qnx/eyes/frame_rgb.c qnx/eyes/plane_ray.c qnx/eyes/framerec.c qnx/eyes/sanitize.c
+// SOURCES: qnx/common/math3d.c
 /* tests/unit/test_frame_rgb_soak.c -- boxes to desk detections: bad arguments, and a soak.
  *
  * Every argument error with the exact code it must give, the stats zeroed and the output left
@@ -112,7 +113,7 @@ static void test_soak(void) {
         wfs_rgb_box_t boxes[12];
         for (int i = 0; i < n; i++) {
             char name[8];
-            snprintf(name, sizeof name, "b%02d", i);
+            snprintf(name, sizeof name, "B%02d", i);          /* upper case in, lower case out */
             const int x0 = rint_(-3, 560), y0 = rint_(-3, 400);
             const int wd = rint_(1, 120), ht = rint_(1, 120);
             boxes[i] = mkbox(name, confs[rnd() % 8], x0, y0, x0 + wd, y0 + ht);
@@ -149,7 +150,10 @@ static void test_soak(void) {
             CHECK(d->size[0] > 0.0 && d->size[0] == d->size[1] && d->size[2] == 0.0);
             CHECK_EQ_INT(d->shape, SHAPE_BOX);
             CHECK(d->confidence >= (float)WFS_LABEL_CONF_MIN && d->confidence <= 1.0f);
-            CHECK(d->label[WFS_CLASS_LEN - 1] == '\0');
+            CHECK(d->label[WFS_CLASS_LEN - 1] == '\0' && d->label[0] == 'b');
+            for (const char *ch = d->label; *ch != '\0'; ch++) {
+                CHECK((*ch >= 'a' && *ch <= 'z') || (*ch >= '0' && *ch <= '9') || *ch == '-');
+            }
             CHECK(d->color_rgb[0] == 0 && d->color_rgb[1] == 0 && d->color_rgb[2] == 0);
             const int idx = d->label[1] * 10 + d->label[2] - 11 * '0';
             CHECK(idx > prev && idx < n);                         /* the input order is kept */

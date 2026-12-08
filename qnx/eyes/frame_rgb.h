@@ -24,8 +24,11 @@
  *             camera's axis (the test prints the figures per camera). The depth is not seen at
  *             all and is set equal to the width, an assumption (a square footprint).
  *             The HEIGHT IS UNKNOWN: size[2] is exactly FRAME_RGB_HEIGHT_UNKNOWN (0.0).
- *   label     From the box. Copied bounded, at most WFS_CLASS_LEN - 1 characters; it may still be
- *             "../x" and must go through sanitize_make_name() before it names anything.
+ *   label     From the box, through sanitize_label(): lower case, a-z 0-9 and single hyphens,
+ *             at most WFS_CLASS_LEN - 1 characters. "../x" becomes "x" and "../.." becomes "",
+ *             which the tracker reads as "no model named it". So the class is always one the
+ *             name table accepts; it is still the glue's job to make the NAME with
+ *             sanitize_make_name() (numbered, unique, never reserved).
  *   colour    {0, 0, 0}: this module sees no pixels. The glue may fill it from the decoded JPEG.
  *
  * INTERFACE NOTE FOR THE SCENE (not handled by this lane): neither wfs_detection_t, the tracker
