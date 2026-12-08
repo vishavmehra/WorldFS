@@ -8,24 +8,32 @@ These files are the answers the coprocessor gives in `replay` mode.
 otherwise they are `null`.
 
 **The colour words in `labels.json` are PLACEHOLDERS.** They are the 11-word vocabulary of decision
-D-72 (black white grey red orange yellow green blue purple pink brown), picked by eye from each
-object's `rgba` in `host/plant/scene.py`. Nobody has yet checked which word the camera side
-(`color_name_rgb`, lane L3) gives each *rendered* object, and light and shading move a colour. Until
-an integration run confirms the word for each object, a stub key can miss and the reply is `NONE`
-(the object keeps its generic name). The run must record the words it sees and fix the keys here.
+D-72 (black white grey red orange yellow green blue purple pink brown). Each key's word is what
+`color_name_rgb` (`qnx/eyes/color.c`, lane L3) gives the object's *nominal* `rgba` in
+`host/plant/scene.py`; `tests/unit/test_color_demo_materials.c` runs every material through it.
+Nobody has yet checked which word the camera side gives each *rendered* object, and light and
+shading move a colour. Until an integration run confirms the word for each object, a stub key can
+miss and the reply is `NONE` (the object keeps its generic name). The run must record the words it
+sees and fix the keys here.
 
-| Object (shape) | Key in `labels.json` | rgba the word was chosen from |
+| Object (shape) | Key in `labels.json` | rgba, and the word `color_name_rgb` gives it |
 | --- | --- | --- |
-| gear (cylinder) | `cylinder grey` | 0.55 0.57 0.60 |
-| bracket (box) | `box grey` | 0.75 0.77 0.80, light grey; grey rather than white |
-| sensor-box (box) | `box green` | 0.15 0.55 0.35 |
-| oil-bottle (cylinder) | `cylinder yellow` | 0.90 0.80 0.30 |
-| vial (cylinder) | `cylinder blue` | 0.30 0.55 0.95 |
-| solvent (cylinder) | `cylinder orange` | 0.90 0.60 0.10 (the white band is not the body) |
-| motor (box) | `box black` | 0.10 0.10 0.10 and 0.25 0.25 0.28 |
-| ball-bearing (sphere) | `sphere grey` | 0.30 0.31 0.33, dark grey; grey rather than black |
-| apple (sphere) | `sphere red` | 0.80 0.10 0.10 |
-| tote (box) | `box blue` | 0.20 0.35 0.75 |
+| gear (cylinder) | `cylinder grey` | 0.55 0.57 0.60: grey |
+| bracket (box) | `box grey` | 0.75 0.77 0.80: grey (light grey, not white) |
+| sensor-box (box) | `box green` | 0.15 0.55 0.35: green |
+| oil-bottle (cylinder) | `cylinder yellow` | 0.90 0.80 0.30: yellow |
+| vial (cylinder) | `cylinder blue` | 0.30 0.55 0.95: blue |
+| solvent (cylinder) | `cylinder orange` | 0.90 0.60 0.10: orange (the white band is a thin ring, not the body) |
+| motor (box) | `box black` | body 0.10 0.10 0.10: black; drum 0.25 0.25 0.28: grey. The object's mean is black only while the drum is under about 44% of its pixels (about 40% from above) |
+| ball-bearing (sphere) | `sphere grey` | 0.30 0.31 0.33: grey (dark grey, not black) |
+| apple (sphere) | `sphere red` | 0.80 0.10 0.10: red |
+| tote (box) | `box blue` | 0.20 0.35 0.75: blue |
+
+Known weak spots, for the integration run: the motor's mean sits close to the black/grey line, and
+if it reads grey its key becomes the bracket's `box grey`. The ball-bearing reads black if the render
+is dimmer than about 0.55 of the nominal colour. The `bin` place (0.22 0.22 0.25) reads grey and the
+`inbox` place (0.90 0.50 0.20) reads orange, so a place sent for labelling would be called `bracket`
+or get no answer; places are not meant to be labelled.
 
 Keys are unique per shape and colour. `tests/unit/test_coproc_proto.c` holds the exact request and
 reply line for each row, and `tests/py/test_coproc_replay.py` sends those requests to the server, so
