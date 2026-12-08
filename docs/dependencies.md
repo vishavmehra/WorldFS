@@ -189,7 +189,7 @@ Note (D-98): the standard library was chosen for both hosted providers: the Gemi
 | --- | --- |
 | Why this one | The cloud mirror (D-101) is user-directed, and its writer is a small host program in `host/cloud/` |
 | Rule | Built-in modules only. No npm package, no `node_modules`, no `package.json` dependency list. A package needs its own row here first |
-| Used for | Copying `/world` state one way to Firestore and Storage. It never reads anything back into the tree |
+| Used for | Copying `/world` state one way to Firestore (no Storage bucket, D-112). It never reads anything back into the tree |
 | Not used on | QNX, the plant, the coprocessor, or the local dashboard. `make demo` does not need it |
 | Version | 20 or newer. Record the exact version in section 10 on the day it is first run |
 | Fallback | The Python standard library can do the same job if Node is unavailable |

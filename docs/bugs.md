@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/bugs.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active log. As of 2026-12-09: BUG-001 to BUG-005 and BUG-024 come from tests and lane reports; BUG-006 to BUG-023 are the security findings of lane L13 (tag `security`); BUG-025 is a tooling incident. Section 4 holds **anticipated** problems, clearly marked as predictions |
+| Status | Active log. As of 2026-12-09: BUG-001 to BUG-005 and BUG-024 come from tests and lane reports; BUG-006 to BUG-023 are the security findings of lane L13 (tag `security`); BUG-025 is a tooling incident; BUG-026 is the demo move failing in physics. Section 4 holds **anticipated** problems, clearly marked as predictions |
 | Owner / authority | Whoever finds a bug logs it. The user sets severity when in doubt |
 | Edit policy | Append-only for entries. Never delete an entry; change its status. Fix the cause, then record what the cause was |
 | Related | `testing.md`, `checklist.md`, `diff.md`, `git-recovery.md`, `handover.md`, `CLAUDE.md` section 5.1 (when to escalate to Opus) |
@@ -470,7 +470,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 
 **Actual.** A `class=` condition is skipped when the label confidence is below WFS_LABEL_CONF_MIN or is NaN, so the deny rule is bypassed and the move goes ahead.
 
-**Fix.** Direction: fail closed, so an unconfident label still meets the deny rule. Recommended in MORNING.md (a); the user has not decided. Owner: L5.
+**Fix.** Decided: fail closed, so an uncertain or NaN label still meets the deny, limit and slow rules (D-110). Owner: L5.
 
 **Guard.** none yet
 
@@ -492,7 +492,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 
 **Actual.** `name=` does not match suffixed duplicates such as `solvent.2` (D-73), so a deny rule written for `solvent` misses the second one.
 
-**Fix.** Assigned to L5, who chooses the fix.
+**Fix.** Assigned to L5, who chooses the fix. D-110 covers the rules findings as a group.
 
 **Guard.** none yet
 
@@ -536,7 +536,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 
 **Actual.** The parser accepts `zone`, `on=`, `class=` and `name=` values that can never match: a trailing `/`, a `/world` prefix, upper case, `//`, and `.` or `..` components. Zones match the exact path only.
 
-**Fix.** Assigned to L5, who chooses the fix.
+**Fix.** Decided (D-110): the parser rejects non-canonical paths, and a closed zone covers its subtree, matched on path components. Owner: L5.
 
 **Guard.** none yet
 
@@ -558,7 +558,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 
 **Actual.** `parse_unless` uses `strtoul`. The result saturates on LLP64 and may wrap to uid 0 on LP64.
 
-**Fix.** Assigned to L5, who chooses the fix.
+**Fix.** Assigned to L5, who chooses the fix. D-110 covers the rules findings as a group.
 
 **Guard.** none yet
 
@@ -580,7 +580,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 
 **Actual.** WFS_RULE_TEXT_LEN of 96 rejects valid long lines, and the whole file is rejected with them. At boot, "no rules" must refuse all moves. This interacts with D-99 ("empty rules mean zero rules"): what the referee does with zero rules at boot is the open point.
 
-**Fix.** At boot, "no rules" must refuse all moves (L13). L5 changes the parser; L8 changes the boot glue. Not yet specified further.
+**Fix.** Decided (D-110): a rules file that fails to load makes the referee refuse every move, with a `why` that names the file and line, and `WFS_RULE_TEXT_LEN` goes to 256 (CONFIG-REQUEST). L5 changes the parser; L8 changes the boot glue.
 
 **Guard.** none yet
 
@@ -915,6 +915,40 @@ Happens: 3 of 3 runs
 
 ---
 
+## BUG-026 — The demo move fails in physics: the planner refuses it
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 by lane L16 (Sonnet), host dry run of the demo move |
+| Severity | S1 (the demo's first ten seconds depend on it) |
+| Status | open, fixes in flight (L7 and L2; L16 re-checks) |
+| Area | plan |
+| Commit seen on | 2c56f17 on lane/L16 (the dry-run harness) |
+| Test | `test_demo_move_in_physics` (red) |
+
+**Expected.** `mv /world/shelf/upper/gear /world/orders/1042/` (D-114) is planned and executed in the lock-step plant, and the gear ends inside the tote (fixed criteria in the harness).
+
+**Actual.** The planner refuses the demo move on this tree. L16's commit message says the evidence is in the test message and the lane report. No test output is attached to this entry.
+
+**Reproduce.** Run the dry-run harness on lane/L16 (`tests/dry/`). Happens: as reported by L16 at 2c56f17. A later L16 commit (9318cdb) rehearses the whole script and adds start-pose noise runs.
+
+**Evidence.** L16 commit messages 2c56f17 and 9318cdb. The failing output itself is in L16's report, which L10 has not seen.
+
+**Attempts.**
+| # | Date | By | Hypothesis | Change | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2026-12-09 | L7 and L2 | unknown | Fixes are in flight in both lanes; no commit is tied to this entry yet | Not yet merged or re-checked |
+
+**Cause.** unknown.
+
+**Fix.** In flight in L7 and L2. L16 re-runs the harness after each lands. This entry must not be closed on a paper rehearsal (D-114): only a passing physics run closes it.
+
+**Guard.** `test_demo_move_in_physics`. It must not be loosened.
+
+**Lesson.** A move that is approved on paper can still fail in physics. Keep the two kinds of result apart.
+
+---
+
 # 7. Index
 
 Keep this table in step with section 6.
@@ -946,6 +980,7 @@ Keep this table in step with section 6.
 | BUG-023 | SEC-18: The dashboard keeps bidi and zero-width characters; fake mode raises; no CORP header | S4 | open, fix assigned | dashboard | 2026-12-09 | — |
 | BUG-024 | main py-test is red: the frame client gets 0 frames after the render-process merge | S2 | fix-pending-review | plant | 2026-12-09 | 871197f (unconfirmed) |
 | BUG-025 | The session crashed when VS Code closed, and every lane had to be resumed | S4 | fixed | build | 2026-12-09 | — |
+| BUG-026 | The demo move fails in physics: the planner refuses it | S1 | open, fixes in flight | plan | 2026-12-09 | — |
 
 ---
 
