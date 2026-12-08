@@ -8,6 +8,13 @@
  * width and depth are the cylinder's diameter (59 mm where the truth, in the shm.h convention
  * r, r, h, says 30 mm). Without noise (test_chain_static.c) and with 2% dropout alone all 15 are
  * right. The 1.25 cm vial stays a cylinder. */
+/* Test-side choices (not from a spec): the flat world (shelf and totes left out:
+ * test_chain_demo.c shows why), the bracket and motor as their bounding boxes (the renderer
+ * draws primitives, not meshes), the stub labeller (the truth object within WFS_VERIFY_TOL_M of a
+ * blob names it; no model runs), the arm parked at CH_PARK (not the plant's HOME_Q:
+ * chain_common.h says why), the position gate WFS_VERIFY_TOL_M and the size gate
+ * WFS_CLEARANCE_M (the margin the referee keeps).
+ * This test: 10 frames; the same noise levels and gates as test_chain_noise.c. */
 #include "chain_common.h"
 
 #define FRAMES 10

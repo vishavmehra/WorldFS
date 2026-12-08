@@ -10,6 +10,13 @@
  * only about 35 cm wide (WFS_OBJ_MAX_M plus two cells of WFS_PLANE_CELL_M, filled to
  * WFS_PLANE_FILL), so the 12 cm shelf tops and 20 x 30 cm tote floors are not supports, the
  * objects on them are not clustered as objects, and their walls and sides become clusters. */
+/* Test-side choices (not from a spec): the bracket and motor as their bounding boxes (the
+ * renderer draws primitives, not meshes), the stub labeller (the truth object within
+ * WFS_VERIFY_TOL_M of a blob names it; no model runs), the arm parked at CH_PARK (not the
+ * plant's HOME_Q: chain_common.h says why), the position gate WFS_VERIFY_TOL_M and the size
+ * gate WFS_CLEARANCE_M (the margin the referee keeps).
+ * This test: 10 frames; the demo world as lane L7 builds it (CH_DEMO); expectations as in
+ * test_chain_static.c. */
 #include "chain_common.h"
 
 #define FRAMES 10

@@ -8,6 +8,15 @@
  *     object (no gate to choose), each truth object owning exactly one, within WFS_VERIFY_TOL_M.
  * The expected counts are the truth's, not a measured number. A scene object farther than that
  * from every truth object is printed so the failure can be read without a debugger. */
+/* Test-side choices (not from a spec): the flat world (shelf and totes left out:
+ * test_chain_demo.c shows why), the bracket and motor as their bounding boxes (the renderer
+ * draws primitives, not meshes), the stub labeller (the truth object within WFS_VERIFY_TOL_M of a
+ * blob names it; no model runs), the arm parked at CH_PARK (not the plant's HOME_Q:
+ * chain_common.h says why), the position gate WFS_VERIFY_TOL_M and the size gate
+ * WFS_CLEARANCE_M (the margin the referee keeps).
+ * This test: 8 frames (the confirmation hits plus 3 of margin); ownership by the nearest
+ * truth object, no distance gate; the single-object cases are sensor-box, solvent,
+ * bracket and motor. */
 #include "chain_common.h"
 
 #define FRAMES 8        /* WFS_TRACK_CONFIRM_HITS plus three frames of margin */
