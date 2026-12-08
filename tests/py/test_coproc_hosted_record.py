@@ -10,9 +10,12 @@ from test_coproc_hosted_fakes import (LLM_KEY, PNG, ROOT, VLM_KEY, block_network
                                       env, hosted, make_env)
 import record as rec  # noqa: E402
 from replay import Cache, CacheError, normalize_sentence  # noqa: E402
+import detect  # noqa: E402
 
 LABEL = {"label": "gear", "conf": 0.91, "fragile": False, "mass_kg": 0.31}
 CMDS = {"cmds": ["mv /world/shelf/upper/gear /world/orders/1043/"]}
+DET = {"label": "gear", "conf": 0.9, "box": [128, 48, 384, 240]}
+JPEG = b"\xff\xd8\xff\xe0" + b"frame"
 COLORS = ["grey", "pink", "silver"]          # silver is not one of the 11 colour words
 
 
@@ -25,6 +28,12 @@ class FakeModel:
         if "label" in self.fail:
             raise hosted.ModelError("gemini", "http", 500)
         return dict(LABEL)
+
+    def detect(self, jpeg, w, h):
+        self.calls.append(("detect", jpeg, w, h))
+        if "detect" in self.fail:
+            raise hosted.ModelError("gemini", "invalid")
+        return [dict(DET)] if jpeg.endswith(b"\x00") else []
 
     def ask(self, sentence, user, groups, listing):
         self.calls.append(("ask", sentence, user, groups, listing))
@@ -162,6 +171,16 @@ def test_record_limit_takes_the_first_n_of_each_kind(tmp_path):
     assert len(model.calls) == 2 and list(agent) == ["pack order 1043"]
 
 
+def frames(tmp_path, n=2):
+    """`n` JPEG files in tmp_path (the first answers with one detection, the rest with none) and
+    the manifest entries for them."""
+    out = []
+    for i in range(n):
+        (tmp_path / f"f{i}.jpg").write_bytes(JPEG + bytes([i]))
+        out.append({"jpg": f"f{i}.jpg", "w": 640, "h": 480})
+    return out
+
+
 # ---- the cache writer ------------------------------------------------------------------------
 
 def docs(**over):
@@ -293,3 +312,103 @@ def test_main_refuses_a_bad_manifest(go, tmp_path):
     bad.write_text("[]", encoding="utf-8")
     code, out = go("--scenes", bad)
     assert code == 2 and out.splitlines()[-1].startswith("refused: bad.json")
+
+
+# ---- frames (DETECT) -------------------------------------------------------------------------
+
+def test_load_frames_reads_each_jpeg_with_its_size(tmp_path):
+    path = scene(tmp_path, frames=frames(tmp_path))
+    got = rec.load_frames(path)
+    assert [(f["jpg"].name, f["w"], f["h"]) for f in got] == [("f0.jpg", 640, 480),
+                                                               ("f1.jpg", 640, 480)]
+    assert rec.load_frames(scene(tmp_path, name="none.json")) == []
+
+
+@pytest.mark.parametrize("frame", [
+    {"jpg": "f0.jpg"}, {"jpg": "f0.jpg", "w": 640}, {"jpg": "f0.jpg", "w": 0, "h": 480},
+    {"jpg": "f0.jpg", "w": 640, "h": 4097}, {"jpg": "f0.jpg", "w": True, "h": 480},
+    {"jpg": "f0.jpg", "w": "640", "h": 480}, {"jpg": 7, "w": 640, "h": 480}, "f0.jpg"])
+def test_load_frames_refuses_a_malformed_frame(tmp_path, frame):
+    frames(tmp_path)
+    with pytest.raises(rec.ManifestError, match="frame needs jpg, w and h"):
+        rec.load_frames(scene(tmp_path, frames=[frame]))
+
+
+def test_load_frames_keeps_the_jpeg_inside_the_manifest_folder(tmp_path):
+    (tmp_path / "secret.jpg").write_bytes(JPEG)
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    for bad in ("../secret.jpg", str((tmp_path / "secret.jpg").resolve())):
+        path = scene(sub, frames=[{"jpg": bad, "w": 640, "h": 480}])
+        with pytest.raises(rec.ManifestError, match="jpg must stay inside"):
+            rec.load_frames(path)
+
+
+def test_record_frames_keys_each_answer_by_the_sha256_of_the_jpeg(tmp_path):
+    model = FakeModel()
+    entries, bad = rec.record_frames(model, rec.load_frames(scene(tmp_path, frames=frames(tmp_path))))
+    assert bad == 0 and [c[0] for c in model.calls] == ["detect", "detect"]
+    first = hashlib.sha256(JPEG + b"\x00").hexdigest()
+    assert entries[first] == {"w": 640, "h": 480, "dets": [DET]}
+    # an answer of "nothing here" is an answer: the cache will say NONE for that frame on purpose
+    assert entries[hashlib.sha256(JPEG + b"\x01").hexdigest()]["dets"] == []
+
+
+def test_record_frames_counts_failures_and_missing_files_and_honours_limit(tmp_path):
+    fr = rec.load_frames(scene(tmp_path, frames=frames(tmp_path, 3)))
+    notes = []
+    (tmp_path / "f1.jpg").unlink()
+    entries, bad = rec.record_frames(FakeModel(), fr, log=notes.append)
+    assert len(entries) == 2 and bad == 1 and notes == ["skipped: frame file missing: f1.jpg"]
+    entries, bad = rec.record_frames(FakeModel(fail={"detect"}), fr[:1])
+    assert entries == {} and bad == 1
+    entries, bad = rec.record_frames(FakeModel(), fr, limit=1)
+    assert len(entries) == 1 and bad == 0
+
+
+def test_write_cache_detect_json_loads_through_the_detect_reader(tmp_path):
+    entries = {hashlib.sha256(JPEG).hexdigest(): {"w": 640, "h": 480, "dets": [DET]}}
+    doc = rec.build_doc("detect.json", entries, "gemini: m", "cmd", "2026-12-09")
+    rec.write_cache(tmp_path / "out", {"detect.json": doc}, [VLM_KEY])
+    assert detect.DetectCache(tmp_path / "out").detect(JPEG, 640, 480) == [DET]
+    written = json.loads((tmp_path / "out" / "detect.json").read_text())
+    assert written["stub"] is False and written["_meta"]["kind"] == "detect-cache"
+    assert written["_meta"]["prompt_version"] == detect.DETECT_VERSION
+    assert not list((tmp_path / "out").glob("*.part"))
+
+
+def test_write_cache_without_frames_does_not_invent_a_detect_file(tmp_path):
+    rec.write_cache(tmp_path, docs(), [])
+    assert not (tmp_path / "detect.json").exists()
+
+
+def test_write_cache_refuses_a_detect_file_the_reader_would_refuse(tmp_path):
+    bad = rec.build_doc("detect.json", {"short": {"w": 1, "h": 1, "dets": []}}, "m", "cmd", "d")
+    with pytest.raises(CacheError):
+        rec.write_cache(tmp_path, {"detect.json": bad, "labels.json": docs()["labels.json"]}, [])
+    assert not list(tmp_path.glob("*.json"))
+
+
+def test_main_records_frames_into_detect_json_and_needs_only_the_gemini_key(go, tmp_path):
+    go.env.pop("WFS_LLM_API_KEY")
+    path = scene(tmp_path, objects=0, asks=(), frames=frames(tmp_path))
+    out_dir = tmp_path / "out"
+    code, out = go("--scenes", path, "--out-dir", out_dir)
+    assert code == 0 and "2 detect entries" in out and "wrote detect.json in out" in out
+    assert detect.DetectCache(out_dir).detect(JPEG + b"\x00", 640, 480) == [DET]
+    assert VLM_KEY not in (out_dir / "detect.json").read_text() + out
+    assert not (out_dir / "labels.json").exists() and not (tmp_path / "default-cache").exists()
+
+
+def test_main_a_failed_frame_keeps_detect_json_unwritten_and_exits_1(go, tmp_path):
+    path = scene(tmp_path, objects=0, asks=(), frames=frames(tmp_path))
+    code, out = go("--scenes", path, "--out-dir", tmp_path / "out", fail={"detect"})
+    assert code == 1 and "not written: detect.json: 2 call(s) gave no answer" in out
+    assert not (tmp_path / "out" / "detect.json").exists()
+
+
+def test_main_refuses_frames_when_the_gemini_key_is_missing(go, tmp_path):
+    go.env.pop("WFS_VLM_API_KEY")
+    path = scene(tmp_path, objects=0, asks=(), frames=frames(tmp_path))
+    code, out = go("--scenes", path, "--out-dir", tmp_path / "out")
+    assert code == 2 and "refused: gemini:" in out and go.model.calls == []

@@ -2,9 +2,9 @@
 
   WFS_CACHE_WRITE=1 python host/coproc/record.py --scenes host/coproc/record_demo.json
 
-Runs the hosted models once per object crop (LABEL) and once per request sentence (ASK) and writes
-data/cache/labels.json and agent.json in the exact format replay mode reads, "stub": false, with
-the provider, model and date in _meta. It makes real, billed calls, so it is run by a person, never
+Runs the hosted models once per object crop (LABEL), once per request sentence (ASK) and once per
+camera frame (DETECT) and writes data/cache/labels.json, agent.json and detect.json in the exact
+format replay mode reads, "stub": false, with the provider, model and date in _meta. It makes real, billed calls, so it is run by a person, never
 by a test, and it refuses to start unless WFS_CACHE_WRITE=1. It never writes a model name or a key
 anywhere but _meta, and it checks that no key text is in a file before writing it.
 
@@ -14,7 +14,8 @@ anywhere but _meta, and it checks that no key text is in a file before writing i
    "listing_file": "listing.txt",                  or  "listing": "<text>"   (for the ASK calls)
    "objects": [{"png": "crops/gear.png", "class": "cylinder", "size": [0.06, 0.06, 0.02],
                 "color": "grey"}],                 class is box, cylinder, sphere or other
-   "asks":    [{"sentence": "pack order 1043", "user": "alex", "groups": "mover"}]}
+   "asks":    [{"sentence": "pack order 1043", "user": "alex", "groups": "mover"}],
+   "frames":  [{"jpg": "frames/bench.jpg", "w": 640, "h": 480}]}     w and h: the JPEG's size
 
 Each kind is written only if every call of that kind succeeded: a half-finished recording would
 replace a complete cache with a partial one. --limit N is a trial (the first N of each kind) and
@@ -32,16 +33,20 @@ import sys
 import tempfile
 from pathlib import Path
 
+import detect
 import hosted
 from prompts import PROMPT_VERSIONS
 from replay import ROOT, Cache, CacheError, normalize_sentence
 from server import GROUPS_RE, SHAPES, USER_RE, default_cache_dir
 
-KINDS = {"labels.json": ("label-cache", "rp1"), "agent.json": ("agent-cache", "rp3")}
+KINDS = {"labels.json": ("label-cache", "rp1"), "agent.json": ("agent-cache", "rp3"),
+         "detect.json": ("detect-cache", "detect")}
 NOTES = {"labels.json": "Keys are the sha256 of each crop, and '<class> <colour>' for the same "
                         "answer. Recorded from hosted model output.",
          "agent.json": "Keys are the request sentence, lower-cased. Recorded from hosted model "
-                       "output."}
+                       "output.",
+         "detect.json": "Keys are the sha256 of each JPEG frame. Recorded from hosted model "
+                        "output."}
 
 
 class ManifestError(Exception):
@@ -61,6 +66,10 @@ def _inside(base, rel, what):
     return path
 
 
+def _version(prompt):
+    return detect.DETECT_VERSION if prompt == "detect" else PROMPT_VERSIONS[prompt]
+
+
 def _listing(doc, base):
     if "listing_file" in doc:
         try:
@@ -73,13 +82,12 @@ def _listing(doc, base):
     return listing
 
 
-def load_manifests(path):
-    """([object dicts], [ask dicts]) from a manifest file or every *.json in a folder."""
+def _docs(path):
+    """(file, parsed manifest) for a manifest file or every *.json in a folder."""
     p = Path(path)
     files = sorted(p.glob("*.json")) if p.is_dir() else [p]
     if not files:
         raise ManifestError(f"no manifest in {p.name}")
-    objects, asks = [], []
     for f in files:
         try:
             doc = json.loads(f.read_text(encoding="utf-8"))
@@ -87,12 +95,34 @@ def load_manifests(path):
             raise ManifestError(f"{f.name}: cannot read as JSON") from None
         if not isinstance(doc, dict) or doc.get("v") != 1:
             raise ManifestError(f'{f.name}: "v" must be 1')
+        yield f, doc
+
+
+def load_manifests(path):
+    """([object dicts], [ask dicts]) from a manifest file or every *.json in a folder."""
+    objects, asks = [], []
+    for f, doc in _docs(path):
         listing = _listing(doc, f.parent)
         for o in doc.get("objects", []):
             objects.append(_object(f, o))
         for a in doc.get("asks", []):
             asks.append(_ask(f, a, listing))
     return objects, asks
+
+
+def load_frames(path):
+    """[frame dicts] ("frames" of every manifest): the JPEG's path, which must stay inside the
+    manifest's folder, and the size the DETECT request will announce."""
+    frames = []
+    for f, doc in _docs(path):
+        for fr in doc.get("frames", []):
+            ok = isinstance(fr, dict) and isinstance(fr.get("jpg"), str)
+            dims = [fr.get(k) for k in ("w", "h")] if ok else []
+            if not ok or not all(isinstance(v, int) and not isinstance(v, bool)
+                                 and 1 <= v <= detect.MAX_DIM for v in dims):
+                raise ManifestError(f"{f.name}: a frame needs jpg, w and h (1 to {detect.MAX_DIM})")
+            frames.append({"jpg": _inside(f.parent, fr["jpg"], "jpg"), "w": dims[0], "h": dims[1]})
+    return frames
 
 
 def _object(f, o):
@@ -152,6 +182,26 @@ def record(model, objects, asks, limit=None, log=print):
     return labels, agent, bad_labels, bad_asks
 
 
+def record_frames(model, frames, limit=None, log=print):
+    """Runs DETECT once per frame. Returns ({sha256: {"w", "h", "dets"}}, how many gave no
+    answer). An answer of no objects is an answer: the cache then says NONE for that frame."""
+    entries, bad = {}, 0
+    for fr in frames[:limit]:
+        try:
+            jpeg = Path(fr["jpg"]).read_bytes()
+            dets = model.detect(jpeg, fr["w"], fr["h"])
+        except OSError:
+            log(f"skipped: frame file missing: {Path(fr['jpg']).name}")
+            bad += 1
+            continue
+        except hosted.ModelError as err:
+            hosted.log_failure(err)
+            bad += 1
+            continue
+        entries[detect.jpeg_key(jpeg)] = {"w": fr["w"], "h": fr["h"], "dets": dets}
+    return entries, bad
+
+
 def _commit():
     try:
         r = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True,
@@ -164,7 +214,7 @@ def _commit():
 def build_doc(name, entries, provider_model, command, today):
     kind, prompt = KINDS[name]
     return {"v": 1, "stub": False,
-            "_meta": {"kind": kind, "prompt_version": PROMPT_VERSIONS[prompt],
+            "_meta": {"kind": kind, "prompt_version": _version(prompt),
                       "model": provider_model, "created": today, "command": command,
                       "commit": _commit(), "note": NOTES[name]},
             "entries": entries}
@@ -185,10 +235,13 @@ def write_cache(out_dir, docs, secrets):
                 text = texts[name]
             elif (out_dir / name).is_file():
                 text = (out_dir / name).read_text(encoding="utf-8")
+            elif name == "detect.json":    # optional file: replay mode starts without it
+                continue
             else:
-                text = json.dumps({**empty, "_meta": {"prompt_version": PROMPT_VERSIONS[prompt]}})
+                text = json.dumps({**empty, "_meta": {"prompt_version": _version(prompt)}})
             (Path(tmp) / name).write_text(text, encoding="utf-8")
         Cache(tmp)    # raises CacheError if replay mode would refuse these files
+        detect.DetectCache(tmp)
     for name, text in texts.items():
         part = out_dir / (name + ".part")
         part.write_text(text, encoding="utf-8")
@@ -217,7 +270,8 @@ def main(argv=None, make_model=None):
             print(line)
         problems = cfg.problems()
         objects, asks = load_manifests(args.scenes)
-        needed = {"gemini": bool(objects), "anthropic": bool(asks)}
+        frames = load_frames(args.scenes)
+        needed = {"gemini": bool(objects or frames), "anthropic": bool(asks)}
         missing = {p: why for p, why in problems.items() if why and needed[p]}
         for p, why in missing.items():
             print(f"refused: {p}: {why}")
@@ -231,17 +285,20 @@ def main(argv=None, make_model=None):
     out_dir = args.out_dir or default_cache_dir()
     write = args.limit is None or args.out_dir is not None
     labels, agent, bad_labels, bad_asks = record(model, objects, asks, args.limit)
+    dets, bad_frames = record_frames(model, frames, args.limit)
     today = datetime.date.today().isoformat()
     command = f"record.py --scenes {args.scenes.name}"
     docs = {}
     kinds = (("labels.json", labels, bad_labels, f"gemini: {cfg.vlm_model}"),
-             ("agent.json", agent, bad_asks, f"anthropic: {cfg.llm_model}"))
+             ("agent.json", agent, bad_asks, f"anthropic: {cfg.llm_model}"),
+             ("detect.json", dets, bad_frames, f"gemini: {cfg.vlm_model}"))
     for name, entries, bad, provider_model in kinds:
         if entries and not bad:
             docs[name] = build_doc(name, entries, provider_model, command, today)
         elif bad:
             print(f"not written: {name}: {bad} call(s) gave no answer")
-    print(f"recorded {len(labels)} label entries, {len(agent)} agent entries")
+    print(f"recorded {len(labels)} label entries, {len(agent)} agent entries"
+          + (f", {len(dets)} detect entries" if frames else ""))
     if docs and not write:
         print("trial run (--limit): nothing written; add --out-dir to keep the result")
     elif docs:
@@ -251,7 +308,7 @@ def main(argv=None, make_model=None):
             print(f"not written: {e}")
             return 1
         print("wrote " + ", ".join(sorted(docs)) + f" in {Path(out_dir).name}")
-    return 1 if (bad_labels or bad_asks) else 0
+    return 1 if (bad_labels or bad_asks or bad_frames) else 0
 
 
 if __name__ == "__main__":
