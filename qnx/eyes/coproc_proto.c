@@ -13,7 +13,7 @@
 
 #include "shm.h"
 
-#define MAX_FIELDS  8      /* more than any reply has; a longer line is "extra fields" */
+#define MAX_FIELDS  10     /* more than any reply has (a DET line has 9); more is "extra" */
 #define NUM_TOK_MAX  24     /* longest number token looked at: "%.2f" is 4, "1e309" is 5 */
 #define ID_DIGITS    9      /* WFS_COPROC_ID_MAX has 9 digits */
 #define VER_DIGITS   6
@@ -116,6 +116,23 @@ static int parse_number(const tok_t *t, double *v) {
     return 0;
 }
 
+/* "ERR <reason>": 1 and the start of the reason copied to dst (WFS_LABEL_MAX + 1 bytes) for an
+ * ERR line; -1 for the keyword with no usable reason; 0 if the line is not an ERR line. */
+static int take_err(const char *line, size_t n, char *dst) {
+    size_t r;
+
+    if (!(n >= 3 && memcmp(line, "ERR", 3) == 0 && (n == 3 || line[3] == ' '))) {
+        return 0;
+    }
+    r = n >= 5 && line[4] != ' ' ? n - 4 : 0;
+    if (r == 0) {
+        return -1;
+    }
+    r = r > WFS_LABEL_MAX ? WFS_LABEL_MAX : r;
+    memcpy(dst, line + 4, r);
+    return 1;
+}
+
 static int parse_ok_fields(const tok_t *t, int k, uint32_t want_id, wfs_coproc_label_t *tmp) {
     double mass;
 
@@ -157,7 +174,7 @@ int coproc_parse_label_reply(const char *line, size_t len, uint32_t want_id,
     wfs_coproc_label_t tmp;
     tok_t t[MAX_FIELDS];
     size_t n = 0;
-    int k;
+    int k, err;
 
     if (out == NULL) {
         return WFS_COPROC_KIND_BAD;
@@ -168,14 +185,9 @@ int coproc_parse_label_reply(const char *line, size_t len, uint32_t want_id,
         return WFS_COPROC_KIND_BAD;
     }
     /* ERR carries free text after the keyword, so it is handled before the field split. */
-    if (n >= 3 && memcmp(line, "ERR", 3) == 0 && (n == 3 || line[3] == ' ')) {
-        size_t r = n >= 5 && line[4] != ' ' ? n - 4 : 0;
-        if (r == 0) {
-            return WFS_COPROC_KIND_BAD;
-        }
-        r = r > WFS_LABEL_MAX ? WFS_LABEL_MAX : r;
-        memcpy(out->label, line + 4, r);
-        out->kind = WFS_COPROC_KIND_ERR;
+    err = take_err(line, n, out->label);
+    if (err != 0) {
+        out->kind = err > 0 ? WFS_COPROC_KIND_ERR : WFS_COPROC_KIND_BAD;
         return out->kind;
     }
     k = split_fields(line, n, t, MAX_FIELDS);
@@ -195,6 +207,104 @@ int coproc_parse_label_reply(const char *line, size_t len, uint32_t want_id,
     } else {
         return WFS_COPROC_KIND_BAD;
     }
+    *out = tmp;
+    return out->kind;
+}
+
+/* ---- DETECT: the replies ------------------------------------------------------------------ */
+
+int coproc_parse_dets_head(const char *line, size_t len, uint32_t want_id,
+                           wfs_coproc_dets_t *out) {
+    wfs_coproc_dets_t tmp;
+    tok_t t[MAX_FIELDS];
+    uint32_t v;
+    size_t n = 0;
+    int kf, err;
+
+    if (out == NULL) {
+        return WFS_COPROC_KIND_BAD;
+    }
+    memset(out, 0, sizeof *out);
+    memset(&tmp, 0, sizeof tmp);
+    if (line_body(line, len, &n) != 0) {
+        return WFS_COPROC_KIND_BAD;
+    }
+    err = take_err(line, n, out->reason);
+    if (err != 0) {
+        out->kind = err > 0 ? WFS_COPROC_KIND_ERR : WFS_COPROC_KIND_BAD;
+        return out->kind;
+    }
+    kf = split_fields(line, n, t, MAX_FIELDS);
+    if (kf < 2 || parse_id(&t[1], &tmp.id) != 0 || tmp.id != want_id) {
+        return WFS_COPROC_KIND_BAD;
+    }
+    if (tok_is(&t[0], "NONE") && kf == 2) {
+        tmp.kind = WFS_COPROC_KIND_NONE;
+    } else if (tok_is(&t[0], "DETS") && kf == 3 && parse_id(&t[2], &v) == 0
+               && v <= (uint32_t)WFS_COPROC_DET_MAX) {
+        tmp.kind = WFS_COPROC_KIND_OK;
+        tmp.k = (int)v;
+    } else {
+        return WFS_COPROC_KIND_BAD;
+    }
+    *out = tmp;
+    return out->kind;
+}
+
+/* One coordinate: a canonical decimal in 0..limit. */
+static int parse_coord(const tok_t *t, int limit, int *v) {
+    uint32_t x;
+
+    if (parse_id(t, &x) != 0 || x > (uint32_t)limit) {
+        return -1;
+    }
+    *v = (int)x;
+    return 0;
+}
+
+static int parse_det_fields(const tok_t *t, uint32_t want_id, uint32_t want_i, int w, int h,
+                            wfs_coproc_det_t *tmp) {
+    uint32_t id, i;
+
+    if (parse_id(&t[1], &id) != 0 || id != want_id || parse_id(&t[2], &i) != 0 || i != want_i
+        || i >= (uint32_t)WFS_COPROC_DET_MAX || t[3].n > WFS_LABEL_MAX) {
+        return -1;
+    }
+    tmp->id = id;
+    tmp->index = (int)i;
+    memcpy(tmp->label, t[3].p, t[3].n);
+    tmp->label[t[3].n] = '\0';
+    if (parse_number(&t[4], &tmp->conf) != 0 || !(tmp->conf >= 0.0 && tmp->conf <= 1.0)) {
+        return -1;
+    }
+    if (tmp->conf == 0.0) {
+        tmp->conf = 0.0;                    /* -0 becomes +0 */
+    }
+    if (parse_coord(&t[5], w, &tmp->x0) != 0 || parse_coord(&t[6], h, &tmp->y0) != 0
+        || parse_coord(&t[7], w, &tmp->x1) != 0 || parse_coord(&t[8], h, &tmp->y1) != 0
+        || tmp->x0 >= tmp->x1 || tmp->y0 >= tmp->y1) {
+        return -1;
+    }
+    return 0;
+}
+
+int coproc_parse_det_line(const char *line, size_t len, uint32_t want_id, uint32_t want_i,
+                          int w, int h, wfs_coproc_det_t *out) {
+    wfs_coproc_det_t tmp;
+    tok_t t[MAX_FIELDS];
+    size_t n = 0;
+
+    if (out == NULL) {
+        return WFS_COPROC_KIND_BAD;
+    }
+    memset(out, 0, sizeof *out);
+    memset(&tmp, 0, sizeof tmp);
+    if (w < 1 || w > WFS_COPROC_FRAME_MAX || h < 1 || h > WFS_COPROC_FRAME_MAX
+        || line_body(line, len, &n) != 0 || split_fields(line, n, t, MAX_FIELDS) != 9
+        || !tok_is(&t[0], "DET") || parse_det_fields(t, want_id, want_i, w, h, &tmp) != 0) {
+        return WFS_COPROC_KIND_BAD;
+    }
+    tmp.kind = WFS_COPROC_KIND_OK;
     *out = tmp;
     return out->kind;
 }
@@ -301,6 +411,26 @@ static int is_colour_word(const char *s) {
         }
     }
     return 1;
+}
+
+int coproc_format_detect(char *buf, size_t cap, uint32_t id, int w, int h, uint32_t n) {
+    int len;
+
+    if (buf == NULL || cap == 0) {
+        return -1;
+    }
+    buf[0] = '\0';
+    if (id > WFS_COPROC_ID_MAX || w < 1 || w > WFS_COPROC_FRAME_MAX || h < 1
+        || h > WFS_COPROC_FRAME_MAX || n < 1 || n > WFS_COPROC_JPEG_MAX) {
+        return -1;
+    }
+    len = snprintf(buf, cap, "DETECT %lu %d %d %lu\n", (unsigned long)id, w, h,
+                   (unsigned long)n);
+    if (len < 0 || (size_t)len >= cap) {
+        buf[0] = '\0';
+        return -1;
+    }
+    return len;
 }
 
 int coproc_sizes_from_shape(uint32_t shape, const double size[3], double out[3]) {

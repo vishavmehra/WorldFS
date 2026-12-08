@@ -42,6 +42,13 @@
 #define WFS_COPROC_REPLY_MAX  256u               /* longest reply line the parser will look at */
 #define WFS_COPROC_MODE_MAX   15u                /* longest mode word in a PONG */
 
+/* DETECT limits (the whole-frame verb for a camera without depth). Same rule: facts of the
+ * protocol, pinned with lane L17's server, not tunables. DET_MAX and FRAME_MAX are plain ints so
+ * they compare with the ints of the API; JPEG_MAX is unsigned like the byte count it limits. */
+#define WFS_COPROC_JPEG_MAX   1048576u           /* bytes after a DETECT line: 1..1 MiB */
+#define WFS_COPROC_DET_MAX    16                 /* most DET lines in one reply: k is 0..16 */
+#define WFS_COPROC_FRAME_MAX  4096               /* frame width and height, pixels: 1..4096 */
+
 typedef struct {
     uint32_t id;                    /* echoed request id; 0 for ERR */
     int kind;                       /* WFS_COPROC_KIND_* */
@@ -52,6 +59,24 @@ typedef struct {
     int has_mass;                   /* OK: 1 if the reply gave a mass */
     double mass_kg;                 /* OK and has_mass: 0 < mass_kg <= WFS_COPROC_MASS_MAX_KG */
 } wfs_coproc_label_t;
+
+/* First line of the reply to a DETECT request. */
+typedef struct {
+    uint32_t id;                    /* echoed request id; 0 for ERR */
+    int kind;                       /* WFS_COPROC_KIND_*; OK means "DETS <id> <k>" */
+    int k;                          /* OK: how many DET lines follow, 0..WFS_COPROC_DET_MAX */
+    char reason[WFS_LABEL_MAX + 1]; /* ERR: the start of the reason, for the log only */
+} wfs_coproc_dets_t;
+
+/* One "DET" line: a labelled box in frame pixels. */
+typedef struct {
+    uint32_t id;                    /* echoed request id */
+    int kind;                       /* WFS_COPROC_KIND_OK, or _BAD with everything else zero */
+    int index;                      /* i, as numbered by the server: 0..k-1 */
+    char label[WFS_LABEL_MAX + 1];  /* NUL-terminated printable text. Never a trusted name. */
+    double conf;                    /* 0..1, as sent (not clamped: out of range is BAD) */
+    int x0, y0, x1, y1;             /* 0 <= x0 < x1 <= w, 0 <= y0 < y1 <= h */
+} wfs_coproc_det_t;
 
 typedef struct {
     char mode[WFS_COPROC_MODE_MAX + 1];   /* "replay", "local" or "hosted" */
@@ -95,6 +120,42 @@ int coproc_format_label(char *out, size_t out_sz, uint32_t id, const char *cls,
  * (0, WFS_COPROC_MASS_MAX_KG]. out is zeroed first, so a BAD reply leaves nothing behind. */
 int coproc_parse_label_reply(const char *line, size_t len, uint32_t want_id,
                              wfs_coproc_label_t *out);
+
+/* Writes the request line "DETECT <id> <w> <h> <n>\n": the frame is w x h pixels and n bytes of
+ * JPEG follow the line (the caller sends them). Returns the length written, or -1 if: cap is too
+ * small; id is above WFS_COPROC_ID_MAX; w or h is outside 1..WFS_COPROC_FRAME_MAX; or n is
+ * outside 1..WFS_COPROC_JPEG_MAX. On -1 the buffer holds an empty string if cap > 0. */
+int coproc_format_detect(char *buf, size_t cap, uint32_t id, int w, int h, uint32_t n);
+
+/* Parses the first line of the reply to DETECT. Same line rules as coproc_parse_label_reply
+ * (line need not be NUL-terminated; len includes an optional "\n" or "\r\n"; only printable
+ * ASCII; fields separated by one space). Accepts exactly:
+ *     DETS <id> <k>        k is a canonical decimal 0..WFS_COPROC_DET_MAX; k DET lines follow
+ *     NONE <id>            no answer (model unavailable, no cache entry)
+ *     ERR <reason>
+ * Returns the kind, also stored in out->kind: OK (with out->k), NONE, ERR or BAD. BAD covers a
+ * wrong id, k above WFS_COPROC_DET_MAX, a k that is not canonical decimal, and missing or extra
+ * fields. out is zeroed first, so a BAD reply leaves nothing behind. */
+int coproc_parse_dets_head(const char *line, size_t len, uint32_t want_id,
+                           wfs_coproc_dets_t *out);
+
+/* Parses one line of a DETS reply:
+ *     DET <id> <i> <label> <conf> <x0> <y0> <x1> <y1>
+ * want_id is the id sent, want_i the index this line must carry (0 for the first line after the
+ * head, then 1, 2 ...), w and h the frame size sent in the request. Returns WFS_COPROC_KIND_OK
+ * and fills out, or WFS_COPROC_KIND_BAD with out zeroed. BAD is: the wrong id or index; a field
+ * that is not a canonical decimal (i and the four coordinates); a label over WFS_LABEL_MAX; a
+ * conf that is not finite or lies outside 0..1 (it is NOT clamped); a box outside the frame,
+ * or with x0 >= x1 or y0 >= y1; a missing or extra field; w or h outside 1..WFS_COPROC_FRAME_MAX.
+ * conf is a number written with digits, '.', 'e', 'E', '+' and '-' only, at most 24 characters.
+ * The label is printable ASCII without spaces and may still be "../x": pass it through
+ * sanitize_make_name() before it names anything.
+ *
+ * The count is the glue's job (lane L8). It reads the head, then exactly k DET lines with
+ * want_i = 0..k-1. The reply as a whole is BAD, and every box dropped, if any line is BAD or fewer
+ * than k lines arrive before the timeout; a line after the k-th is not part of this reply. */
+int coproc_parse_det_line(const char *line, size_t len, uint32_t want_id, uint32_t want_i,
+                          int w, int h, wfs_coproc_det_t *out);
 
 /* Parses "PONG <mode> rp1=<n>,rp3=<n>,rp4=<n>" (the token the server emits, keys in this
  * order, each n a decimal number of 1..6 digits above 0). Same line rules as above. Returns 0
