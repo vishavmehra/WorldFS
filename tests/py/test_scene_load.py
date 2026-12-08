@@ -30,7 +30,8 @@ def _bid(m, name):
 def test_demo_scene_loads_and_names_objects():
     m = scene.load_model(XML)
     for name in NAMED:
-        assert m.body_mass[_bid(m, name)] == pytest.approx(scene.CLASSES[name.split(".")[0]]["mass"])
+        want = scene.CLASSES[name.split(".")[0]]["mass"]
+        assert m.body_mass[_bid(m, name)] == pytest.approx(want)
     for p in PLACES:
         _bid(m, "place_" + p)
     for j in range(1, 8):

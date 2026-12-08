@@ -195,7 +195,8 @@ def build_mjcf(scene, arm_file, name="worldfs"):
     <model name="arm" file="{arm_file}"/>
   </asset>
   <worldbody>
-    <light pos="0.32 0 2.5" dir="0 0 -1" directional="true" diffuse="0.4 0.4 0.4" specular="0 0 0"/>
+    <light pos="0.32 0 2.5" dir="0 0 -1" directional="true" castshadow="false"
+           diffuse="0.4 0.4 0.4" specular="0 0 0"/>
     <camera name="overhead" pos="{_fmt(cx, cy, cz)}" xyaxes="0 -1 0 1 0 0" fovy="{cam['fovy']:g}"/>
     <geom name="floor" type="plane" pos="0 0 -1" size="3 3 0.1" rgba="0.35 0.35 0.38 1"/>
 {textwrap.indent(body, "    ")}
