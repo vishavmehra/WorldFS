@@ -209,7 +209,7 @@ int jpeg_block_decode(jpeg_bits_t *b, const jpeg_huff_t *dc, const jpeg_huff_t *
             if (run != 15) {
                 return JPEG_E_DATA;          /* EOBn belongs to progressive scans */
             }
-            k += 16;                         /* ZRL: sixteen zeros, then a coefficient must follow */
+            k += 16;                         /* ZRL: sixteen zeros, then a coefficient */
             if (k > 63) {
                 return JPEG_E_DATA;
             }
@@ -229,7 +229,7 @@ int jpeg_block_decode(jpeg_bits_t *b, const jpeg_huff_t *dc, const jpeg_huff_t *
     return JPEG_OK;
 }
 
-/* ---- Integer inverse DCT: the libjpeg "islow" algorithm --------------------------------------- */
+/* ---- Integer inverse DCT: the libjpeg "islow" algorithm -------------------------------------- */
 
 #define CONST_BITS 13
 #define PASS1_BITS 2

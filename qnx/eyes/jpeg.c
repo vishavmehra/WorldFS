@@ -32,7 +32,7 @@ static unsigned be16(const uint8_t *p) {
     return ((unsigned)p[0] << 8) | p[1];
 }
 
-/* ---- Marker walking ---------------------------------------------------------------------------- */
+/* ---- Marker walking -------------------------------------------------------------------------- */
 
 /* At *pos there must be 0xFF (fill bytes allowed), then the marker byte. */
 static int next_marker(const uint8_t *d, size_t n, size_t *pos, int *marker) {
@@ -212,7 +212,7 @@ static int parse_sos(jpeg_scratch_t *s, const uint8_t *seg, size_t len) {
     }
     const uint8_t *tail = seg + 1 + 2 * ns;
     if (tail[0] != 0 || tail[1] != 63 || tail[2] != 0) {
-        return JPEG_E_SCAN;                   /* spectral selection and approximation: baseline only */
+        return JPEG_E_SCAN;                   /* spectral selection: baseline only */
     }
     return JPEG_OK;
 }
@@ -316,7 +316,7 @@ int jpeg_peek_size(const uint8_t *d, size_t n, uint32_t *w, uint32_t *h) {
     return JPEG_OK;
 }
 
-/* ---- Scan: MCU loop and colour conversion ------------------------------------------------------- */
+/* ---- Scan: MCU loop and colour conversion ---------------------------------------------------- */
 
 /* Natural-order position of the k-th zigzag coefficient, by walking the diagonals. */
 static void make_zigzag(uint8_t zz[64]) {

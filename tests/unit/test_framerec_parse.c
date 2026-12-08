@@ -27,7 +27,7 @@ static uint8_t g_rec[HDR + MAXJ + DEPTH];    /* the golden record */
 static uint8_t g_mut[HDR + MAXJ + DEPTH];    /* a corrupted copy */
 static size_t g_jpeg_len, g_rec_len;
 
-/* ---- An independent writer: little-endian by shifts, doubles and floats by memcpy ------------- */
+/* ---- An independent writer: little-endian by shifts, doubles and floats by memcpy ------------ */
 
 static void put(uint8_t *p, uint64_t v, int n) {
     for (int i = 0; i < n; i++) {
@@ -75,7 +75,7 @@ static void write_hdr(uint8_t *h, uint32_t clen) {
     putd(h + O_Q + 24, -0.5);
 }
 
-/* ---- Known answer ------------------------------------------------------------------------------ */
+/* ---- Known answer ---------------------------------------------------------------------------- */
 
 static void make_golden(void) {
     for (int i = 0; i < JC_NCASES; i++) {
@@ -146,7 +146,7 @@ static void test_independent_record(void) {
     CHECK_EQ_INT((long long)r.total_len, (long long)(HDR + 1000 + DEPTH));
 }
 
-/* ---- Lengths ------------------------------------------------------------------------------------ */
+/* ---- Lengths --------------------------------------------------------------------------------- */
 
 static void test_lengths(void) {
     framerec_t r;
@@ -184,7 +184,7 @@ static void test_lengths(void) {
     CHECK_EQ_INT(framerec_parse(g_mut, g_rec_len, &r), FRAMEREC_E_DEPTH_LEN);
 }
 
-/* ---- Every field, named -------------------------------------------------------------------------- */
+/* ---- Every field, named ---------------------------------------------------------------------- */
 
 static int parse_hdr_with(void (*corrupt)(uint8_t *), framerec_t *r) {
     memcpy(g_mut, g_rec, HDR);
@@ -268,7 +268,7 @@ static void test_named_fields(void) {
     t_q0_nan(); t_q1_inf(); t_q2_nan(); t_q3_neg_inf();
 }
 
-/* ---- Every header byte, three bit patterns ------------------------------------------------------- */
+/* ---- Every header byte, three bit patterns --------------------------------------------------- */
 
 static int in_range(int i, int lo, int n) {
     return i >= lo && i < lo + n;
@@ -299,14 +299,16 @@ static void test_byte_sweep(void) {
             }
             if (rc == FRAMEREC_OK) {
                 ok_total++;
-                CHECK_EQ_INT((long long)r.total_len, (long long)(HDR + r.hdr.color_len + r.hdr.depth_len));
+                CHECK_EQ_INT((long long)r.total_len,
+                              (long long)(HDR + r.hdr.color_len + r.hdr.depth_len));
                 CHECK(r.hdr.color_len >= 1 && r.hdr.color_len <= FRAMEREC_MAX_JPEG_BYTES);
                 CHECK_EQ_INT(r.hdr.depth_len, 640u * 480u * 2u);
                 CHECK(r.hdr.t_ns <= FRAMEREC_T_NS_MAX);
                 CHECK(isfinite(r.hdr.fx) && r.hdr.fx > 0 && isfinite(r.hdr.fy) && r.hdr.fy > 0);
                 /* With the sections still in place, a changed length can never parse. */
                 const int full = framerec_parse(g_mut, g_rec_len, &r);
-                CHECK(full == FRAMEREC_OK || full == FRAMEREC_E_SHORT || full == FRAMEREC_E_TRAILING);
+                CHECK(full == FRAMEREC_OK || full == FRAMEREC_E_SHORT ||
+                      full == FRAMEREC_E_TRAILING);
                 CHECK((full == FRAMEREC_OK) == (r.hdr.color_len == g_jpeg_len));
             } else {
                 bad_total++;

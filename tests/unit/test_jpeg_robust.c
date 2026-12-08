@@ -41,7 +41,7 @@
 #define NRANDOM   4000
 #define NCODES    18
 
-/* ---- A region whose end touches a guard page --------------------------------------------------- */
+/* ---- A region whose end touches a guard page ------------------------------------------------- */
 
 static uint8_t *guard_alloc(size_t usable) {
 #ifdef _WIN32
@@ -57,13 +57,13 @@ static uint8_t *guard_alloc(size_t usable) {
     if (!VirtualProtect(base + body, page, PAGE_NOACCESS, &old)) {
         return NULL;
     }
-    return base + body - usable;          /* the last usable byte is the last byte before the guard */
+    return base + body - usable;          /* the last usable byte is the last before the guard */
 #else
     return malloc(usable);
 #endif
 }
 
-/* ---- Fixed-seed generator --------------------------------------------------------------------- */
+/* ---- Fixed-seed generator -------------------------------------------------------------------- */
 
 static uint64_t g_rng = 0x9E3779B97F4A7C15ull;
 
@@ -78,7 +78,7 @@ static uint32_t below(uint32_t n) {
     return n ? rnd() % n : 0;
 }
 
-/* ---- One checked call ------------------------------------------------------------------------- */
+/* ---- One checked call ------------------------------------------------------------------------ */
 
 static struct {
     uint8_t pre[CAN_SC];
@@ -125,7 +125,7 @@ static int call(const uint8_t *src, size_t n, size_t cap) {
     return rc;
 }
 
-/* ---- Cases -------------------------------------------------------------------------------------- */
+/* ---- Cases ----------------------------------------------------------------------------------- */
 
 typedef struct {
     uint8_t d[MAXC];
@@ -153,7 +153,7 @@ static size_t scan_start(const uint8_t *d, size_t n) {
 static void load_cases(void) {
     for (int i = 0; i < JC_NCASES; i++) {
         if (JC_CASES[i].w >= 640) {
-            continue;                              /* the render-sized ones are for the speed test */
+            continue;                              /* render-sized ones are for the speed test */
         }
         small_t *s = &g_small[g_nsmall++];
         s->len = jc_unhex(JC_CASES[i].jpeg_hex, s->d, sizeof s->d);
@@ -165,7 +165,7 @@ static void load_cases(void) {
     }
 }
 
-/* ---- The tests ------------------------------------------------------------------------------------ */
+/* ---- The tests ------------------------------------------------------------------------------- */
 
 static void test_truncation(void) {
     long cuts = 0;

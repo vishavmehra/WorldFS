@@ -132,8 +132,8 @@ static void time_big(void) {
         }
     }
     const double ms = 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC / REPS;
-    printf("decode 640x480 4:2:0 q85 (%zu bytes): %.2f ms per frame, host only, %d frames\n", jn, ms,
-           (int)REPS);
+    printf("decode 640x480 4:2:0 q85 (%zu bytes): %.2f ms per frame, host only, %d frames\n",
+           jn, ms, (int)REPS);
 }
 
 int main(int argc, char **argv) {

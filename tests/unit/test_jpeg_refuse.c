@@ -1,13 +1,10 @@
 // SOURCES: qnx/eyes/jpeg.c qnx/eyes/jpeg_huff.c
 /* tests/unit/test_jpeg_refuse.c -- what the baseline JPEG decoder must refuse, and with which code.
  *
- * Two kinds of input. First, real files from jpeg_cases.gen.h with one thing changed: a frame
- * marker swapped, a table removed, a bad Huffman table inserted, the buffer cut short. Second,
- * tiny 8 x 8 grey files written here bit by bit with a Huffman code of our own, so the entropy
- * errors (a DC size past 11, EOBn, a run past the block, a ZRL past it, marker inside the data,
- * junk before EOI) can each be made on purpose. Some of the hand-made streams are valid and are
- * decoded, so a refusal there means the error check is wrong and not the stream. */
-#include <math.h>
+ * Real files from jpeg_cases.gen.h with one thing changed: a frame marker swapped, a table
+ * removed, a bad Huffman table inserted, a restart marker lost, the buffer cut short. Each
+ * unsupported feature and each malformed structure has its own error code, and this checks the
+ * exact code. The entropy-level errors are made on purpose in test_jpeg_handmade.c. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -98,7 +95,7 @@ static void reset_mut(void) {
     memcpy(g_mut, g_base, g_base_len);
 }
 
-/* ---- Frame types, precision, components, sampling ------------------------------------------------- */
+/* ---- Frame types, precision, components, sampling -------------------------------------------- */
 
 static void test_frame_types(void) {
     static const struct { int marker, want; } t[] = {
@@ -168,7 +165,7 @@ static void test_precision_components_sampling(void) {
     CHECK_EQ_INT(dec(g_mut, g_base_len), JPEG_E_SAMPLING);
 }
 
-/* ---- Tables --------------------------------------------------------------------------------------- */
+/* ---- Tables ---------------------------------------------------------------------------------- */
 
 static void test_tables(void) {
     uint8_t seg[200];
@@ -215,7 +212,7 @@ static void test_tables(void) {
     CHECK_EQ_INT(dec(g_mut, splice(2, seg, 2 + seg[3])), JPEG_E_HUFF);
 }
 
-/* ---- Structure: markers, scan header, size, truncation ------------------------------------------- */
+/* ---- Structure: markers, scan header, size, truncation --------------------------------------- */
 
 static void test_structure(void) {
     uint8_t seg[8];
@@ -245,7 +242,7 @@ static void test_structure(void) {
     static const uint8_t junk[] = {0x12};
     CHECK_EQ_INT(dec(g_mut, splice(2, junk, 1)), JPEG_E_MARKER);   /* a byte between segments */
     const size_t sof = find_seg(g_base, g_base_len, 0xC0);
-    CHECK_EQ_INT(dec(g_mut, splice(sof, &g_base[sof], 2 + 2 + 6 + 9)), JPEG_E_MARKER);  /* 2nd SOF */
+    CHECK_EQ_INT(dec(g_mut, splice(sof, &g_base[sof], 2 + 2 + 6 + 9)), JPEG_E_MARKER); /* 2nd SOF */
     reset_mut();
     seg[0] = 0xFF; seg[1] = 0xDD; seg[2] = 0; seg[3] = 5; seg[4] = 0; seg[5] = 0; seg[6] = 0;
     CHECK_EQ_INT(dec(g_mut, splice(2, seg, 7)), JPEG_E_MARKER);    /* DRI with a bad length */
@@ -339,277 +336,7 @@ static void test_truncation(void) {
     CHECK_EQ_INT(dec(g_base, sos + 4), JPEG_E_TRUNCATED);          /* inside the SOS header */
 }
 
-/* ---- Hand-made 8 x 8 grey files -------------------------------------------------------------------- */
-
-typedef struct {
-    uint8_t buf[512];
-    size_t n;
-    uint32_t acc;
-    int nbits;
-    int in_data;
-} bw_t;
-
-static void bw_byte(bw_t *b, uint8_t v) {
-    b->buf[b->n++] = v;
-    if (b->in_data && v == 0xFF) {
-        b->buf[b->n++] = 0x00;                                 /* byte stuffing */
-    }
-}
-
-static void bw_bytes(bw_t *b, const uint8_t *p, size_t n) {
-    for (size_t i = 0; i < n; i++) {
-        bw_byte(b, p[i]);
-    }
-}
-
-static void bw_bits(bw_t *b, unsigned val, int nbits) {
-    for (int i = nbits - 1; i >= 0; i--) {
-        b->acc = (b->acc << 1) | ((val >> i) & 1u);
-        if (++b->nbits == 8) {
-            bw_byte(b, (uint8_t)b->acc);
-            b->acc = 0;
-            b->nbits = 0;
-        }
-    }
-}
-
-static void bw_pad(bw_t *b) {
-    while (b->nbits != 0) {
-        bw_bits(b, 1, 1);
-    }
-}
-
-/* A DHT segment for one table whose n symbols all have codes of the same length. */
-static void bw_dht(bw_t *b, uint8_t tc_th, int code_len, const uint8_t *syms, size_t n) {
-    static const uint8_t head[] = {0xFF, 0xC4, 0x00};
-    bw_bytes(b, head, sizeof head);
-    bw_byte(b, (uint8_t)(2 + 1 + 16 + n));
-    bw_byte(b, tc_th);
-    for (int l = 1; l <= 16; l++) {
-        bw_byte(b, (uint8_t)(l == code_len ? n : 0));
-    }
-    bw_bytes(b, syms, n);
-}
-
-/* SOI, DQT (q0 for DC, q1 for the first AC, 1 elsewhere), SOF0 8x8 grey, a DC table of three
- * 2-bit codes (00 = size 0, 01 = size 1, 10 = size 12) and an AC table of seven 3-bit codes
- * (000 EOB, 001 run 0 size 1, 010 ZRL, 011 0x10 = EOBn, 100 run 15 size 1, 101 size 11,
- * 110 run 1 size 1), the SOS header. The entropy data follows. */
-static void grey_head(bw_t *b, int q0, int q1) {
-    memset(b, 0, sizeof *b);
-    static const uint8_t soi[] = {0xFF, 0xD8};
-    bw_bytes(b, soi, 2);
-    static const uint8_t dqt[] = {0xFF, 0xDB, 0x00, 0x43, 0x00};
-    bw_bytes(b, dqt, 5);
-    bw_byte(b, (uint8_t)q0);
-    bw_byte(b, (uint8_t)q1);
-    for (int i = 2; i < 64; i++) {
-        bw_byte(b, 1);
-    }
-    static const uint8_t sof[] = {0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x08, 0x00, 0x08, 0x01,
-                                  0x01, 0x11, 0x00};
-    bw_bytes(b, sof, sizeof sof);
-    static const uint8_t dc_syms[] = {0, 1, 12};
-    static const uint8_t ac_syms[] = {0x00, 0x01, 0xF0, 0x10, 0xF1, 0x0B, 0x11};
-    bw_dht(b, 0x00, 2, dc_syms, sizeof dc_syms);
-    bw_dht(b, 0x10, 3, ac_syms, sizeof ac_syms);
-    static const uint8_t sos[] = {0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00};
-    bw_bytes(b, sos, sizeof sos);
-    b->in_data = 1;
-}
-
-static void grey_end(bw_t *b, int with_eoi) {
-    bw_pad(b);
-    b->in_data = 0;
-    if (with_eoi) {
-        b->buf[b->n++] = 0xFF;
-        b->buf[b->n++] = 0xD9;
-    }
-}
-
-static int grey_dec(const bw_t *b, uint8_t *px) {
-    uint32_t w = 0, h = 0;
-    uint8_t rgb[8 * 8 * 3];
-    const int rc = jpeg_decode(b->buf, b->n, &g_scratch, rgb, sizeof rgb, &w, &h);
-    if (rc == JPEG_OK) {
-        for (int i = 0; i < 64; i++) {
-            px[i] = rgb[3 * i];
-            CHECK(rgb[3 * i] == rgb[3 * i + 1] && rgb[3 * i] == rgb[3 * i + 2]);
-        }
-    }
-    return rc;
-}
-
-static void test_handmade(void) {
-    bw_t b;
-    uint8_t px[64];
-
-    grey_head(&b, 16, 200);                       /* DC size 0, EOB: flat 128 */
-    bw_bits(&b, 0x0, 2); bw_bits(&b, 0x0, 3);
-    grey_end(&b, 1);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_OK);
-    for (int i = 0; i < 64; i++) {
-        CHECK_EQ_INT(px[i], 128);
-    }
-
-    grey_head(&b, 16, 200);                       /* DC +1 (x16 = 16, /8 = +2) */
-    bw_bits(&b, 0x1, 2); bw_bits(&b, 1, 1); bw_bits(&b, 0x0, 3);
-    grey_end(&b, 1);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_OK);
-    for (int i = 0; i < 64; i++) {
-        CHECK_EQ_INT(px[i], 130);
-    }
-
-    grey_head(&b, 16, 200);                       /* DC -1 */
-    bw_bits(&b, 0x1, 2); bw_bits(&b, 0, 1); bw_bits(&b, 0x0, 3);
-    grey_end(&b, 1);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_OK);
-    CHECK_EQ_INT(px[0], 126);
-
-    grey_head(&b, 16, 200);                       /* one AC term: 200 * cos((2x+1) pi / 16) / 2^1.5 */
-    bw_bits(&b, 0x0, 2); bw_bits(&b, 0x1, 3); bw_bits(&b, 1, 1); bw_bits(&b, 0x0, 3);
-    grey_end(&b, 1);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_OK);
-    for (int y = 0; y < 8; y++) {
-        for (int x = 0; x < 8; x++) {
-            const double want = 128.0 + 0.25 * (1.0 / sqrt(2.0)) * 200.0 *
-                                cos((2 * x + 1) * 3.14159265358979323846 / 16.0);
-            CHECK_NEAR(px[y * 8 + x], want, 1.0);
-        }
-    }
-
-    grey_head(&b, 16, 200);                       /* ZRL, then a coefficient, then EOB: valid */
-    bw_bits(&b, 0x0, 2); bw_bits(&b, 0x2, 3); bw_bits(&b, 0x1, 3); bw_bits(&b, 1, 1);
-    bw_bits(&b, 0x0, 3);
-    grey_end(&b, 1);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_OK);
-
-    grey_head(&b, 16, 200);                       /* fill bytes before the EOI are allowed */
-    bw_bits(&b, 0x0, 2); bw_bits(&b, 0x0, 3);
-    grey_end(&b, 0);
-    b.buf[b.n++] = 0xFF; b.buf[b.n++] = 0xFF; b.buf[b.n++] = 0xFF; b.buf[b.n++] = 0xD9;
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_OK);
-
-    grey_head(&b, 16, 200);                       /* DC size 12 */
-    bw_bits(&b, 0x2, 2); bw_bits(&b, 0, 12); bw_bits(&b, 0x0, 3);
-    grey_end(&b, 1);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_E_DATA);
-
-    grey_head(&b, 16, 200);                       /* EOBn (0x10) */
-    bw_bits(&b, 0x0, 2); bw_bits(&b, 0x3, 3);
-    grey_end(&b, 1);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_E_DATA);
-
-    grey_head(&b, 16, 200);                       /* run 15 + size 1, four times: 65 > 63 */
-    bw_bits(&b, 0x0, 2);
-    for (int i = 0; i < 4; i++) {
-        bw_bits(&b, 0x4, 3); bw_bits(&b, 1, 1);
-    }
-    bw_bits(&b, 0x0, 3);
-    grey_end(&b, 1);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_E_DATA);
-
-    grey_head(&b, 16, 200);                       /* three of them end at 49: still fine */
-    bw_bits(&b, 0x0, 2);
-    for (int i = 0; i < 3; i++) {
-        bw_bits(&b, 0x4, 3); bw_bits(&b, 1, 1);
-    }
-    bw_bits(&b, 0x0, 3);
-    grey_end(&b, 1);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_OK);
-
-    grey_head(&b, 16, 200);                       /* three ZRL (k = 49), then run 1 size 1: fine */
-    bw_bits(&b, 0x0, 2);
-    for (int i = 0; i < 3; i++) {
-        bw_bits(&b, 0x2, 3);                      /* ZRL x3: k = 49 */
-    }
-    bw_bits(&b, 0x6, 3); bw_bits(&b, 1, 1);       /* run 1: k = 50 + 1 = 51 */
-    bw_bits(&b, 0x0, 3);
-    grey_end(&b, 1);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_OK);
-
-    grey_head(&b, 16, 200);                       /* four ZRL: the fourth leaves the block */
-    bw_bits(&b, 0x0, 2);
-    for (int i = 0; i < 4; i++) {
-        bw_bits(&b, 0x2, 3);
-    }
-    bw_bits(&b, 0x0, 3);
-    grey_end(&b, 1);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_E_DATA);
-
-    /* The edge of the block. Fifteen single coefficients put k at 16, two ZRL at 48. */
-    grey_head(&b, 16, 200);                       /* a third ZRL would land on k = 64: refused */
-    bw_bits(&b, 0x0, 2);
-    for (int i = 0; i < 15; i++) {
-        bw_bits(&b, 0x1, 3); bw_bits(&b, 1, 1);
-    }
-    for (int i = 0; i < 3; i++) {
-        bw_bits(&b, 0x2, 3);
-    }
-    grey_end(&b, 1);                              /* no EOB: a decoder that let k reach 64 would end here */
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_E_DATA);
-
-    grey_head(&b, 16, 200);                       /* run 15 size 1 at k = 48 fills the block */
-    bw_bits(&b, 0x0, 2);                          /* up to coefficient 63: valid, and no EOB */
-    for (int i = 0; i < 15; i++) {
-        bw_bits(&b, 0x1, 3); bw_bits(&b, 1, 1);
-    }
-    for (int i = 0; i < 2; i++) {
-        bw_bits(&b, 0x2, 3);
-    }
-    bw_bits(&b, 0x4, 3); bw_bits(&b, 1, 1);
-    grey_end(&b, 1);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_OK);
-
-    grey_head(&b, 16, 200);                       /* run 15 size 1 at k = 49 would reach 64 */
-    bw_bits(&b, 0x0, 2);
-    for (int i = 0; i < 16; i++) {
-        bw_bits(&b, 0x1, 3); bw_bits(&b, 1, 1);
-    }
-    for (int i = 0; i < 2; i++) {
-        bw_bits(&b, 0x2, 3);
-    }
-    bw_bits(&b, 0x4, 3); bw_bits(&b, 1, 1);
-    grey_end(&b, 1);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_E_DATA);
-
-    grey_head(&b, 16, 200);                       /* AC size 11 */
-    bw_bits(&b, 0x0, 2); bw_bits(&b, 0x5, 3); bw_bits(&b, 0, 11); bw_bits(&b, 0x0, 3);
-    grey_end(&b, 1);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_E_DATA);
-
-    grey_head(&b, 16, 200);                       /* the data ends in the middle of the block */
-    bw_bits(&b, 0x0, 2);
-    grey_end(&b, 0);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_E_TRUNCATED);
-
-    grey_head(&b, 16, 200);                       /* a marker (EOI) where the block needs bits */
-    bw_bits(&b, 0x0, 2);
-    bw_pad(&b);
-    b.in_data = 0;
-    b.buf[b.n++] = 0xFF; b.buf[b.n++] = 0xD9;
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_E_MARKER);
-
-    grey_head(&b, 16, 200);                       /* one whole byte of junk before the EOI */
-    bw_bits(&b, 0x0, 2); bw_bits(&b, 0x0, 3);
-    grey_end(&b, 0);
-    b.buf[b.n++] = 0x12;
-    b.buf[b.n++] = 0xFF; b.buf[b.n++] = 0xD9;
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_E_DATA);
-
-    grey_head(&b, 16, 200);                       /* no EOI */
-    bw_bits(&b, 0x0, 2); bw_bits(&b, 0x0, 3);
-    grey_end(&b, 0);
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_E_TRUNCATED);
-
-    grey_head(&b, 16, 200);                       /* a second SOI where the EOI belongs */
-    bw_bits(&b, 0x0, 2); bw_bits(&b, 0x0, 3);
-    grey_end(&b, 0);
-    b.buf[b.n++] = 0xFF; b.buf[b.n++] = 0xD8;
-    CHECK_EQ_INT(grey_dec(&b, px), JPEG_E_MARKER);
-}
-
-/* ---- Restart markers ------------------------------------------------------------------------------- */
+/* ---- Restart markers ------------------------------------------------------------------------- */
 
 static void test_restart(void) {
     uint8_t rst[8192];
@@ -632,7 +359,7 @@ static void test_restart(void) {
     memcpy(g_mut, rst, n);
     memmove(g_mut + first, g_mut + first + 2, n - first - 2);   /* the marker is missing */
     CHECK(dec(g_mut, n - 2) < 0);
-    /* A restart interval of 1 on a file that has none: the decoder wants markers that are not there. */
+    /* A restart interval of 1 on a file that has none: the markers it wants are missing. */
     const size_t sof = find_seg(g_base, g_base_len, 0xC0);
     static const uint8_t dri[] = {0xFF, 0xDD, 0x00, 0x04, 0x00, 0x01};
     const size_t m = splice(sof, dri, sizeof dri);
@@ -649,7 +376,6 @@ int main(void) {
     test_structure();
     test_size();
     test_truncation();
-    test_handmade();
     test_restart();
     return UT_DONE();
 }
