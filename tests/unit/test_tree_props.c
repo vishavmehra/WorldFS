@@ -13,6 +13,7 @@
 static wfs_object_t gear(void) {
     wfs_object_t o;
     memset(&o, 0, sizeof o);
+    snprintf(o.cls, sizeof o.cls, "gear");
     o.shape = SHAPE_CYLINDER;
     o.size[0] = 0.030;
     o.size[1] = 0.030;
@@ -45,7 +46,8 @@ static void test_content_md_examples(void) {
     expect(PROP_POS, &o, 0, "0.412 -0.180 0.335\n");
     expect(PROP_SIZE, &o, 0, "0.060 0.060 0.020\n");
     expect(PROP_MASS, &o, 0, "0.310 kg (estimated)\n");
-    expect(PROP_CLASS, &o, 0, "cylinder\n");
+    expect(PROP_CLASS, &o, 0, "gear\n");                      /* the class, not the shape */
+    expect(PROP_SHAPE, &o, 0, "cylinder\n");
     expect(PROP_COLOR, &o, 0, "grey\n");
     expect(PROP_CONF, &o, 0, "0.91\n");
     expect(PROP_FRAGILE, &o, 0, "no\n");
@@ -74,14 +76,43 @@ static void test_variants(void) {
     o.size[0] = 0.06;
     o.size[1] = 0.04;
     o.size[2] = 0.02;
-    expect(PROP_CLASS, &o, 0, "box\n");
+    expect(PROP_SHAPE, &o, 0, "box\n");
     expect(PROP_SIZE, &o, 0, "0.060 0.040 0.020\n");          /* a box keeps its w, d, h */
     o.shape = SHAPE_SPHERE;
     o.size[0] = o.size[1] = o.size[2] = 0.025;
-    expect(PROP_CLASS, &o, 0, "sphere\n");
+    expect(PROP_SHAPE, &o, 0, "sphere\n");
     expect(PROP_SIZE, &o, 0, "0.050 0.050 0.050\n");          /* a sphere stores its radius */
     o.shape = 77;
-    expect(PROP_CLASS, &o, 0, "other\n");
+    expect(PROP_SHAPE, &o, 0, "other\n");
+    expect(PROP_CLASS, &o, 0, "gear\n");                      /* whatever the shape */
+}
+
+/* BUG-029: .class is the class word of the object, .shape is its shape. */
+static void test_class_is_not_the_shape(void) {
+    wfs_object_t o = gear();
+
+    snprintf(o.cls, sizeof o.cls, "motor");
+    o.shape = SHAPE_BOX;
+    expect(PROP_CLASS, &o, 0, "motor\n");
+    expect(PROP_SHAPE, &o, 0, "box\n");
+    snprintf(o.cls, sizeof o.cls, "sensor-box");
+    expect(PROP_CLASS, &o, 0, "sensor-box\n");
+    memset(o.cls, 0, sizeof o.cls);                            /* no class: as the name table */
+    expect(PROP_CLASS, &o, 0, "unknown\n");
+    memcpy(o.cls, "a b\x01\xc3\xa9z\x7f", 9);                  /* SEC-07: unprintable bytes */
+    expect(PROP_CLASS, &o, 0, "a?b???z?\n");
+    o.shape = 77;                                              /* a non-zero byte after cls */
+    memset(o.cls, 'q', sizeof o.cls);                          /* full width, no NUL at all */
+    {
+        char want[WFS_CLASS_LEN + 2];
+        memset(want, 'q', WFS_CLASS_LEN);
+        want[WFS_CLASS_LEN] = '\n';
+        want[WFS_CLASS_LEN + 1] = '\0';
+        char buf[WFS_CLASS_LEN + 2];
+        CHECK_EQ_INT(props_format(PROP_CLASS, &o, 0, buf, sizeof buf), WFS_CLASS_LEN + 1);
+        CHECK_STR_EQ(buf, want);
+        CHECK_EQ_INT(props_format(PROP_CLASS, &o, 0, buf, WFS_CLASS_LEN + 1), -1);
+    }
 }
 
 static void test_numbers_never_print_negative_zero(void) {
@@ -171,12 +202,14 @@ static void test_table(void) {
 static void test_unformatted_and_small_buffers(void) {
     wfs_object_t o = gear();
     char buf[8];
+    char tight[6];                                                      /* "gear\n" and a NUL */
 
     CHECK_EQ_INT(props_format(PROP_HISTORY, &o, 0, buf, sizeof buf), -1);
     CHECK_EQ_INT(props_format(PROP_IMAGE, &o, 0, buf, sizeof buf), -1);
     CHECK_EQ_INT(props_format(PROP_NONE, &o, 0, buf, sizeof buf), -1);
     CHECK_EQ_INT(props_format(PROP_POS, &o, 0, buf, sizeof buf), -1);   /* 19 bytes into 8 */
-    CHECK_EQ_INT(props_format(PROP_CLASS, &o, 0, buf, 9), -1);          /* no room for the NUL */
+    CHECK_EQ_INT(props_format(PROP_CLASS, &o, 0, tight, 5), -1);        /* no room for the NUL */
+    CHECK_EQ_INT(props_format(PROP_CLASS, &o, 0, tight, sizeof tight), 5);
     CHECK_EQ_INT(props_format(PROP_POS, NULL, 0, buf, sizeof buf), -1);
     CHECK_EQ_INT(props_format(PROP_POS, &o, 0, NULL, 4), -1);
     CHECK_EQ_INT(props_format(PROP_POS, &o, 0, buf, 0), -1);
@@ -185,6 +218,7 @@ static void test_unformatted_and_small_buffers(void) {
 int main(void) {
     test_content_md_examples();
     test_variants();
+    test_class_is_not_the_shape();
     test_numbers_never_print_negative_zero();
     test_seen();
     test_pose_spec_format();

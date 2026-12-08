@@ -130,6 +130,21 @@ static void rpy_deg(const double q[4], int out[3]) {
     }
 }
 
+/* .class is the object's class word (gear, motor), not its shape (BUG-029). It comes from the
+ * scene block, so bytes outside the printable range show as '?' (SEC-07); no class at all reads
+ * "unknown", as the name table does. */
+static int class_text(const wfs_object_t *o, char *buf, size_t n) {
+    char w[WFS_CLASS_LEN + 1];
+    size_t k = 0;
+
+    for (; k < WFS_CLASS_LEN && o->cls[k] != '\0'; k++) {
+        unsigned char c = (unsigned char)o->cls[k];
+        w[k] = (c < 0x21 || c >= 0x7F) ? '?' : (char)c;
+    }
+    w[k] = '\0';
+    return snprintf(buf, n, "%s\n", k == 0 ? "unknown" : w);
+}
+
 static int done(int len, size_t n) {
     return (len < 0 || (size_t)len >= n) ? -1 : len;
 }
@@ -162,6 +177,8 @@ int props_format(prop_id_e id, const wfs_object_t *o, uint64_t now_ns, char *buf
                        o->mass_src == MASS_MEASURED ? "measured" : "estimated");
         break;
     case PROP_CLASS:
+        len = class_text(o, buf, n);
+        break;
     case PROP_SHAPE:
         len = snprintf(buf, n, "%s\n", props_shape_word(o->shape));
         break;
