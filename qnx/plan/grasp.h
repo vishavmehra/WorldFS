@@ -16,6 +16,10 @@
 /* Objects tilted more than WFS_GRASP_TILT_MAX_RAD (config.h section 7) from upright are not
  * grasped top-down. */
 
+/* How far above the surface the fingertips must stay while the gripper works next to it. Not in
+ * config.h. PLACEHOLDER: not measured on any gripper. */
+#define WFS_GRASP_FINGER_CLEAR_M  0.003   /* CONFIG-REQUEST: move to config.h */
+
 typedef struct {
     wfs_pose_t tool;        /* tool-point pose in the bench frame, tool z down            */
     double     yaw_rad;     /* heading of the finger closing axis                         */

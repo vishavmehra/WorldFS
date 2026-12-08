@@ -87,6 +87,22 @@ int collide_check_arm_held(const wfs_pose_t frames[WFS_KIN_NFRAMES],
                            const wfs_capsule_t *held_tool, const wfs_obb_t *obstacles, int n,
                            double *min_dist_m);
 
+/* As collide_check_arm_held, for the stages where the gripper is deliberately next to the
+ * surface the object stands on. `support` (may be NULL) is a box that is checked against the
+ * arm's links (capsules before WFS_ARM_FIRST_HAND_CAPSULE) but not against the hand, the
+ * fingers or the held object; it is not in obstacles[]. The fingertips are then the caller's
+ * to check, with collide_lowest_finger_z. */
+int collide_check_arm_contact(const wfs_pose_t frames[WFS_KIN_NFRAMES],
+                              const wfs_capsule_t *held_tool, const wfs_obb_t *obstacles, int n,
+                              const wfs_obb_t *support, double *min_dist_m);
+
+/* Lowest point of the two fingers in the bench frame: the smaller end height of each finger
+ * capsule minus its radius, exact for a capsule. */
+double collide_lowest_finger_z(const wfs_pose_t frames[WFS_KIN_NFRAMES]);
+
+/* Height of the highest point of a box, bench frame. */
+double collide_box_top_z(const wfs_obb_t *box);
+
 /* Builds the held-object capsule, in the tool frame, from the object (its size, and its pose in
  * the bench frame) and the tool pose at the moment of the grasp, from which it is carried
  * rigidly. The capsule encloses the object's whole bounding shape: a box along its longest

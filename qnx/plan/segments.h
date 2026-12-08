@@ -11,9 +11,11 @@
  *                       WFS_TRANSIT_CLEAR_M above the placement
  *   place_app -> place  straight descent; the gripper opens there (a dwell, no motion)
  *   place -> retreat    straight rise of WFS_RETREAT_M, gripper open
- * The straight stages end where the gripper is deliberately next to a surface, so the surface
- * the object stands on (pick_support, place_support) is not checked on them; everything else
- * still is. The object itself is not an obstacle: the caller leaves it out of obstacles[].
+ * The straight stages end where the gripper is deliberately next to a surface (pick_support,
+ * place_support). On them the arm's links still keep clear of that surface; the hand, fingers
+ * and the object in the hand are let past it, and the fingertips must stay at least
+ * WFS_GRASP_FINGER_CLEAR_M above its top at every sample. Everything else is checked as ever.
+ * The object itself is not an obstacle: the caller leaves it out of obstacles[].
  * The result is sampled at 1 kHz by traj_build, every waypoint a rest point.
  */
 #ifndef WFS_SEGMENTS_H

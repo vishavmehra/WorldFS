@@ -219,15 +219,20 @@ int collide_check_self(const wfs_pose_t frames[WFS_KIN_NFRAMES], double *min_dis
     return best > WFS_COLLISION_MARGIN_M ? 0 : -1;
 }
 
-/* Shared body of collide_check_arm and collide_check_arm_held (held may be NULL). */
+/* Shared body of the arm checks. held and support may be NULL. A support box is checked
+ * against the arm's links only, not the hand, the fingers or the held object. */
 static int check_all(const wfs_pose_t frames[WFS_KIN_NFRAMES], const wfs_capsule_t *held_tool,
-                     const wfs_obb_t *obstacles, int n, double *min_dist_m) {
+                     const wfs_obb_t *obstacles, int n, const wfs_obb_t *support,
+                     double *min_dist_m) {
     wfs_capsule_t caps[WFS_ARM_NCAPSULES];
     place_all(frames, caps);
     double best = FAR_M;
     for (int i = 0; i < WFS_ARM_NCAPSULES; i++) {
         if (WFS_ARM_CAPSULES[i].frame != 0) {          /* the base never moves */
             best = min_clear_obstacles(&caps[i], obstacles, n, best);
+            if (support && i < WFS_ARM_FIRST_HAND_CAPSULE) {
+                best = min_clear_obstacles(&caps[i], support, 1, best);
+            }
         }
     }
     if (held_tool) {
@@ -249,13 +254,38 @@ static int check_all(const wfs_pose_t frames[WFS_KIN_NFRAMES], const wfs_capsule
 
 int collide_check_arm(const wfs_pose_t frames[WFS_KIN_NFRAMES], const wfs_obb_t *obstacles,
                       int n, double *min_dist_m) {
-    return check_all(frames, NULL, obstacles, n, min_dist_m);
+    return check_all(frames, NULL, obstacles, n, NULL, min_dist_m);
 }
 
 int collide_check_arm_held(const wfs_pose_t frames[WFS_KIN_NFRAMES],
                            const wfs_capsule_t *held_tool, const wfs_obb_t *obstacles, int n,
                            double *min_dist_m) {
-    return check_all(frames, held_tool, obstacles, n, min_dist_m);
+    return check_all(frames, held_tool, obstacles, n, NULL, min_dist_m);
+}
+
+int collide_check_arm_contact(const wfs_pose_t frames[WFS_KIN_NFRAMES],
+                              const wfs_capsule_t *held_tool, const wfs_obb_t *obstacles, int n,
+                              const wfs_obb_t *support, double *min_dist_m) {
+    return check_all(frames, held_tool, obstacles, n, support, min_dist_m);
+}
+
+double collide_lowest_finger_z(const wfs_pose_t frames[WFS_KIN_NFRAMES]) {
+    double lowest = FAR_M;
+    for (int i = WFS_ARM_FIRST_FINGER_CAPSULE; i < WFS_ARM_NCAPSULES; i++) {
+        wfs_capsule_t c;
+        place_capsule(&frames[WFS_ARM_CAPSULES[i].frame], &WFS_ARM_CAPSULES[i], &c);
+        lowest = fmin(lowest, fmin(c.a[2], c.b[2]) - c.r);   /* a capsule's end is a sphere */
+    }
+    return lowest;
+}
+
+double collide_box_top_z(const wfs_obb_t *box) {
+    double R[3][3], top = box->pose.p[2];
+    math3d_mat3_from_quat(box->pose.q, R);
+    for (int i = 0; i < 3; i++) {
+        top += fabs(R[2][i]) * box->half[i];
+    }
+    return top;
 }
 
 /* How many equal steps of the capsule's cylinder length are tried when fitting a held object. */
