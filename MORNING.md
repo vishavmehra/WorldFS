@@ -22,7 +22,7 @@ Status: 2026-12-09 03:12 IST. Main 3f7fe51 or later. Lanes L1 to L19 running. Cl
 - QNX build and QEMU run: no SDP 8.0 yet (user step). No cloud resource exists yet: L18 waits for Opus to approve its resource list.
 
 ## DECISIONS made on your behalf
-D-32 to D-116, see docs/decisions.md. New today: cloud mirror (D-101, no bucket D-112), Gemini direct (D-102), keys by reference (D-103), real camera (D-104), operator-only .class (D-105), UI gate (D-106), rules fail closed (D-110), rehearsed demo script (D-114), spec and content.md reconciled (D-115).
+D-32 to D-117, see docs/decisions.md. New today: cloud mirror (D-101, no bucket D-112), Gemini direct (D-102), keys by reference (D-103), real camera (D-104), operator-only .class (D-105), UI gate (D-106), rules fail closed (D-110), rehearsed demo script (D-114), spec and content.md reconciled (D-115).
 
 ## User to-do
 - (1) Sign in at the QNX download page and get the Linux QNX Software Center installer (into Windows Downloads).
@@ -35,7 +35,7 @@ D-32 to D-116, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 ## Decisions waiting for you
 - (a) SEC-01: decided fail closed (D-110, Opus): an uncertain label no longer escapes "deny move class=solvent". Overrule if you disagree.
 - (b) constraints.md still says "No database" and "No framework or build step for the dashboard". D-101 (cloud mirror, Firebase SDK in the hosted page) needs your amendment.
-- (c) Spec and content.md are reconciled (D-115). Open in the spec: OP-7 (no kinds for low, short, stale, fresh) and OP-8 (status health lines, timing work-time keys). OP-9 is closed by D-116: `rmdir` on an object is EPERM and discard is `wfs rm <object>` or `mv <object> /world/bin/` (the `wfs rm` command does not exist yet; features B6 still says plain `rm`).
+- (c) Spec and content.md are reconciled (D-115). Open in the spec: OP-7 (no kinds for low, short, stale, fresh) and OP-8 (status health lines, timing work-time keys). New OP-10: content.md "No grasp" has `EHOSTUNREACH`, which spec 8.1 does not cover (no ruling). OP-9 is closed by D-116: `rmdir` on an object is EPERM and discard is `wfs rm <object>` or `mv <object> /world/bin/` (the `wfs rm` command does not exist yet; features B6 still says plain `rm`).
 - (d) FS-6 allows 48 characters; the name buffer holds 47.
 - (e) content.md "gear-2" example (should be gear.2, D-73). Its EFBIG for graspable is fixed (D-115).
 - (f) Missing content.md sentences: "would tip", locked, vanished object, fragile support, and the desk refusal (D-104).

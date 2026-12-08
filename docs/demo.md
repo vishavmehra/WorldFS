@@ -91,7 +91,7 @@ A parts-kitting bench at a small manufacturer. Stock on a shelf; one tote per cu
 | Ball bearing | `/world/bench/ball-bearing` | Nothing stacks on a sphere |
 | Three totes | `/world/orders/1042`, `1043`, `1044` | One per order. 1042 starts nearly full: scene 3's gear fills it, so scene 4b gets "No space left on device" |
 | Inbox tray | `/world/inbox` | Arrivals |
-| Bin | `/world/bin` | Where `rm` sends things |
+| Bin | `/world/bin` | Where `wfs rm` and `mv` send things (D-116) |
 | The apple | `/world/bench/apple` | Someone's lunch. On no pick list. The light moment, and the drag-and-drop subject |
 | Zone | `/world/bench/left` | A no-go zone for a later scene or the README |
 

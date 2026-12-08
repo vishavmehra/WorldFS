@@ -616,7 +616,7 @@ The exact contract is `filesystem-spec.md`. Summary of handlers in `wfs-tree`:
 | --- | --- | --- | --- |
 | `open` | connect | Any open | Resolves the path to a node; checks read or write permission |
 | `rename` | connect | `mv` | The main event. Queues a move |
-| `unlink` | connect | `rm` | Move to bin |
+| `unlink` | connect | `wfs rm` (D-116) | Move to bin |
 | `mknod` | connect | `mkdir`, `touch` new | Zones only; else `EPERM` |
 | `link` | connect | `ln -s`, `ln` | Symbolic allowed; hard refused |
 | `readlink` | connect | Reading a link | Returns the object's current path |

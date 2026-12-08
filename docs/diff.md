@@ -622,6 +622,44 @@ Section 6 (summary by day) gives the build story.
 
 ---
 
+## 2026-12-09 03:40 IST — Discard wording in features; OP-10; FS-124 and D-117 (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), coordinator's next three items after a116c66 |
+| Models | Opus: approved a116c66 · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | the commit holding this entry, on lane/L10 after a116c66 |
+| Tests | not run: documentation only. No code, no `tests/contracts` file, no `docs/constraints.md` was touched |
+
+**Goal.** Carry D-116 into features.md, record the missing errno for "No grasp" as an open point, and record the `.size` rule for an unknown height.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/features.md` | edit | B6 and AT-B6 say `wfs rm /world/bench/wrapper` (or `mv` to `/world/bin/`) and cite D-116 | D-116; L11 adds `wfs rm` |
+| `docs/technical-doc.md`, `docs/demo.md` | edit | The `unlink` row and the Bin row say `wfs rm` instead of plain `rm` | D-116 consequence, not in the coordinator's list |
+| `docs/filesystem-spec.md` | edit | OP-10 (content.md 4.2 "No grasp" `EHOSTUNREACH` against 8.1); FS-124 under 5.2; section 13 row lists D-116 and D-117 | Coordinator |
+| `docs/decisions.md` | edit | D-117 appended; header says latest entry D-117 | Spec edit policy: a change needs a decision record |
+| `docs/handover.md` | edit | Next action 14 (`.size` unknown, L6; `wfs rm`, L11); L6 row | Coordinator: routed to L6 |
+| `MORNING.md` | edit | D-117; OP-10 mentioned. 79 lines | Coordinator |
+
+**Filesystem-spec ids changed in this batch.** FS-124 is new and sits under 5.2, so it is out of numeric order. OP-10 is new.
+
+**Protected files touched.** none
+
+**Verified.** `qnx/common/shm.h` on lane/L4 (d3a632f) has `WFS_SCENE_VERSION 2` and `height_unknown`; main still has version 1 (checked with `git show`). content.md 4.2 has "No grasp" with `EHOSTUNREACH`; spec 8.1 maps `EHOSTUNREACH` only to FS-100.
+
+**Not verified.** Nothing was run. The errno for "No grasp" is not inferred (OP-10). `props.c` was not changed or read for this entry.
+
+**Left open.** OP-10 needs a ruling. content.md section 5 `.size` row needs the FS-124 sentence (content.md wins formats, D-115). The spec does not say what `.pos` shows when `height_unknown` is 1. Scene version 2 is on lane/L4 only until it merges. `wfs rm` is not written yet (L11). OP-7 and OP-8 are open; OP-1 is P1.
+
+**Docs updated.** the files above · **Docs that now need updating.** content.md 5 (`.size`), `qnx/tools/man/wfs.1` and ui-design.md (add `wfs rm`)
+
+**Bugs.** none new · **Decisions.** D-117
+
+---
+
 # 6. Summary by day
 
 One line per day, added at the end of each day. This becomes the build story.

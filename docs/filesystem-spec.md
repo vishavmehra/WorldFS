@@ -268,6 +268,8 @@ Note (D-116): `rm -r` is not a discard path in P0. Standard `rm` refuses a direc
 
 Amendment (D-115): where content.md section 5 gives a format ("Formats are a contract"), that format is the contract: `.pos`, `.size`, `.mass`, `.class`, `.color`, `.conf`, `.fragile`, `.state`, `.seen`. The rows above for those names changed from the earlier spec text; `.pose`, `.shape` and `.confidence` stay as the spec had them.
 
+- **FS-124** When an object's height is not a measurement (the scene block field `height_unknown` is 1: a camera without depth gave where the object stands and how wide it is, not how tall), `.size` MUST show the word `unknown` in place of the third value, for example `0.060 0.060 unknown` (D-117). It MUST NOT show the placeholder height the scene block carries. Routed to L6.
+
 Amendment (D-105, security finding SEC-03): `.class` and `.fragile` are writable by `operator` only. The referee's rules and checks decide on them, so an owner who could write them could relabel an object past a deny rule. A caller who is not in `operator` is refused like any other write the caller may not make (FS-76, `EACCES`). The `.mass` rule is unchanged.
 
 ## 5.3 Streaming reads
@@ -476,7 +478,7 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 | Version | Date | Change |
 | --- | --- | --- |
 | 1 | 2026-12-08 | First draft |
-| 1, amended in place | 2026-12-08 to 09 | D-96 and D-97 (FS-25, 29, 54, 62, 63, 89, 117), D-105 (5.2), D-115 (formats and wording reconciled with content.md; see `diff.md`). The version number was not bumped |
+| 1, amended in place | 2026-12-08 to 09 | D-96 and D-97 (FS-25, 29, 54, 62, 63, 89, 117), D-105 (5.2), D-115 (formats and wording reconciled with content.md; see `diff.md`), D-116 (FS-29, FS-59, the note under FS-62: discard is `wfs rm` or `mv`, `rmdir` on an object is `EPERM`), D-117 (FS-124: `.size` shows `unknown` for an unknown height). The version number was not bumped |
 
 - `.wfs/version` reports the specification version the build implements.
 - A behaviour change bumps the version and adds a row here and a decision record.
@@ -496,6 +498,7 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 | OP-7 | Event kinds `low`, `short`, `stale` and `fresh` are required by feature W4 and flow.md (and stood in the earlier 6.2) but have no kind in content.md 7.1 or in `qnx/tree/events.c` | Add them to content.md 7.1 in lower case, then to the code | W4 |
 | OP-8 | `status` has no line for each process's health or the degraded flag (FS-123); `timing` has no key for work time | Add lines and keys to content.md 6.1 and 6.6 first | — |
 | OP-9 | FS-29 says `rmdir` on an object fails with `EPERM`; the note under FS-62 said `unlink` and `rmdir` on an empty object directory discard it, so that `rm -r` works (OP-1). **Closed:** FS-29 wins for P0 (D-116) | `rmdir` on an object is `EPERM`; discard is `wfs rm` or `mv` to the bin | — |
+| OP-10 | content.md 4.2 "No grasp" (`No safe way to grip {obj} was found from {n} candidates.`) gives `EHOSTUNREACH`. Section 8.1 maps `EHOSTUNREACH` only to "no collision-free path" (FS-100) and maps "no joint solution; not graspable" to `ERANGE` (FS-99, D-74). No FS id says which errno a failed grasp search returns | Needs a ruling. The mapping is not inferred here; until then the two documents disagree | — |
 
 ---
 

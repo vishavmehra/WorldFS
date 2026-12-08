@@ -80,7 +80,7 @@ Each lane has a worktree under `D:/Development/AI ML/WorldFS-wt/` and its own br
 | L3 | `lane/L3` | Eyes frame pipeline (`frame_find_objects`) merged as a104d27 | Running |
 | L4 | `lane/L4` | Held-object tracking, move verification and full extents in LABEL merged as 2ee5d66 | Running |
 | L5 | `lane/L5` | 200-entry move set and `why_format_reach` and `why_format_path` merged as f0ea67f. Owns the rules findings (SEC-01, 02, 04, 05, 06) and the desk refusal (D-104) | Running |
-| L6 | `lane/L6` | Views fail with EROFS (D-96), one colour source, one ESTALE fallback; then the safety pure core. Owns SEC-03 (D-105), the C side of SEC-07, SEC-13. Next actions 12 and 13 (BUG-028, BUG-029) are routed here | Running |
+| L6 | `lane/L6` | Views fail with EROFS (D-96), one colour source, one ESTALE fallback; then the safety pure core. Owns SEC-03 (D-105), the C side of SEC-07, SEC-13. Next actions 12, 13 and 14 (BUG-028, BUG-029, FS-124) are routed here | Running |
 | L7 | `lane/L7` | The test fix for BUG-024 is merged (871197f). Owns the plant findings SEC-14 and SEC-15 | Running |
 | L8 | `draft/qnx-unverified` | QNX glue drafts. Never merged until QNX verifies them. Owns the boot glue part of SEC-06 | Running |
 | L9 | `lane/L9` | Tools merged through 4606138 (deb0ca6). Later WSL and QNX install helpers (467b2d6, 2d29760) are not merged yet. A clean-clone check (L9b) runs separately | Done |
@@ -192,6 +192,7 @@ In order. Do not skip ahead. Rows 1 to 3 are the user's.
 | 11 | Verify the glue on QNX: build with `qcc`, check every VERIFY marker, boot QEMU | Opus | A QNX shell prompt and each VERIFY marker answered |
 | 12 | Add the `refused` event kind to `qnx/tree/events.h` and `events.c` with a host test (BUG-028, FS-111). Line format: content.md 7.1, `refused bench/motor EFBIG` | Sonnet (lane L6); Opus reviews | `refused` is in `event_kind_e` and a host test formats that line |
 | 13 | Make `.class` print the object's `cls`, not the shape word, and change `tests/unit/test_tree_props.c` to match (BUG-029) | Sonnet (lane L6); Opus reviews | `.class` of the demo gear reads `gear` in the host test |
+| 14 | When the scene object's `height_unknown` is 1 (scene block version 2, lane/L4 d3a632f), make `.size` show `unknown` for the height (FS-124, D-117), with a host test. L11 adds `wfs rm` (D-116) | Sonnet (lane L6; `wfs rm` is L11); Opus reviews | `.size` reads `0.060 0.060 unknown` for such an object in the host test |
 
 **If action 9 answers "no":** stop and tell the user before anything else. The fallback is `wfs mv` plus programs that call `rename` directly, and the demo script changes.
 

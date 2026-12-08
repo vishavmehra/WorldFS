@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/decisions.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active. Latest entry D-116, 2026-12-09 |
+| Status | Active. Latest entry D-117, 2026-12-09 |
 | Owner / authority | The user makes decisions. Agents record them |
 | Edit policy | **Append only.** Never rewrite a past decision. To change one, add a new entry that supersedes it |
 | Related | `design-doc.md`, `technical-doc.md`, `architecture.md`, `constraints.md`, `roadmap.md` |
@@ -1487,6 +1487,21 @@ Consequences:
  - The `wfs` helper has no `rm` command yet: it is not in `qnx/tools/man/wfs.1`, in ui-design.md or in code on main (checked at d4726df). It must be added for P0. features.md B6 and AT-B6 still say plain `rm /world/bench/wrapper`, which standard `rm` refuses for a directory; they need the same change.
  - If the VERIFY answer is that the handler cannot tell `rmdir()` from `unlink()`, then plain `unlink` on an object is `EPERM` too, and `mv` to the bin and `wfs rm` are the only discard paths.
 Revisit if: OP-1 shows that the QNX `rm` walks the tree safely, or the user wants `rm -r` as a discard path (P1).
+
+## D-117 — The scene block is version 2 (height_unknown); `.size` shows "unknown" for an unknown height
+Date:      2026-12-09
+Status:    accepted (coordinator instruction)
+Area:      filesystem, scene
+Context:   A camera without depth sees where an object stands and how wide it is, not how tall. Lane L4 added an explicit flag, `height_unknown`, to the scene object and bumped `WFS_SCENE_VERSION` to 2 (`qnx/common/shm.h`, lane/L4 commit d3a632f; main still has version 1 at the time of writing). When the flag is 1, `size[2]` holds the largest height the system recognises, not a measurement, and `pose.p[2]` is the bottom plus half of that.
+Options:   A. `.size` prints the placeholder height. B. `.size` prints the word `unknown` for the height.
+Decision:  B. Spec line FS-124: when `height_unknown` is 1, `.size` MUST show `unknown` in place of the third value, for example `0.060 0.060 unknown`. Routed to L6, who own `qnx/tree/props.c`.
+Why:       A user or a program that reads `.size` must not take a conservative bound for a measured height. The refusal checks already treat the bound conservatively on their own (L4's comment in `shm.h`).
+Consequences:
+ - `props.c` and its host test change in L6 (handover next action 14). `.size` then has two shapes, which a program that parses three numbers must expect.
+ - content.md section 5 still shows only `x y z`. Content.md wins formats (D-115), so its `.size` row needs the same sentence; this record changes the spec only.
+ - The spec does not say what `.pos` shows for the third value when the flag is set (the centre is not a measurement either). Not ruled; not changed here.
+ - Any reader of the scene block must know version 2. A reader that does not must not map it (the existing version gate, D-35).
+Revisit if: a camera with depth makes the flag rare, or the user prefers a different spelling than `unknown`.
 
 ---
 
