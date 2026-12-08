@@ -8,7 +8,7 @@
     "created": "2026-12-08",
     "command": "hand-written; make cache-labels replaces it with recorded answers",
     "commit": "n/a",
-    "note": "Keys are '<class> <color>' from the LABEL request line, because a stub has no crop to hash. conf values and colour words are invented placeholders. mass_kg comes from docs/assets.md where it gives one, else null."
+    "note": "Keys are '<shape> <color>' from the LABEL request line, because a stub has no crop to hash. The colour words are the 11-word vocabulary (D-72: black white grey red orange yellow green blue purple pink brown), chosen by eye from each object's rgba in host/plant/scene.py. They are PLACEHOLDERS until an integration run shows which word the camera side gives each rendered object. conf values are invented placeholders. mass_kg comes from docs/assets.md where it gives one, else null."
   },
   "entries": {
     "cylinder grey": {
@@ -17,13 +17,13 @@
       "fragile": false,
       "mass_kg": 0.31
     },
-    "box silver": {
+    "box grey": {
       "label": "bracket",
       "conf": 0.88,
       "fragile": false,
       "mass_kg": null
     },
-    "box white": {
+    "box green": {
       "label": "sensor-box",
       "conf": 0.87,
       "fragile": false,
@@ -41,7 +41,7 @@
       "fragile": true,
       "mass_kg": 0.018
     },
-    "cylinder amber": {
+    "cylinder orange": {
       "label": "solvent",
       "conf": 0.89,
       "fragile": false,
