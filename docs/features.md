@@ -179,7 +179,7 @@ These make the first `mv` possible. Eleven of the thirteen are core.
 | W1 | Orders as directories | `/world/orders/<id>/` with `.picklist` and `.status` | An order maps onto a tote | P0 | A5 | S | ⏳ |
 | W2 | Pick-list import | A cookbook script packs orders from a CSV | The "no integrator" moment | P0 | W1 | H | ⏳ |
 | W3 | Camera-checked orders | Contents compared with the pick list; mismatch sets `short` | Order accuracy is the buyer's metric | P0 | W1, N3 | S | ⏳ |
-| W4 | Low-stock events | A bin with `.min` emits `LOW` | Replenishment trigger | P0 | A2 | S | ⏳ |
+| W4 | Low-stock events | A bin with `.min` emits a `low` event | Replenishment trigger | P0 | A2 | S | ⏳ |
 | W5 | Shift report | `wfs report today` from the audit log | Managers want a summary | P0 | N6 | H | ⏳ |
 | W6 | Changeover without reprogramming | A new part needs a name and maybe one rule line | The core business claim | P0 | A3, C7 | S | ⏳ |
 
@@ -305,7 +305,7 @@ One test per P0 feature. IDs `AT-<feature>`. A feature is ✅ only when its test
 | AT-R6 | Run the demo with network off | Works in replay mode |
 | AT-R7 | `make test` | `results/summary.md` written |
 | AT-A1 | `tail -f gear/.pose`; nudge the gear | A new line within 200 ms; no output otherwise |
-| AT-A2 | `tail -f .wfs/events`; move an object | `LEAVE` and `ARRIVE` lines |
+| AT-A2 | `tail -f .wfs/events`; move an object | One `moved` line, `moved <src> -> <dst>` |
 | AT-A3 | Add a `deny` line; retry a move | Refused, citing the line number |
 | AT-A4 | `wfs dry mv a b` | Verdict and duration; zero motion |
 | AT-A5 | `mv` a tote holding a gear | Both arrive; the gear is still in the tote |
@@ -330,7 +330,7 @@ One test per P0 feature. IDs `AT-<feature>`. A feature is ✅ only when its test
 | AT-W1 | `cat orders/1042/.status` before and after packing | `open` then `complete` |
 | AT-W2 | Run the CSV script on `orders.csv` | Every tote matches its pick list |
 | AT-W3 | Remove an item from a packed tote in the plant | `.status` becomes `short`; event raised |
-| AT-W4 | Empty a bin below `.min` | `LOW` event |
+| AT-W4 | Empty a bin below `.min` | `low` event |
 | AT-W5 | `wfs report today` | Counts match the log |
 | AT-W6 | Add a new part type to the scene and a rule line | Packed with no C change |
 

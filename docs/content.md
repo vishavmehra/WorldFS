@@ -189,7 +189,7 @@ Formats are a contract.
 | `.pos` | `x y z` in metres, three decimals, space-separated | `0.412 -0.180 0.335` |
 | `.size` | `x y z` in metres, three decimals | `0.060 0.060 0.020` |
 | `.mass` | `<kg, three decimals> kg (<estimated|measured>)` | `0.310 kg (estimated)` |
-| `.class` | One word | `cylinder` |
+| `.class` | One word | `gear` |
 | `.color` | One lower-case colour word | `grey` |
 | `.conf` | Two decimals, 0 to 1 | `0.91` |
 | `.fragile` | `yes` or `no` | `no` |
@@ -473,7 +473,7 @@ From `constraints.md` and `business-case.md` section 16. The short version:
 | Dates | ISO: `2026-12-12` | |
 | Paths in reasons | Without `/world/` | `shelf/top` |
 | Paths in docs and examples | Full | `/world/shelf/top` |
-| Names | Lower case, hyphens | `gear-2` |
+| Names | Lower case; hyphens between words; a full stop and a number for the next instance of a name (D-73) | `gear.2` |
 | Capitals | Sentence case. `STOPPED` is the only upper-case status | |
 | Quotation | Straight quotes in output | `'gear'` |
 | Arrows | `->` in output | `shelf/gear -> orders/1042` |

@@ -158,7 +158,7 @@ Halving the voxel to 2.5 mm would separate closer objects but quadruples the occ
 | `WFS_TRACK_OCCL_MAX_S` | 120 | 10 to 600 | Longest an occluded object is kept | Stale objects | Objects behind the arm vanish |
 | `WFS_TRACK_Q_POS` | 1e-6 m² | 1e-7 to 1e-4 | Kalman process noise | Jittery poses | Slow to follow a nudge |
 | `WFS_TRACK_R_POS` | 4e-6 m² | 1e-6 to 1e-4 | Kalman measurement noise | Sluggish | Jittery |
-| `WFS_MOVE_THRESH_M` | 0.01 | 0.003 to 0.03 | Movement that updates `st_mtime` and emits `MOVE` | Small moves unreported | Noise reported as moves |
+| `WFS_MOVE_THRESH_M` | 0.01 | 0.003 to 0.03 | Movement that updates `st_mtime` and emits a `nudged` event | Small moves unreported | Noise reported as moves |
 | `WFS_STILL_S` | 0.5 | 0.2 to 2.0 | Stillness before `moving` → `resting` | Slow | State flaps |
 | `WFS_ON_TOL_M` | 0.008 | 0.003 to 0.02 | Vertical gap for "on" | Floating things counted as supported | Slightly raised things go to `lost+found` |
 | `WFS_ON_OVERLAP_FRAC` | 0.5 | 0.3 to 0.8 | Footprint overlap for "on" | Overhanging objects orphaned | Neighbours counted as supported |
@@ -257,7 +257,7 @@ The first `mv` in the demo should take about eight seconds: long enough to watch
 | `WFS_MAX_PLACES` | 32 | fixed | Places | (struct change) | — |
 | `WFS_NAMETABLE_SAVE_S` | 10 | 1 to 60 | Periodic save | Loss on crash | Disk churn |
 | `WFS_EVENT_RING` | 1024 | 64 to 65536 | Events kept for slow readers | Memory | A slow reader misses events |
-| `WFS_LOW_REARM` | 1 | — | Count must rise this far above `.min` before `LOW` can fire again | — | Repeated alerts |
+| `WFS_LOW_REARM` | 1 | — | Count must rise this far above `.min` before a `low` event can fire again | — | Repeated alerts |
 
 ---
 

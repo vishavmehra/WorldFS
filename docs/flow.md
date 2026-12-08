@@ -248,14 +248,14 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> tentative: blob seen once
     tentative --> [*]: not seen again
-    tentative --> resting: seen in 5 consecutive frames (APPEAR)
+    tentative --> resting: seen in 5 consecutive frames (`appear` event)
     resting --> moving: position changes
-    moving --> resting: still for 0.5 s (MOVE)
+    moving --> resting: still for 0.5 s (`nudged` event, or `moved` if the parent changed)
     resting --> held: gripper closes on it
     held --> resting: gripper opens, object supported
     resting --> occluded: not visible, view blocked
     occluded --> resting: visible again
-    resting --> lost: not visible for 5 s, view clear (VANISH)
+    resting --> lost: not visible for 5 s, view clear (`vanish` event)
     lost --> [*]
 ```
 
@@ -473,18 +473,18 @@ As the main scenario up to step 8, then `wfs-tree` asks `wfs-scene` to apply a *
 
 ```mermaid
 flowchart LR
-    A[ARRIVE event in orders/1043] --> B[tree reads .picklist]
+    A[moved event into orders/1043] --> B[tree reads .picklist]
     B --> C{contents match?}
     C -- all present --> D[.status = complete]
     C -- some missing --> E[.status = open]
-    L[LEAVE event from a complete tote] --> F[.status = short + SHORT event]
+    L[moved event out of a complete tote] --> F[.status = short + short event]
 ```
 
 Status is computed on read from the current scene and the pick list. Nothing is cached.
 
 ## 7.4 Low stock
 
-A bin directory may hold a `.min` file. After every `LEAVE` from that bin, `wfs-tree` counts its contents; if below `.min`, it emits `LOW <bin>` on the event stream once, and again only after the count has risen above the minimum and fallen back.
+A bin directory may hold a `.min` file. After every `moved` event out of that bin, `wfs-tree` counts its contents; if below `.min`, it emits `low <bin>` on the event stream once, and again only after the count has risen above the minimum and fallen back. The kinds `low` and `short` are not in content.md 7.1 yet (filesystem-spec OP-7).
 
 ## 7.5 Vision restart
 
