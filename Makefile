@@ -166,3 +166,21 @@ check-clone:
 	sh tools/clean_clone_check.sh
 
 .PHONY: check-clone
+# Cloud mirror tests (host/cloud, Node >= 20 built-ins only, no network).
+cloud-test:
+	node --test "tests/cloud/*.test.mjs"
+
+# Rehearsal against the LOCAL Firestore emulator only: the real cloud/firestore.rules, the mirror and
+# viewers.mjs. Needs Java 21+ (set WFS_EMU_JAVA) and the emulator jar firebase-tools cached. Not part of
+# cloud-test, so that stays hermetic. Every request goes to 127.0.0.1.
+cloud-emu-test:
+	node --test "tests/cloud/emu/emulator.test.mjs"
+
+# The hosted page in headless Chrome against the local Firestore and Auth emulators. Also needs firebase-tools
+# (Auth emulator), Chrome, and network access to gstatic.com and apis.google.com (the SDK loads from there), so it
+# is slow or flaky on a poor connection (flaky-network: do not treat a cold-run timeout as a code failure).
+# WFS_EMU_SERVICES=<json {fs, auth}> reuses emulators already running.
+cloud-page-test:
+	node --test --test-timeout=900000 "tests/cloud/emu/page.test.mjs"
+
+.PHONY: cloud-test cloud-emu-test cloud-page-test
