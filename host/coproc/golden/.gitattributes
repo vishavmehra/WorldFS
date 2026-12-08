@@ -1,0 +1,2 @@
+# Golden wire bytes: never convert line endings (the .req payload byte count depends on them).
+* -text
