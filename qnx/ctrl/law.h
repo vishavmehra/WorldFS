@@ -14,12 +14,12 @@
 
 #include <stdint.h>
 
+#include "config.h"
 #include "ipc.h"
 #include "shm.h"
 
-/* Torque commands change by at most this fraction of what the driver allows per tick, so that
- * a command at the edge is not rejected by rounding. */
-#define WFS_CTRL_SLEW_MARGIN 0.95   /* CONFIG-REQUEST: move to config.h */
+/* Torque commands change by at most WFS_CTRL_SLEW_MARGIN (config.h section 1) of what the
+ * driver allows per tick, so that a command at the edge is not rejected by rounding. */
 
 /* What the gripper holds: a point mass, kg, at com_tool, m, in the tool frame (kin.h). The loop
  * passes it while the move's gripper contact is set (exec_t.held) and NULL otherwise. */

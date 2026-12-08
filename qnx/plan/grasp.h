@@ -10,10 +10,11 @@
 #ifndef WFS_GRASP_H
 #define WFS_GRASP_H
 
+#include "config.h"
 #include "shm.h"
 
-/* Objects tilted more than this from upright are not grasped top-down. Not in config.h. */
-#define WFS_GRASP_TILT_MAX_RAD  0.2   /* CONFIG-REQUEST: move to config.h */
+/* Objects tilted more than WFS_GRASP_TILT_MAX_RAD (config.h section 7) from upright are not
+ * grasped top-down. */
 
 typedef struct {
     wfs_pose_t tool;        /* tool-point pose in the bench frame, tool z down            */

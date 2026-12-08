@@ -23,24 +23,16 @@
 
 #include "shm.h"
 #include "collide.h"
+#include "config.h"
 #include "grasp.h"
 #include "rrt.h"
 #include "traj.h"
 
-/* Obstacle boxes per request. Not in config.h: 64 objects + 32 places, with room for a tote
- * that is five boxes. */
-#define WFS_SEG_MAX_OBSTACLES  128    /* CONFIG-REQUEST: move to config.h */
+/* WFS_SEG_MAX_OBSTACLES, WFS_SEG_GRIP_SQUEEZE_M and WFS_SEG_LOCAL_MAX_RAD are in config.h
+ * section 7. */
 
 /* Waypoints of a whole move: the RRT transit path, plus the fixed stages. */
 #define WFS_SEG_MAX_WP         (WFS_RRT_MAX_PATH * 2 + 16)
-
-/* How much narrower than the object the gripper is told to close. The fingers stop on the
- * object, the controller holds the grip force. PLACEHOLDER: not measured on any gripper. */
-#define WFS_SEG_GRIP_SQUEEZE_M 0.002  /* CONFIG-REQUEST: move to config.h */
-
-/* Largest change of one joint in a straight stage (descent, rise, retreat). More means the
- * IK jumped to another arm configuration, and the joint-space line would swing the arm. */
-#define WFS_SEG_LOCAL_MAX_RAD  0.6    /* CONFIG-REQUEST: move to config.h */
 
 /* Result codes (all negative). */
 #define WFS_SEG_ERR_ARGS     (-1)   /* a null pointer, a bad count, a bad speed fraction     */

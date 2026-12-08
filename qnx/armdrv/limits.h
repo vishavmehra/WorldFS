@@ -9,16 +9,17 @@
 
 #include <stdint.h>
 
+#include "config.h"
 #include "ipc.h"
 
-/* Largest gap in ticks between two commands that still counts as "the same stream". Past it
- * the next command is compared with the measured state, not with the stale previous one.
+/* WFS_ARMDRV_TICK_GAP_MAX (config.h section 3) is the largest gap in ticks between two commands
+ * that still counts as "the same stream". Past it the next command is compared with the
+ * measured state, not with the stale previous one.
  *
  * Consequence for position mode: after a gap of more than this many ticks, a command must be
  * within QD_MAX * dt of the MEASURED q, so resuming position mode after a stall needs a re-plan
  * from the measured state. That is intended: a stall is a fault, and the arm may have moved.
  * (A change of mode counts as a gap too: torque and position commands are not comparable.) */
-#define WFS_ARMDRV_TICK_GAP_MAX 10   /* CONFIG-REQUEST: move to config.h */
 
 typedef enum {
     ARMDRV_LIM_OK = 0,

@@ -27,11 +27,7 @@
 #define WFS_COPROC_KIND_NONE  2   /* NONE <id>: no answer for this object */
 #define WFS_COPROC_KIND_ERR   3   /* ERR <reason>: the server refused the request line */
 
-/* CONFIG-REQUEST: move to config.h. Largest mass_kg a reply may state. The arm lifts
- * WFS_ARM_PAYLOAD_KG (3 kg) and a model may truthfully say a thing is heavier; the referee
- * then refuses the move. 50 kg is about 16 times the payload: it keeps every honest estimate
- * of a bench-top object and rejects garbage such as 1e9. */
-#define WFS_COPROC_MASS_MAX_KG  50.0
+/* Largest mass_kg a reply may state: WFS_COPROC_MASS_MAX_KG, config.h section 9. */
 
 /* Wire limits. These mirror host/coproc/server.py (named after the constant there); they are
  * facts of the protocol, not tunables, and changing one means changing both sides. */

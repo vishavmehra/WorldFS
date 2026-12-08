@@ -13,7 +13,7 @@
 #include "geom.h"
 
 #define WFS_FRAME_MAX_DETS   WFS_MAX_OBJECTS         /* detections per frame: the scene's limit */
-#define WFS_FRAME_VOX_CAP    (1u << 17)               /* CONFIG-REQUEST: voxel table entries    */
+/* WFS_FRAME_VOX_CAP, the voxel table size, is in config.h section 4. */
 #define WFS_FRAME_ARM_NCAPS  11                       /* = WFS_ARM_NCAPSULES; frame.c asserts it */
 
 #define WFS_FRAME_OK          0

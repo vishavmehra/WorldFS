@@ -8,14 +8,11 @@
 
 #include <stdint.h>
 
+#include "config.h"
 #include "path.h"
 
-/* Nodes per tree. Not in config.h yet. 4000 nodes of 64 bytes is 250 KB per tree. */
-#define WFS_RRT_MAX_NODES  4000   /* CONFIG-REQUEST: move to config.h */
-
-/* Waypoints the caller's output path array should hold. A raw RRT-Connect path is far
- * shorter (joint travel / step, times a detour factor); more than this is refused. */
-#define WFS_RRT_MAX_PATH   512    /* CONFIG-REQUEST: move to config.h */
+/* WFS_RRT_MAX_NODES (nodes per tree) and WFS_RRT_MAX_PATH (waypoints the caller's output
+ * array should hold) are in config.h section 7. */
 
 /* Failure codes returned by rrt_plan (all negative). */
 #define WFS_RRT_ERR_ARGS      (-1)  /* bad pointer or capacity                           */

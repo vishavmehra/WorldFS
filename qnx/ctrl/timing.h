@@ -15,7 +15,9 @@
 
 #define WFS_TIMING_VERSION   1
 // VERIFY IN QNX 8.0: shm_open() name rules, as for WFS_SCENE_SHM_NAME
-#define WFS_TIMING_SHM_NAME  "/wfs_timing"      /* CONFIG-REQUEST: move to shm.h */
+/* Belongs in shm.h with the other shared-memory names (Opus 2026-12-09); L4 moves it the next
+ * time it edits shm.h. It stays here until then. */
+#define WFS_TIMING_SHM_NAME  "/wfs_timing"   /* CONFIG-REQUEST: move to shm.h */
 
 typedef struct {
     uint32_t version;

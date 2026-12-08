@@ -12,6 +12,9 @@
 #define WFS_CTRL_SETTLE_MS          150
 #define WFS_CTRL_HEARTBEAT_TICKS    1
 #define WFS_CTRL_TIMING_RING        65536
+/* Torque commands move by at most this fraction of the step the driver accepts per tick
+ * (WFS_ARM_CMD_RATE_FRAC of TAU_MAX), so a command at the edge is not rejected by rounding. */
+#define WFS_CTRL_SLEW_MARGIN        0.95
 static const double WFS_CTRL_KP[7] = { 600, 600, 600, 600, 250, 150, 50 };
 static const double WFS_CTRL_KD[7] = {  50,  50,  50,  50,  30,  25, 15 };
 
@@ -35,6 +38,9 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_ARM_GRIP_FORCE_FRAGILE_N 8.0
 #define WFS_ARM_PAYLOAD_KG          3.0
 #define WFS_ARM_LINK_TIMEOUT_MS     10
+/* Largest gap, in ticks, between two commands that still counts as one stream for the rate and
+ * speed checks. Past it the next command is compared with the measured state. */
+#define WFS_ARMDRV_TICK_GAP_MAX     10
 #include "arm_limits.gen.h"   /* Q_MIN, Q_MAX, QD_MAX, QDD_MAX, TAU_MAX */
 
 /* ---- 4. Perception: geometry ----------------------------------------- */
@@ -55,6 +61,36 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_OBJ_MIN_M               0.02
 #define WFS_OBJ_MAX_M               0.25
 #define WFS_ARMMASK_PAD_M           0.02
+/* Plane and box fitting internals (qnx/eyes/geom.h). */
+#define WFS_PLANE_REFINE_PASSES     3        /* refits of a plane on its inliers after RANSAC */
+#define WFS_PLANE_CELL_M            0.05     /* cell of the 64 x 64 grid over a plane (3.2 m) */
+#define WFS_PLANE_FILL              0.8      /* share of a window wider than an object that must
+                                              * be covered for a plane to count as a support */
+#define WFS_PLANE_SCORE_PTS         16384    /* RANSAC candidates are scored on about this many
+                                              * points, so cost does not grow with the image */
+#define WFS_FIT_RIM_BINS            72       /* angular bins of an object's outline (5 degrees) */
+#define WFS_FIT_YAW_STEP_DEG        1.0      /* coarse yaw step of the box search, degrees;
+                                              * refined ten times finer around the best */
+#define WFS_FIT_TOP_BAND_FRAC       0.25     /* top band of an object, as a fraction of
+                                              * WFS_PLANE_TOL_M, that sets its height */
+#define WFS_FRAME_VOX_CAP           (1u << 17) /* voxel table entries per frame */
+/* Colour naming (qnx/eyes/color.h): HSV cuts for the 11 words of D-72. Hue in degrees,
+ * saturation and value in 0..1. Eleven words have known limits: light low-saturation orange
+ * (tan, peach) reads as orange and dark red (maroon) reads as brown. */
+#define WFS_COLOR_BLACK_V           0.18     /* value below this is black */
+#define WFS_COLOR_GREY_S            0.18     /* saturation below this is achromatic */
+#define WFS_COLOR_WHITE_V           0.85     /* achromatic and at least this is white */
+#define WFS_COLOR_PINK_V            0.70     /* pink needs at least this value */
+#define WFS_COLOR_PINK_S            0.60     /* pale red or purple has less saturation than this */
+#define WFS_COLOR_BROWN_V           0.62     /* dark red or orange below this is brown */
+#define WFS_COLOR_HUE_ORANGE_DEG    15.0     /* red ends, orange begins */
+#define WFS_COLOR_HUE_YELLOW_DEG    45.0     /* orange ends, yellow begins */
+#define WFS_COLOR_HUE_GREEN_DEG     70.0     /* yellow ends, green begins */
+#define WFS_COLOR_HUE_BLUE_DEG      165.0    /* green ends, blue begins (cyan counts as blue) */
+#define WFS_COLOR_HUE_PURPLE_DEG    255.0    /* blue ends, purple begins */
+#define WFS_COLOR_HUE_ROSE_DEG      315.0    /* bright rose and magenta-red read as pink */
+#define WFS_COLOR_HUE_RED_DEG       345.0    /* red begins (wraps through 0) */
+#define WFS_COLOR_EDGE_DEPTH_M      0.015    /* neighbour depth jump that counts as a depth edge */
 
 /* ---- 5. Tracking and relations --------------------------------------- */
 #define WFS_TRACK_GATE_M            0.08
@@ -78,6 +114,12 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_LABEL_CONF_MIN          0.5
 #define WFS_MASS_MARGIN_MEASURED    1.2
 #define WFS_MASS_MARGIN_ESTIMATED   1.5
+/* Class table (qnx/scene/mass.h). About 60 rows are planned (datasets.md 7.1). */
+#define WFS_CLASS_TABLE_MAX         128      /* rows the table can hold */
+/* The conservative row for an unknown class, used when the table has no row named "unknown". */
+#define WFS_MASS_UNKNOWN_DENSITY    1000.0   /* kg/m^3 */
+#define WFS_MASS_UNKNOWN_FILL       0.50     /* fraction of the bounding box that is solid */
+#define WFS_MASS_UNKNOWN_FRAGILE    1        /* 1: an unknown thing is treated as fragile */
 #define WFS_CLEARANCE_M             0.010
 #define WFS_GRID_M                  0.005
 #define WFS_PLACE_ORIENTS           4
@@ -99,6 +141,21 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_IK_POS_TOL_M            0.0005
 #define WFS_IK_ROT_TOL_RAD          0.0087
 #define WFS_IK_NULL_GAIN            0.1
+/* Solver internals (qnx/plan/ik.h). */
+#define WFS_IK_RESTARTS             64       /* most attempts per call: seed, mid-range, then
+                                              * fixed pseudo-random starts inside the limits */
+#define WFS_IK_STEP_MAX_RAD         0.3      /* largest change of one joint per iteration; the
+                                              * whole step is scaled down, its direction kept */
+#define WFS_IK_DAMP_MIN             0.001    /* floor of the task damping and the damping of
+                                              * the null-space projector; far smaller than
+                                              * WFS_IK_LAMBDA so the projector does not leak
+                                              * pull into the tool motion */
+/* Step acceptance (BUG-001): a trial step that does not shrink the error is thrown away and
+ * the extra damping mu is multiplied by WFS_IK_MU_UP; a kept step multiplies it by
+ * WFS_IK_MU_DOWN (mu never goes below 1). Above WFS_IK_MU_MAX the attempt gives up. */
+#define WFS_IK_MU_UP                4.0
+#define WFS_IK_MU_DOWN              0.5
+#define WFS_IK_MU_MAX               1.0e4
 #define WFS_APPROACH_M              0.08
 #define WFS_TRANSIT_CLEAR_M         0.06
 #define WFS_RETREAT_M               0.08
@@ -113,6 +170,21 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_GRASP_CANDIDATES        8
 #define WFS_GRASP_RETRIES           1
 #define WFS_GRASP_DEPTH_FRAC        0.5
+#define WFS_GRASP_TILT_MAX_RAD      0.2      /* objects tilted more than this are not grasped
+                                              * top-down */
+/* Path and segment limits (qnx/plan/rrt.h, segments.h, traj.h). */
+#define WFS_RRT_MAX_NODES           4000     /* nodes per tree: 4000 x 64 bytes = 250 KB */
+#define WFS_RRT_MAX_PATH            512      /* waypoints the caller's path array should hold;
+                                              * a raw RRT-Connect path is far shorter */
+#define WFS_SEG_MAX_OBSTACLES       128      /* obstacle boxes per request: 64 objects + 32
+                                              * places, room for a five-box tote */
+#define WFS_SEG_GRIP_SQUEEZE_M      0.002    /* how much narrower than the object the gripper
+                                              * is told to close; PLACEHOLDER, not measured */
+#define WFS_SEG_LOCAL_MAX_RAD       0.6      /* largest change of one joint in a straight stage;
+                                              * more means the IK jumped to another arm
+                                              * configuration */
+#define WFS_TRAJ_GRIP_DWELL_MS      400      /* the arm stands still while the gripper opens or
+                                              * closes; PLACEHOLDER, not measured */
 
 /* ---- 8. Tree and queue ----------------------------------------------- */
 #define WFS_TREE_THREADS_MIN        4
@@ -130,8 +202,20 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_COPROC_MAX_PER_MIN      20
 #define WFS_COPROC_BATCH            8
 #define WFS_COPROC_CROP_PAD_PX      12
+/* Largest mass_kg a coprocessor reply may state. The arm lifts WFS_ARM_PAYLOAD_KG and a model
+ * may truthfully say a thing is heavier (the referee then refuses the move); 50 kg is about 16
+ * times the payload, which keeps every honest estimate of a bench-top object and rejects
+ * garbage such as 1e9. */
+#define WFS_COPROC_MASS_MAX_KG      50.0
 #define WFS_LABEL_MAX               32
 #define WFS_ASK_MAX_CMDS            20
 #define WFS_ASK_TIMEOUT_MS          20000
+
+/* ---- 10. Shared memory ------------------------------------------------ */
+/* Readers of a seqlock block (qnx/common/seqlock.h). */
+#define WFS_SEQLOCK_MAX_RETRIES     100000   /* reads of one block before giving up: the writer
+                                              * died mid-write or was preempted inside it */
+#define WFS_SCENE_RETRY_MS          1000     /* after a wrong scene version a reader looks
+                                              * again only this often (technical-doc 3.4) */
 
 #endif /* WFS_CONFIG_H */
