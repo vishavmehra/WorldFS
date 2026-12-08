@@ -155,6 +155,20 @@ int why_format_no_path(char *buf, size_t len, const char *src, const char *dst, 
                src, dst, num(budget_s).s);
 }
 
+int why_format_reach(char *buf, size_t len, const char *name, int is_dest, const double p_base[3],
+                     double reach_m) {
+    if (p_base == NULL) {
+        return -1;                      /* a caller bug: no sentence is invented for it */
+    }
+    double dist = sqrt(p_base[0] * p_base[0] + p_base[1] * p_base[1] + p_base[2] * p_base[2]);
+    return is_dest ? why_format_reach_dest(buf, len, name, dist, reach_m)
+                   : why_format_reach_object(buf, len, name, dist, reach_m);
+}
+
+int why_format_path(char *buf, size_t len, const char *src, const char *dst, double budget_s) {
+    return why_format_no_path(buf, len, src, dst, budget_s);
+}
+
 int why_format_no_grasp(char *buf, size_t len, const char *obj, unsigned candidates) {
     return OUT("No safe way to grip %s was found from %u candidates.\n", obj, candidates);
 }

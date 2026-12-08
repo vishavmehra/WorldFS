@@ -106,6 +106,24 @@ static void test_tree_and_planner_rows(void) {
     CHECK_STR_EQ(b, "The arm stopped responding at 10:49:10. The arm is holding position.\n");
 }
 
+static void test_planner_wrappers(void) {
+    char b[W];
+    const double p[3] = {0.6, -0.5, 0.2};              /* |p| = sqrt(0.36 + 0.25 + 0.04) = 0.806 */
+    why_format_reach(b, W, "orders/1044", 1, p, 0.9);
+    CHECK_STR_EQ(b, "orders/1044 is 0.81 m from the arm's base. The arm reaches 0.90 m.\n");
+    why_format_reach(b, W, "apple", 0, p, 0.7);
+    CHECK_STR_EQ(b, "apple is 0.81 m from the arm's base. The arm reaches 0.70 m.\n");
+    const double far[3] = {0.93, 0.0, 0.0};            /* the content.md 4.3 example */
+    why_format_reach(b, W, "orders/1044", 1, far, 0.85);
+    CHECK_STR_EQ(b, "orders/1044 is 0.93 m from the arm's base. The arm reaches 0.85 m.\n");
+    CHECK_EQ_INT(why_format_reach(b, W, "apple", 0, NULL, 0.85), -1);
+    CHECK_EQ_INT(why_format_reach(NULL, W, "apple", 0, p, 0.85), -1);
+    why_format_path(b, W, "shelf/upper", "orders/1043", 0.3);
+    CHECK_STR_EQ(b, "No collision-free path was found from shelf/upper to orders/1043 "
+                    "within 0.30 s.\n");
+    CHECK_EQ_INT(why_format_path(NULL, W, "a", "b", 1.0), -1);
+}
+
 static void test_edges(void) {
     char small[16];
     CHECK_EQ_INT(why_format_observe(NULL, 10), -1);
@@ -124,6 +142,7 @@ int main(void) {
     test_examples_4_3();
     test_referee_rows();
     test_tree_and_planner_rows();
+    test_planner_wrappers();
     test_edges();
     return UT_DONE();
 }
