@@ -129,12 +129,13 @@ int cluster_find_objects(const wfs_pt_t *pts, size_t n, const wfs_plane_t *plane
 
 /* Fits a box, an upright cylinder and a sphere to one cluster (its n points) and keeps the
  * one with the lowest mean residual; a cylinder or sphere must beat the box by
- * WFS_FIT_BOX_BIAS. The support plane is the one the cluster stands on, chosen from planes.
- * Returns 0, or -1 when the cluster is too small or stands on no plane. */
+ * WFS_FIT_BOX_BIAS. The support plane is the one the cluster stands on: of the planes whose
+ * height is under the cluster's lowest point, the closest. Returns 0, or -1 when the cluster
+ * has under WFS_CLUSTER_MIN_PTS points, stands on no plane, or no shape is plausible. */
 int fit_cluster_shape(const wfs_pt_t *pts, uint32_t n, const wfs_plane_t *planes, int nplanes,
                       wfs_fit_t *out);
 
-/* ---- Small helper shared by plane.c and fit.c --------------------------------------------- */
+/* ---- Small helper used by fit.c ------------------------------------------------------------ */
 
 /* Solves the n x n system whose augmented rows are a[i][0..n-1 | n], n <= 4, by Gauss-Jordan
  * with partial pivoting. Returns -1 if the matrix is singular relative to its own scale. */
