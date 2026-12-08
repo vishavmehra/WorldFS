@@ -321,7 +321,7 @@ static void test_permissions(void) {
     sc.places[P_SHELF - 1].mode = 0700;                          /* shelf closed to others */
     CHECK_EQ_INT(resolve_path(&sc, "/world/shelf/upper/gear", &agent, &r), EACCES);
     CHECK_EQ_INT(resolve_path(&sc, "/world/shelf", &agent, &r), 0);
-    CHECK_EQ_INT(resolve_path(&sc, "/world/by-class/gear/gear", &agent, &r), 0); /* views are open */
+    CHECK_EQ_INT(resolve_path(&sc, "/world/by-class/gear/gear", &agent, &r), 0); /* views: open */
     CHECK_EQ_INT(resolve_path(&sc, "/world/.wfs/why", &agent, &r), 0);
     CHECK_EQ_INT(resolve_path(&sc, "/world/locked/solvent", &root, &r), 0); /* root: x bit set */
     build();
