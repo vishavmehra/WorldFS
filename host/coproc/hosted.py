@@ -49,6 +49,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import detect
 from prompts import RP1_SYSTEM, RP1_USER, RP3_SYSTEM, RP3_USER
 from replay import LABEL_RE, ROOT, config_int, valid_command
 
@@ -420,6 +421,19 @@ def gemini_request(cfg, png, shape, sizes, color):
     return url, {"x-goog-api-key": cfg.vlm_key, "Content-Type": "application/json"}, body
 
 
+def detect_request(cfg, jpeg):
+    """(url, headers, body) for one DETECT: one inline JPEG and the detection prompt."""
+    body = {
+        "systemInstruction": {"parts": [{"text": detect.DETECT_SYSTEM}]},
+        "contents": [{"parts": [
+            {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(jpeg).decode()}},
+            {"text": detect.DETECT_USER}]}],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0,
+                             "maxOutputTokens": GEMINI_MAX_TOKENS}}
+    url = f"{cfg.vlm_base}/v1beta/models/{cfg.vlm_model}:generateContent"
+    return url, {"x-goog-api-key": cfg.vlm_key, "Content-Type": "application/json"}, body
+
+
 def claude_request(cfg, auth, user, groups, listing, sentence, max_cmds):
     """(url, headers, body) for one ASK. auth is the credential header from claude_auth()."""
     headers = {"Content-Type": "application/json", "anthropic-version": ANTHROPIC_VERSION, **auth}
@@ -612,6 +626,19 @@ class Hosted:
         return parse_label("gemini", gemini_text("gemini", resp), self.classes, shape, sizes,
                            self.mass_max)
 
+    def detect(self, jpeg, w, h):
+        """The detections of one frame (a list, possibly empty) or ModelError."""
+        if not self.cfg.vlm_key:
+            raise ModelError("gemini", "not configured")
+        if (not jpeg.startswith(detect.JPEG_MAGIC) or len(jpeg) > detect.MAX_JPEG
+                or not (1 <= w <= detect.MAX_DIM and 1 <= h <= detect.MAX_DIM)):
+            raise ModelError("gemini", "invalid")
+        resp = self._call("gemini", detect_request(self.cfg, jpeg))
+        try:
+            return detect.parse_detections(gemini_text("gemini", resp), w, h)
+        except detect.BadReply:
+            raise ModelError("gemini", "invalid") from None
+
     def ask(self, sentence, user="alex", groups="mover", listing=""):
         sentence, listing = _ascii(sentence).strip(), _ascii(listing).strip()
         if not sentence or len(sentence) > MAX_SENTENCE or len(listing) > MAX_LISTING:
@@ -650,3 +677,19 @@ class HostedAnswers:
         except Exception:
             self.log(ModelError("anthropic", "error"))
         return self.cache.ask(sentence)
+
+
+class HostedDetect:
+    """DETECT answers: the hosted model first, then data/cache/detect.json, then None (NONE)."""
+
+    def __init__(self, hosted, cache, log=log_failure):
+        self.hosted, self.cache, self.log = hosted, cache, log
+
+    def detect(self, jpeg, w, h):
+        try:
+            return self.hosted.detect(jpeg, w, h)
+        except ModelError as e:
+            self.log(e)
+        except Exception:
+            self.log(ModelError("gemini", "error"))
+        return self.cache.detect(jpeg, w, h)

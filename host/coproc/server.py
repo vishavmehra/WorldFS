@@ -8,6 +8,8 @@ One request per line, one reply per line, ASCII, newline-terminated:
   ASK <user> <groups> <n>                           ->  CMDS <k> + k command lines
         (then n bytes: listing, blank line,             CANNOT <reason>
          "Request: <sentence>")
+  DETECT <id> <w> <h> <n>                           ->  DETS <id> <k> + k DET lines | NONE <id>
+        (then n bytes of JPEG; see detect.py)
   anything else                                     ->  ERR <reason>   (the connection stays open)
 
 Modes: replay answers from data/cache/ (default). hosted asks the hosted models (hosted.py) and
@@ -31,6 +33,7 @@ from pathlib import Path
 
 from prompts import PROMPT_VERSIONS
 from replay import ROOT, Cache, CacheError
+import detect
 import hosted
 
 MAX_LINE = 1024              # bytes in a request line, newline included
@@ -67,6 +70,17 @@ def parse_label(parts):
     if not INT_RE.match(parts[7]):
         return None
     return parts[1], parts[2], parts[6].lower(), int(parts[7])
+
+
+def parse_detect(parts):
+    """('DETECT', id, w, h, n) -> (id, w, h, n) or None. w and h are 1..4096, n is at least 1
+    (a too-large n is the payload cap's to refuse)."""
+    if len(parts) != 5 or not all(INT_RE.match(p) for p in parts[1:]):
+        return None
+    w, h, n = int(parts[2]), int(parts[3]), int(parts[4])
+    if not (1 <= w <= detect.MAX_DIM and 1 <= h <= detect.MAX_DIM and n >= 1):
+        return None
+    return parts[1], w, h, n
 
 
 def parse_ask(parts):
@@ -224,6 +238,8 @@ class Handler(socketserver.StreamRequestHandler):
             return self.do_label(cache, parts)
         if verb == "ASK":
             return self.do_ask(cache, parts)
+        if verb == "DETECT":
+            return self.do_detect(parts)
         if verb == "PING" and len(parts) == 1:
             self.send(f"PONG {self.server.mode} {versions_token()}")
         elif verb is None or verb == "PING":
@@ -243,6 +259,22 @@ class Handler(socketserver.StreamRequestHandler):
             return False
         extra = {"sizes": parts[3:6]} if self.server.live else None
         self.send(label_reply(cache, ident, shape, color, png, extra, self.server.mass_max))
+        return True
+
+    def do_detect(self, parts):
+        req = parse_detect(parts)
+        if req is None:
+            self.send("ERR malformed request")
+            return True
+        ident, w, h, n = req
+        jpeg = self.payload(n)
+        if jpeg is None:
+            return False
+        dets = self.server.detects.detect(jpeg, w, h)
+        if dets is None:
+            self.send(f"NONE {ident}")
+        else:
+            self.send(detect.format_reply(ident, detect.fit(dets, w, h)))
         return True
 
     def do_ask(self, cache, parts):
@@ -266,9 +298,11 @@ class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
     daemon_threads = True
 
-    def __init__(self, addr, cache, mode, answers=None):
+    def __init__(self, addr, cache, mode, answers=None, detects=None):
         """answers: what the reply builders ask. The replay cache itself, or in hosted mode a
-        hosted.HostedAnswers that falls back to that cache."""
+        hosted.HostedAnswers that falls back to that cache. detects: the DETECT source, a
+        detect.DetectCache or a hosted.HostedDetect; none means no frame is ever known."""
+        self.detects = detects or detect.DetectCache()
         self.slots = threading.BoundedSemaphore(MAX_CONNS)
         super().__init__(addr, Handler)
         self.cache = cache
@@ -357,8 +391,10 @@ def main(argv=None):
     port = args.port
     if port is None:
         port = int(os.environ.get("WFS_COPROC_PORT", "47004"))
+    cache_dir = args.cache_dir or default_cache_dir()
     try:
-        cache = Cache(args.cache_dir or default_cache_dir())
+        cache = Cache(cache_dir)
+        detects = detect.DetectCache(cache_dir)
     except (CacheError, OSError) as e:
         print(f"cache error: {e}")
         return 1
@@ -367,7 +403,8 @@ def main(argv=None):
         answers, code = hosted_answers(cache)
         if answers is None:
             return code
-    with Server((args.host, port), cache, args.mode, answers) as srv:
+        detects = hosted.HostedDetect(answers.hosted, detects)
+    with Server((args.host, port), cache, args.mode, answers, detects) as srv:
         host, port = srv.server_address[:2]
         print(f"LISTENING {host}:{port} mode={args.mode}", flush=True)
         try:

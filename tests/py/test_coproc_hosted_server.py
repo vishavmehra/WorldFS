@@ -152,7 +152,7 @@ def test_a_non_png_payload_makes_no_call(cli, net):
 class FakeServer:
     seen = []
 
-    def __init__(self, addr, cache, mode, answers=None):
+    def __init__(self, addr, cache, mode, answers=None, detects=None):
         FakeServer.seen.append((addr, mode, answers))
         self.server_address = ("127.0.0.1", addr[1])
 
