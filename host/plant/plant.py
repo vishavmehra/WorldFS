@@ -18,8 +18,9 @@ Command modes (wfs_arm_cmd_t.mode):
             actuator force range because a real arm saturates. Gravity is NOT compensated here;
             that is the controller's job.
   Gripper, both modes: the two finger joints are driven through qfrc_applied by a PD law toward
-  grip_target_m (total opening), each finger limited to grip_force_n newtons. The model's own
-  gripper actuator is neutralised for the same reason.
+  grip_target_m (total opening), each finger limited to grip_force_n newtons and to GRIP_V_MAX
+  m/s (a hand has a rated closing speed). The model's own gripper actuator is neutralised for
+  the same reason.
 
 State: tau reports the torque the actuators and qfrc_applied put on each joint at the last tick.
 tick is the plant's own counter (ticks since reset); hdr.req_id echoes the command's.
@@ -47,10 +48,23 @@ import render_proc
 import scene
 from bridges import ArmCmd, ArmState
 
-# A ready pose with the hand above the bench and every joint away from its limits.
-HOME_Q = (0.0, -math.pi / 4, 0.0, -3 * math.pi / 4, 0.0, math.pi / 2, math.pi / 4)
-GRIP_KP = 1000.0   # N/m per finger
+# The park pose: the arm's start and rest pose. Inverse kinematics for the tool at (0, -0.30, 0.30)
+# pointing down, from L12. It keeps the arm out of the overhead camera's view of the shelves and
+# totes (tests/py/test_park_visibility.py counts the pixels); the old centred pose is kept below
+# only so that test can show the difference.
+PARK_Q = (-0.563, -1.224, -0.851, -2.753, -0.788, 1.650, -0.067)
+OLD_HOME_Q = (0.0, -math.pi / 4, 0.0, -3 * math.pi / 4, 0.0, math.pi / 2, math.pi / 4)
+HOME_Q = PARK_Q    # the name callers use for "where the arm starts"
+PAD_CONDIM = 4     # 4 = sliding friction plus torsional: a rubber pad meets the part over a patch, not a
+                   # point, so the pinch resists the part twisting about the pad normal (coefficient
+                   # 0.005 m from the arm model). With 3 a gripped gear pivoted out of level.
+GRIP_KP = 5000.0   # N/m per finger: a 4 mm squeeze reaches the 20 N limit
 GRIP_KD = 20.0     # N*s/m per finger
+GRIP_V_MAX = 0.10  # m/s per finger. A hand closes at a rated speed; without a limit an 8 N finger
+                   # (15 g) reached 5 m/s over the 30 mm to a part, slammed 8 mm into an 18 g vial and
+                   # shoved it off the pad. Done by slewing the finger setpoint, not by braking, so the
+                   # squeeze force still builds to the limit once a part stops the finger. 0.10 m/s closes
+                   # the full 40 mm stroke in the 0.4 s the planner allows.
 N = bridges.NJOINTS
 
 
@@ -88,17 +102,21 @@ class Plant:
         self._free_bodies = set(free)
         fingers = {_id(m, B, f"{pre}left_finger"), _id(m, B, f"{pre}right_finger")}
         self._finger_geoms = {g for g in range(m.ngeom) if m.geom_bodyid[g] in fingers}
+        for g in self._finger_geoms:   # stiff pad contacts, as the objects have (scene.SOLIMP)
+            m.geom_solimp[g] = [float(v) for v in scene.SOLIMP.split()]
+            m.geom_condim[g] = PAD_CONDIM
         self.reset(settle_s)
 
     # ---- state ------------------------------------------------------------------------------
 
     def reset(self, settle_s=0.3):
-        """Back to the start: arm at HOME_Q, gripper open, objects dropped on their supports and
+        """Back to the start: arm at PARK_Q, gripper open, objects dropped on their supports and
         settled for settle_s of simulated time. tick and time restart at 0 afterwards."""
         m, d = self.model, self.data
         mujoco.mj_resetData(m, d)
         d.qpos[self.qadr] = HOME_Q
         d.qpos[self.fqadr] = cfg.get("WFS_ARM_GRIP_MAX_M") / 2
+        self._gset = d.qpos[self.fqadr].copy()
         self._mode = None
         self._set_mode(bridges.MODE_POSITION)
         self._cmd = ArmCmd(mode=bridges.MODE_POSITION, val=HOME_Q,
@@ -171,7 +189,9 @@ class Plant:
             d.qfrc_applied[self.dadr] = np.clip(val, -self._tau_max, self._tau_max)
         target = min(max(c.grip_target_m, 0.0), cfg.get("WFS_ARM_GRIP_MAX_M")) / 2
         f_max = max(c.grip_force_n, 0.0)
-        f = GRIP_KP * (target - d.qpos[self.fqadr]) - GRIP_KD * d.qvel[self.fdadr]
+        # the finger setpoint slews toward the target at GRIP_V_MAX; the PD law follows it
+        self._gset += np.clip(target - self._gset, -GRIP_V_MAX * self.dt, GRIP_V_MAX * self.dt)
+        f = GRIP_KP * (self._gset - d.qpos[self.fqadr]) - GRIP_KD * d.qvel[self.fdadr]
         d.qfrc_applied[self.fdadr] = np.clip(f, -f_max, f_max)
         mujoco.mj_step(self.model, d)
 
