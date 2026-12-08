@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/handover.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Live. Last updated 2026-12-09 02:07 IST |
+| Status | Live. Last updated 2026-12-09 02:40 IST |
 | Owner / authority | Whoever ended the last session. **This file wins over any memory tool** |
 | Edit policy | Update at the end of every session. Facts only. "Written" is not "done" |
 | Related | `CLAUDE.md`, `roadmap.md`, `features.md`, `bugs.md`, `diff.md`, `models.md` |
@@ -56,9 +56,9 @@ If a memory tool (Mem0, mempalace, Cognee, Agent memory, Beads) disagrees with t
 | QNX SDP 8.0 installed | ⏳ | Not installed. User step: sign in at the QNX download page and get the Linux QNX Software Center installer (section 5, user to-do) |
 | QNX boots in QEMU on this laptop | ⏳ | Not tried. WSL2 Ubuntu-24.04 is installed and `/dev/kvm` was present after `kvm_intel` loaded (MORNING.md, measured). The WSL default user is root: a non-root user is still to be made |
 | MuJoCo installed on host | 🟡 | In the shared `.venv` (mujoco 4.1.0). The plant and its tests have run there on Windows |
-| Any code | 🟡 | Main f0ea67f as of 2026-12-09 02:07 IST. Last recorded results are for c5298da (`results/host/2026-12-09-0018-*`): host-test 69 passed, 0 failed; py-test 115 passed. Not re-recorded for the merges since. py-test was red from 4d46d80 (BUG-024); the fix 2d0dc52 is merged as 871197f, but no green run on main is recorded yet. Not built for QNX |
-| Merged lanes | 🟡 | L1 (IK, BUG-001 mitigated; dashboard b5290e3; gravity torque a8ce72f), L2 (planner d14b70c), L3 (perception, colour, frame pipeline a104d27), L4 (tracking, coprocessor protocol, held-object tracking 2ee5d66), L5 (referee, 200-entry move set f0ea67f), L6 (tree, sanitising), L7 (plant, demo scene, render process 4d46d80), L9 (tools; deb0ca6), L10 (records, through batch 3). Glue L8 on draft/qnx-unverified. Lane status is in section 1.1 |
-| Open | 🟡 | Bugs BUG-001 (mitigated), 002 (plant stall, S1), 003, 004, 005, 024 (main py-test red; fix merged, unconfirmed), 026 (the demo move fails in physics, S1), and the 18 security findings BUG-006 to BUG-023. Decisions D-32 to D-114; open questions in MORNING.md |
+| Any code | 🟡 | Main c4b5db0 as of 2026-12-09 02:40 IST. Last recorded results are for c5298da (`results/host/2026-12-09-0018-*`): host-test 69 passed, 0 failed; py-test 115 passed. Not re-recorded for the merges since. py-test was red from 4d46d80 (BUG-024); the fix 2d0dc52 is merged as 871197f, but no green run on main is recorded yet. Not built for QNX |
+| Merged lanes | 🟡 | L1 (IK, BUG-001 mitigated; dashboard b5290e3; gravity torque a8ce72f), L2 (planner d14b70c), L3 (perception, colour, frame pipeline a104d27), L4 (tracking, coprocessor protocol, held-object tracking 2ee5d66), L5 (referee, 200-entry move set f0ea67f), L11 (filesystem scripts, never run; c4b5db0), L14 (JPEG decoder, frame records, plane rays; 37947d4), L6 (tree, sanitising), L7 (plant, demo scene, render process 4d46d80), L9 (tools; deb0ca6), L10 (records, through batch 3). Glue L8 on draft/qnx-unverified. Lane status is in section 1.1 |
+| Open | 🟡 | Bugs BUG-001 (mitigated), 002 (plant stall, S1), 003, 004, 005, 024 (main py-test red; fix merged, unconfirmed), 026 (the demo move fails in physics, S1), and the 18 security findings BUG-006 to BUG-023. Decisions D-32 to D-115; open questions in MORNING.md |
 | Any feature | ⏳ | 0 of 75 P0; 0 of 15 core |
 | API keys | 🟡 | The Gemini key, the Claude key and a Firebase service account exist in local files outside the repo and are read by reference (D-103). None is in `.env`. Two were pasted in chat and must be rotated (section 5, user to-do) |
 | Cloud mirror (D-101) | ⏳ | Lane L18. No Storage bucket (D-112): the camera frame is a Firestore document behind the viewers rule. No cloud resource exists yet; the database `worldfs` and the site `worldfs-qnx` are created only after the user approves. Steps will be in `cloud/MORNING-CLOUD.md` (not landed yet) |
@@ -69,7 +69,7 @@ If a memory tool (Mem0, mempalace, Cognee, Agent memory, Beads) disagrees with t
 
 Status icons: ✅ verified · 🟡 partial · ⏳ not started · ❌ broken · 🚫 cut.
 
-## 1.1 Lanes L1 to L19 (as of 2026-12-09 02:07 IST)
+## 1.1 Lanes L1 to L19 (as of 2026-12-09 02:40 IST)
 
 Each lane has a worktree under `D:/Development/AI ML/WorldFS-wt/` and its own branch. Opus merges; no lane pushes. Sonnet implements every lane started on or after 2026-12-09 (D-107).
 
@@ -85,10 +85,10 @@ Each lane has a worktree under `D:/Development/AI ML/WorldFS-wt/` and its own br
 | L8 | `draft/qnx-unverified` | QNX glue drafts. Never merged until QNX verifies them. Owns the boot glue part of SEC-06 | Running |
 | L9 | `lane/L9` | Tools merged through 4606138 (deb0ca6). Later WSL and QNX install helpers (467b2d6, 2d29760) are not merged yet. A clean-clone check (L9b) runs separately | Done |
 | L10 | `lane/L10` | Records: this file, decisions, bugs, models. Batch 4 | This batch |
-| L11 | `lane/L11` | `tests/fs` conformance scripts. NOT RUN until QNX exists | Running |
+| L11 | `lane/L11` | `tests/fs` conformance scripts FS-1 to FS-123, merged as c4b5db0. NOT RUN until QNX exists. Its list of ten spec-versus-content.md conflicts was not seen by L10; D-115 settles the ones in the coordinator's rulings | Merged |
 | L12 | `lane/L12` | Host chain tests, perception to names | Running |
 | L13 | `lane/L13` | Read-only security review. Report delivered: SEC-01 to SEC-18, recorded as BUG-006 to BUG-023 | Running |
-| L14 | `lane/L14` | JPEG decoder and frame record (D-86, D-108): approved, to merge after a rebase. For the real camera (D-104) the lane also has JPEG-only frames in `framerec` and pixel rays with the desk-plane footprint (`plane_ray`), not yet reviewed | Running |
+| L14 | `lane/L14` | JPEG decoder and frame record (D-86, D-108) merged as 37947d4, with JPEG-only frames in `framerec` and pixel rays with the desk-plane footprint (`plane_ray`, D-113) for the real camera (D-104) | Merged |
 | L15 | `lane/L15` | Dashboard remake against the judge gate (D-106). Owns the dashboard parts of SEC-07 to SEC-10 and SEC-18 | Running |
 | L16 | `lane/L16` | Dry move in physics and the paper rehearsal of `docs/demo.md` (2c56f17, 9318cdb, a6580a0; not merged). The demo move currently FAILS in physics (BUG-026); fixes are in L7 and L2, and L16 re-checks | Running |
 | L17 | `lane/L17` | Coprocessor hosted mode: Gemini for LABEL, Claude for ASK (D-98, D-102), `record.py`; DETECT for the real camera. Owns SEC-10 to SEC-12 (candidate fix commits on the lane, not yet reviewed) | Running |
@@ -182,7 +182,7 @@ In order. Do not skip ahead. Rows 1 to 3 are the user's.
 | 1 | Sign in at the QNX download page and get the Linux QNX Software Center installer (the licence step is the user's, D-95). Opus then installs SDP 8.0 in WSL2 Ubuntu-24.04 and records the path in section 13 | The user, then Opus | `qcc -V` lists an 8.0 target |
 | 2 | Create a non-root user in WSL Ubuntu-24.04. The default user is root, and the SDP tools should not run as root | The user | `whoami` in that distro prints a non-root name |
 | 3 | Rotate the Firebase service-account key and the Claude user token that were pasted in chat on 2026-12-09 | The user | New keys in place; the old ones revoked. The files named in D-103 are updated |
-| 4 | Run both test suites on main and save the results (BUG-024's fix is merged but unconfirmed), then merge the approved lanes in the order of D-71: the L9 follow-ups, L2 (after nits and a rebase), L14 (after a rebase) | Opus reviews and merges; Sonnet fixes any red | `make host-test` and `make py-test` both pass on main, and the results are saved in `results/host/` |
+| 4 | Run both test suites on main and save the results (BUG-024's fix is merged but unconfirmed), then merge the approved lanes in the order of D-71: the L9 follow-ups and L2 (after nits and a rebase). L11 and L14 are merged | Opus reviews and merges; Sonnet fixes any red | `make host-test` and `make py-test` both pass on main, and the results are saved in `results/host/` |
 | 5 | Approve the cloud mirror's exact resource list (D-101, D-112): database `worldfs` and site `worldfs-qnx`, no Storage bucket. Needs the user's yes first | Opus, with the user's yes | L18 may create the new, isolated resources, and nothing else |
 | 6 | Pass the dashboard judge gate (D-106): three independent judges, each 8 of 10 or better, none below 7 on any criterion | Sonnet (L15); Opus runs the panel | Three judge reports, all with `Pass: yes` |
 | 7 | Close the security findings, starting with SEC-01 (decided fail closed, D-110) and SEC-03 (D-105) | Sonnet by owner lane; Opus reviews every protected-file change | BUG-006 to BUG-023 each have a fix commit and a test |
@@ -464,7 +464,7 @@ Newest first. One entry per session.
 
 | Date (IST) | Model | Goal | Outcome | Left undone |
 | --- | --- | --- | --- | --- |
-| 2026-12-09 01:41 | Sonnet (lane L10) | Records batch 4 | Decisions D-101 to D-108; spec 5.2 amended; BUG-006 to BUG-025; technical-doc 6.3 and 6.4; DEP-20 to DEP-22; datasets facts; this file; MORNING.md; models rows | Nothing in `results/host/` for the merges since c5298da. `docs/diff.md` not updated (not in the brief) |
+| 2026-12-09 02:40 | Sonnet (lane L10) | Records batch 4 and its additions | Decisions D-101 to D-115; BUG-006 to BUG-028; spec 5.2 amended (D-105) and reconciled with content.md (D-115); prompts 7 gains DETECT; technical-doc 3.6, 6.3 and 6.4; DEP-20 to DEP-22; datasets facts; demo.md (D-114); this file; MORNING.md; models rows; `diff.md` entry | Nothing in `results/host/` for the merges since c5298da. L11's list of ten conflicts not seen. No tests run by L10 (documentation only) |
 | 2026-12-08 (second session) | Opus | Documentation pack, batches 2 to 4 | 21 more files written: roadmap, competition-rules, decisions, checklist, testing, config-thresholds, business-case, submission, ui-design, assets, performance, dependencies, env.template, bugs, diff, git-recovery, glossary, content, prompts, user-testing, and `qnx-evidence.md`. All 34 files are in the project folder, each at least 500 lines | No code. No `git init`. Nothing technical verified. Section 17 questions unanswered |
 | 2026-12-08 20:45 | Opus | Documentation pack, batch 1 | 13 files written to the project folder | 21 files; no code |
 | 2026-12-07 23:50 | Opus | Idea search; design and technical doc | WorldFS chosen; online doc written; renamed from an earlier working name; business case added | Everything else |
