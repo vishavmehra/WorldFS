@@ -195,7 +195,7 @@ static int is_colour_word(const char *s) {
 }
 
 int coproc_sizes_from_shape(uint32_t shape, const double size[3], double out[3]) {
-    double s[3];
+    double s[3], r[3];
 
     if (out == NULL) {
         return -1;
@@ -210,9 +210,18 @@ int coproc_sizes_from_shape(uint32_t shape, const double size[3], double out[3])
         }
     }
     /* Radii become diameters; a cylinder's third number is already its full height. */
-    out[0] = shape == SHAPE_BOX ? s[0] : 2.0 * s[0];
-    out[1] = shape == SHAPE_BOX ? s[1] : 2.0 * s[1];
-    out[2] = shape == SHAPE_SPHERE ? 2.0 * s[2] : s[2];
+    r[0] = shape == SHAPE_BOX ? s[0] : 2.0 * s[0];
+    r[1] = shape == SHAPE_BOX ? s[1] : 2.0 * s[1];
+    r[2] = shape == SHAPE_SPHERE ? 2.0 * s[2] : s[2];
+    for (int i = 0; i < 3; i++) {   /* a radius above DBL_MAX / 2 doubles to infinity */
+        if (!isfinite(r[i])) {
+            out[0] = out[1] = out[2] = 0.0;
+            return -1;
+        }
+    }
+    out[0] = r[0];
+    out[1] = r[1];
+    out[2] = r[2];
     return 0;
 }
 

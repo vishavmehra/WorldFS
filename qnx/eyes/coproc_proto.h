@@ -90,8 +90,9 @@ int coproc_format_ping(char *out, size_t out_sz);
 /* Converts wfs_object_t.size (shm.h: box w,d,h; cylinder r,r,h; sphere r,r,r) to the full
  * bounding extents the LABEL line carries (decision D-88): box unchanged, cylinder 2r,2r,h,
  * sphere 2r,2r,2r. shape is a wfs_shape_e value (the field is a uint32_t). out may be the same
- * array as size. Returns 0, or -1 if shape is unknown or a size is negative or not finite; then
- * out is {0,0,0}. The glue calls this, then coproc_format_label(), so the conversion lives
+ * array as size. Returns 0, or -1 if shape is unknown, a size is negative or not finite, or a
+ * radius is so large that its double is not finite; then out is {0,0,0}. Success means every
+ * out value is finite. The glue calls this, then coproc_format_label(), so the conversion lives
  * in one place. */
 int coproc_sizes_from_shape(uint32_t shape, const double size[3], double out[3]);
 

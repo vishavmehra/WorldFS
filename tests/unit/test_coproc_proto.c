@@ -6,6 +6,7 @@
  * GOLDEN_REQ_x to the real server and compares the reply with GOLDEN_REPLY_x, so both sides of
  * the wire are pinned to the same strings. Keep one #define per line, "\n" as the only escape.
  * Expected values below are written out by hand, not taken from the code under test. */
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -182,6 +183,35 @@ static void test_sizes_from_shape_refusals(void) {
     CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_BOX, ok, NULL), -1);    /* no crash */
     double alias[3] = {0.02, NAN, 0.05};                              /* refused in place too */
     CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_BOX, alias, alias), -1);
+    CHECK(alias[0] == 0.0 && alias[1] == 0.0 && alias[2] == 0.0);
+}
+
+/* SEC-46: a finite radius whose double is not finite. Success must mean finite output. */
+static void test_sizes_from_shape_overflow(void) {
+    const double big[3] = {1e308, 0, 0}, big_h[3] = {0, 0, 1e308};
+    const double edge[3] = {DBL_MAX / 2.0, 0, 0};
+    const double past[3] = {nextafter(DBL_MAX / 2.0, INFINITY), 0, 0};
+    double out[3] = {7, 7, 7};
+
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_CYLINDER, big, out), -1);
+    CHECK(out[0] == 0.0 && out[1] == 0.0 && out[2] == 0.0);
+    out[0] = out[1] = out[2] = 7;
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_SPHERE, big, out), -1);
+    CHECK(out[0] == 0.0 && out[1] == 0.0 && out[2] == 0.0);
+    out[0] = out[1] = out[2] = 7;
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_SPHERE, big_h, out), -1);   /* z doubles too */
+    CHECK(out[0] == 0.0 && out[1] == 0.0 && out[2] == 0.0);
+    out[0] = out[1] = out[2] = 7;
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_BOX, big, out), 0);         /* a box: no doubling */
+    CHECK(out[0] == 1e308 && out[1] == 0.0 && out[2] == 0.0);
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_CYLINDER, big_h, out), 0);  /* nor a cylinder's h */
+    CHECK(out[2] == 1e308 && isfinite(out[0]));
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_CYLINDER, edge, out), 0);   /* 2 * (MAX / 2) fits */
+    CHECK(out[0] == DBL_MAX);
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_CYLINDER, past, out), -1);  /* one step more: no */
+    CHECK(out[0] == 0.0 && out[1] == 0.0 && out[2] == 0.0);
+    double alias[3] = {1e308, 0, 0};                                       /* in place too */
+    CHECK_EQ_INT(coproc_sizes_from_shape(SHAPE_SPHERE, alias, alias), -1);
     CHECK(alias[0] == 0.0 && alias[1] == 0.0 && alias[2] == 0.0);
 }
 
@@ -395,6 +425,7 @@ int main(void) {
     test_sizes_from_shape_to_the_wire();
     test_sizes_from_shape_rules();
     test_sizes_from_shape_refusals();
+    test_sizes_from_shape_overflow();
     test_format_label_refusals();
     test_parse_golden_replies();
     test_parse_none_err_pong();
