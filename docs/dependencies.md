@@ -178,6 +178,8 @@ Writes PNG frames for replay and screenshots. Could be replaced by the simulator
 
 Prefer `urllib.request` from the standard library: one fewer dependency. Use `requests` only if streaming or retries become painful, and then pin it.
 
+Note (D-98): the standard library was chosen for both hosted providers: the Gemini API for vision and the Claude Messages API for language. No HTTP package is added.
+
 ---
 
 # 4. Models and services
