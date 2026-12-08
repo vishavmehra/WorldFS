@@ -1,0 +1,188 @@
+.TH WORLDFS 7 "2026-12-08" "WorldFS" "Miscellaneous"
+.SH NAME
+worldfs \(em the physical world as a filesystem
+.SH DESCRIPTION
+WorldFS serves a robot workspace at /world.
+Places (a bench, a shelf, an order tote) and objects are directories.
+Facts about an object are small hidden files inside it.
+Moving an object's directory into a place makes the arm move the object there.
+.PP
+The arm and the scene are simulated in this build.
+.SH READING THE WORLD
+ls, stat, cat, find, tail \-f work as on any filesystem.
+.PP
+Each object's size is its mass in grams, as currently estimated.
+Its modification time changes when it is moved by more than 1 cm.
+Its access time is the last time the camera confirmed it, not the last time a program read it.
+.PP
+Property files are the hidden dot-files inside an object.
+They hold one line of text each, for example
+.I .pose
+(position and orientation in metres and degrees),
+.I .mass
+(grams and the source of the estimate),
+and
+.I .state
+(resting, held, moving or occluded).
+.PP
+Events are read from
+.I /world/.wfs/events
+one line at a time, for example with
+.BR tail \-f .
+.SH MOVING THINGS
+mv <object> <place>
+.PP
+The command blocks until the camera confirms the object is in the place, then returns 0.
+If the move is not allowed or not possible it returns an error and nothing moves.
+The arm is simulated in this build, so the motion you see is simulated.
+.PP
+The reason for the last refusal is kept in
+.IR /world/.wfs/why ,
+one sentence, for the caller only.
+.PP
+To check a move without doing it, write the command to
+.IR /world/.wfs/plan ,
+then read the same file for the result.
+.SH WHAT YOU CANNOT DO, AND WHY
+Create, copy or delete objects.
+The world does not work that way.
+Objects appear and disappear only through perception: an object is removed only when perception loses it.
+.PP
+Empty zones can be removed with
+.BR rmdir .
+A request to create or copy matter fails with
+.BR EPERM .
+.SH ERRORS
+A refused or failed move returns one of these standard error codes.
+The message shown is the system's standard text for the code.
+.TP
+.B EACCES (Permission denied)
+You may not move this, or not into there.
+.TP
+.B EPERM (Operation not permitted)
+This kind of operation is never allowed (create, delete, copy).
+.TP
+.B EFBIG (File too large)
+Too heavy for the arm.
+.TP
+.B ENOSPC (No space left on device)
+No room, or it would be unstable, or over a load limit.
+.TP
+.B ERANGE (Result too large)
+Out of the arm's reach.
+.TP
+.B EHOSTUNREACH (No route to host)
+No collision-free path.
+.TP
+.B ENOTEMPTY (Directory not empty)
+Something is on top of it.
+.TP
+.B EBUSY (Device or resource busy)
+Already being moved, or the queue is full.
+.TP
+.B ESTALE (Stale file handle)
+The scene is too old to trust.
+.TP
+.B EIO (Input/output error)
+The move started and failed.
+.TP
+.B ECANCELED (Operation canceled)
+Stopped by the emergency stop.
+.TP
+.B EROFS (Read-only file system)
+The mode is
+.BR observe .
+.TP
+.B ENOENT (No such file or directory)
+No such object or place.
+.TP
+.B EEXIST (File exists)
+A name collision the system will not resolve.
+.TP
+.B EINVAL (Invalid argument)
+A malformed write to a control file.
+.SH FILES
+.TP
+.I /world/.wfs/status
+Mode, safety state, and the health of each process.
+.TP
+.I /world/.wfs/mode
+Read or set the mode: observe, simulate or act.
+.TP
+.I /world/.wfs/estop
+Read 1 when stopped, 0 when not. Write 1 to stop.
+.TP
+.I /world/.wfs/why
+The caller's own last refusal, one sentence.
+.TP
+.I /world/.wfs/plan
+The caller's own last dry-run result.
+.TP
+.I /world/.wfs/rules
+The active rules text.
+.TP
+.I /world/.wfs/events
+An endless stream, one event per line.
+.TP
+.I /world/.wfs/log
+The audit log.
+.TP
+.I /world/.wfs/timing
+Control-loop statistics.
+.TP
+.I /world/.wfs/version
+Specification version and build identifier.
+.SH PERMISSIONS
+To move an object you need write permission on the object, on the place it is in, and on the place it is going to.
+.PP
+A planned arm path never passes through a place the caller may not traverse.
+.PP
+Each request is checked with the caller's own user and group identity.
+.SH MODES
+A mount starts in
+.BR observe .
+In
+.B observe
+the world cannot be changed, and a change fails with
+.BR EROFS .
+The mode is read and set through
+.IR /world/.wfs/mode .
+.SH SAFETY
+WorldFS is not safety-certified.
+Five independent layers stand between a request and the motors; none of them is the AI.
+.SH EXAMPLES
+Pack one order from a CSV of "order,part" lines.
+.PP
+.nf
+while IFS=, read \-r order part; do
+    mv "/world/shelf/$part" "/world/orders/$order/" \e
+        || echo "$order: $part not packed: $(cat /world/.wfs/why)"
+done < orders.csv
+.fi
+.PP
+Put anything that lands on the inbox onto the shelf.
+.PP
+.nf
+tail \-f /world/.wfs/events | while read \-r _ kind subject _; do
+    case "$kind $subject" in
+        "appear inbox/"*) mv "/world/$subject" /world/shelf/ ;;
+    esac
+done
+.fi
+.PP
+What is on the shelf, heaviest first? (size is grams)
+.PP
+.nf
+ls \-lS /world/shelf
+.fi
+.PP
+Would it work? Ask without moving anything.
+.PP
+.nf
+echo "shelf/gear orders/1042" > /world/.wfs/plan && cat /world/.wfs/plan
+.fi
+.SH LIMITATIONS
+Separate rigid objects only.
+One arm, one camera.
+.SH SEE ALSO
+.BR wfs (1)
