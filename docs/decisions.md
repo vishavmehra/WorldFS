@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/decisions.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active. 30 decisions recorded as of 2026-12-08 |
+| Status | Active. Latest entry D-108, 2026-12-09 |
 | Owner / authority | The user makes decisions. Agents record them |
 | Edit policy | **Append only.** Never rewrite a past decision. To change one, add a new entry that supersedes it |
 | Related | `design-doc.md`, `technical-doc.md`, `architecture.md`, `constraints.md`, `roadmap.md` |
@@ -1196,7 +1196,7 @@ Revisit if: A stop path is found that a stale scene can make unsafe.
 
 ## D-98 — Hosted providers: Gemini for vision, Claude for language
 Date:      2026-12-08
-Status:    accepted
+Status:    accepted (the Firebase clause is superseded by D-101; keys are read by reference, D-103)
 Area:      AI
 Context:   The user has Google, Claude, Nebius and Firebase accounts, but no NVIDIA key. datasets.md 5.5 names Gemini as the common-sense fallback.
 Options:   A. NVIDIA for common sense, as earlier docs said. B. Gemini for vision and common sense, Claude for language.
@@ -1230,6 +1230,136 @@ Decision:  B. The pure cores move to main with host tests and Opus line review. 
 Why:       Pure logic runs on the host, so host tests can verify it now; glue needs QNX and stays unverified.
 Consequences: Main carries pure protected-module code before QNX verification; the glue remains draft.
 Revisit if: A pure core is found to depend on a QNX behaviour.
+
+## D-101 — Cloud mirror: one-way, read-only, and never the source of truth
+Date:      2026-12-09
+Status:    accepted (in progress: lane L18; no cloud resource exists yet)
+Area:      architecture
+Context:   The user directed on 2026-12-09: "start using firebase ai for auth, storage, vision models and database and claude for text". constraints.md section 2 says "No database" and design-doc section 25 lists a database and a cloud service as out of scope. D-98 said Firebase is not used. The user's other live apps share the Firebase project `omnicult-app`, so a mistake could damage them.
+Options:   A. Refuse and keep everything local. B. Make the cloud the source of truth. C. A one-way, read-only mirror of the `/world` files for a hosted dashboard that needs a sign-in.
+Decision:  C.
+ - The `/world` files stay the only source of truth.
+ - Firestore (named database `worldfs`) and Storage (bucket `omnicult-app-worldfs`) hold a copy that a host-side process writes. Nothing flows back to `/world`, and nothing on QNX talks to the cloud.
+ - Firebase Auth gates the hosted dashboard. That page is display-only, like the local one (D-83).
+ - Every resource is new and isolated. No existing database, bucket, rule, auth setting or key of the user's other apps is read or changed.
+ - Lane L18 builds it in phases. Opus must approve the exact resource list before the first cloud write (phase gate).
+Why:       The user asked for it, and a one-way copy keeps the tree honest (principle 2) and the safety path off the network (principle 3, constraints.md section 2 last row). New and isolated resources keep the blast radius to the new names.
+Consequences:
+ - Conflict to resolve: constraints.md wins over this log (CLAUDE.md header), and it still says "No database" and "No framework or build step for the dashboard" (the hosted page loads the Firebase SDK, DEP-21). The user must amend those two rows. Until then this entry is a user-directed exception. Agents may not edit constraints.md.
+ - D-98's clause "Firebase is not used" is superseded by this entry. D-98's other clauses stand.
+ - The mirror is optional. Replay mode and the local dashboard still work with no account and no network, so "No paid service as a requirement" holds.
+ - Unknown, checked at the L18 gate: the project's billing plan, and whether App Check enforcement (D-102) also covers Firestore and Storage reads from the hosted page.
+ - Open for Opus at the gate: whether real-camera frames (D-104) may be copied to Storage. Default: no.
+Revisit if: The mirror cannot be made read-only with security rules, an existing app of the user's is affected, or the user withdraws the directive.
+
+## D-102 — Vision uses the Gemini API directly, not Firebase AI Logic
+Date:      2026-12-09
+Status:    accepted
+Area:      AI
+Context:   The user's directive (D-101) named "firebase ai ... vision models". Firebase AI Logic is a client SDK, and the project enforces App Check. A live call measured on 2026-12-09 returned HTTP 401 "Firebase App Check token is invalid". A direct Gemini API call with the model `gemini-robotics-er-2-preview` returned HTTP 200 with correct labelled boxes on the demo frame. It took about 10 s of wall time on the host for one 640x480 frame, measured once.
+Options:   A. Firebase AI Logic. B. The Gemini API directly. C. A local detector (datasets.md 5.3).
+Decision:  B, with the model `gemini-robotics-er-2-preview`. Text (`wfs ask`) stays on the Claude Messages API with the model `claude-opus-5-5`, which a live call confirmed on 2026-12-09 (D-98). Lane L17 implements both in `--mode hosted`.
+Why:       A returned 401 and would need an App Check set-up inside a project that hosts other apps (D-101 isolation). B worked when measured, and it uses the standard library, so there is no new package (DEP-13).
+Consequences:
+ - One call took about 10 s, which is longer than `WFS_COPROC_TIMEOUT_MS` (5000, config.h). The 10 s figure is one measurement on one frame, not a latency claim. Before the demo, decide how a slow hosted answer is handled; recorded answers (replay) stay the default for filming (R-07).
+ - The model name is a preview name and may change (datasets.md 5.2).
+ - datasets.md and handover.md carry the measured facts. U-09 (free tier) stays open: a 200 response shows the model is usable, not that the call was free.
+Revisit if: App Check is turned off or the page is allowed to use a client SDK, the preview model is withdrawn, or the 10 s figure proves typical and the demo needs live naming.
+
+## D-103 — Keys are read by reference at run time, never copied
+Date:      2026-12-09
+Status:    accepted
+Area:      process
+Context:   The user pasted keys in chat on 2026-12-09 and asked that they be used. D-98 had planned to put keys in `.env` as `WFS_VLM_*` and `WFS_LLM_*`.
+Options:   A. Copy each key into `.env`. B. Read each key from where it already lives, at run time.
+Decision:  B. These are the locations on this machine, by file and variable name only:
+ - Gemini key: `C:/Users/ASUS/.omnicult/google.env`, variable `GEMINI_API_KEY`.
+ - Claude key: the functions secret file `.secret.local` of the user's other project (Kalam), variable `KALAM_ANTHROPIC_API_KEY`.
+ - Firebase service account: a JSON file named `omnicult-app-firebase-adminsdk-*.json` in the user's Downloads folder.
+ - The code is given a file path and a variable name through environment variables (`WFS_VLM_KEY_FILE` and `WFS_VLM_KEY_VAR`, and the `WFS_LLM_*` pair, in lane L17's `hosted.py`). It reads the file at run time. It never copies, prints, logs or commits a key.
+Why:       A copy in `.env` is a second place for a key to leak, and a rotated key would silently go stale. The pre-commit hook scans for key patterns, but not every pattern.
+Consequences:
+ - These paths are local to this machine. Keep them out of the README, the Devpost text and the video. In anything public, say "a local env file outside the repository". This entry and `env.template.md` are the only places that may name them.
+ - The user pasted a service-account key and a Claude user token in chat. Both should be rotated (handover, user to-do). Until then they count as exposed.
+ - No key value appears in any document, test or log. A test that needs a key must be skipped, not given a fake one.
+Revisit if: The keys move, are rotated, or the repository is cloned to a machine without these files (then the user supplies `.env` there).
+
+## D-104 — Real-camera segment: observe only (option A)
+Date:      2026-12-09
+Status:    accepted (user-approved; in progress: lanes L19, L14, L17, L5)
+Area:      scope
+Context:   MORNING.md item (g) asked how to make the demo concrete. The options were a real-camera segment, a real arm, or neither. The user approved the real-camera segment, observe only.
+Options:   A. A real webcam watches a real desk, and nothing moves. B. A low-cost real arm (P1). C. Neither.
+Decision:  A.
+ - A real webcam looks at a real desk. Objects appear under `/world/desk`. Each carries the note "position estimated from the camera, size unknown".
+ - The simulated arm cannot reach the desk, so a move from or to `/world/desk` is refused with an honest `why`.
+ - Frames use the same 104-byte header (D-38) with a JPEG and no depth (`depth_len` is 0).
+ - Lanes: L19 host camera source (`host/camera/`), L14 eyes path that places objects on the table plane from a JPEG alone, L17 coprocessor DETECT request (there is no depth to find objects with), L5 referee refusal for the desk.
+Why:       It shows the idea on real objects with little risk to the core demo (principle 6), and the labels stay honest: real camera, simulated arm.
+Consequences:
+ - The new refusal sentence needs an entry in `content.md` (L5 proposes it; L10 records it).
+ - Hosted mode sends frames of a real desk to a cloud model. Do not point the camera at people or screens.
+ - The video and README must say "real camera, simulated arm". No claim that a real robot moved anything (CLAUDE.md section 6, rank 1).
+ - Sizes are unknown, so a desk object has no measured size. Its `.size` must say so rather than show a made-up number.
+ - ffmpeg is used by L19 as an external program (DEP-22).
+Revisit if: The camera cannot be calibrated well enough to place objects, or the user chooses option B.
+
+## D-105 — SEC-03: `.class` and `.fragile` are writable by operator only
+Date:      2026-12-09
+Status:    accepted
+Area:      filesystem
+Context:   Security review finding SEC-03 (lane L13). filesystem-spec 5.2 let the owner of an object write `.class`, and `.fragile` was writable too. The referee decides on class and fragility: a rule such as "deny move class=solvent" and the payload and placement checks read them.
+Options:   A. Keep owner-writable. B. Operator-only. C. Keep owner-writable and have the referee re-check the class against the camera.
+Decision:  B. Writes to `.class` and `.fragile` need membership of `operator`. Any other caller is refused like any other write the caller may not make (FS-76: `EACCES`). filesystem-spec 5.2 is amended. Section 8.1 is not changed.
+Why:       With A, an owner could relabel a solvent as "gear" and slip past a deny rule. B removes that with one permission check (principle 9). C needs a second perception path and is not worth it for a check that one rule closes.
+Consequences:
+ - Lane L6 changes the property write check and adds a test.
+ - Feature C7 ("Correct the model", `echo cog > gear/.class`) and AT-C7 must run as an operator. features.md and testing.md still read as if any owner may do it; they need a note (Opus decides the wording).
+ - The `.mass` write rule is unchanged: operator only for `source=measured`.
+ - The spec version is not bumped: the spec is still Draft 1 and nothing is implemented yet.
+Revisit if: A real workflow needs a non-operator to relabel an object, in which case add an explicit, audited rule rather than reopening the property.
+
+## D-106 — UI gate: three independent judges must score the dashboard 8 of 10
+Date:      2026-12-09
+Status:    accepted
+Area:      process
+Context:   The user was not satisfied with the dashboard's look (D-90) and set a quality gate.
+Options:   Not recorded in the brief.
+Decision:  The dashboard ships only when each of three independent judge agents gives an overall score of at least 8 of 10, and no single criterion scores below 7.
+ - A judge is a fresh agent with no stake in the build. It sees screenshots and the running page, never the builder's notes.
+ - The six criteria are: visual craft, the demo moment, finished product, honest labels, legibility and access, distinctiveness.
+ - A judge below the bar returns concrete fixes to lane L15. A new panel of three judges then scores the next round.
+ - The rubric is `UI-JUDGE-RUBRIC.md` in the orchestrator folder (`D:/Development/AI ML/WorldFS-wt/`). It is outside the repository.
+Why:       The user's instruction. Independent judges with no knowledge of the build cannot grade their own work (principle 1: tell the truth).
+Consequences:
+ - Each round costs tokens and time. The dashboard is not merged as final until a panel passes.
+ - The rubric is not in git. If the repository should carry it, copy it into `ui-design.md` (Opus decides).
+ - The hosted dashboard (D-101) falls under the same gate.
+Revisit if: The user changes the bar or the number of judges.
+
+## D-107 — Model routing, user directive: Sonnet implements, Opus plans and reviews
+Date:      2026-12-09
+Status:    accepted
+Area:      process
+Context:   CLAUDE.md section 5.1 routes planning and review to Opus, code to Sonnet and bookkeeping to Haiku. On 2026-12-09 the user directed: Sonnet implements, and Opus plans, reviews and handles hard discussions.
+Options:   A. Keep Haiku for tools and records lanes. B. Follow the directive for all new lane work.
+Decision:  B. Lanes started on or after 2026-12-09 (the L9 clean-clone check, this records batch, L17, L18, L19) run on Sonnet. Opus plans, reviews every merge, and takes the hard discussions with the user. Haiku is not used for new lanes.
+Why:       The user's instruction.
+Consequences:
+ - CLAUDE.md section 5.1 rule 5 ("Haiku does the bookkeeping") no longer matches practice. CLAUDE.md is unchanged, because it may only be edited with the user's yes.
+ - The attribution log in models.md names the model that did each lane.
+Revisit if: The token budget runs short and the user wants Haiku back for small tasks.
+
+## D-108 — JPEG decoder: chroma is replicated, not interpolated
+Date:      2026-12-09
+Status:    accepted
+Area:      perception
+Context:   Lane L14's choice. D-86 chose our own baseline JPEG decoder. JPEG stores colour at a lower resolution than brightness, so the decoder must enlarge the colour planes.
+Options:   A. Interpolate the colour planes (smoother edges). B. Replicate each colour sample (simpler, cheaper).
+Decision:  B. Chroma is replicated.
+Why:       Colour names come from region averages (D-89), so a blurred or blocky chroma edge does not change a name. B needs no multiply per pixel and is easy to test.
+Consequences: A pixel-exact match with other decoders is not claimed. Output differs at colour edges.
+Revisit if: Naming misreads small or thin coloured parts, or a real camera frame shows visible colour bleed.
 
 ---
 
@@ -1286,6 +1416,8 @@ Some decisions exist mainly so that a public sentence is true. If one of these i
 | "You cannot copy stock" | D-06 | Remove scene 4d |
 | "Five independent layers" | D-16 | Recount |
 | "Starts read-only and stopped" | D-30 | Remove from the safety description |
+| "Nothing on QNX talks to the cloud; the hosted view is a read-only copy" | D-101 | Remove from the architecture text and the video |
+| "A real camera, a simulated arm" | D-104 | Remove the desk segment from the video |
 
 Before reversing any decision in the left-hand "depends on" column, search the README, `demo.md` and `submission.md` for the sentence.
 
