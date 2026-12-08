@@ -143,7 +143,8 @@ static void test_touching(void) {
     const wfs_pose_t cam = bench_camera();
     for (int gap_mm = 0; gap_mm <= 30; gap_mm += 30) {
         const synth_prim_t prims[4] = {
-            GROUND, box(0.06, 0.06, 0.05, 0.40, -0.05), box(0.06, 0.06, 0.05, 0.46 + gap_mm * 1e-3, -0.05),
+            GROUND, box(0.06, 0.06, 0.05, 0.40, -0.05),
+            box(0.06, 0.06, 0.05, 0.46 + gap_mm * 1e-3, -0.05),
             box(0.06, 0.06, 0.05, 0.45, 0.15) };
         render(prims, 4, &cam);
         const wfs_frame_in_t in = input_of(&cam, g_rgb, 1);

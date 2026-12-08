@@ -126,8 +126,10 @@ static void check_object(const synth_scene_t *s, int oi, const wfs_detection_t *
     CHECK(d->bbox[0] - tb[0] <= 4 && d->bbox[1] - tb[1] <= 4 && tb[2] - d->bbox[2] <= 4 &&
           tb[3] - d->bbox[3] <= 4);
     /* crop: the pixel box plus the pad, clipped to the frame, so it holds the whole truth box */
-    const int cx0 = d->bbox[0] - WFS_COPROC_CROP_PAD_PX < 0 ? 0 : d->bbox[0] - WFS_COPROC_CROP_PAD_PX;
-    const int cy0 = d->bbox[1] - WFS_COPROC_CROP_PAD_PX < 0 ? 0 : d->bbox[1] - WFS_COPROC_CROP_PAD_PX;
+    const int px0 = d->bbox[0] - WFS_COPROC_CROP_PAD_PX;
+    const int py0 = d->bbox[1] - WFS_COPROC_CROP_PAD_PX;
+    const int cx0 = px0 < 0 ? 0 : px0;
+    const int cy0 = py0 < 0 ? 0 : py0;
     CHECK_EQ_INT(d->crop[0], cx0);
     CHECK_EQ_INT(d->crop[1], cy0);
     CHECK(d->crop[0] + d->crop[2] <= W && d->crop[1] + d->crop[3] <= H);

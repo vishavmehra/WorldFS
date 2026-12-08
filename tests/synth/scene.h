@@ -27,7 +27,7 @@ typedef struct {
 
 typedef struct {
     uint64_t       seed;           /* same seed, same scene */
-    int            nobj;           /* 0 .. SCENE_MAX_OBJ, spread over the levels, 4 per row at most */
+    int            nobj;           /* 0 .. SCENE_MAX_OBJ, over the levels, 4 per row at most */
     int            levels;         /* 1 bench only, 2 + shelf A, 3 + shelf B */
     double         max_size;       /* longest side or diameter of an object; <= 0.15 */
     double         row_y;          /* lateral shift of every row, to leave room for an arm */

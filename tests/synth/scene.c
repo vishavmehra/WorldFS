@@ -138,7 +138,8 @@ static int try_layout(const synth_scene_spec_t *sp, uint64_t *rng, synth_scene_t
             const double top = o.c[2] + (o.shape == SHAPE_SPHERE ? o.size[0] : 0.5 * o.size[2]);
             const double pts[4][3] = { { o.c[0] - rho, o.c[1], ROW_Z[l] },
                                        { o.c[0] + rho, o.c[1], ROW_Z[l] },
-                                       { o.c[0] - rho, o.c[1], top }, { o.c[0] + rho, o.c[1], top } };
+                                       { o.c[0] - rho, o.c[1], top },
+                                       { o.c[0] + rho, o.c[1], top } };
             for (int e = 0; e < 4; e++) {
                 if (!in_picture(&s->cam, pts[e])) {
                     return -1;
