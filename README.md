@@ -25,6 +25,27 @@ TODO: confirm the three-sentence description against `docs/design-doc.md`.
 
 ---
 
+## Run on a laptop (no QNX)
+
+The host side needs no QNX: the C unit tests, the Python tests, and the simulated arm with its dashboard. You need git, Python 3.12 (the versions are pinned from 3.12.10), a C compiler (`gcc`) and `make`. On Windows with MSYS2 the make is called `mingw32-make`; use it wherever this says `make`.
+
+```sh
+git clone [LINK: repo] && cd worldfs
+python -m venv .venv                                           # the Makefile looks for .venv
+.venv/Scripts/python -m pip install -r host/requirements-dev.txt   # Linux and macOS: .venv/bin/python
+make models        # fetches the arm model once, pinned to one commit (about 35 MB)
+make host-test     # C unit and contract tests; the last line is "host-test: N passed, 0 failed"
+make py-test       # Python tests
+make demo-host     # coprocessor, dashboard and simulated arm; dashboard at http://127.0.0.1:8765
+                   # stop with Ctrl+C, or from another terminal: sh tools/demo_host.sh stop
+```
+
+Without QNX there is no `/world`, so the dashboard shows "disconnected".
+
+Measured on 2026-12-09 from a clean clone of `main` (c4b5db0) on a Windows laptop, with the virtual environment already made: `make models` 27 s, `make host-test` 302 s (4 compile jobs; 789 s one at a time, `NPROC=1`), `make py-test` 391 s, and the dashboard answered 19 s after `make demo-host`. `make check-clone` repeats this from a fresh clone. Creating the venv and installing the packages was not measured. Nothing here runs on QNX.
+
+---
+
 ## Run it
 
 > Planned, not yet verified. Do not rely on this block until it has been run on a clean clone.

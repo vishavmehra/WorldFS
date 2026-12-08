@@ -110,7 +110,8 @@ model_bytes() {   # bytes of the folder fetch_models.sh checks out, from the Git
     dir=$(sed -n 's|.*sparse-checkout set \([^ ]*\).*|\1|p' "$CLONE/tools/fetch_models.sh")
     slug=${url#https://github.com/}; slug=${slug%.git}
     [ -n "$dir" ] && [ -n "$slug" ] || return 1
-    curl -sf -m 30 "https://api.github.com/repos/$slug/git/trees/HEAD?recursive=1" | tr -d '\r' | awk -v d="$dir/" '
+    ref=$(sed -n 's/^PIN="${WFS_MENAGERIE_PIN-\([0-9a-f]\{40\}\)}"$/\1/p' "$CLONE/tools/fetch_models.sh")
+    curl -sf -m 30 "https://api.github.com/repos/$slug/git/trees/${ref:-HEAD}?recursive=1" | tr -d '\r' | awk -v d="$dir/" '
         /"path":/ { p = $2; gsub(/[",]/, "", p) }
         /"size":/ { s = $2; gsub(/,/, "", s); if (index(p, d) == 1) { sum += s; n++ } }
         /"truncated": *true/ { bad = 1 }
