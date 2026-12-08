@@ -25,8 +25,11 @@ EVENTS = (                          # (second, text after the time stamp)
     (15.0, "refused mv bench/motor -> shelf/top EFBIG"),
     (20.0, "stop set by lead"),
     (24.0, "clear by lead"),
-    (32.0, "proc wfs-eyes restarted"),
+    (30.0, "proc wfs-eyes dead"),
+    (32.0, "proc wfs-eyes restarting"),
+    (34.0, "proc wfs-eyes healthy"),
 )
+LONG_NAME = "precision-ground-ball-bearing-608zz-set"      # ?long=1: a vision label that will not fit
 
 
 def clock(sec):
@@ -80,12 +83,35 @@ def _last(t):
     if 15.0 <= t < 36.0:
         return "%s refused   mv bench/motor -> shelf/top   EFBIG" % clock(15.0)
     if 12.0 <= t < 15.0:
-        return "%s ok   mv shelf/gear -> orders/1042   8.2 s   by vishav" % clock(12.0)
+        return "%s ok   mv shelf/gear -> orders/1042   8.2 s   by operator" % clock(12.0)
     return "10:39:02 ok   mv bench/apple -> inbox   5.4 s   by lead"
 
 
-def scenario(t):
-    """Raw source data at second t, or None while the script plays 'disconnected'."""
+def _long(x):
+    """The same data with the gear renamed to something far too long, to see how the page copes."""
+    if isinstance(x, str):
+        return x.replace("gear", LONG_NAME)
+    if isinstance(x, list):
+        return [_long(v) for v in x]
+    if isinstance(x, dict):
+        return {k: _long(v) for k, v in x.items()}
+    return x
+
+
+def lost_s(t):
+    """Seconds the scripted link has been down at second t, or None while it is up."""
+    t %= PERIOD
+    return t - 36.0 if 36.0 <= t < 38.0 else None
+
+
+def scenario(t, long=False):
+    """Raw source data at second t, or None while the script plays 'disconnected'.
+    With long=True one object has a name of 39 characters."""
+    raw = _scenario(t)
+    return _long(raw) if long and raw else raw
+
+
+def _scenario(t):
     t %= PERIOD
     if 36.0 <= t < 38.0:
         return None

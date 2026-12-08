@@ -1,5 +1,5 @@
 /* WorldFS dashboard page: the safety plate, the move ribbon, the world board or camera view, the
-   object ledger and the command log. Display only: it reads /api/state and /api/frame.jpg and
+   ls -R ledger and the command log. Display only: it reads /api/state and /api/frame.jpg and
    sends nothing else. Every string from the server goes in with textContent, never as markup:
    object names come from vision-model labels. Shared parts (poll, lights, trace) are in common.js. */
 "use strict";
@@ -9,25 +9,39 @@
   var FLY_MS = 420;                   // an object travelling between places: the one long motion
   var FRAME_MS = 80;                  // camera image, about 12 fps
   var EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
+  var LONG_NAME = 14;                 // a name longer than this is set one size down, so it still fits
   var calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   var MOVING = /^moving (\S+) -> (\S+)$/;                      // the arm line while a job runs
   var CMD = /^mv (\S+) -> (\S+)(?:\s+([A-Z][A-Z0-9]+))?\s*(.*)$/;   // a command as the log prints it
   var LAST = /^(\d\d:\d\d:\d\d)\s+(ok|refused|failed)\s+(.*)$/;
   var KIND = Object.assign(Object.create(null), { moved: "ok", refused: "bad", stop: "bad", proc: "warn" });
+  var NOT_UP = Object.assign(Object.create(null), { dead: 1, restarting: 1, starting: 1, degraded: 1 });
 
   function cut(path) {
     var i = path.lastIndexOf("/");
     return { dir: i < 0 ? "" : path.slice(0, i), base: path.slice(i + 1) };
   }
   function num(x) { return typeof x === "number" && isFinite(x) ? x : null; }
+  // Masses and sizes come from a class table and a depth estimate, not a scale: say so with a "~".
+  function mass(r) { return r.mass ? "~" + r.mass : ""; }
+  // The ledger and the lane heads print real paths: /world/shelf/gear, and a slash after a place.
+  function full(path, isPlace) { return "/world/" + path + (isPlace && path ? "/" : ""); }
 
   // ---- safety plate and header facts -------------------------------------------------------
+  var lastUp = 0;                     // when this page last heard from /world, for "link lost n s ago"
+
+  function lostFor(s, now) {
+    var n = num(s.lost_s);
+    if (n == null && lastUp) { n = (now - lastUp) / 1000; }
+    return n == null ? null : Math.round(n);
+  }
+
   function renderSafety(s, up) {
     var st = !up ? "unknown" : s.stop === "STOPPED" ? "stopped" : s.stop === "clear" ? "armed" : "unknown";
     $("safety").dataset.state = st;
     text($("safety-word"), st === "armed" ? "ARMED" : st === "stopped" ? "STOPPED" : up ? "UNKNOWN" : "NO LINK");
     text($("safety-sub"), st === "armed" ? "emergency stop clear" : st === "stopped" ? "emergency stop set"
-                          : up ? "stop state not reported" : "no connection");
+                          : up ? "stop state not reported" : "stop state unknown");
     text($("mode"), up ? (s.mode || "unknown") : "-");
     var age = up ? num(s.scene_age_s) : null;
     text($("scene"), up && s.scene_objects != null
@@ -41,38 +55,53 @@
 
   function route(path) { return path ? cut(path) : { dir: "", base: "" }; }
 
+  // The command as a person would have typed it: the filesystem is the interface.
+  function cmdLine(from, to, rows) {
+    if (!from || !to) { return ""; }
+    var obj = (rows || []).some(function (r) { return r.path === to && r.kind === "object"; });
+    return "mv " + full(from) + " " + full(to) + (obj ? "" : "/");
+  }
+
   function ribbon(s, up) {
-    var r = { kind: "idle", label: "READY", obj: "", from: "", to: "", meta: "", code: "", why: "", timer: "" };
+    var r = { kind: "quiet", label: "no commands yet", obj: "", from: "", to: "", cmd: "", meta: "", code: "",
+              why: "", timer: "" };
+    var rows = up ? s.tree || [] : [];
     var mv = up ? MOVING.exec(s.arm || "") : null;
-    var lastLog = up ? (s.log || []).filter(function (e) { return e.kind === "refused"; }).pop() : null;
     var last = up ? LAST.exec(s.last_event || "") : null;
+    var ban = up && s.banner && s.banner.text ? s.banner : null;
+    var ev = up ? (s.log || []).filter(function (e) { return e.kind === "refused"; }).pop() : null;
     if (!up) {
-      r.kind = "down"; r.label = "NO CONNECTION";
+      r.kind = "down"; r.label = "";
     } else if (s.stop === "STOPPED") {
       var stopEv = (s.log || []).filter(function (e) { return e.kind === "stop"; }).pop();
       r.kind = "stopped"; r.label = "EMERGENCY STOP"; r.obj = s.arm || "holding position";
       r.why = (stopEv ? "The emergency stop was set at " + stopEv.time + ". " : "The emergency stop is set. ") +
               "Clear it to continue.";
-    } else if (s.banner && s.banner.text) {
-      var c = CMD.exec(lastLog ? lastLog.text : "") || [];
+    } else if (ban) {
+      var c = CMD.exec(ev ? ev.text : last ? last[3] : "") || [];
       var from = route(c[1]);
-      r.kind = "refused"; r.label = (s.banner.kind || "refused").toUpperCase(); r.obj = from.base;
-      r.from = from.dir; r.to = c[2] || ""; r.code = c[3] || ""; r.why = s.banner.text;
+      r.kind = "refused"; r.label = (ban.kind || "refused").toUpperCase(); r.obj = from.base;
+      r.from = from.dir; r.to = c[2] || ""; r.cmd = cmdLine(c[1], c[2], rows); r.code = c[3] || "";
+      r.why = ban.text; r.timer = ev ? ev.time : "";
     } else if (mv) {
       var m = route(mv[1]);
       r.kind = "move"; r.label = "MOVING"; r.obj = m.base; r.from = m.dir; r.to = mv[2];
+      r.cmd = cmdLine(mv[1], mv[2], rows);
+    } else if (s.stale) {
+      var age = num(s.scene_age_s);
+      r.kind = "stale"; r.label = "STALE"; r.obj = age != null ? age + " s old" : "not confirmed";
+      r.meta = "arm: " + (s.arm || "unknown");
     } else if (last) {
       var d = CMD.exec(last[3]);
-      r.label = last[2] === "ok" ? "LAST MOVE" : "LAST " + last[2].toUpperCase();
-      r.kind = last[2] === "ok" ? "idle" : "lastbad";
       r.timer = last[1];
+      r.kind = last[2] === "ok" ? "idle" : "refused";
+      r.label = last[2] === "ok" ? "LAST MOVE" : last[2].toUpperCase();
       if (d) {
         var o = route(d[1]);
-        r.obj = o.base; r.from = o.dir; r.to = d[2];
-        if (last[2] === "ok") { r.meta = (d[3] ? d[3] + " " : "") + d[4]; } else { r.code = d[3] || ""; }
+        r.obj = o.base; r.from = o.dir; r.to = d[2]; r.cmd = cmdLine(d[1], d[2], rows);
+        if (last[2] === "ok") { r.meta = (d[3] ? d[3] + " " : "") + d[4]; }
+        else { r.code = d[3] || ""; r.why = s.why || ""; if (!r.why) { r.meta = r.code; r.code = ""; } }
       } else { r.obj = last[3]; }
-    } else if (up) {
-      r.obj = "no commands yet";
     }
     var key = r.kind + "|" + r.obj + "|" + r.to + "|" + r.why;
     if (r.kind === "move") {
@@ -88,9 +117,13 @@
     text($("r-label"), r.label);
     text($("r-timer"), r.timer);
     text($("r-obj"), r.obj);
+    $("r-obj").title = r.obj;
+    $("r-obj").dataset.len = r.obj.length > LONG_NAME ? "long" : "short";
     text($("r-from"), r.from);
     text($("r-to"), r.to);
     $("r-route").hidden = !r.to;
+    text($("r-cmd-text"), r.cmd);
+    $("r-cmd").hidden = !r.cmd;
     text($("r-meta"), r.meta);
     $("r-metarow").hidden = !r.meta;
     text($("r-code"), r.code);
@@ -103,6 +136,27 @@
               (r.why ? ". " + r.why : "");
     if (o.key !== announced) { announced = o.key; text($("announce"), say); }
     return r;
+  }
+
+  // ---- a process that is not up gets a strip under the header, with how long it has been so ----
+  var down = Object.create(null);
+
+  function renderAlert(s, up) {
+    var now = performance.now(), list = up ? (s.processes || []).filter(function (p) { return NOT_UP[p.state]; }) : [];
+    Object.keys(down).forEach(function (k) {
+      if (!list.some(function (p) { return p.name === k; })) { delete down[k]; }
+    });
+    list.forEach(function (p) {
+      if (!down[p.name] || down[p.name].state !== p.state) { down[p.name] = { state: p.state, t0: now }; }
+    });
+    var dead = list.some(function (p) { return p.state === "dead"; });
+    $("alert").hidden = !list.length;
+    $("alert").dataset.level = dead ? "dead" : "warn";
+    text($("alert-kind"), "PROCESS");
+    text($("alert-text"), list.map(function (p) {
+      var n = Math.round((now - down[p.name].t0) / 1000);
+      return "wfs-" + p.name + " " + p.state + (p.state === "dead" ? " for " : ", ") + n + " s";
+    }).join("; "));
   }
 
   // ---- the world board: places as lanes, objects as tiles, moves as motion -----------------
@@ -146,8 +200,9 @@
       if (fresh && !calm.matches) { el.classList.add("arrive"); }
     }
     el.dataset.path = r.path;
+    el.title = r.name;                                  // a long name is cut with an ellipsis: the whole of it is here
     text(el.children[0], r.name);
-    text(el.children[1], r.mass || "");
+    text(el.children[1], mass(r));
     var st = r.state && r.state !== "visible" ? r.state : "";
     text(el.children[2], st);
     el.classList.toggle("moving", r.state === "moving" || r.state === "held");
@@ -163,13 +218,14 @@
       var sec = make("section", "lane"), body = make("div", "lane-body");
       sec.dataset.path = ln.path;
       var count = ln.objs.length + ln.totes.reduce(function (a, t) { return a + t.objs.length; }, 0);
-      var head = make("h3", "lane-head");
-      head.append(make("span", "ln", ln.name), make("span", "cnt", String(count)));
+      var head = make("h3", "lane-head"), path = full(ln.path, true);
+      head.append(make("span", "ln", path), make("span", "cnt", String(count)));
+      head.firstChild.title = path;
       ln.objs.forEach(function (r) { var k = tileKey(r, seen); used.add(k); body.append(tile(r, k, !boardFirst)); });
       ln.totes.forEach(function (t) {
         var box = make("div", "tote"), tb = make("div", "tote-body");
         box.dataset.path = t.path;
-        box.append(make("p", "tote-name", t.name), tb);
+        box.append(make("p", "tote-name", t.name + "/"), tb);
         t.objs.forEach(function (r) { var k = tileKey(r, seen); used.add(k); tb.append(tile(r, k, !boardFirst)); });
         if (!t.objs.length && dest !== t.path) { tb.append(make("p", "none", "empty")); }
         body.append(box);
@@ -251,32 +307,25 @@
     });
   }
 
-  // ---- ledger: the same objects as a ruled list, rebuilt only when the rows change --------
+  // ---- ledger: `ls -R /world`, every place and object with its full path --------------------
   var sig = "", known = new Set(), rowEls = new Map(), firstTree = true, leaving = 0, wanted = [];
 
   function sigOf(rows) { return rows.map(function (r) { return r.path + "|" + r.kind; }).join("\n"); }
 
   function buildTree(rows) {
-    var root = $("tree"), lists = new Map([["", root]]), parents = new Map(), seen = new Set();
+    var root = $("tree"), seen = new Set();
     root.textContent = "";
     rowEls = new Map();
     rows.forEach(function (r) {
-      var pp = cut(r.path).dir, host = lists.get(pp);
-      if (!host && parents.has(pp)) {
-        host = make("ul");
-        host.setAttribute("role", "list");
-        lists.set(pp, host);
-        parents.get(pp).append(host);
-      }
-      if (!host) { return; }
-      var li = make("li", r.kind), row = make("div", "row");
-      var mass = make("span", "mass tk"), state = make("span", "state");
-      row.append(make("span", "name", r.name), state, mass);
-      li.append(row);
+      var isPlace = r.kind === "place", dir = cut(r.path).dir;
+      var li = make("li", r.kind), path = make("span", "path");
+      path.append(make("span", "pre", "/world/" + (dir ? dir + "/" : "")), make("span", "nm", r.name + (isPlace ? "/" : "")));
+      var state = make("span", "state"), ms = make("span", "mass tk");
+      li.title = full(r.path, isPlace);
+      li.append(path, state, ms);
       if (!firstTree && !known.has(r.path)) { li.classList.add("enter"); }
-      host.append(li);
-      parents.set(r.path, li);
-      rowEls.set(r.path, { li: li, mass: mass, state: state });
+      root.append(li);
+      rowEls.set(r.path, { li: li, mass: ms, state: state });
       seen.add(r.path);
     });
     known = seen;
@@ -287,7 +336,7 @@
     rows.forEach(function (r) {
       var e = rowEls.get(r.path);
       if (!e) { return; }
-      text(e.mass, r.mass || "");
+      text(e.mass, mass(r));
       text(e.state, r.state && r.state !== "visible" ? r.state : "");   // say only the unusual
       e.li.classList.toggle("moving", r.state === "moving" || r.state === "held");
     });
@@ -307,6 +356,7 @@
     var s = sigOf(rows);
     if (s !== sig) { buildTree(rows); sig = s; }
     values(rows);
+    fitAll();
   }
 
   function renderTree(rows) {
@@ -321,22 +371,44 @@
     settle(rows);
   }
 
-  // ---- command log, newest first ------------------------------------------------------------
+  // ---- command log, newest first, each refusal with its reason ------------------------------
   var logSig = "";
 
-  function renderLog(list) {
-    var rows = list.slice().reverse(), s = JSON.stringify(rows);
+  function renderLog(list, up) {
+    var rows = list.slice().reverse(), s = JSON.stringify(rows) + up;
+    text($("log-empty"), up ? "nothing yet" : "no data");
     $("log-empty").hidden = rows.length > 0;
     if (s === logSig) { return; }
     logSig = s;
     var ol = $("log");
     ol.replaceChildren();
     rows.forEach(function (e, i) {
-      var li = make("li", "ev " + (KIND[e.kind] || ""));
+      var cls = e.kind === "proc" && /dead$/.test(e.text) ? "bad" : KIND[e.kind] || "";
+      var li = make("li", "ev " + cls);
       if (i === 0 && !calm.matches) { li.classList.add("enter"); }
       li.append(make("span", "tm", e.time), make("span", "kd", e.kind), make("span", "tx", e.text));
+      if (e.why) { li.append(make("span", "wy", e.why)); }
       ol.append(li);
     });
+    fitAll();
+  }
+
+  // The rail never scrolls: whatever does not fit is hidden from the oldest end and counted.
+  function fit(list, panel, more, word) {
+    var items = Array.prototype.slice.call(list.children), n = 0;
+    items.forEach(function (li) { li.hidden = false; });
+    more.hidden = true;
+    for (var i = items.length - 1; i > 0 && panel.scrollHeight > panel.clientHeight + 1; i--) {
+      items[i].hidden = true;
+      n++;
+      text(more, "+" + n + " " + word);
+      more.hidden = false;
+    }
+  }
+
+  function fitAll() {
+    fit($("tree"), $("treepanel"), $("tree-more"), "more");
+    fit($("log"), $("logpanel"), $("log-more"), "earlier");
   }
 
   // ---- what the stage shows when there is no board to show ----------------------------------
@@ -348,7 +420,7 @@
 
   var frameAvail = false, frameN = 0;
 
-  function renderStage(s, up, r) {
+  function renderStage(s, up, r, lost) {
     var cam = up && s.frame && s.frame.available, rows = up ? s.tree : [];
     var empty = up && !cam && rows.length === 0;
     frameAvail = !!cam;
@@ -356,8 +428,8 @@
     $("camera").hidden = !cam;
     $("board").hidden = !up || cam || empty;
     if (!up) {
-      note("no connection to WorldFS",
-           "This page shows only what it reads from /world. Nothing is shown until the link is back.");
+      note("no connection", (lost != null ? "link lost " + lost + " s ago, retrying. " : "retrying. ") +
+           "This page shows only what it reads from /world.");
       renderBoard([], "", "");
     } else if (empty) {
       note("empty world", "Objects appear when the camera sees them.");
@@ -367,8 +439,8 @@
       renderBoard(rows, mv ? mv[2] : "", r.obj);
     }
     if (cam) { renderBoxes(rows); }
-    var src = !up ? "" : cam ? (s.frame.source === "desk" ? "CAMERA /world/desk" : "SIMULATED CAMERA")
-                               : "WORLD BOARD  no camera link";
+    var src = !up ? "nothing drawn: no data" : cam ? (s.frame.source === "camera" ? "real camera" : "simulated camera")
+                               : "drawn from /world, no camera image";
     text($("view-src"), src);
     $("view-src").hidden = !src;
     var fa = cam ? num(s.frame.age_s) : null;
@@ -384,14 +456,20 @@
   // ---- one poll ----------------------------------------------------------------------------
   function render(s, up) {
     s = s || {};
+    var now = performance.now(), lost = null;
+    if (up) { lastUp = now; } else { lost = lostFor(s, now); }
     text($("clock"), s.clock || "");
     renderSafety(s, up);
     var r = renderRibbon(s, up);
-    renderStage(s, up, r);
+    renderAlert(s, up);
+    renderStage(s, up, r, lost);
     markRefused(r.kind === "refused" ? (r.from ? r.from + "/" : "") + r.obj : "");
     renderTree(up ? s.tree : []);
-    renderLog(up ? s.log || [] : []);
-    $("tree-h").dataset.n = up ? s.tree.length : 0;
+    renderLog(up ? s.log || [] : [], up);
+    // The count is of objects, never of places, so the header, the lanes and the ledger agree.
+    var n = up ? s.tree.filter(function (r) { return r.kind === "object"; }).length : 0;
+    text($("tree-n"), up ? n + (n === 1 ? " object" : " objects") : "");
+    $("tree-h").dataset.n = n;
   }
 
   // ---- camera image: swap in each new frame once it has loaded -----------------------------
@@ -414,5 +492,6 @@
   }
 
   WFS.start(render);
+  if (window.ResizeObserver) { new ResizeObserver(fitAll).observe($("rail")); }
   nextFrame();
 })();

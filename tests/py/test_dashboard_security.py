@@ -246,7 +246,7 @@ def test_sec18_t_means_nothing_to_a_real_source(tmp_path):
     try:
         a = json.loads(get(srv, "/api/state?t=6")[2])
         assert a["fake"] is False and a["clock"] != "10:40:06"    # the real clock, not a scripted one
-        assert a["measured"] == "QEMU"
+        assert a["measured"] is None                           # no --measured given: no label, no guess
     finally:
         srv.shutdown()
         srv.server_close()
@@ -261,13 +261,33 @@ class Frames:
 
 def test_measured_and_camera_options_reach_the_state(tmp_path):
     w = world(tmp_path, GOOD)
-    s = bridge.Dashboard(world=w, measured="host", frames=Frames(), camera="desk").state()
-    assert s["measured"] == "host" and s["frame"] == {"available": True, "age_s": 1.25, "source": "desk"}
+    s = bridge.Dashboard(world=w, measured="host", frames=Frames(), camera="camera").state()
+    assert s["measured"] == "host" and s["frame"] == {"available": True, "age_s": 1.25, "source": "camera"}
     s = bridge.Dashboard(world=w, frames=Frames()).state()
-    assert s["measured"] == "QEMU" and s["frame"]["source"] == "simulated"
+    assert s["measured"] is None and s["frame"]["source"] == "simulated"        # no silent QEMU default
     s = bridge.Dashboard(world=w, measured="guaranteed", camera="anything").state()
-    assert s["measured"] == "QEMU" and s["frame"]["source"] == "simulated"      # only the known words
+    assert s["measured"] is None                                                # only the known words
+    assert s["frame"]["source"] == "camera"                                      # unknown fails closed
     assert bridge.Dashboard(fake=True).state(6)["measured"] is None
+
+
+def test_frame_source_is_simulated_or_camera_and_nothing_else(tmp_path):
+    """The cloud mirror sends a frame only when frame.source == "simulated" and refuses all else."""
+    w = world(tmp_path, GOOD)
+    seen = set()
+    for kw in ({"fake": True}, {"fake": True, "camera": "camera"},              # the scripted stream
+               {"world": w, "frames": Frames()},                                 # the plant's render
+               {"world": w, "frames": Frames(), "camera": "simulated"},
+               {"world": w, "frames": Frames(), "camera": "camera"},             # a real camera
+               {"world": w, "camera": "desk"}, {"world": w, "camera": None}):    # garbage: not the open word
+        src = bridge.Dashboard(**kw).state(6)["frame"]["source"]
+        assert src in ("simulated", "camera"), kw
+        seen.add(src)
+    assert seen == {"simulated", "camera"}
+    assert bridge.Dashboard(fake=True, camera="camera").state(6)["frame"]["source"] == "simulated"
+    assert bridge.Dashboard(world=w, camera="desk").state()["frame"]["source"] == "camera"
+    assert bridge.Dashboard(world=w, camera="camera").state()["frame"]["source"] == "camera"
+    assert bridge.Dashboard(world=w).state()["frame"]["source"] == "simulated"
 
 
 # ---- SEC-45: the invisible characters a label could use, every one through clean() --------------

@@ -113,7 +113,10 @@ def test_the_four_vendored_fonts_are_served_and_licensed():
             assert code == 200 and hdr["Content-Type"] == "font/woff2", name
             assert body[:4] == b"wOF2" and len(body) > 5000, name         # a real WOFF2 file
         csp = get(srv, "/")[1]["Content-Security-Policy"]
-        assert "font-src 'self'" in csp
+        directives = {d.split()[0]: d.split()[1:] for d in csp.split(";") if d.strip()}
+        assert directives["font-src"] == ["'self'"]                  # this origin only, nothing broader
+        assert directives["default-src"] == ["'none'"]               # and nothing else was opened up
+        assert not re.search(r"\*|https?:|data:|blob:|unsafe", csp)
     finally:
         srv.shutdown()
         srv.server_close()
@@ -183,51 +186,97 @@ def has_fake_tag(t, el):
     return any(t.has_class(k, "fk") for k in el["kids"])
 
 
-def test_every_measurement_carries_a_fake_tag_on_its_line():
+def test_fake_is_one_solid_badge_and_one_outlined_marker_per_panel_heading():
+    """No pill beside every value (it was noise): one FAKE DATA badge in the header, and an outlined
+    marker on the heading of each panel that shows numbers."""
     for name in PAGES:
         t = Tree(read(name))
-        for ident in ("r-period", "r-worst", "r-over"):         # loop rate, worst, overruns
-            assert has_fake_tag(t, t.by_id(ident)["parent"]), (name, ident)
-        assert has_fake_tag(t, t.by_id("timing-h")["parent"]), name  # the trace and its scale
+        tags = [e for e in t.els if t.has_class(e, "fk")]
+        assert tags and all(e["text"] == "FAKE" for e in tags), name
+        for e in tags:                                         # only ever on a heading line
+            p = e["parent"]
+            assert p["tag"] == "h2" or t.has_class(p, "timing-head") or t.has_class(p, "top"), (name, p["attrs"])
+        assert has_fake_tag(t, t.by_id("timing-h")["parent"]), name        # the trace and its scale
+        assert t.by_id("fake")["text"] == "FAKE DATA"                      # the one solid badge
+        assert sum(1 for e in t.els if e["attrs"].get("id") == "fake") == 1
     t = Tree(read("index.html"))
-    assert has_fake_tag(t, t.by_id("scene")["parent"])           # scene age in the header
-    assert has_fake_tag(t, t.by_id("r-label")["parent"])         # move timer and times
-    assert has_fake_tag(t, t.by_id("r-metarow"))                 # the duration under the route
-    assert has_fake_tag(t, t.by_id("r-why"))                     # numbers in a refusal sentence
-    assert has_fake_tag(t, t.by_id("stale"))                     # the scene age in the stale bar
-    assert has_fake_tag(t, t.by_id("view-age")["parent"])        # frame age, and the board's masses
-    assert has_fake_tag(t, t.by_id("tree-h"))                    # masses in the ledger
-    assert has_fake_tag(t, t.by_id("log-h"))                     # event lines
-    assert t.by_id("fake")["text"] == "FAKE DATA"                # header badge
+    assert len([e for e in t.els if t.has_class(e, "fk")]) == 5            # ribbon, timing, tree, log, procs
+    assert has_fake_tag(t, t.by_id("tree-h")) and has_fake_tag(t, t.by_id("log-h"))
+    assert has_fake_tag(t, t.by_id("procs-h")) and has_fake_tag(t, t.by_id("r-label")["parent"])
+    for ident in ("scene", "r-timer", "r-why", "stale", "viewbar", "r-period", "r-worst", "r-p99",
+                  "r-over", "r-metarow"):                                  # no per-value pills
+        stack, el = [t.by_id(ident)], None
+        while stack:                                                       # nothing inside a value is tagged
+            el = stack.pop()
+            assert not t.has_class(el, "fk"), ident
+            stack.extend(el["kids"])
 
 
 def test_fake_tag_is_shown_only_by_body_fake_and_never_alone_in_a_state_colour():
     css, js = read("style.css"), read("common.js")
-    assert re.search(r"\.fk,[^{]*\{[^}]*display:\s*none", css)
-    assert re.search(r"body\.fake \.fk[^{]*\{[^}]*display:\s*inline-block", css)
+    assert re.search(r"\.fk, #fake \{[^}]*display:\s*none", css)
+    assert re.search(r"body\.fake \.fk, body\.fake #fake \{[^}]*display:\s*inline-block", css)
     assert re.search(r"b.toggle\(\"fake\", fake\)", js)
     assert 'baseTitle + (fake ? " (FAKE DATA)" : "")' in js          # the tab title says it too
-    rule = re.search(r"\.fk,[^{]*\{([^}]*)\}", css).group(1)
-    assert "background: var(--text)" in rule and "color: var(--bg)" in rule   # not red, not green
+    outlined = re.search(r"\n\.fk \{([^}]*)\}", css).group(1)
+    assert "border: 1px solid var(--muted)" in outlined and "color: var(--muted)" in outlined
+    solid = re.search(r"\n#fake \{([^}]*)\}", css).group(1)
+    assert "background: var(--text)" in solid and "color: var(--bg)" in solid   # not red, not green
+    # when the link is down the markers keep their room but are not shown: nothing next to them moves
+    assert re.search(r"body\.fake\.down \.fk \{[^}]*visibility:\s*hidden", css)
 
 
 def test_measured_where_is_a_label_and_never_a_guarantee():
     js, py = read("common.js"), read("bridge.py")
     assert '"measured " + (s.measured === "host" ? "on host" : "in QEMU")' in js
     t = Tree(read("index.html"))
-    assert t.by_id("measured")["parent"] is t.by_id("timing-h")["parent"]   # beside the numbers
+    assert t.by_id("measured")["parent"] is t.by_id("timing-h")["parent"]   # beside the title
+    assert t.by_id("measured")["parent"]["attrs"]["class"] == "timing-head"
     for name in PAGES + SCRIPTS + ("bridge.py", "dash_fake.py"):
         assert not re.search(r"guarantee", read(name), re.I), name
     assert '("QEMU", "host")' in py                                   # only those two are accepted
+    css = read("style.css")                                           # the chip is as big as the page's smallest text
+    assert re.search(r"\.prov \{[^}]*font:\s*700 var\(--f2\)", css)
 
 
-def test_the_caption_is_true_in_both_modes():
+def test_the_caption_and_the_chip_come_from_one_flag_and_are_true_in_every_mode():
     js = read("common.js")
-    real = re.search(r'var CAPTION = "([^"]+)"', js).group(1).replace("\\n", " ")
+    qemu = re.search(r'var CAPTION_QEMU = "([^"]+)"', js).group(1).replace("\\n", " ")
+    host = re.search(r'var CAPTION_HOST = "([^"]+)"', js).group(1).replace("\\n", " ")
     fake = re.search(r'var CAPTION_FAKE = "([^"]+)"', js).group(1).replace("\\n", " ")
-    assert real == "QNX 8.0 in QEMU. Simulated arm and scene."       # demo.md section 2, verbatim
+    none = re.search(r'var CAPTION_NONE = "([^"]+)"', js).group(1)
+    assert qemu == "QNX 8.0 in QEMU. Simulated arm and scene."       # demo.md section 2, verbatim
+    assert "QNX 8.0" not in host and "QEMU" not in host and "not on QNX" in host
     assert "QNX 8.0" not in fake and "QEMU" not in fake and "Not QNX" in fake
-    assert 'fake ? CAPTION_FAKE : CAPTION' in js
+    assert "QNX" not in none and "QEMU" not in none                   # unknown venue: claim nothing
+    body = re.search(r"function captionFor\(s\) \{(.*?)\n  \}", js, re.S).group(1)
+    assert body.index('"QEMU"') < body.index('"host"') < body.index("s.fake")   # the flag first, then FAKE
+    assert "captionFor(s)" in js and "s.measured" in js
+
+
+def test_measured_is_required_with_a_world_and_never_defaults(capsys):
+    with pytest.raises(SystemExit) as e:
+        bridge.main(["--world", "/nonexistent", "--port", "0"])
+    assert e.value.code == 2 and "--measured" in capsys.readouterr().err
+    for bad in ("guaranteed", "qemu", ""):
+        with pytest.raises(SystemExit):
+            bridge.main(["--world", "/nonexistent", "--measured", bad])
+    assert bridge.Dashboard(world="/nonexistent").measured is None     # no silent QEMU
+
+
+def test_measured_preview_changes_only_the_label_and_only_for_the_fake_stream(tmp_path):
+    srv = serve(fake=True)
+    try:
+        for q, want in (("?t=6&measured=host", "host"), ("?t=6&measured=QEMU", "QEMU"),
+                        ("?t=6&measured=qemu", "QEMU"), ("?t=6&measured=guaranteed", None),
+                        ("?t=6", None)):
+            s = json.loads(get(srv, "/api/state" + q)[2])
+            assert s["measured"] == want and s["fake"] is True, q       # FAKE stays on
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    d = bridge.Dashboard(world=str(tmp_path), measured="host")           # a real source ignores the preview
+    assert d.state(measured="QEMU")["measured"] == "host"
 
 
 def test_arm_maker_is_never_named():
@@ -275,7 +324,7 @@ def test_colour_is_never_the_only_signal():
     assert '"STOPPED"' in app and "ARMED" in app                     # stop and arm are words
     assert re.search(r'#safety\[data-state="stopped"\][^{]*\{[^}]*background: var\(--stop\)', css)
     assert re.search(r'#safety\[data-state="armed"\] \.mark', css)    # a dot, not just green
-    assert "The scene is " in app and "STALE" in css                  # stale is a word as well
+    assert "The scene is " in app and 'label = "STALE"' in app       # stale is a word as well
 
 
 def test_contrast_of_every_pairing_the_pages_use():
@@ -348,10 +397,13 @@ def test_the_state_still_has_every_field_the_pages_read(fake_srv):
                 "tree", "last_event", "event", "banner", "processes", "frame", "log", "note",
                 "measured", "queue", "scene_objects", "stale_limit_s"):
         assert key in s
+    for key in ("timing", "why", "lost_s"):
+        assert key in s
     assert set(s["loop"]) == {"hz", "worst_us", "overruns"}   # common.js derives the period
+    assert set(s["timing"]) == {"p99_us", "median_us", "samples"}
     assert s["measured"] is None                              # a scripted stream measured nothing
     assert set(s["frame"]) == {"available", "age_s", "source"}
-    assert all(set(e) == {"time", "kind", "text"} for e in s["log"])
+    assert all(set(e) - {"why"} == {"time", "kind", "text"} for e in s["log"])
 
 
 def test_every_design_state_is_reachable_in_the_fake_loop():
@@ -373,3 +425,60 @@ def test_the_refusal_sentence_is_the_content_md_wording(fake_srv):
     s = json.loads(get(fake_srv, "/api/state?t=15.8")[2])
     assert s["banner"]["text"] == ("motor is about 3.1 kg (estimated, treated as 4.7 kg). "
                                    "The arm's limit is 3.0 kg.")
+
+
+# ---- what the second judge pass asked of the data ------------------------------------------------
+
+WHY = "motor is about 3.1 kg (estimated, treated as 4.7 kg). The arm's limit is 3.0 kg."
+
+
+def test_a_refusal_keeps_its_reason_until_the_next_command(fake_srv):
+    def at(t):
+        return json.loads(get(fake_srv, "/api/state?t=%s" % t)[2])
+    assert at(8)["why"] == "" and at(14)["why"] == ""                  # nothing refused yet
+    for t in (15.5, 15.8, 19.5, 21, 26.5, 31):                         # the banner is gone by 19.5; the reason stays
+        s = at(t)
+        assert s["why"] == WHY, t
+    s = at(31)
+    row = [e for e in s["log"] if e["kind"] == "refused"][-1]
+    assert row["why"] == WHY and "EFBIG" in row["text"]                # and it is in the log row too
+    assert [e for e in s["log"] if e["kind"] != "refused" and "why" in e] == []
+    assert at(39)["why"] == "" and at(39)["last_event"] == "none"      # the empty world has no past
+
+
+def test_the_loop_timing_has_p99_median_and_the_window_it_covers(fake_srv):
+    s = json.loads(get(fake_srv, "/api/state?t=8")[2])
+    assert s["timing"] == {"p99_us": 44, "median_us": 18, "samples": 600000}
+    assert json.loads(get(fake_srv, "/api/state?t=37")[2])["timing"] is None   # no link, no numbers
+
+
+def test_the_lost_link_says_for_how_long(fake_srv):
+    assert json.loads(get(fake_srv, "/api/state?t=6")[2])["lost_s"] is None
+    assert json.loads(get(fake_srv, "/api/state?t=37")[2])["lost_s"] == 1.0
+    assert json.loads(get(fake_srv, "/api/state?t=37.5")[2])["lost_s"] == 1.5
+
+
+def test_a_dead_process_has_a_log_row_at_the_moment_it_died(fake_srv):
+    s = json.loads(get(fake_srv, "/api/state?t=31")[2])
+    assert [e for e in s["log"] if e["kind"] == "proc"][-1]["text"] == "wfs-eyes dead"
+    assert [p for p in s["processes"] if p["name"] == "eyes"][0]["state"] == "dead"
+    s = json.loads(get(fake_srv, "/api/state?t=33")[2])
+    assert [e["text"] for e in s["log"] if e["kind"] == "proc"][-2:] == ["wfs-eyes dead", "wfs-eyes restarting"]
+    assert json.loads(get(fake_srv, "/api/state?t=35")[2])["log"][-1]["text"] == "wfs-eyes healthy"
+
+
+def test_the_long_name_preview_reaches_every_place_a_name_is_shown(fake_srv):
+    long_name = dash_fake.LONG_NAME
+    s = json.loads(get(fake_srv, "/api/state?t=8&long=1")[2])
+    assert len(long_name) > 30 and "gear" not in json.dumps(s)
+    assert long_name in s["arm"] and any(r["name"] == long_name for r in s["tree"])
+    plain = json.loads(get(fake_srv, "/api/state?t=8")[2])
+    assert long_name not in json.dumps(plain)                          # off unless asked for
+    real = bridge.Dashboard(world="/nonexistent", measured="host")      # a real source ignores it
+    assert real.state(long=True)["connected"] is False
+
+
+def test_an_operator_not_a_person_issues_the_fake_commands():
+    for name in ("dash_fake.py", "app.js", "common.js", "index.html"):
+        assert "vishav" not in read(name).lower(), name
+    assert "by operator" in read("dash_fake.py")

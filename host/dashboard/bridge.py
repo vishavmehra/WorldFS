@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """WorldFS dashboard bridge: serves the page and a JSON view of /world. Display only.
 
-    python host/dashboard/bridge.py --world /world [--frames HOST:PORT]
+    python host/dashboard/bridge.py --world /world --measured QEMU|host [--frames HOST:PORT]
     python host/dashboard/bridge.py --fake              # scripted demo stream, no QNX needed
 
 Pages: / is the full dashboard; /strip.html is the control-loop timing strip, exactly the bottom
@@ -99,30 +99,38 @@ class RefusalBanner:
 class Dashboard:
     """Turns whatever the source returns into the one JSON object the page polls."""
 
-    def __init__(self, world=None, fake=False, frames=None, stale_s=None, measured="QEMU",
+    def __init__(self, world=None, fake=False, frames=None, stale_s=None, measured=None,
                  camera="simulated"):
         self.fake = fake
         self.source = WorldSource(world) if world else None
         self.frames = frames
         self.stale_s = stale_s if stale_s is not None else stale_limit_s()
         self.banner = RefusalBanner()
-        self.measured = measured if measured in ("QEMU", "host") else "QEMU"
-        self.camera = camera if camera in ("simulated", "desk") else "simulated"
+        # Where the timing was measured is never guessed: unknown stays unknown and the page then
+        # prints no "measured" label at all (the command line makes the flag required).
+        self.measured = measured if measured in ("QEMU", "host") else None
+        self.last_ok = None                          # when /world last answered, for "link lost n s ago"
+        # What the frames are, said in one of two words. The cloud mirror sends only "simulated" and
+        # refuses the rest, so an unknown word fails closed to the real-camera word, never the open one.
+        self.camera = "simulated" if camera == "simulated" else "camera"
         self.t0 = time.monotonic()
 
     def _t(self, t):
         return time.monotonic() - self.t0 if t is None else t
 
-    def state(self, t=None):
+    def state(self, t=None, measured=None, long=False):
         """Never raises: a source or parser fault becomes 'not connected, here is why'. The page
-        keeps polling and the connection stays up (SEC-08)."""
+        keeps polling and the connection stays up (SEC-08). `measured` and `long` are previews and
+        only act on the scripted stream: the label to show, and one object with a very long name."""
         t = self._t(t)
         try:
-            return self._state(t)
+            out = self._state(t, bool(long and self.fake))
         except Exception as e:                       # noqa: BLE001 - the whole point is to not die
             out = self._blank(t, False)
             out["note"] = "parse error: " + type(e).__name__
-            return out
+        if self.fake and measured in ("QEMU", "host"):
+            out["measured"] = measured               # a look at the label; the page still says FAKE
+        return out
 
     def _blank(self, t, connected):
         clock = dash_fake.clock(t % dash_fake.PERIOD) if self.fake else time.strftime("%H:%M:%S")
@@ -130,16 +138,24 @@ class Dashboard:
                 "mode": None, "stop": None, "scene_age_s": None, "stale": False,
                 "stale_limit_s": self.stale_s, "scene_objects": None, "arm": None, "loop": None,
                 "queue": None, "tree": [], "last_event": None, "event": None, "banner": None,
-                "log": [], "note": None,
+                "log": [], "note": None, "timing": None, "why": "", "lost_s": None,
                 "measured": None if self.fake else self.measured,
                 "processes": [{"name": n, "state": "unknown"} for n in PROCS],
                 "frame": self._frame_info(t, connected)}
 
-    def _state(self, t):
-        raw = dash_fake.scenario(t) if self.fake else (self.source.read() if self.source else None)
+    def _lost(self, t):
+        """Seconds since /world last answered; None if it never has."""
+        if self.fake:
+            return dash_fake.lost_s(t)
+        return None if self.last_ok is None else round(time.monotonic() - self.last_ok, 1)
+
+    def _state(self, t, long=False):
+        raw = dash_fake.scenario(t, long) if self.fake else (self.source.read() if self.source else None)
         out = self._blank(t, raw is not None)
         if raw is None:
+            out["lost_s"] = self._lost(t)
             return out
+        self.last_ok = time.monotonic()
         st = parse_status(raw["status"])
         events = parse_events(raw.get("events") or [])
         timing = parse_timing(raw.get("timing"))
@@ -148,6 +164,19 @@ class Dashboard:
             worst = timing.get("max_us", timing.get("late_max_us", loop.get("worst_us")))
             loop = {"hz": loop.get("hz"), "worst_us": worst,
                     "overruns": timing.get("overruns", loop.get("overruns"))}
+        # The sentence for the last refusal stays for as long as that refusal is the last command
+        # (the banner holds it for four seconds, this holds it until something else happens).
+        last = st["last"]
+        why = clean((raw.get("why") or "").strip(), 200) \
+            if last and last["result"] in ("refused", "failed") else ""
+        log = [{"time": e["time"][:8], "kind": e["kind"],
+                "text": clean((e["subject"] + " " + e["detail"]).strip(), 120)}
+               for e in events[-8:]]
+        if why:
+            for e in reversed(log):
+                if e["kind"] == "refused":
+                    e["why"] = why
+                    break
         age = st["scene_age_s"]
         out.update(
             clock=raw.get("clock", out["clock"]), mode=st["mode"], stop=st["stop"],
@@ -156,9 +185,8 @@ class Dashboard:
             queue=st["queue"], tree=raw["tree"] or [],
             last_event=st["last"]["line"] if st["last"] else None,
             event=events[-1]["line"] if events else None,
-            log=[{"time": e["time"][:8], "kind": e["kind"],
-                  "text": clean((e["subject"] + " " + e["detail"]).strip(), 120)}
-                 for e in events[-8:]],
+            log=log, why=why,
+            timing={k: timing[k] for k in ("p99_us", "median_us", "samples") if k in timing} or None,
             processes=[{"name": n, "state": st["procs"].get(n, "unknown")} for n in PROCS])
         # The script knows when its refusal happens; a real tree has to be watched for one.
         out["banner"] = raw.get("banner") if self.fake else self.banner.update(
@@ -208,8 +236,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, "forbidden\n", "text/plain; charset=utf-8", head)
         url = urlsplit(self.path)
         dash = self.server.dashboard
+        qs = parse_qs(url.query)
         try:
-            t = float(parse_qs(url.query)["t"][0]) if dash.fake else None
+            t = float(qs["t"][0]) if dash.fake else None
             if t is not None and not math.isfinite(t):      # ?t=nan and ?t=inf mean "no ?t"
                 t = None
         except (KeyError, ValueError):
@@ -224,8 +253,9 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/favicon.ico":                  # no icon, and no 404 in the console
             return self._send(204, b"", "image/x-icon", head)
         if url.path == "/api/state":
-            return self._send(200, json.dumps(dash.state(t), separators=(",", ":")),
-                              "application/json", head)
+            pre = {"qemu": "QEMU", "host": "host"}.get(qs.get("measured", [""])[0].lower())
+            body = json.dumps(dash.state(t, pre, qs.get("long", [""])[0] == "1"), separators=(",", ":"))
+            return self._send(200, body, "application/json", head)
         if url.path == "/api/frame.jpg":
             jpeg = dash.frame(t)
             if jpeg is None:
@@ -269,7 +299,7 @@ class Server(ThreadingHTTPServer):
         super().server_bind()
 
 
-def make_server(world=None, fake=False, frames=None, port=0, stale_s=None, measured="QEMU",
+def make_server(world=None, fake=False, frames=None, port=0, stale_s=None, measured=None,
                 camera="simulated"):
     srv = Server(("127.0.0.1", port), Handler)
     srv.daemon_threads = True
@@ -285,11 +315,15 @@ def main(argv=None):
     ap.add_argument("--frames", metavar="HOST:PORT", help="plant frame link, for the camera image")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--stale-s", type=float, help="scene age shown as stale (default: config.h)")
-    ap.add_argument("--measured", choices=("QEMU", "host"), default="QEMU",
-                    help="where the timing numbers were measured, as the page labels them")
-    ap.add_argument("--camera", choices=("simulated", "desk"), default="simulated",
-                    help="what the frames are: the plant's render, or a real camera at /world/desk")
+    ap.add_argument("--measured", choices=("QEMU", "host"), default=None,
+                    help="where the timing numbers were measured, as the page labels them and its "
+                         "caption: required with --world, there is no default")
+    ap.add_argument("--camera", choices=("simulated", "camera"), default="simulated",
+                    help="what the frames are: the plant's render, or a real camera (served as source "
+                         "\"camera\"; the cloud mirror will not send those)")
     a = ap.parse_args(argv)
+    if a.world and not a.measured:
+        ap.error("--measured QEMU|host is required with --world: it labels the timing numbers")
     link = None
     if a.frames:
         host, _, port = a.frames.rpartition(":")
