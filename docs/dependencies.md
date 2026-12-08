@@ -1,0 +1,503 @@
+# WorldFS — Dependencies
+
+| Field | Value |
+| --- | --- |
+| Document | `docs/dependencies.md` |
+| Project | WorldFS: the physical world as a QNX filesystem |
+| Status | Draft 1, 2026-12-08. Nothing is installed yet. Versions marked "pin on install" are filled the day they are installed. Licences marked VERIFY must be read on the project's own page |
+| Owner / authority | The user approves every new dependency |
+| Edit policy | A dependency is added here, with the user's approval, **before** it is installed. Remove rows for things no longer used |
+| Related | `constraints.md` (zero third-party libraries on QNX), `assets.md`, `models.md`, `env.template.md`, `decisions.md` (D-14, D-21, D-25, D-26), `checklist.md` section A6 |
+
+---
+
+# 0. Purpose
+
+## 0.1 Why this document exists
+
+Dependencies are where a one-week project quietly fails:
+
+- An agent adds a library to save an hour; it does not build for QNX; a day is lost.
+- A licence turns out to forbid redistribution; the repository must be public.
+- A judge runs `make demo`; an unpinned package has changed; it breaks.
+- The claim "no robotics framework, no third-party library on the QNX side" is made in the video, and one stray include makes it false.
+
+This file lists everything WorldFS depends on, why, under what licence, and what would replace it.
+
+## 0.2 The policy in one table
+
+| Side | Policy |
+| --- | --- |
+| QNX side (`qnx/`) | **Zero third-party libraries.** Only what ships in QNX SDP 8.0: the C library, the maths library, the resource-manager and dispatch libraries, sockets |
+| Host side (`host/`, `tests/`) | As few as possible; each listed here; each pinned; each with a permissive licence |
+| Dashboard | No framework, no bundler, no package manager. At most one small vendored file, with its licence |
+| Models and services | Optional. The project runs without any of them, in replay mode |
+| AI coding tools | Not dependencies of the product. Listed for disclosure only |
+
+## 0.3 The rule for adding one
+
+1. Is it for the QNX side? **Then no.** Write it ourselves or do without.
+2. Can the standard library do it in under 50 lines? Then do that.
+3. Is the licence permissive (Apache-2.0, MIT, BSD, similar)?
+4. Is it maintained and pinnable?
+5. Does `make demo` still work without network after the first install?
+6. The user approves. A row is added here. Then it is installed.
+
+---
+
+# 1. The whole list at a glance
+
+| # | Dependency | Side | Needed for | Required? | Licence |
+| --- | --- | --- | --- | --- | --- |
+| DEP-01 | QNX SDP 8.0 (QNX Everywhere) | QNX | Everything on QNX | Yes | QNX non-commercial licence |
+| DEP-02 | QEMU | Host | Running QNX | Yes | GPL-2.0 (a tool we run; not linked or redistributed) |
+| DEP-03 | GNU make | Host | Building | Yes | GPL (tool) |
+| DEP-04 | Python 3.10 or newer | Host | Plant, bridge, tests | Yes | PSF licence |
+| DEP-05 | MuJoCo (Python package) | Host | Physics and rendering | Yes | Apache-2.0 |
+| DEP-06 | NumPy | Host | Arrays | Yes | BSD-3-Clause |
+| DEP-07 | PyYAML | Host | Scene and test files | Yes | MIT |
+| DEP-08 | Pillow | Host | Writing PNG frames | Yes | HPND (permissive). VERIFY |
+| DEP-09 | pytest | Host | Host-side tests | Dev only | MIT |
+| DEP-10 | Arm model from a public model collection | Host asset | The arm | Yes | VERIFY (see `assets.md` AS-001) |
+| DEP-11 | A vision-language model, local or hosted | Coprocessor | Naming objects | Optional (replay works without) | Per model; see `models.md` |
+| DEP-12 | A language model, hosted or local | Coprocessor | The agent | Optional | Per model |
+| DEP-13 | An HTTP client for hosted models (`requests` or the standard library) | Host | Calling hosted models | Optional | Apache-2.0 if `requests`; prefer the standard library |
+| DEP-14 | A local model runtime | Host | Local mode | Optional | Per runtime; VERIFY |
+| DEP-15 | A Mermaid renderer | Dev | Diagram export | Dev only | MIT. VERIFY |
+| DEP-16 | A screen recorder and a video editor | Dev | The video | Dev only | Any free tool with no watermark |
+| DEP-17 | Git | Dev | Version control | Yes | GPL-2.0 (tool) |
+| DEP-18 | A C compiler on the host (for host-built unit tests) | Dev | Unit tests off-target | Dev only | Tool |
+| DEP-19 | An NFS or similar client on the host | Host | The file-manager scene | Optional | Part of the host OS |
+
+"Tool" licences (GPL for QEMU, make, git) do not affect our code's licence: we run them; we do not link or ship them.
+
+---
+
+# 2. QNX side
+
+## 2.1 What we use from the SDP
+
+| Component | Used for | Headers (VERIFY names in SDP 8.0) |
+| --- | --- | --- |
+| C library | Everything | `<stdlib.h>`, `<string.h>`, `<stdio.h>`, `<errno.h>`, … |
+| Maths library | Kinematics, geometry | `<math.h>` |
+| Message passing | All inter-process calls | `<sys/neutrino.h>` |
+| Dispatch and resource-manager library | `/world`, `/dev/arm0` | `<sys/dispatch.h>`, `<sys/iofunc.h>`, `<sys/resmgr.h>` |
+| Timers and clocks | The 1 kHz loop | `<time.h>`, `<sys/neutrino.h>` |
+| Shared memory | The scene block | `<sys/mman.h>`, `<fcntl.h>` |
+| Threads | Thread pools; the loop thread | `<pthread.h>` |
+| Sockets | Bridge to the plant; coprocessor client | `<sys/socket.h>`, `<netinet/in.h>` |
+| Process management | Supervision and restart | `<spawn.h>`, `<sys/wait.h>`, `<sys/procmgr.h>` |
+| Scheduling | Priorities | `<sched.h>` |
+| Tracing (if used) | Kernel event trace | `<sys/trace.h>` |
+| Security policy tools (if used) | Restricting attach and connect | Build-time tools in the SDP |
+
+## 2.2 What we deliberately write ourselves
+
+| Would normally be a library | Ours | Roughly |
+| --- | --- | --- |
+| Linear algebra for 7-joint kinematics | Fixed-size 3×3, 4×4, 6×7 routines | 300 lines |
+| Inverse kinematics | Damped least squares | 200 lines |
+| Collision checks | Capsules and boxes | 300 lines |
+| Path planning | Straight line, then a simple sampling planner | 300 lines |
+| Trajectory timing | Trapezoidal or cubic profiles | 150 lines |
+| Point-cloud processing | Plane fit, voxel grid, clustering, primitive fit | 600 lines |
+| Tracking | Nearest-neighbour with a small filter | 250 lines |
+| JSON for the coprocessor protocol | A tiny reader for a fixed schema | 150 lines |
+| HTTP | Not on QNX. The coprocessor protocol is line-based over a socket to a host process, which does any HTTP | — |
+| Logging | Fixed-size ring and append-only text | 100 lines |
+| Configuration parsing | A line-based `key value` reader | 80 lines |
+
+**Why this is a feature, not a burden:** the claim "no third-party code on the QNX side" is one a judge can verify by listing `qnx/`.
+
+## 2.3 What is forbidden on the QNX side
+
+| Forbidden | Even though | Because |
+| --- | --- | --- |
+| Robot middleware or motion-planning frameworks | They exist and work | The claim; build risk; size |
+| A linear-algebra library | It would be faster to write against | Build risk; the sizes are tiny and fixed |
+| A point-cloud or vision library | Same | Same |
+| A JSON, HTTP or TLS library | Convenient | Not needed; keeps the network surface tiny |
+| C++ and its standard library | Familiar | C11 only (`constraints.md`) |
+| Anything fetched at build time | — | A judge's build must not need the network beyond the SDP |
+| Code pasted from another project | "It is only one function" | Licence and provenance; if truly needed, the user decides and it is recorded here with its licence |
+
+---
+
+# 3. Host side
+
+## 3.1 Python environment
+
+```
+# host/requirements.txt — pin exact versions on install day
+mujoco==<pin on install>
+numpy==<pin on install>
+PyYAML==<pin on install>
+Pillow==<pin on install>
+```
+
+```
+# host/requirements-dev.txt
+pytest==<pin on install>
+```
+
+| Rule | Detail |
+| --- | --- |
+| Virtual environment | `python -m venv .venv`; never the system Python |
+| Pinning | Exact versions (`==`), written the day of install from `pip freeze`, limited to what we import |
+| Hashes | Optional; nice to have |
+| No compiled extensions of our own | Pure Python on the host |
+| Python version | The oldest the simulator's current release supports, 3.10 or newer; record the exact version used |
+
+## 3.2 Per-dependency notes
+
+### DEP-05 MuJoCo
+
+| Item | Note |
+| --- | --- |
+| Why this one | Free, open, accurate contact physics, built-in offscreen colour and depth rendering, good arm models available |
+| Used for | Stepping physics at 1 kHz; rendering the camera; ground truth for tests |
+| Risk | Offscreen rendering on Windows needs a working graphics context (U-14, experiment C) |
+| Fallback | Run the plant on native Ubuntu; or compute depth from geometry without rendering |
+| Not used on | The QNX side. QNX never links it or knows it exists |
+| In the video | Not named; "a physics simulation" |
+
+### DEP-06 NumPy
+
+Arrays for frames and test maths. No alternative needed.
+
+### DEP-07 PyYAML
+
+Reads scene and move-set files. Use the safe loader only. Could be replaced by JSON if a dependency must go.
+
+### DEP-08 Pillow
+
+Writes PNG frames for replay and screenshots. Could be replaced by the simulator's own image writing or a 30-line PNG writer using `zlib` from the standard library.
+
+### DEP-13 HTTP client
+
+Prefer `urllib.request` from the standard library: one fewer dependency. Use `requests` only if streaming or retries become painful, and then pin it.
+
+---
+
+# 4. Models and services
+
+Detail and selection are in `models.md`. From a dependency point of view:
+
+| Item | Policy |
+| --- | --- |
+| Are any required? | No. Replay mode uses committed caches |
+| Where are they called from? | Only the host-side coprocessor. The QNX side speaks a small line protocol to it |
+| Keys | In `.env` on the host, never in the repository, never on the QNX image (`env.template.md`) |
+| Free tiers | Limits change. Check the provider's page on the day; do not design around a remembered quota |
+| Model licences | Each model's licence is read and recorded in `models.md` before its output is cached and committed |
+| In the video | No model or provider is named or shown |
+| If a provider is down on recording day | Replay |
+
+## 4.1 Local runtime (DEP-14)
+
+Only if local mode is used. The laptop's graphics card has 6 GB of memory, which limits model size (`models.md`). The runtime is a host tool; it is not redistributed. Record its name, version and licence here when chosen:
+
+| Runtime | Version | Licence | Model | Model licence | Date |
+| --- | --- | --- | --- | --- | --- |
+| | | | | | |
+
+---
+
+# 5. Build and development tools
+
+| Tool | Version policy | Notes |
+| --- | --- | --- |
+| QNX SDP 8.0 | The current 8.0 release at install; record the exact build | Installed through the vendor's software centre with a free non-commercial licence. The licence is per person; a judge needs their own |
+| `qcc` | From the SDP | Target `x86_64`; `aarch64le` build kept working if cheap |
+| `mkqnximage` | From the SDP | Builds the QEMU image. VERIFY options for adding our binaries and users |
+| QEMU | A recent release; record the version | Hardware virtualisation on if available (U-05). On Windows this may mean running under a Linux subsystem; decide on day one |
+| GNU make | Any 4.x | |
+| Git | Any recent | |
+| Host C compiler | Any C11 compiler | Only for unit tests of pure-C modules off-target |
+| Mermaid renderer | Any | Dev only |
+
+## 5.1 The development host
+
+| Item | Value |
+| --- | --- |
+| Machine | The user's Windows laptop |
+| Options for the SDP host | Windows directly, a Linux subsystem, or native Ubuntu. VERIFY which hosts SDP 8.0 supports and which gives working QEMU acceleration |
+| Decision | Made on day one from experiments B and C; recorded in `decisions.md` |
+
+---
+
+# 6. AI coding tools
+
+These are not dependencies of WorldFS: nothing in the built product needs them. They are listed because the submission discloses AI assistance.
+
+| Tool | Role | Leaves anything in the repository? |
+| --- | --- | --- |
+| A coding agent using three model tiers (see `CLAUDE.md` section 5.1) | Planning, implementation, review | Code it wrote, reviewed by a different tier; `CLAUDE.md`; these docs |
+| The skills and servers listed as installed in `CLAUDE.md` section 7 | Design, diagrams, memory, browser checks, token saving | Nothing required at run time |
+
+**Rule:** no tool may add a runtime dependency as a side effect (a generated config, a telemetry snippet, a package). If one does, remove it.
+
+---
+
+# 7. Licence compatibility
+
+Our licence is Apache-2.0 (D-25).
+
+| Dependency licence | Can we depend on it? | Can we vendor it? |
+| --- | --- | --- |
+| Apache-2.0, MIT, BSD, ISC, PSF, HPND | Yes | Yes, with notice |
+| LGPL | As a separately installed host package, yes | Avoid |
+| GPL | As a tool we run (QEMU, make, git), yes | No |
+| AGPL | No | No |
+| "Research only", "non-commercial" (other than the QNX SDP itself) | No for anything shipped or cached into the repository | No |
+| No licence stated | No | No |
+
+The QNX SDP is used under its own non-commercial terms; nothing from it is redistributed in our repository. **VERIFY** that the built image or binaries are not committed if the licence forbids redistribution; commit sources and build scripts only.
+
+## 7.1 `NOTICE` and credits
+
+- `LICENSE`: Apache-2.0 text.
+- `NOTICE`: our name and year; a list of vendored third-party items, each with its licence.
+- README "Credits": the simulator, the arm model's source, any model used for labels. Text only.
+
+---
+
+# 8. Reproducibility
+
+| Goal | How |
+| --- | --- |
+| A judge can build | README lists the SDP version, how to source its environment, and `make demo` |
+| A judge can run without keys | Replay is the default mode |
+| A judge can run without a GPU | Replay; the plant renders on CPU if needed. VERIFY software rendering works |
+| Same results on rerun | Fixed seeds; lock-step plant in tests (D-28) |
+| No network at run time | After `pip install` and the arm model fetch, nothing is downloaded |
+| Versions known | `make versions` prints SDP build, QEMU, Python, package versions, commit |
+
+## 8.1 `make versions`
+
+Prints, and writes to `results/versions.txt`:
+
+```
+commit        <hash>
+qnx sdp       <build>          (VERIFY IN QNX 8.0: how to query)
+qcc           <version>
+qemu          <version>
+python        <version>
+mujoco        <version>
+numpy         <version>
+host os       <name and version>
+host cpu      <model>, <cores>
+kvm/accel     <on|off>
+```
+
+---
+
+# 9. Supply-chain hygiene
+
+| Practice | Detail |
+| --- | --- |
+| Install only from the official package index and the vendor's own sites | No mirrors, no random archives |
+| Check the package name twice | Typosquatting is real |
+| Pin | Section 3.1 |
+| No install scripts piped from the network into a shell | Download, read, then run |
+| No new dependency on the last two days | 2026-12-14 and 12-15 are freeze days |
+| Secrets never in dependencies' config files that get committed | `env.template.md` |
+| The pre-commit hook scans for keys | `constraints.md` |
+
+---
+
+# 10. Dependency log
+
+Add a row whenever something is installed, upgraded or removed.
+
+| Date | Dependency | Version | Action | Approved by | Why | Licence checked |
+| --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | |
+
+---
+
+# 11. If a dependency fails
+
+| Failure | Fallback |
+| --- | --- |
+| The SDP will not install on Windows | Use native Ubuntu (the laptop dual-boots or a second machine). VERIFY supported hosts |
+| QEMU has no acceleration | Run without; expect worse timing; follow `performance.md` section 10 |
+| The simulator will not render offscreen | Native Ubuntu; or geometric depth |
+| The arm model's licence is unsuitable | A simpler arm built from primitives with our own limits |
+| A hosted model's free tier ends or changes | Local model; or replay only |
+| No local model fits in 6 GB | Replay only; labels cached once from a hosted model |
+| The network mount for the file manager fails | Cut that scene |
+| PyYAML or Pillow break on install | JSON; the simulator's own image writer |
+
+---
+
+# 12. Requests an agent must refuse or escalate
+
+| Request or temptation | Response |
+| --- | --- |
+| "Add a small maths library on the QNX side" | No. Section 2.3. Offer the 30 lines needed |
+| "Use a robotics framework for planning, just for now" | No. It would make the central claim false |
+| "pip install X" for something not listed | Stop. Propose a row; the user decides |
+| "Vendor this single header" | The user decides; licence recorded first |
+| "Upgrade everything to latest" | No. Pins change only for a stated reason |
+| "Use a different language for one process" | No. C11 on QNX; Python on the host |
+| "Add analytics to the dashboard" | No |
+
+---
+
+# 13. Size and footprint
+
+| Item | Expectation |
+| --- | --- |
+| QNX binaries, nine processes plus `wfs` | A few megabytes total |
+| QNX image | Whatever `mkqnximage` produces plus ours |
+| Python environment | A few hundred megabytes, mostly the simulator |
+| Local model, if used | Several gigabytes; outside the repository |
+| Repository | Under 100 MB (`assets.md`) |
+
+---
+
+# 14. Checklist before adding a dependency
+
+- [ ] It is not for the QNX side.
+- [ ] The standard library cannot do it in under 50 lines.
+- [ ] Its licence is permissive and has been read on its own page.
+- [ ] It can be pinned.
+- [ ] `make demo` works offline after install.
+- [ ] It does not appear in the video.
+- [ ] The user approved.
+- [ ] A row is in section 1 and section 10.
+- [ ] `requirements.txt` is updated in the same commit.
+
+---
+
+# 14b. First-time setup walkthrough
+
+The order to install things on day one. Commands are indicative; paths depend on the machine.
+
+| Step | Action | Check |
+| --- | --- | --- |
+| 1 | Create a free QNX account and request the non-commercial SDP 8.0 licence | The licence shows in the account |
+| 2 | Install the vendor's software centre; install SDP 8.0 | The environment script exists |
+| 3 | Source the environment script | `qcc -V` lists targets. VERIFY the flag |
+| 4 | Install QEMU | `qemu-system-x86_64 --version` |
+| 5 | Build the stock image with `mkqnximage` and boot it | A QNX shell prompt |
+| 6 | Install Python; create the virtual environment | `python --version` |
+| 7 | `pip install -r host/requirements.txt` | `python -c "import mujoco, numpy, yaml, PIL"` |
+| 8 | Fetch the arm model | `make models` loads it |
+| 9 | Freeze versions into `requirements.txt` and section 10 | `make versions` |
+| 10 | Copy `.env.example` to `.env`; leave keys empty for replay | `make demo` starts in replay mode |
+
+```sh
+# Host shell, indicative
+source ~/qnx800/qnxsdp-env.sh
+python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r host/requirements.txt
+pip freeze | grep -iE "^(mujoco|numpy|pyyaml|pillow)=="   # copy into requirements.txt
+make versions
+```
+
+---
+
+# 14c. The include audit
+
+A script that makes the zero-library claim checkable. It runs in the pre-commit hook and in `make test`.
+
+```sh
+#!/bin/sh
+# tools/check_includes.sh — fail if qnx/ includes anything not allowed.
+# Allowed: our own headers ("..."), and system headers on the list below.
+ALLOWED='^(assert|ctype|errno|fcntl|float|inttypes|limits|math|pthread|sched|signal|spawn|stdarg|stdatomic|stdbool|stddef|stdint|stdio|stdlib|string|time|unistd|dirent|arpa/inet|netinet/in|netinet/tcp|sys/dispatch|sys/iofunc|sys/iomsg|sys/mman|sys/neutrino|sys/netmgr|sys/procmgr|sys/resmgr|sys/siginfo|sys/socket|sys/stat|sys/syspage|sys/trace|sys/types|sys/wait)\.h$'
+bad=$(grep -rhoE '#include[[:space:]]*<[^>]+>' qnx/ \
+      | sed -E 's/#include[[:space:]]*<([^>]+)>/\1/' \
+      | sort -u | grep -vE "$ALLOWED")
+if [ -n "$bad" ]; then
+  echo "Headers not on the allowed list:"; echo "$bad"
+  echo "If one ships with QNX SDP 8.0, add it to the list in this script and to docs/dependencies.md 2.1."
+  exit 1
+fi
+```
+
+The list of allowed headers is a starting guess; **VERIFY** each against the SDP and extend it deliberately. Adding a header to the list is a reviewed change.
+
+---
+
+# 14d. Build file sketch
+
+How dependencies meet the build. A sketch; the real `Makefile` follows `technical-doc.md`.
+
+```make
+# Makefile (top level) — sketch
+QCC      ?= qcc
+QTARGET  ?= gcc_ntox86_64          # VERIFY IN QNX 8.0: target name
+CFLAGS   := -V$(QTARGET) -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common
+LDLIBS   := -lm                    # plus resource-manager libs. VERIFY names
+
+PROCS := tree referee plan ctrl armdrv safety scene eyes ask
+BINS  := $(addprefix build/wfs-,$(PROCS)) build/wfs
+
+all: $(BINS)
+
+build/wfs-%: $(wildcard qnx/%/*.c) $(wildcard qnx/common/*.c)
+	@mkdir -p build
+	$(QCC) $(CFLAGS) -o $@ $^ $(LDLIBS)
+
+image: all
+	tools/mkimage.sh               # wraps mkqnximage; adds our binaries and users
+
+demo: image
+	tools/run_demo.sh              # boots QEMU, starts the plant, replay mode
+
+test: all
+	tools/check_includes.sh
+	tools/run_tests.sh
+
+versions:
+	tools/versions.sh | tee results/versions.txt
+
+.PHONY: all image demo test versions
+```
+
+No step downloads anything. No step needs a key.
+
+---
+
+# 14e. Worked example: a tempting dependency
+
+**Situation.** Day three. Plane fitting in `wfs-eyes` needs the smallest eigenvector of a 3×3 symmetric matrix. Sonnet proposes adding a small linear-algebra library.
+
+1. **Side?** QNX. The policy says no.
+2. **How much code is the alternative?** A closed-form or Jacobi solver for a 3×3 symmetric matrix is about 60 lines, well understood.
+3. **Risk of writing it?** Low: it can be unit-tested on the host against NumPy with a thousand random matrices.
+4. **Decision.** Write it in `qnx/common/mat3.c`. Add `tests/unit/test_mat3.c` and a host comparison script.
+5. **Record.** Nothing in this file changes, which is the point.
+
+**The general lesson:** on the QNX side the matrices are tiny and fixed-size. A library's value is generality we do not need.
+
+---
+
+# 15. Instructions for AI agents
+
+- Never add an `#include` under `qnx/` for a header that does not ship in QNX SDP 8.0 or live in our own tree.
+- Never run a package install for something not listed in section 1. Propose it first.
+- When you install a listed package, record the exact version in section 3.1 and section 10.
+- If a QNX header or function you expected is missing, do not substitute a Linux one. Add a `// VERIFY IN QNX 8.0:` marker, check the documentation, and report.
+- Do not commit anything from the SDP, a built image, a model weight file, or a virtual environment.
+- Dependency bookkeeping is Haiku work. Choosing or replacing a dependency is an Opus plan and a user decision.
+- If a licence is unclear, treat it as "no" until the user says otherwise.
+
+---
+
+# Related documents
+
+| Document | Why you would open it |
+| --- | --- |
+| `constraints.md` | The zero-library rule and the C11 rule |
+| `assets.md` | Licences of models and media |
+| `models.md` | Which AI models, their licences and limits |
+| `env.template.md` | Keys and settings the optional services need |
+| `decisions.md` | D-14, D-21, D-25, D-26 |
+| `technical-doc.md` | Where each SDP facility is used |
+| `performance.md` | QEMU and host settings that affect timing |
+| `competition-rules.md` | Licence and disclosure rules |

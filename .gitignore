@@ -1,0 +1,31 @@
+# build
+build/
+*.o
+*.a
+# QNX images and anything from the SDP
+*.img
+*.qcow2
+output/
+# python
+.venv/
+__pycache__/
+*.pyc
+# secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+# data
+data/replay/*
+!data/replay/demo-small/
+# media
+*.mkv
+*.mov
+*.mp4
+# scratch and editor
+scratch/
+.vscode/
+.idea/
+*.swp
+Thumbs.db

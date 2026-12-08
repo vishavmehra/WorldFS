@@ -1,0 +1,510 @@
+# WorldFS — Decision Log
+
+| Field | Value |
+| --- | --- |
+| Document | `docs/decisions.md` |
+| Project | WorldFS: the physical world as a QNX filesystem |
+| Status | Active. 30 decisions recorded as of 2026-12-08 |
+| Owner / authority | The user makes decisions. Agents record them |
+| Edit policy | **Append only.** Never rewrite a past decision. To change one, add a new entry that supersedes it |
+| Related | `design-doc.md`, `technical-doc.md`, `architecture.md`, `constraints.md`, `roadmap.md` |
+
+---
+
+# 0. Purpose
+
+## 0.1 Why this document exists
+
+Code shows what was decided. It never shows why, or what was rejected. Without a record:
+
+- A later session "fixes" a deliberate choice. Someone sees `cp` being refused and helpfully implements it.
+- The same argument is had three times.
+- A judge asks "why not FUSE on Linux?" and the answer has to be reinvented.
+- When a decision turns out wrong, nobody knows what assumption to revisit.
+
+## 0.2 What belongs here
+
+| Belongs | Does not belong |
+| --- | --- |
+| A choice between real alternatives | A bug fix (that is `bugs.md`) |
+| Anything a future reader might want to undo | A routine change (that is `diff.md`) |
+| A deliberate exception to a rule | A tunable number's value (that is `config-thresholds.md`), unless the choice of *what to tune* is the decision |
+| A scope change: adding, cutting or moving a feature | Opinions with no decision |
+
+## 0.3 How to use it
+
+- Before changing something that looks odd, search this file for it.
+- Before proposing an alternative, check the rejected-ideas table (section 4).
+- When you make a choice someone could reasonably question, add an entry in the same session.
+
+---
+
+# 1. Decision principles
+
+When a choice is not obvious, apply these in order. The first that separates the options wins.
+
+| # | Principle | Example |
+| --- | --- | --- |
+| 1 | Obey the rules and tell the truth | Label the simulation; no trademarks |
+| 2 | Keep the tree honest | Verify before success |
+| 3 | Keep the arm safe | Layers that do not trust each other |
+| 4 | Let more existing programs work unchanged | Standard operations with ordinary meanings |
+| 5 | Use the QNX mechanism | Resource manager, not a custom socket protocol |
+| 6 | Choose what can be finished | Top-down grasps before general grasping |
+| 7 | Choose what can be explained in one sentence | Primitives, not learned shape models |
+| 8 | Choose what can be measured | A timing ring buffer, not a claim |
+| 9 | Choose the smaller change | Extend a table, not a new process |
+
+---
+
+# 2. Entry format
+
+```
+## D-xx — <short title>
+Date:      YYYY-MM-DD
+Status:    accepted | superseded by D-yy | proposed
+Area:      product | filesystem | architecture | perception | motion | safety | AI | process | scope | tooling
+Context:   <the situation and the forces>
+Options:   A. ...   B. ...   C. ...
+Decision:  <what we chose>
+Why:       <the reasons, citing principles>
+Consequences: <what this costs or commits us to>
+Revisit if: <the condition that would reopen it>
+```
+
+Rules for a good entry:
+
+- Write the options fairly. A rejected option should sound reasonable.
+- "Why" must name a reason someone could disagree with, not a tautology.
+- "Revisit if" is the most useful field. It tells a future reader when the decision stops being right.
+
+---
+
+# 3. Decisions
+
+## D-01 — Build WorldFS for the QNX hackathon
+Date: 2026-12-07 · Status: accepted · Area: product
+Context: About forty ideas were considered across AI safety, porting, live update, perception interfaces, security and swarms. The user wanted something that depends on QNX, is fun, and has visible business value.
+Options: A. An AI safety layer for robot control. B. An automatic Linux-to-QNX porting tool. C. Live software update for vehicles. D. A fleet of simulated machines. E. The physical world as a filesystem.
+Decision: E.
+Why: It is built on QNX's signature mechanism, the resource manager, used somewhere QNX engineers would not expect (principle 5). It demos in five seconds. It has a clear buyer.
+Consequences: We must build perception, motion and a filesystem in a week.
+Revisit if: The day-one experiment shows `rename` cannot be received as designed and no fallback is acceptable.
+
+## D-02 — The name is WorldFS
+Date: 2026-12-07 · Status: accepted · Area: product
+Context: A playful working name was used briefly. The user preferred a name with obvious meaning.
+Options: A. A playful name. B. WorldFS.
+Decision: B.
+Why: It follows the naming habit of real filesystems (`procfs`, `sysfs`), so engineers understand it at once. It says what it is.
+Consequences: Process prefix `wfs-`; control folder `.wfs`; helper `wfs`.
+Revisit if: A trademark conflict is found.
+
+## D-03 — Category: Robotics & Medical
+Date: 2026-12-07 · Status: accepted · Area: product
+Options: A. Robotics & Medical. B. Low-level Software. C. Developer Tooling.
+Decision: A.
+Why: The product is a robot system. The resource managers are the means, not the end.
+Consequences: We are judged against other robotics entries.
+Revisit if: Never, after submission.
+
+## D-04 — Objects are directories, not regular files
+Date: 2026-12-07 · Status: accepted · Area: filesystem
+Context: Each object could be a plain file or a directory.
+Options: A. Plain file; properties as extended attributes. B. Directory; properties as dot-files inside.
+Decision: B.
+Why: A tote is both a movable object and a container (principle 4). Dot-files are readable with `cat`; extended attributes need special tools. `ls` shows contents, `ls -a` shows properties.
+Consequences: `rm` needs `-r`; standard tools treat objects as directories. See open point OP-1 in the spec.
+Revisit if: `rm -r` or file managers behave badly with property files inside objects.
+
+## D-05 — File size is mass in grams
+Date: 2026-12-07 · Status: accepted · Area: filesystem
+Options: A. Size is the byte length of a description. B. Size is volume. C. Size is mass.
+Decision: C.
+Why: It makes `du`, `find -size` and the "File too large" error coherent with one rule (principle 4). Mass is what limits the arm.
+Consequences: Disk tools round to blocks; exact grams are in `.mass`.
+Revisit if: A common tool misbehaves with small sizes.
+
+## D-06 — `cp` and creation in `/world` are refused
+Date: 2026-12-07 · Status: accepted · Area: filesystem
+Context: Someone will want `cp` to "do something".
+Options: A. `cp` triggers a 3D printer or orders stock. B. `cp` silently does nothing. C. Refuse with `EPERM`.
+Decision: C.
+Why: The tree must never show matter that does not exist (principle 2). A refusal is honest and memorable.
+Consequences: Tools that copy-then-delete instead of renaming will fail. That is correct behaviour.
+Revisit if: Never for P0. A printer integration would be a separate, explicit feature.
+
+## D-07 — A move reports success only after camera verification
+Date: 2026-12-07 · Status: accepted · Area: filesystem
+Options: A. Reply when the arm finishes. B. Reply after the camera confirms.
+Decision: B.
+Why: Principle 2. Scripts chain on exit status.
+Consequences: Each move takes one or two frames longer. Invariant I-1.
+Revisit if: Never.
+
+## D-08 — Standard errno values, with a separate `why` file
+Date: 2026-12-07 · Status: accepted · Area: filesystem
+Options: A. Custom error codes. B. Standard errno only. C. Standard errno plus a human-readable reason file.
+Decision: C.
+Why: Programs need standard codes (principle 4). People need numbers and reasons. Custom codes would break every existing tool.
+Consequences: Several physical causes share one errno (`ENOSPC` covers capacity, load, fit and stability). The `why` file disambiguates.
+Revisit if: A script needs to tell those causes apart programmatically; then add a machine-readable line to `why`.
+
+## D-09 — Nine separate processes
+Date: 2026-12-07 · Status: accepted · Area: architecture
+Options: A. One process with threads. B. Three processes (interface, logic, control). C. One process per responsibility.
+Decision: C.
+Why: Crash isolation is the demo's proof of the microkernel (principle 5). Each process is small enough to review. Priorities are per process.
+Consequences: More message definitions; version fields on everything; a start order.
+Revisit if: Message overhead between tree, referee and planner proves a problem (unlikely at human request rates).
+
+## D-10 — The referee is a process, not a library
+Date: 2026-12-07 · Status: accepted · Area: architecture
+Options: A. Link the checks into `wfs-tree`. B. A separate `wfs-referee`.
+Decision: B, provisionally (AQ-1).
+Why: A bad rule file or a bug in a check must not take down the filesystem. Clearer story.
+Consequences: One extra message round trip per write.
+Revisit if: By 2026-12-12 the extra process is costing build time we do not have. Then link the pure `checks.c` into the tree and note it here.
+
+## D-11 — Shared memory with a sequence lock for the scene
+Date: 2026-12-07 · Status: accepted · Area: architecture
+Options: A. Every reader asks `wfs-scene` by message. B. Shared memory with a mutex. C. Shared memory with a sequence lock, one writer.
+Decision: C.
+Why: Readers never block the writer and never take a kernel lock. The safety monitor can read it without risk.
+Consequences: Readers must retry on a torn read. The block has a fixed maximum size (64 objects).
+Revisit if: The scene outgrows the fixed size.
+
+## D-12 — Geometry on QNX; naming off-target
+Date: 2026-12-07 · Status: accepted · Area: perception
+Options: A. All vision on a GPU machine. B. All vision on QNX. C. Split.
+Decision: C.
+Why: Control and physics must not depend on a network or a GPU (principle 3). Large models cannot run in QEMU. "Models advise, geometry decides."
+Consequences: We must say plainly that large models run off-target.
+Revisit if: A small on-target detector is ready (P1-17).
+
+## D-13 — Primitive shapes (box, cylinder, sphere)
+Date: 2026-12-07 · Status: accepted · Area: perception
+Options: A. Full meshes. B. Learned shape models. C. Fitted primitives.
+Decision: C.
+Why: Stability, grasp and collision checks are simple and explainable on primitives (principles 6, 7). The demo objects are well approximated.
+Consequences: Odd shapes are handled poorly; we mark them ungraspable.
+Revisit if: A buyer's parts are not primitive-like.
+
+## D-14 — Geometric planning, not learned policies
+Date: 2026-12-07 · Status: accepted · Area: motion
+Options: A. A learned vision-language-action model. B. A motion-planning framework. C. Our own inverse kinematics, waypoints and RRT-Connect.
+Decision: C.
+Why: Explainable, measurable, no large dependency, no training (principles 6, 7, 8). "No robotics framework" is a claim we can make.
+Consequences: We write and test kinematics ourselves.
+Revisit if: Inverse kinematics is still unreliable on 2026-12-11; then restrict the workspace rather than add a framework.
+
+## D-15 — Simulated arm in MuJoCo, behind `/dev/arm0`
+Date: 2026-12-07 · Status: accepted · Area: motion
+Options: A. Buy a small arm. B. Simulate on the host. C. Simulate on QNX.
+Decision: B, with the driver interface designed so hardware is a back-end swap.
+Why: No hardware cost or delivery risk; the rules allow QEMU with no hardware. The device boundary keeps the QNX side honest.
+Consequences: Everything says "simulated". Link timing is not real-time; lock-step for tests.
+Revisit if: Hardware becomes available after the deadline (P1-13).
+
+## D-16 — Five safety layers that do not trust each other
+Date: 2026-12-07 · Status: accepted · Area: safety
+Options: A. One thorough check in the planner. B. Layers: permissions, referee, planner, driver limits, independent monitor.
+Decision: B.
+Why: A bug in one layer must not reach the motors (principle 3).
+Consequences: Limits are stated in more than one place; they come from one header.
+Revisit if: Never.
+
+## D-17 — The emergency stop is a file
+Date: 2026-12-07 · Status: accepted · Area: safety
+Options: A. A dedicated command. B. A signal. C. Writing `1` to `.wfs/estop`.
+Decision: C.
+Why: Works from any terminal, script or remote login with no client (principle 4). The write inherits the caller's priority (principle 5).
+Consequences: Anyone who can traverse `.wfs` can stop the arm. That is intended. Re-arming is restricted.
+Revisit if: Never. A physical stop is still required on real hardware.
+
+## D-18 — The product must run with no model reachable
+Date: 2026-12-07 · Status: accepted · Area: AI
+Options: A. Require a hosted API. B. Require a local GPU. C. Replay recordings by default; hosted and local as options.
+Decision: C.
+Why: Judges must be able to run it. Free tiers change. A site may forbid uploads.
+Consequences: We maintain recordings; unknown objects are treated as fragile.
+Revisit if: Never.
+
+## D-19 — The language agent gets no robot API
+Date: 2026-12-07 · Status: accepted · Area: AI
+Options: A. Give the model a tool schema for robot actions. B. Give it only the directory listing and let it write shell.
+Decision: B.
+Why: The point is that it needs none. It then passes the same permissions and physics as a person.
+Consequences: The agent can only do what a shell user can.
+Revisit if: Never.
+
+## D-20 — Model routing: Opus plans and reviews, Sonnet implements, Haiku does small tasks
+Date: 2026-12-08 · Status: accepted · Area: process
+Context: The user wants the token budget maximised.
+Options: A. Use the strongest model for everything. B. Use the cheapest that works, ad hoc. C. Written routing.
+Decision: C, as specified by the user: Opus only as main agent, only for planning, review, hard reasoning and repeated errors.
+Why: Opus tokens are best spent on judgement. No model should approve its own work.
+Consequences: More hand-offs; task cards in `models.md`.
+Revisit if: Hand-off overhead exceeds the saving, judged from Ccusage figures.
+
+## D-21 — Zero third-party libraries on the QNX side for P0
+Date: 2026-12-08 · Status: accepted · Area: tooling
+Options: A. Port a maths library and a JSON library. B. Write the small amount needed.
+Decision: B.
+Why: A judge builds from the SDP alone. Every port is a schedule risk.
+Consequences: A minimal JSON reader for the coprocessor reply; our own 3D maths.
+Revisit if: P1 on-target vision (ONNX Runtime).
+
+## D-22 — Demo scene is a parts-kitting bench
+Date: 2026-12-07 · Status: accepted · Area: product
+Context: The first scene idea was fruit and a bowl. The user asked for visible business value while keeping it fun.
+Options: A. A kitchen table. B. A laboratory rack. C. A kitting bench with order totes.
+Decision: C, keeping one apple for a light moment.
+Why: Rigid, separate objects; an obvious business mapping (order = directory); each awkward item triggers a rule a real site needs.
+Consequences: We model our own unbranded parts.
+Revisit if: Never for the hackathon.
+
+## D-23 — Documentation before code, costing one build day
+Date: 2026-12-08 · Status: accepted · Area: process
+Context: The user asked for a full documentation pack on 2026-12-08, the day planned for the toolchain.
+Options: A. Start coding; document later. B. Write the pack first.
+Decision: B, by the user's instruction.
+Why: Many AI sessions will build this; they need a shared source of truth.
+Consequences: Six build days instead of seven. The cut order may be needed early. Recorded as risk R-01.
+Revisit if: The toolchain is not working by midday on 2026-12-09.
+
+## D-24 — Fifteen-feature core slice
+Date: 2026-12-07 · Status: accepted · Area: scope
+Options: A. Aim for all of P0. B. Define a minimum that still scores on every criterion.
+Decision: B: B1, B2, B3, B4, B7, B8, B9, B10, B11, B12, B13, N1, N5, R2, R5.
+Why: They give a real resource manager, a measured loop, a refusal, a stop and the evidence file.
+Consequences: Everything else is cut in a published order.
+Revisit if: Never shrink it. Grow it only if ahead.
+
+## D-25 — Apache-2.0 licence
+Date: 2026-12-08 · Status: accepted · Area: tooling
+Context: The rules require a visible open-source licence.
+Options: A. MIT. B. Apache-2.0. C. GPL.
+Decision: B.
+Why: Permissive, includes a patent grant, and matches the licences of the simulator and several models we depend on. A copyleft licence would complicate a later commercial path.
+Consequences: Dependencies under AGPL or research-only terms are excluded.
+Revisit if: Never for the hackathon.
+
+## D-26 — Dashboard with no framework and no build step
+Date: 2026-12-08 · Status: accepted · Area: tooling
+Options: A. A component framework with a bundler. B. One HTML file with plain CSS and JavaScript.
+Decision: B.
+Why: A judge can open it. No package tree, no supply-chain risk, no build to break on recording day. The dashboard is display only.
+Consequences: The 3D view is hand-written WebGL or a small single-file library vendored with its licence.
+Revisit if: The dashboard grows into a product surface (P1).
+
+## D-27 — Persisted data is plain text
+Date: 2026-12-08 · Status: accepted · Area: architecture
+Context: The name table, audit log and rules must survive restarts.
+Options: A. A binary format. B. An embedded database. C. Text files.
+Decision: C.
+Why: Readable with `cat`; diffable; no dependency; consistent with the product's own idea.
+Consequences: Writes are whole-file with an atomic rename, or append-only.
+Revisit if: The audit log's size becomes a problem.
+
+## D-28 — Tests run the plant in lock-step
+Date: 2026-12-08 · Status: accepted · Area: process
+Options: A. Real-time plant for tests. B. A plant that advances one step per command packet.
+Decision: B for tests; real-time only for the demo.
+Why: Results must not depend on laptop load. A flaky test wastes sessions.
+Consequences: Timing tests are separate and measure only the QNX side's own loop.
+Revisit if: Never.
+
+## D-29 — Stock parts are modelled by us; scanned objects only when unbranded
+Date: 2026-12-08 · Status: accepted · Area: product
+Context: The video may not show third-party trademarks; scanned object sets include retail products.
+Options: A. Use scanned objects freely and blur logos. B. Make our own simple parts; use scanned objects only after vetting.
+Decision: B.
+Why: No licence or trademark question; simple shapes suit primitive fitting.
+Consequences: Less visual realism. One scanned fruit for colour.
+Revisit if: Never for the video.
+
+## D-30 — The world starts in `observe` mode and the safety latch starts stopped
+Date: 2026-12-08 · Status: accepted · Area: safety
+Options: A. Start ready to act. B. Start read-only and stopped; an operator enables both.
+Decision: B.
+Why: Nothing should be able to move at boot without a deliberate act. A read-only start is also a complete, safe product (a camera-only digital twin).
+Consequences: Two extra commands before the first move; `make demo` issues them.
+Revisit if: Never.
+
+---
+
+# 4. Rejected ideas
+
+So they are not proposed again without new information.
+
+| Idea | Rejected because | Would reconsider if |
+| --- | --- | --- |
+| FUSE on Linux, then "port" | FUSE is not QNX's mechanism; the story and the criteria are about QNX | Never |
+| A custom command (`worldfs move ...`) as the main interface | Breaks "nothing new to learn" | Never as the main interface |
+| A REST API as the main interface | Same; and needs a client | As a P1 bridge |
+| ROS on QNX | A large port; "no robotics framework" is a selling point | P1 bridge |
+| A learned manipulation policy | Training, GPU, unexplainable failures | Never for P0 |
+| Running the large vision model inside QEMU | Far too slow | A small on-target model in P1 |
+| A database for the scene | Files are the point; shared memory is faster | Never |
+| A web app instead of a terminal | The terminal is the proof | The dashboard is display only |
+| `cp` that triggers manufacturing | Dishonest tree; scope | A separate explicit feature |
+| Objects as plain files with extended attributes | Totes; tool support | — |
+| One big process | No isolation story | — |
+| Writing `.pose` to move an object | Two ways to do one thing; position is measured, not declared | — |
+| Multiple arms in P0 | Scope | P1-14 |
+| A mobile base | Scope | P1-8 |
+| Voice as a P0 feature | Scope; noise in a video | P1-24 |
+| Cloth, liquids, transparent objects | Open research | — |
+| Claiming hard real-time guarantees | Not true in QEMU | Real hardware and proper analysis |
+| A kitchen and fruit as the main scene | Reads as a toy | Kept as one apple |
+| A playful product name | The user preferred a meaningful one | — |
+
+---
+
+# 5. How to use the log
+
+| Situation | Do |
+| --- | --- |
+| You want to change something recorded here | Add a new entry that supersedes the old one. Set the old one's status to "superseded by D-yy" (the only edit allowed to an old entry) |
+| You made a choice during implementation | Add an entry before the session ends |
+| You are unsure whether something is a decision | If a reasonable person might undo it, it is |
+| A decision's "revisit if" has come true | Tell the user; propose a new entry |
+| You disagree with a decision | Say so with a reason; do not act against it |
+
+## 5.1 Index by area
+
+| Area | Decisions |
+| --- | --- |
+| Product | D-01, D-02, D-03, D-22 |
+| Filesystem | D-04, D-05, D-06, D-07, D-08 |
+| Architecture | D-09, D-10, D-11 |
+| Perception | D-12, D-13 |
+| Motion | D-14, D-15 |
+| Safety | D-16, D-17 |
+| AI | D-18, D-19 |
+| Process | D-20, D-23 |
+| Tooling | D-21 |
+| Scope | D-24 |
+
+## 5.2 Index by feature
+
+| Feature | Decisions that shaped it |
+| --- | --- |
+| B1, B2, B4 | D-04, D-05 |
+| B3 | D-07, D-09 |
+| B7, N7 | D-08 |
+| B8, B9 | D-15 |
+| B11 to B13 | D-12, D-13, D-18 |
+| N2 | D-10, D-13 |
+| N5 | D-16, D-17 |
+| M4 | D-19 |
+| M7 | D-06 |
+
+---
+
+# 6. Open questions that will become decisions
+
+| ID | Question | Options | Needed by | Depends on |
+| --- | --- | --- | --- | --- |
+| Q-1 | If `mv` does not send one rename, what is the primary command? | `wfs mv`; a wrapper named `mv` earlier in the path; only programs that call `rename` | 2026-12-09 | U-01 |
+| Q-2 | WSL2 or native Ubuntu as the host? | WSL2 (convenient); native (timing, rendering) | 2026-12-09 | U-04, U-14 |
+| Q-3 | Torque control or position control at the driver? | Torque with gravity compensation (the design); position targets to the simulator's own servos (simpler) | 2026-12-09 | First loop test |
+| Q-4 | Name service or fixed channels? | `name_attach`; IDs passed at start | 2026-12-09 | U-08 |
+| Q-5 | End of file versus streaming on property reads | See spec OP-2 | 2026-12-13 | Test with `tail` |
+| Q-6 | Which hosted model, if any, for naming? | The spatial-reasoning model; a general vision-language model; local only | 2026-12-11 | U-09, U-10 |
+| Q-7 | HAM or our own supervisor? | HAM; a parent process | 2026-12-13 | U-06 |
+| Q-8 | Dashboard 3D view: our own WebGL, or the simulator's viewer captured? | Own (consistent look); viewer (free) | 2026-12-14 | Time |
+| Q-9 | Is the referee merged into the tree? | See D-10 | 2026-12-12 | Time |
+| Q-10 | Does a teammate take the host side? | — | 2026-12-09 | U-17 |
+
+---
+
+# 7. Later decisions (append below)
+
+Add new entries here, continuing the numbering from D-31.
+
+<!-- Append new decisions under this line. Do not edit entries above. -->
+
+---
+
+# 8. Worked example: recording a decision well
+
+**Situation.** On 2026-12-09 the first loop test shows torque control oscillating in the simulator, and position control working at once.
+
+Poor entry:
+
+```
+## D-31 — Use position control
+Decision: position control.
+Why: it works better.
+```
+
+It does not say what was tried, what is given up or when to come back.
+
+Good entry:
+
+```
+## D-31 — Position targets at the driver for P0
+Date:      2026-12-09
+Status:    accepted
+Area:      motion
+Context:   Torque control with gravity compensation oscillated on joints 4 and 6
+           in the plant at 1 kHz with the first gain set. Position targets to the
+           plant's built-in servos tracked within 0.5 degrees immediately.
+Options:   A. Tune torque gains (unknown time).
+           B. Position targets; the 1 kHz loop still samples the trajectory and
+              writes a command every tick.
+Decision:  B for P0.
+Why:       Principle 6 (finish). The timing claim is unchanged: the loop still
+           runs at 1 kHz and is still measured.
+Consequences: law.c is a pass-through plus limits. "Gravity compensation" must
+           be removed from the README and the technical doc until it is real.
+Revisit if: Real hardware (P1-13), or spare time after MS-5.
+```
+
+Note the "consequences" line: a decision that changes what we may truthfully claim must say so.
+
+---
+
+# 8b. Decisions and the claims they allow
+
+Some decisions exist mainly so that a public sentence is true. If one of these is reversed, the sentence must go.
+
+| Public sentence | Depends on | If reversed |
+| --- | --- | --- |
+| "The command returns only when the camera confirms it" | D-07 | Remove from the narration |
+| "No robotics framework" | D-14, D-21 | Remove from the closing line |
+| "Nine QNX processes" | D-09, D-10 | Change the number if the referee is merged |
+| "Runs with no API key and no GPU" | D-18 | Remove from the README |
+| "It passes the same permissions and physics as everyone else" (the agent) | D-19 | Remove scene 7's last sentence |
+| "You cannot copy stock" | D-06 | Remove scene 4d |
+| "Five independent layers" | D-16 | Recount |
+| "Starts read-only and stopped" | D-30 | Remove from the safety description |
+
+Before reversing any decision in the left-hand "depends on" column, search the README, `demo.md` and `submission.md` for the sentence.
+
+---
+
+# 9. Instructions for AI agents
+
+- Search this file before changing behaviour that looks deliberate.
+- Append; never edit past entries except to mark one superseded.
+- Number sequentially. Do not reuse a number.
+- If your change contradicts a decision here, stop and tell the user.
+- If a decision changes what public text may claim, update `submission.md`, `demo.md` and the README in the same session, and say so in the entry's consequences.
+- Haiku may format an entry. Only Opus or the user decides.
+
+---
+
+# Related documents
+
+| Document | Why you would open it |
+| --- | --- |
+| `design-doc.md` | The design these decisions produced |
+| `technical-doc.md` | The implementation choices in detail |
+| `architecture.md` | Open architecture questions AQ-1 to AQ-5 |
+| `filesystem-spec.md` | Open points OP-1 to OP-6 |
+| `constraints.md` | Rules that decisions may not break without the user |
+| `roadmap.md` | Scope and date changes |
+| `bugs.md` | Problems that led to decisions |

@@ -1,0 +1,530 @@
+# WorldFS — Bug Log and Debugging Guide
+
+| Field | Value |
+| --- | --- |
+| Document | `docs/bugs.md` |
+| Project | WorldFS: the physical world as a QNX filesystem |
+| Status | Active log. As of 2026-12-08 no code exists, so there are no real bugs yet. Section 4 holds **anticipated** problems, clearly marked as predictions |
+| Owner / authority | Whoever finds a bug logs it. The user sets severity when in doubt |
+| Edit policy | Append-only for entries. Never delete an entry; change its status. Fix the cause, then record what the cause was |
+| Related | `testing.md`, `checklist.md`, `diff.md`, `git-recovery.md`, `handover.md`, `CLAUDE.md` section 5.1 (when to escalate to Opus) |
+
+---
+
+# 0. Purpose
+
+## 0.1 Why this document exists
+
+In a one-week build with AI agents, the same bug gets "fixed" three times in three sessions, because each session starts with no memory of the last. This file is that memory. It exists so that:
+
+- A failure seen once is recognised the second time.
+- A fix that did not work is not tried again.
+- The escalation rule (two failed fixes, then Opus) has something to count.
+- The "challenges we ran into" section of the submission is true.
+
+## 0.2 What goes here and what does not
+
+| Here | Not here |
+| --- | --- |
+| Anything that behaved differently from the documents or the tests | Work not yet done (that is `roadmap.md`) |
+| A failed test that is not fixed within the same task | A typo fixed on the spot |
+| A surprising QNX behaviour, even if not "our" bug | A design question (that is `decisions.md`) |
+| A near miss: something that would have been unsafe | A feature idea |
+
+## 0.3 The one rule
+
+**Reproduce before you fix. Record before you forget.** A fix without a reproduction is a guess, and a guess is how a bug comes back.
+
+---
+
+# 1. Severity
+
+| Level | Name | Meaning | Response |
+| --- | --- | --- | --- |
+| S0 | Unsafe | The arm moved when it should not have; a stop did not stop; success reported for something that did not happen; a secret leaked | Stop all other work. Tell the user. No demo recording until fixed |
+| S1 | Blocks the core | `ls` or `mv` does not work; the loop does not hold; a process will not start | Fix before any new feature |
+| S2 | Wrong but workable | A wrong error code; a name that flickers; a slow path | Fix this day if cheap; otherwise before product day |
+| S3 | Cosmetic | Alignment, wording, a log line | Batch at the end |
+| S4 | Note | A surprise worth remembering; no action | Record only |
+
+Contract-test failures (`c_*` in `testing.md`) are S0 or S1 by definition.
+
+---
+
+# 2. Entry template
+
+Copy this. Fill every field; write "unknown" where you do not know.
+
+```markdown
+## BUG-NNN — <one line: what is wrong, not what you think the cause is>
+
+| Field | Value |
+| --- | --- |
+| Found | <date, IST> by <user / Opus / Sonnet / Haiku> |
+| Severity | S0–S4 |
+| Status | open / investigating / fix-pending-review / fixed / wontfix / cannot-reproduce |
+| Area | tree / referee / plan / ctrl / armdrv / safety / scene / eyes / ask / plant / bridge / build / docs / demo |
+| Commit seen on | <hash> |
+| Test | <test ID that fails, or "none yet"> |
+
+**Expected.** <what the docs or tests say should happen; cite the section or ID>
+
+**Actual.** <what happened; exact output, pasted>
+
+**Reproduce.**
+1. <exact commands>
+2. …
+Happens: always / N of M / once
+
+**Evidence.** <log lines, numbers, a trace file name>
+
+**Attempts.**
+| # | Date | By | Hypothesis | Change | Result |
+| --- | --- | --- | --- | --- | --- |
+| 1 | | | | | |
+
+**Cause.** <filled when known; "unknown" until then>
+
+**Fix.** <commit hash; one sentence>
+
+**Guard.** <the test added so it cannot return silently>
+
+**Lesson.** <one line; copy to `checklist.md` section N if it is a habit worth keeping>
+```
+
+---
+
+# 3. Workflow
+
+```mermaid
+flowchart TD
+    A[Something is wrong] --> B{Unsafe? S0}
+    B -- yes --> S[Stop. Tell the user. Set estop.]
+    B -- no --> C[Reproduce it]
+    S --> C
+    C --> D{Reproduced?}
+    D -- no --> E[Log as cannot-reproduce with what was tried]
+    D -- yes --> F[Log the entry: expected, actual, steps]
+    F --> G[Write or find the failing test]
+    G --> H[Sonnet: one hypothesis, one change]
+    H --> I{Test passes?}
+    I -- yes --> J[Opus review if protected file; else Haiku check]
+    I -- no --> K{Second failed attempt?}
+    K -- no --> H
+    K -- yes --> L[Escalate to Opus with the entry and evidence]
+    L --> H
+    J --> M[Record cause, fix, guard, lesson]
+```
+
+## 3.1 Who does what
+
+| Step | Model |
+| --- | --- |
+| Logging the entry from pasted output | Haiku |
+| Reproducing, writing the failing test | Sonnet |
+| First and second fix attempts | Sonnet |
+| Third attempt onwards: diagnosis and plan | Opus, as the main agent, with the entry |
+| Implementing Opus's plan | Sonnet |
+| Review of a fix in a protected file | Opus |
+| Updating status and the lesson | Haiku |
+
+**An attempt** = a stated hypothesis, a change, and a test run. Rerunning the same thing is not a new attempt. Changing two things at once is one bad attempt.
+
+## 3.2 What to give Opus on escalation
+
+1. The whole bug entry, including both failed attempts.
+2. The failing test's output.
+3. The smallest relevant code: the function, not the file.
+4. What has been ruled out.
+
+Do not give Opus the whole repository to read; that is the token cost the routing rule exists to avoid.
+
+---
+
+# 4. Anticipated problems
+
+**These are predictions, written before any code.** They are here so that when one appears, the first hour is not wasted. When one really happens, create a real entry in section 6 and link back.
+
+## 4.1 Filesystem and resource manager
+
+| ID | Symptom | Likely cause | First things to check |
+| --- | --- | --- | --- |
+| ANT-01 | `mv` does something other than one rename (copy and delete, or an error before our handler runs) | The tool falls back when it thinks source and target are on different filesystems, or checks the target first (U-01) | Trace the messages `mv` sends; make sure source and target are under the same mount; check what `stat` returns for device IDs |
+| ANT-02 | `mv dir existing_dir/` fails with "is a directory" or tries to replace the tote | Rename semantics for a directory target: the tool appends the name only if the target is a directory | Check our `stat` reports places as directories; test with and without a trailing slash |
+| ANT-03 | `ls` hangs | A read path is waiting on something slow; or the directory read never signals end | Return zero bytes at end of directory; check no read touches the referee |
+| ANT-04 | `ls -l` shows wrong sizes or owners | Attributes not refreshed from the scene; or filled in the wrong structure | Fill attributes in the `stat` handler from the snapshot, every time |
+| ANT-05 | Every `mv` blocks every `ls` | The held reply is holding a thread | Park the request (save the receive ID) and return the thread to the pool |
+| ANT-06 | A client killed mid-`mv` leaves the queue stuck | No handling of the client's disappearance | Handle the unblock notification; cancel or complete the job by policy (`filesystem-spec.md`) |
+| ANT-07 | A reply is sent twice, or never | Two code paths both reply; or an error path forgets | One function owns the reply; `c_reply_once` |
+| ANT-08 | A file manager creates junk or shows errors on open | It probes with creates and odd names | Refuse creates quietly with the right code; log what it asked for |
+| ANT-09 | Inode numbers change between listings; tools get confused | IDs derived from array positions | Derive from the object's stable ID |
+| ANT-10 | Path lookups fail for nested places (`shelf/top`) | Our own path resolution mishandles components | Unit-test the resolver with every path in the spec |
+
+## 4.2 Timing and control
+
+| ID | Symptom | Likely cause | First things to check |
+| --- | --- | --- | --- |
+| ANT-11 | Rare multi-millisecond lateness spikes | The host paused the emulator | Compare with idle; quiet the host; `performance.md` 14c |
+| ANT-12 | Constant lateness near one tick | Timer resolution coarser than the period | The system clock period (U-04) |
+| ANT-13 | The arm oscillates or sags | Gains wrong for the model; gravity not compensated | Start with position targets (`roadmap.md` 9d); lower gains; check units (radians) |
+| ANT-14 | The arm jumps at the start of a move | The trajectory starts from the planned pose, not the measured one | Start every trajectory at the current measured state |
+| ANT-15 | Motion is slow-motion or fast-forward | Plant time and QNX time disagree | Lock-step for tests; for the demo, check the plant runs at real time |
+| ANT-16 | The driver reports link timeouts under load | UDP packets delayed by the host | Raise the timeout slightly in config; check loopback, not a slow virtual network |
+| ANT-17 | Heartbeat false alarms: safety trips while the loop is fine | The pulse is sent after slow work, or the threshold is one tick | Send the pulse at a fixed point; threshold is two missed |
+
+## 4.3 Perception
+
+| ID | Symptom | Likely cause | First things to check |
+| --- | --- | --- | --- |
+| ANT-18 | Depth values are nonsense | The renderer returns a non-linear depth buffer | Convert with the near and far planes; compare one pixel with ground truth |
+| ANT-19 | Everything is offset by a constant | Camera pose or axis convention wrong | Check one known point by hand; watch for the camera looking along −Z |
+| ANT-20 | The bench is not found as a plane | Tolerance too tight for depth noise; too few iterations | Loosen the tolerance; view the inlier count |
+| ANT-21 | Two parts become one object | They are closer than the voxel size allows | Space them in the demo; this is a known limit |
+| ANT-22 | The arm is seen as an object | The arm mask is missing or misaligned | Mask from forward kinematics with padding; check the timestamp of the joint state used |
+| ANT-23 | Names swap between identical parts | Association by distance alone | Keep identical parts apart; known limit |
+| ANT-24 | Names flicker | A new label is accepted on every frame | Label once per track; change only on re-identification |
+| ANT-25 | An object vanishes while held | Occlusion treated as loss | The "held" state: the gripper owns the object until release |
+
+## 4.4 Processes and communication
+
+| ID | Symptom | Likely cause | First things to check |
+| --- | --- | --- | --- |
+| ANT-26 | A process cannot find another at start | Start order; name not yet registered | Retry with back-off; the supervisor starts servers first |
+| ANT-27 | A restarted helper is not picked up | Clients hold a dead connection | Detect the error on send; reconnect |
+| ANT-28 | Readers see a half-written scene | Sequence lock misused | Readers retry on odd or changed sequence; one writer only |
+| ANT-29 | A structure differs between processes | Built from different header versions | Version field checked on every message (`c_version_reject`) |
+| ANT-30 | Deadlock: two processes each waiting to send to the other | A send cycle | The send hierarchy in `architecture.md`; lower layers answer with pulses, never sends |
+
+## 4.5 Build, host and tools
+
+| ID | Symptom | Likely cause | First things to check |
+| --- | --- | --- | --- |
+| ANT-31 | A function "does not exist" at link time | A Linux call was assumed | QNX documentation; `// VERIFY IN QNX 8.0` |
+| ANT-32 | The image boots without our binaries | The image tool was not told about them | Its options for extra files |
+| ANT-33 | The guest cannot reach the host | Emulator network mode; firewall | The gateway address; allow the plant through the firewall |
+| ANT-34 | Offscreen rendering fails on Windows | No usable graphics context | Experiment C; fall back to native Ubuntu |
+| ANT-35 | Line endings break shell scripts | Windows checkouts | `.gitattributes` with `eol=lf` for scripts |
+| ANT-36 | An agent "fixes" a test by changing the expected value | — | `checklist.md` O2; review the test diff |
+
+---
+
+# 5. Debugging playbook
+
+## 5.1 First five minutes
+
+1. **Is it safe?** If the arm did something unexpected: `echo 1 > /world/.wfs/estop`.
+2. **Read the system's own account:** `cat /world/.wfs/status`, `cat /world/.wfs/why`, last 20 lines of `log` and `events`.
+3. **Which process?** Is it alive? Did it restart?
+4. **Can you do it again?** Same command, same scene (reset the plant).
+5. **Write down exactly what you typed and saw**, before changing anything.
+
+## 5.2 Narrowing by layer
+
+| Question | How to tell |
+| --- | --- |
+| Did the request reach the tree? | The audit log has a line for it |
+| Did the referee accept? | The event log: "referee ok" or the refusal |
+| Was a plan made? | `cat /world/.wfs/plan` |
+| Did the loop run it? | Joint motion in the plant; the loop's tick count |
+| Did the driver send commands? | The driver's counters |
+| Did the plant move? | The simulator window |
+| Did perception see the result? | The scene block; `.pos` of the object |
+| Was the reply sent? | The prompt returned; the audit log's result |
+
+Find the first "no". The bug is there or just before it.
+
+## 5.3 Tools
+
+| Tool | For |
+| --- | --- |
+| `pidin` (VERIFY options) | Processes, threads, states, what each is blocked on |
+| The event and audit logs | Order of events with monotonic stamps |
+| `wfs timing` | Loop health |
+| `--truth` mode for `wfs-eyes` | Separating perception bugs from everything else |
+| `simulate` mode | Separating planning bugs from motion bugs |
+| The lock-step plant | Making a timing-dependent bug repeatable |
+| A kernel event trace | Who ran when; message order. Only if available |
+| `scratch/` | Minimal reproductions; never committed into `qnx/` |
+
+## 5.4 Rules for debugging code
+
+| Rule | Why |
+| --- | --- |
+| No `printf` in the control loop, even temporarily | It changes the timing you are trying to observe |
+| Debug output goes to the ring log, read afterwards | Same |
+| One change per attempt | Otherwise you do not know which change mattered |
+| Revert a failed attempt fully before the next | Half-fixes accumulate |
+| Do not loosen a threshold to make a symptom go away | `checklist.md` O2 |
+| Do not disable a contract test | Ever |
+
+---
+
+# 6. Bug log
+
+Real entries go below, newest last. Number from BUG-001.
+
+*(No entries yet. The first real one is likely to come from experiment A on 2026-12-09.)*
+
+---
+
+# 7. Index
+
+Keep this table in step with section 6.
+
+| ID | Title | Sev | Status | Area | Found | Fixed in |
+| --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | |
+
+---
+
+# 8. Near misses
+
+Things that would have been S0 if not caught. Logged even when no code was wrong.
+
+| Date | What nearly happened | What caught it | Change made |
+| --- | --- | --- | --- |
+| | | | |
+
+---
+
+# 9. Recurring patterns
+
+When three bugs share a cause, write the pattern here and add a check to `checklist.md`.
+
+| Pattern | Bugs | Root habit | Prevention |
+| --- | --- | --- | --- |
+| | | | |
+
+---
+
+# 10. Known limitations (not bugs)
+
+Behaviours that are by design or out of scope. Do not log these as bugs; do state them honestly in the README.
+
+| Limitation | Why | Where stated |
+| --- | --- | --- |
+| Touching or stacked identical parts merge or swap identity | Geometry-only segmentation | README; `design-doc.md` |
+| Transparent and shiny objects | Depth cameras see them badly; the simulation hides this | README |
+| No force control: nothing is pressed, inserted or screwed | Scope | README |
+| One arm, one camera | Scope | README |
+| Timing is measured in an emulator | No hardware | README; video |
+| Estimated mass can be wrong | A model's guess, with a margin | `why` output says "estimated" |
+| A killed tree process loses queued moves | Held replies live in that process | `filesystem-spec.md` |
+| No undo | The world has no undo | Manual page |
+
+---
+
+# 11. Examples of good and bad entries
+
+**Bad**
+
+> BUG-00X — mv broken. Fixed it.
+
+No expected behaviour, no reproduction, no cause. Next week nobody knows what happened.
+
+**Good**
+
+> ## BUG-00X — `mv` into a tote returns success before the object is released
+>
+> Found 2026-12-12 14:10 by Sonnet · S0 · fixed · tree · commit `abc1234` · test `c_verify_before_ok`
+>
+> **Expected.** Reply only after verification (`filesystem-spec.md` FS-71).
+> **Actual.** Prompt returned while the gripper was still closed; `ls` showed the gear in the tote.
+> **Reproduce.** Reset plant; `mv /world/shelf/gear /world/orders/1042/`; watch. Always.
+> **Attempts.** 1: thought verification timed out early; raised timeout; no change. 2: found the tree replied on "trajectory done", not on "verified".
+> **Cause.** Two completion pulses shared one code; the handler treated both as final.
+> **Fix.** `def5678`: distinct pulse codes; reply only on `PULSE_VERIFIED`.
+> **Guard.** `c_verify_before_ok` now asserts the gripper is open and the object is seen before the reply.
+> **Lesson.** One pulse code per meaning.
+
+(This example is invented to show the format.)
+
+---
+
+# 11b. Three worked investigations
+
+Invented walk-throughs of likely problems, to show the method. None has happened.
+
+## Walk-through 1: "`mv` returns at once and nothing moves"
+
+1. **Safe?** Yes; nothing moved.
+2. **System's account.** `cat /world/.wfs/mode` prints `observe`.
+3. **Expected?** In `observe` mode a rename is refused with "Read-only file system". Here it *succeeded*.
+4. **Layer.** The audit log shows the request and "ok". The event log shows no referee line.
+5. **First "no".** The tree replied without asking the referee.
+6. **Hypothesis 1.** The mode check returns early with success instead of an error.
+7. **Test.** `c_refuse_no_motion` covers motion, not the reply code. Add a case: in `observe`, rename returns `EROFS`.
+8. **Change.** One line in the rename handler.
+9. **Result.** The new case passes; nothing else changed.
+10. **Severity.** S0 before the fix (success reported for something that did not happen).
+11. **Lesson.** Every early return in the rename handler sets an error explicitly.
+
+## Walk-through 2: "The loop is late whenever I run `ls -lR`"
+
+1. **Evidence.** L1 lateness: median 19 µs, but spikes of 400 µs once a second, in step with the listing script.
+2. **This must not happen.** The tree runs at priority 15; the loop at 50.
+3. **Hypotheses.** (a) The tree, serving a client, inherits a high priority. (b) The loop and the tree share a lock. (c) The driver is serving the tree.
+4. **Check (a).** What priority is the shell running the script? If someone started it from a high-priority shell, inheritance raises the tree above the loop. `pidin` shows the script at priority 10. Not (a).
+5. **Check (c).** Does any read handler send to `/dev/arm0`? Search: `.state` for the gripper reads the driver directly. **Found.** The driver, at 55, serves the tree's request and delays the loop's.
+6. **Change.** The tree reads gripper state from the scene block, never from the driver.
+7. **Result.** Spikes gone over ten minutes.
+8. **Guard.** A contract test: no connection from `wfs-tree` to the arm device (`c_single_door`).
+9. **Lesson.** "Reads never touch anything at or above the loop's priority."
+
+## Walk-through 3: "The gear is listed twice after a move"
+
+1. **Evidence.** `ls /world/orders/1042` shows `gear`; `ls /world/shelf` also shows `gear`.
+2. **Scene block.** Two tracks: ID 3 at the shelf (state `occluded`), ID 9 in the tote (state `visible`).
+3. **Reading.** While carried, the object was hidden; on release it was seen far from its last position, outside the tracking gate, so a new track was made and the old one kept as occluded.
+4. **Expected.** The "held" state: the object's identity travels with the gripper (`flow.md`).
+5. **Hypothesis.** `wfs-scene` is not told which object is held.
+6. **Change.** On grasp, the controller reports the held ID; `wfs-scene` pins that track to the gripper pose and, on release, associates the nearest new cluster to it.
+7. **Result.** One gear. Inode unchanged before and after (`moves.csv` columns).
+8. **Lesson.** Identity is not only a vision problem; the system knows what it is holding.
+
+---
+
+# 11c. Symptom index
+
+Look up what you see; jump to the likely item.
+
+| You see | Look at |
+| --- | --- |
+| `mv: cannot move … Not a directory` or `Is a directory` | ANT-02 |
+| `mv` copies, or says "cross-device" | ANT-01 |
+| The prompt never returns | ANT-06, ANT-07; is the emergency stop set? |
+| The prompt returns too early | Section 11's example; `c_verify_before_ok` |
+| `ls` is slow or hangs | ANT-03, ANT-05 |
+| Sizes are 0 or change every listing | ANT-04 |
+| A name changes while nothing moves | ANT-24 |
+| Two objects with one name's history | ANT-23 |
+| An object in two places | Walk-through 3 |
+| The arm shakes | ANT-13 |
+| The arm jumps at the start | ANT-14 |
+| Safety trips with no cause | ANT-17 |
+| "Stale file handle" on everything | Perception stopped; is `wfs-eyes` alive? Is the camera port right? |
+| All objects named `object-<n>` | Coprocessor unreachable; `env.template.md` section 11 |
+| "No such file or directory" for `/world` | `wfs-tree` is not running or failed to attach |
+| Works once, fails after a restart | ANT-27 |
+| Different results on each run of a test | The plant is in real-time mode; use lock-step |
+| Link errors naming a function | ANT-31 |
+| Scripts fail with `\r` errors | ANT-35 |
+
+---
+
+# 11d. Things to record about QNX surprises
+
+A surprise about QNX is valuable even when it is not our bug: it may answer an unknown in `handover.md`, and it may belong in the codelab.
+
+| Record | Example |
+| --- | --- |
+| The exact call and arguments | The attach call with its flags |
+| What the documentation says | Quote the page title, not the text |
+| What happened | The return value and `errno` |
+| The smallest program that shows it | In `scratch/` |
+| What we do instead | The working form |
+| Which unknown it answers | U-number |
+
+Tag such entries S4 with area `build` or the process name, and add "QNX-NOTE" to the title so they can be found for the write-up.
+
+---
+
+# 11e. Minimal reproduction skeletons
+
+When a problem might be QNX behaviour and not ours, cut it down to one file in `scratch/`.
+
+```c
+/* scratch/repro_rename.c — does our rename handler get called, and with what?
+ * Build: qcc -Vgcc_ntox86_64 -o repro_rename repro_rename.c   (VERIFY target name)
+ * Run:   ./repro_rename &   then:  mv /repro/a /repro/b
+ */
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/dispatch.h>
+#include <sys/iofunc.h>
+#include <sys/resmgr.h>
+
+/* VERIFY IN QNX 8.0: exact handler signature and the layout of the extra data */
+static int on_rename(resmgr_context_t *ctp, io_rename_t *msg,
+                     RESMGR_HANDLE_T *h, io_rename_extra_t *extra)
+{
+    fprintf(stderr, "rename: from '%s' to '%s'\n", extra->path, msg->connect.path);
+    return ENOSYS;          /* refuse; we only want to see the message */
+}
+
+int main(void)
+{
+    /* attach "/repro" as a directory; register on_rename in the connect
+     * function table; run the dispatch loop. Fill in from the SDP's
+     * resource-manager example, not from memory. */
+    return 0;
+}
+```
+
+```sh
+# scratch/repro_timer.sh — is the timer's resolution good enough? (U-04)
+# Runs the tick-lateness test at three periods and prints one line each.
+for us in 1000 2000 5000; do
+  ./tick_test --period-us $us --seconds 30 | tail -1
+done
+```
+
+Rules for reproductions: one file; no project headers; prints what it sees; answers one question. Paste its output into the bug entry. Delete nothing from `scratch/` until the week is over (it is ignored by Git).
+
+---
+
+# 11f. Daily bug review
+
+Five minutes at the end of each day, by the main agent with the user.
+
+| Question | Action |
+| --- | --- |
+| Any S0 open? | It is tomorrow's first task; nothing else starts |
+| Any S1 open? | Before any new feature |
+| Any entry with two failed attempts not yet escalated? | Escalate now |
+| Any "fixed" entry with no guard test? | Reopen |
+| Any three entries that look alike? | Section 9 |
+| Any entry worth a line in the README's limitations? | Section 10 |
+
+---
+
+# 12. For the submission
+
+On 2026-12-14, pick two real entries for the "challenges" paragraph in `submission.md`. Choose ones that:
+
+- were hard and are fixed;
+- say something about QNX or about the physical-world problem;
+- can be explained in two sentences.
+
+Do not invent a challenge. If the build went smoothly, say what was learned instead.
+
+---
+
+# 13. Instructions for AI agents
+
+- When a test fails and you do not fix it within the task, add an entry before you end the session.
+- Before attempting a fix, read the entry's "Attempts" table. Do not repeat a failed hypothesis.
+- State your hypothesis in the entry **before** you change code.
+- After two failed attempts on the same entry, stop and hand it to Opus with the material in 3.2. Do not make a third attempt yourself.
+- Never mark an entry "fixed" without a passing test named in "Guard".
+- Never weaken or delete a test to close an entry.
+- If you see unsafe behaviour (S0), set the emergency stop if you can, tell the user at once, and do nothing else until told.
+- Section 4 is prediction. Do not cite an ANT item as if it had happened.
+- Logging and status updates are Haiku work.
+
+---
+
+# Related documents
+
+| Document | Why you would open it |
+| --- | --- |
+| `testing.md` | Test IDs and how to run them |
+| `checklist.md` | Section N (lessons) and O2 (red flags) |
+| `diff.md` | What changed recently, when hunting a regression |
+| `git-recovery.md` | Reverting a bad change |
+| `handover.md` | Open unknowns that may explain a surprise |
+| `filesystem-spec.md` | What "expected" means for file operations |
+| `performance.md` | Reading timing problems |
+| `CLAUDE.md` | The escalation rule |

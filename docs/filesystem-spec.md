@@ -1,0 +1,540 @@
+# WorldFS — Filesystem Specification
+
+| Field | Value |
+| --- | --- |
+| Document | `docs/filesystem-spec.md` |
+| Project | WorldFS: the physical world as a QNX filesystem |
+| Status | Draft 1, 2026-12-08. Specification version 1. Not yet implemented |
+| Owner / authority | The user. This is the contract. If `wfs-tree` behaves differently, the code is wrong |
+| Edit policy | Change only with a decision record. Bump the specification version on any behaviour change |
+| Related | `design-doc.md`, `technical-doc.md`, `flow.md`, `content.md`, `testing.md`, `constraints.md` |
+
+---
+
+# 0. Purpose
+
+## 0.1 Why this document exists
+
+The promise of WorldFS is that existing programs work unchanged. Existing programs rely on exact behaviour: which error comes back, what `stat` reports, whether a rename is atomic. If that behaviour is decided ad hoc, handler by handler, by different models in different sessions:
+
+- `ls -l` shows nonsense sizes because `stat` was written before "size is mass" was agreed.
+- A file manager hangs because a directory read returned entries in a changing order.
+- A script loops forever because an error code changed between two refusals of the same thing.
+
+This document fixes the behaviour of every operation, once.
+
+## 0.2 How to read it
+
+- "MUST" is a requirement with a test. "SHOULD" is the intended behaviour; deviations need a note in `decisions.md`.
+- errno names are POSIX names. The message a user sees is the system's standard text for that errno.
+- Every requirement has an ID `FS-n` used by the tests in `testing.md`.
+
+## 0.3 Design rules behind the spec
+
+| Rule | Consequence |
+| --- | --- |
+| Every operation keeps its ordinary meaning | No operation does something a Unix user would not predict |
+| The tree is a view, never a cache | Every answer comes from the current scene |
+| A write succeeds only when verified | `rename` blocks until the camera confirms |
+| Refusals are standard errors with a separate full reason | errno for programs; `.wfs/why` for people |
+| Reads never block on motion | Monitoring always works |
+
+---
+
+# 1. Namespace
+
+## 1.1 Mount
+
+- **FS-1** `wfs-tree` MUST attach at `/world` as a directory resource manager owning the whole subtree.
+- **FS-2** `/world` MUST NOT exist until every dependency is ready (scene mapped, referee and planner reachable), and MUST disappear if `wfs-tree` exits.
+- **FS-3** The mount MUST start in mode `observe`.
+
+## 1.2 Node types
+
+| Type | Appears as | `st_mode` type | Created by | Removed by |
+| --- | --- | --- | --- | --- |
+| Root | `/world` | directory | Mount | Unmount |
+| Place | directory | directory | Scene configuration; `mkdir` for zones | `rmdir` for empty zones only |
+| Object | directory | directory | Perception only | Perception only (lost); never by a file operation |
+| Property | regular file, name starts with `.` | regular | Exists with its object | With its object |
+| View directory | directory (`by-class`, `by-color`) | directory | Mount | Never |
+| View entry | symbolic link | symlink | Computed | Computed |
+| User link | symbolic link | symlink | `ln -s` | `rm` on the link |
+| Control directory | `/world/.wfs` | directory | Mount | Never |
+| Control file | regular file | regular | Mount | Never |
+| `lost+found` | directory | directory | Mount | Never |
+
+## 1.3 Top-level layout
+
+```
+/world/
+  <place>/...            one directory per configured place
+  lost+found/            objects supported by no known place
+  by-class/<class>/      links to every object of that class
+  by-color/<color>/      links to every object of that colour
+  .wfs/                  control files
+```
+
+- **FS-4** The set of top-level places comes from the scene configuration and MUST be stable across restarts.
+- **FS-5** `lost+found`, `by-class`, `by-color` and `.wfs` MUST always exist.
+
+## 1.4 Names
+
+- **FS-6** A name MUST match `[a-z0-9][a-z0-9.-]{0,47}`.
+- **FS-7** An object's default name is its sanitised class; the second and later objects of a class in the whole world get `.2`, `.3`, and so on.
+- **FS-8** A name, once assigned, MUST stay with the object's identity through moves, occlusion and restarts of any process.
+- **FS-9** A user rename MUST take precedence over any later model label.
+- **FS-10** Names beginning with `.` are reserved for properties and control entries; a user rename to such a name MUST fail with `EINVAL`.
+- **FS-11** An object not yet named MUST appear as `unknown.N`.
+
+## 1.5 Identity
+
+- **FS-12** Every object and place has a permanent 32-bit ID, reported as `st_ino`.
+- **FS-13** `st_ino` MUST NOT change for the life of the object, including across a successful `rename`.
+- **FS-14** IDs MUST NOT be reused within one run of `wfs-scene`.
+
+---
+
+# 2. Directory operations
+
+## 2.1 Listing (`readdir`)
+
+- **FS-15** Listing a place or object MUST return its contained objects and zones, sorted by name.
+- **FS-16** `.` and `..` MUST be returned.
+- **FS-17** Property files MUST be returned (they begin with `.`, so plain `ls` hides them and `ls -a` shows them).
+- **FS-18** Each listing MUST be taken from a single scene snapshot. Entries MUST NOT appear twice or be skipped because the scene changed mid-listing.
+- **FS-19** A listing MUST complete in under 1 ms for up to 64 entries.
+- **FS-20** Listing requires read permission on the directory; otherwise `EACCES`.
+
+## 2.2 Lookup
+
+- **FS-21** Path resolution MUST use the same snapshot for every component of one request.
+- **FS-22** Traversing a directory requires search (execute) permission on it; otherwise `EACCES`.
+- **FS-23** A path through a user symbolic link to an object MUST resolve to the object's current location.
+
+## 2.3 `mkdir`
+
+- **FS-24** `mkdir` inside a place that is a surface MUST create a zone with a default region (the largest free rectangle), owned by the caller, mode from the request masked by `0775`.
+- **FS-25** `mkdir` inside an object, a container, a view, `lost+found` or `.wfs` MUST fail with `EPERM`.
+- **FS-26** `mkdir` requires write permission on the parent place.
+
+## 2.4 `rmdir`
+
+- **FS-27** `rmdir` on an empty zone MUST remove it.
+- **FS-28** `rmdir` on a non-empty zone MUST fail with `ENOTEMPTY`.
+- **FS-29** `rmdir` on an object, a configured place, a view or a control directory MUST fail with `EPERM`. (Objects are discarded with `rm`, which here means unlink of the object directory; see 4.3.)
+
+---
+
+# 3. Attributes
+
+## 3.1 `stat`
+
+| Field | Object | Place | Property file | Control file |
+| --- | --- | --- | --- | --- |
+| `st_ino` | Object ID | Place ID | Derived from object ID and property index | Fixed per file |
+| `st_mode` | Directory + permission bits | Directory + permission bits | Regular + `0444` or `0664` | Regular + per file |
+| `st_nlink` | 2 + number of contained objects | 2 + contained | 1 | 1 |
+| `st_uid`, `st_gid` | Owner, group | Owner, group | Same as the object | `root`/`operator` |
+| `st_size` | Mass in grams, rounded | Sum of contained masses in grams | Length of the text in bytes | Length of current text |
+| `st_mtime` | Last moved more than 1 cm | Last time contents changed | Last time the value changed | Last write |
+| `st_atime` | Last confirmed by the camera | Same | Same as object | Last read |
+| `st_ctime` | First seen | Created | First seen | Mount time |
+| `st_blksize` | 512 | 512 | 512 | 512 |
+| `st_blocks` | `st_size` rounded up to 512 | Same | Same | Same |
+
+- **FS-30** `st_size` of an object MUST be its mass in grams as currently estimated.
+- **FS-31** `st_mtime` MUST change only when the object's position changes by more than the move threshold.
+- **FS-32** `st_atime` MUST reflect the last camera confirmation, not file access.
+- **FS-33** `stat` MUST complete in under 50 microseconds median.
+
+**Why `st_atime` is "last seen":** "access time" becomes "the last time the world was accessed for this thing". It makes `find -amin +1` mean "not seen for over a minute".
+
+## 3.2 `chmod`
+
+- **FS-34** `chmod` MUST be allowed for the owner and for members of `operator`; otherwise `EPERM`.
+- **FS-35** The new mode MUST take effect on the next request.
+- **FS-36** The mode MUST persist across restarts (name table).
+- **FS-37** `chmod` on a property file, view or control file MUST fail with `EPERM`.
+
+## 3.3 `chown`
+
+- **FS-38** `chown` MUST be allowed only for `operator` members (and root); otherwise `EPERM`.
+- **FS-39** Ownership MUST persist across restarts.
+
+## 3.4 `utime` / `touch` on an existing node
+
+- **FS-40** MUST request an immediate re-observation of the object and return after the next frame.
+- **FS-41** If the object is confirmed, return 0 and update `st_atime`. If not visible, return `ESTALE`.
+- **FS-42** MUST NOT set arbitrary times; the supplied times are ignored.
+
+## 3.5 Permission semantics
+
+| Bit | Object | Place |
+| --- | --- | --- |
+| r | Read properties | List contents |
+| w | Move, rename, discard | Add or remove contents |
+| x | Traverse into it | Traverse; **the arm may enter its volume** |
+| sticky | — | Only an object's owner (or the place's owner, or `operator`) may remove it |
+
+- **FS-43** Moving an object requires `w` on the object, `w` on the source parent and `w` on the destination parent.
+- **FS-44** If the source parent has the sticky bit, the caller MUST also own the object or the parent, or be in `operator`.
+- **FS-45** A planned path MUST NOT pass through the volume of any place lacking `x` for the caller. If no other path exists: `EHOSTUNREACH`.
+- **FS-46** Credentials MUST be the caller's real uid, gid and supplementary groups from the message.
+
+---
+
+# 4. Operations that change the world
+
+## 4.1 `rename` — different parents (a physical move)
+
+- **FS-47** MUST run the fixed sequence: resolve → permission → referee → plan → queue → execute → verify → reply.
+- **FS-48** MUST block the caller until the outcome is known, unless the caller is interrupted.
+- **FS-49** MUST return 0 only after the camera has confirmed the object at the destination within the verify tolerance.
+- **FS-50** On any refusal before execution, MUST cause zero joint motion.
+- **FS-51** On failure during execution, MUST leave the object at a stable location, re-observe, and return the failure errno with the tree showing the true state.
+- **FS-52** The destination path's final component, if it differs from the object's name, MUST also rename the object (move and relabel in one call), subject to FS-6 and FS-10.
+- **FS-53** If the destination names an existing object, MUST fail with `EEXIST`. (There is no "overwrite" of matter.)
+- **FS-54** The destination parent MUST be a place or a container object; otherwise `ENOTDIR`.
+- **FS-55** Moving an object into itself or its own contents MUST fail with `EINVAL`.
+
+## 4.2 `rename` — same parent (relabel)
+
+- **FS-56** MUST change the name only; no referee, no motion.
+- **FS-57** Requires `w` on the object and on the parent.
+- **FS-58** MUST mark the name as user-assigned.
+
+## 4.3 `unlink` on an object (discard)
+
+- **FS-59** MUST behave as a move to `/world/bin`, with the same checks and blocking.
+- **FS-60** If no `bin` place exists, MUST fail with `EROFS`.
+- **FS-61** `unlink` on a user symbolic link MUST remove the link only.
+- **FS-62** `unlink` on a property, view entry or control file MUST fail with `EPERM`.
+
+Note: standard `rm` refuses directories without `-r`. Because objects are directories, the documented commands are `rm -r <object>` or `wfs rm <object>`. `wfs-tree` treats `unlink`/`rmdir` on an object directory as discard **only** when the object is empty; discarding a loaded container requires emptying it or moving it to the bin with `mv`. *(Open point OP-1: confirm how the QNX `rm` utility walks our tree; adjust so `rm -r tote` cannot discard contents one by one unintentionally.)*
+
+## 4.4 Creation
+
+- **FS-63** `open` with `O_CREAT` for a non-existent name inside `/world` (outside `.wfs`) MUST fail with `EPERM`.
+- **FS-64** `mknod` for anything but a zone directory MUST fail with `EPERM`.
+- **FS-65** Hard `link` MUST fail with `EMLINK`.
+- **FS-66** These refusals MUST be audit-logged.
+
+## 4.5 Symbolic links
+
+- **FS-67** `symlink` whose target is an object under `/world` MAY be created in a place or zone the caller can write, or anywhere outside `/world` (outside is the ordinary filesystem's business).
+- **FS-68** A link created inside `/world` MUST be stored by object ID, and `readlink` MUST return the object's current absolute path.
+- **FS-69** If the object is lost, `readlink` MUST return the last known path and opening through it MUST fail with `ENOENT`.
+
+## 4.6 Locks
+
+- **FS-70** An advisory exclusive lock on an object directory MUST cause other callers' `rename`/`unlink` on that object to fail with `EBUSY`.
+- **FS-71** The lock MUST be released on unlock or on the holder's last close, including when the holder dies.
+- **FS-72** A shared lock has no effect on moves.
+
+---
+
+# 5. Property files
+
+## 5.1 General
+
+- **FS-73** Every property MUST be a single line of ASCII text ending in a newline, at most 255 bytes.
+- **FS-74** A read at offset 0 MUST return the current value; a read at or past the end MUST return 0 bytes (end of file) for a non-streaming open.
+- **FS-75** The value returned across one `open`…`close` MUST be consistent: taken at the first read.
+- **FS-76** Writes to read-only properties MUST fail with `EACCES`.
+
+## 5.2 Catalogue
+
+| File | Format | Example | Writable | Notes |
+| --- | --- | --- | --- | --- |
+| `.class` | `<class>` | `gear` | Yes (owner or `operator`) | Sanitised on write |
+| `.pose` | `x=<m> y=<m> z=<m> roll=<deg> pitch=<deg> yaw=<deg>` | `x=0.412 y=-0.087 z=0.031 roll=0 pitch=0 yaw=37` | No | Base frame; 3 decimals for metres, integers for degrees |
+| `.size` | `w=<m> d=<m> h=<m>` | `w=0.060 d=0.060 h=0.015` | No | Fitted primitive |
+| `.shape` | `box` / `cylinder` / `sphere` | `cylinder` | No | |
+| `.mass` | `<grams> source=<prior\|vlm\|measured>` | `140 source=prior` | Yes | A write sets `source=measured` only for `operator`; else rejected |
+| `.color` | `<name>` | `grey` | No | One of 11 basic colour names |
+| `.confidence` | `<0..1>` | `0.93` | No | Label confidence |
+| `.seen` | `<seconds>` | `0.4` | No | Since last confirmation |
+| `.state` | `resting` / `held` / `moving` / `occluded` | `resting` | No | |
+| `.fragile` | `0` / `1` | `0` | Yes | |
+| `.history` | One line per past move, newest last | `2026-12-14T10:22:31Z shelf/upper -> orders/1043 uid=1001` | No | Multi-line; the one exception to 5.1 |
+| `.image.jpg` | JPEG bytes | — | No | Binary; the other exception |
+| `.picklist` (order totes only) | One class per line | `gear` | Yes (`operator`, `supervisor`) | Multi-line |
+| `.status` (order totes only) | `open` / `complete` / `short` | `open` | No | Computed on read |
+| `.min` (bins only) | `<count>` | `2` | Yes | Low-stock threshold |
+
+## 5.3 Streaming reads
+
+- **FS-77** A read at end of file on `.pose`, `.state` or `.wfs/events` by a descriptor opened without `O_NONBLOCK` and positioned by a `tail -f`-style reader MUST block until the value changes, then return the new line.
+- **FS-78** With `O_NONBLOCK`, MUST return `EAGAIN`.
+- **FS-79** `poll`/`select` for readability MUST become ready when the value changes.
+- **FS-80** A blocked read MUST be cancelled cleanly if the client is interrupted or dies.
+
+*(Open point OP-2: how to distinguish a plain `cat`, which must see end of file, from `tail -f`, which keeps reading. Leaning: `cat` reads until a zero-length read; return 0 once per open after the first full read, then block on later reads. Verify with the QNX `tail`.)*
+
+---
+
+# 6. Control files (`/world/.wfs/`)
+
+| File | Mode | Read returns | Write accepts | Who may write |
+| --- | --- | --- | --- | --- |
+| `status` | 0444 | Mode; safety state; each process's health; queue length; scene age | — | — |
+| `mode` | 0664 | `observe` / `simulate` / `act` | One of those words | `operator` |
+| `estop` | 0666 | `0` or `1` | `1` to stop (anyone); `0` to re-arm (`operator`) | See left |
+| `why` | 0444 | The caller's own last refusal, one sentence | — | — |
+| `plan` | 0666 | The caller's own last dry-run result | A command line: `mv <src> <dst>` or `rm <path>`, paths relative to `/world` | Anyone with the permissions the command would need |
+| `rules` | 0664 | The active rules text | New rules text (whole file) | `operator` |
+| `events` | 0444 | Endless stream, one event per line | — | — |
+| `log` | 0440 | The audit log | — | — (readable by `operator`, `supervisor`) |
+| `timing` | 0444 | Control-loop statistics | — | — |
+| `version` | 0444 | Specification version, build identifier | — | — |
+
+- **FS-81** A write of `1` to `estop` MUST be accepted from any user who can traverse `.wfs`, in any mode.
+- **FS-82** The stop MUST be handled at the calling thread's priority.
+- **FS-83** `why` and `plan` MUST be per-caller (keyed by uid): one user never sees another's.
+- **FS-84** A failed `rules` write MUST leave the previous rules active and MUST report the failing line number through `why`.
+- **FS-85** `mode` MUST refuse `act` with `EBUSY` while the safety latch is stopped and not re-armed.
+
+## 6.1 `status` format
+
+```
+mode=act safety=armed queue=0 scene_age_ms=42 spec=1
+tree=healthy referee=healthy plan=healthy ctrl=healthy armdrv=healthy
+safety=healthy scene=healthy eyes=healthy ask=absent
+```
+
+## 6.2 `events` format
+
+`<ISO time> <TYPE> <path> [detail]`
+
+| Type | Emitted when |
+| --- | --- |
+| `APPEAR` | A new object is confirmed |
+| `VANISH` | An object is lost |
+| `MOVE` | An object's position changes without changing parent |
+| `LEAVE` | An object leaves a place |
+| `ARRIVE` | An object arrives in a place |
+| `RENAME` | An object's name changes |
+| `REFUSED` | A write was refused (path and errno name) |
+| `LOW` | A bin fell below its `.min` |
+| `SHORT` | A complete order lost an item |
+| `STOP` / `ARM` | Safety state changed |
+| `STALE` / `FRESH` | Perception stopped or resumed |
+
+## 6.3 `timing` format
+
+```
+period_us=1000 samples=600000 late_med_us=11 late_p999_us=87 late_max_us=143 overruns=0 work_med_us=38 work_max_us=71
+```
+
+Values shown are illustrative of the format, not measurements.
+
+---
+
+# 7. Views
+
+- **FS-86** `/world/by-class/<class>/` MUST contain one symbolic link per object of that class, named as the object, pointing to its current path.
+- **FS-87** `/world/by-color/<color>/` likewise.
+- **FS-88** Views MUST be computed on each read.
+- **FS-89** Views are read-only: any create, rename or unlink inside them MUST fail with `EROFS`.
+
+---
+
+# 8. Error codes
+
+## 8.1 Table
+
+| Situation | errno | Requirement |
+| --- | --- | --- |
+| Path component does not exist | `ENOENT` | FS-90 |
+| Caller lacks a needed permission; or a `deny` rule matches | `EACCES` | FS-91 |
+| Creating or copying matter; changing what may never be changed | `EPERM` | FS-92 |
+| Hard link | `EMLINK` | FS-93 |
+| Destination name exists | `EEXIST` | FS-94 |
+| Destination parent is not a place or container | `ENOTDIR` | FS-95 |
+| Bad name; moving into itself; malformed control write | `EINVAL` | FS-96 |
+| Over payload | `EFBIG` | FS-97 |
+| No free footprint; over load limit; does not fit; unstable there | `ENOSPC` | FS-98 |
+| No joint solution; not graspable | `ERANGE` | FS-99 |
+| No collision-free path | `EHOSTUNREACH` | FS-100 |
+| Carries objects that would fall; non-empty zone | `ENOTEMPTY` | FS-101 |
+| Held, moving, locked; arming refused | `EBUSY` | FS-102 |
+| Not confirmed recently | `ESTALE` | FS-103 |
+| Grasp failed; slip; result not verified; internal service failure | `EIO` | FS-104 |
+| Emergency stop during the operation; world stopped | `ECANCELED` | FS-105 |
+| World in `observe`; views; no bin | `EROFS` | FS-106 |
+| Non-blocking caller would have to wait | `EAGAIN` | FS-107 |
+| Interrupted while waiting | `EINTR` | FS-108 |
+
+## 8.2 Rules
+
+- **FS-109** The same request in the same scene state MUST return the same errno.
+- **FS-110** When several checks would fail, the errno MUST be that of the first failing check in the fixed order.
+- **FS-111** Every refusal MUST set the caller's `why` text and emit a `REFUSED` event.
+- **FS-112** `why` text MUST name the check, the numbers, and the rule line if a site rule decided it.
+
+## 8.3 `why` sentence patterns
+
+| Check | Pattern |
+| --- | --- |
+| Permission | `Refused: you (uid <n>) lack write on <path> (mode <mode>, owner <owner>:<group>).` |
+| Rule | `Refused by rule <line>: "<rule text>".` |
+| Payload | `Refused: <name> is <x> kg (source: <src>, margin <m>%); limit at that reach is <y> kg.` |
+| Capacity | `Refused: no free <w>x<d> cm footprint in <place> with <c> cm clearance.` |
+| Load | `Refused: <place> carries <x> kg of a <y> kg limit; <name> is <z> kg.` |
+| Stability | `Refused: <name> would not rest stably at the best free position (support margin <x> mm, need <y> mm).` |
+| Stale | `Refused: <name> last confirmed <x> s ago (limit <y> s).` |
+| Reach | `Refused: no joint solution for <waypoint> at x=<..> y=<..> z=<..>.` |
+| Path | `Refused: no collision-free path found in <x> ms.` |
+| Not empty | `Refused: <name> carries <list>, which would not stay put.` |
+| Busy | `Refused: <name> is <state> (held by pid <n> / locked by pid <n>).` |
+| Create | `Refused: matter cannot be created or copied.` |
+
+---
+
+# 9. Consistency and concurrency
+
+- **FS-113** Reads MUST be served from the shared scene without waiting for any move.
+- **FS-114** At most one physical move executes at a time.
+- **FS-115** Waiting moves MUST be ordered by caller priority, then arrival.
+- **FS-116** A move planned while another was ahead of it MUST be re-checked against the current scene before execution, and re-planned once if needed.
+- **FS-117** If the scene's last frame is older than the staleness limit, all writes MUST fail with `ESTALE`; reads continue.
+- **FS-118** After `wfs-tree` restarts, names, owners, modes and IDs MUST be as before.
+- **FS-119** A client killed while blocked in `rename` MUST NOT leave the arm holding an object: the move completes to a stable placement, and the outcome is logged.
+
+---
+
+# 10. Audit log
+
+- **FS-120** Every create, rename, unlink, link, chmod, chown, mode change, stop, re-arm and rules write MUST be logged, whether allowed or refused.
+- **FS-121** Line format: `<ISO time UTC> uid=<n> pid=<n> op=<op> src=<path> dst=<path> verdict=<ok|ERRNO> [rule=<id>] [dur_ms=<n>]`.
+- **FS-122** The log MUST be append-only through the filesystem.
+- **FS-123** A log write failure MUST NOT block or fail the operation; it sets a degraded flag in `status`.
+
+---
+
+# 11. Compatibility notes for common tools
+
+Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover.md`.
+
+| Tool | Expected | Risk |
+| --- | --- | --- |
+| `ls`, `ls -l`, `ls -a`, `ls -lt` | Work | None expected |
+| `cat` on a property | Prints one line and exits | OP-2 |
+| `tail -f` on `.pose`, `events` | Streams | OP-2; depends on how `tail` polls |
+| `mv` across places | One `rename` | **U-01** |
+| `mv a b` same directory | Relabel | — |
+| `mv place/* dest/` | One `rename` per object, in shell order | Long-running; each blocks |
+| `rm -r object` | Discard | OP-1 |
+| `cp` out of `/world` | Copies property text and thumbnails | — |
+| `cp` into `/world` | `EPERM` on the first create | Message wording varies by tool |
+| `find` with `-name`, `-size`, `-newer`, `-type` | Work | `-size` units: use `-size +Nc` semantics carefully; document in the cookbook |
+| `du -s` | Sum of masses, in blocks | Block rounding; `wfs inventory` gives exact grams |
+| `df /world/<place>` | Free area and load via `statvfs` | P1 unless trivial |
+| `grep -r` | Reads every property | Skips `.image.jpg` with `--include` |
+| `tar c` | Archives property text | Restoring into `/world` is refused, correctly |
+| `diff -r` | Compares two snapshots | — |
+| `chmod`, `chown` | Work | — |
+| `ln -s` | Works | — |
+| `flock` | Works | Confirm the utility exists on QNX 8.0 |
+| A graphical file manager | Listing and drag between folders | **U-03**: may copy-then-delete, or create temporary files |
+| Python `os.rename`, `os.listdir`, `open().read()` | Work | — |
+
+---
+
+# 12. `statvfs` (P1)
+
+| Field | Place meaning |
+| --- | --- |
+| `f_blocks` | Load limit in grams / 512 |
+| `f_bfree`, `f_bavail` | Remaining load |
+| `f_files` | Surface area in cm² |
+| `f_ffree` | Free area in cm² |
+
+---
+
+# 13. Specification versioning
+
+| Version | Date | Change |
+| --- | --- | --- |
+| 1 | 2026-12-08 | First draft |
+
+- `.wfs/version` reports the specification version the build implements.
+- A behaviour change bumps the version and adds a row here and a decision record.
+
+---
+
+# 14. Open points
+
+| ID | Question | Leaning | Blocks |
+| --- | --- | --- | --- |
+| OP-1 | How does QNX `rm -r` walk an object directory with property files? It may try to unlink each property first | Make property unlink return success silently when the parent is being discarded in the same pass; or document `wfs rm` | B6 |
+| OP-2 | End-of-file versus streaming on property reads | Return end of file once per open, then block | A1 |
+| OP-3 | Should `rename` onto an existing empty tote be allowed (as replacing it)? | No. `EEXIST` | — |
+| OP-4 | Does a zone created by `mkdir` need a way to set its region? | A writable `.region` file, P1 | A7 |
+| OP-5 | What does a file manager do on drag: rename, or copy and delete? | Unknown (U-03) | M1 |
+| OP-6 | Should `.history` be bounded? | Last 100 lines | — |
+
+---
+
+# 15. Worked examples
+
+## 15.1 A successful move
+
+```
+$ ls -l /world/shelf/upper
+drwxrwxr-x  2 alex mover  90 Dec 14 10:02 bracket
+drwxrwxr-x  2 alex mover 140 Dec 14 10:02 gear
+$ mv /world/shelf/upper/gear /world/orders/1043/
+$ echo $?
+0
+$ ls /world/orders/1043
+gear
+$ stat -c %i /world/orders/1043/gear     # same inode as before the move
+17
+```
+
+(Output is the intended form, not a capture. `stat` option syntax on QNX to be confirmed.)
+
+## 15.2 A refusal and its reason
+
+```
+$ mv /world/shelf/lower/motor /world/orders/1043/
+mv: /world/shelf/lower/motor: File too large
+$ cat /world/.wfs/why
+Refused: motor is 3.10 kg (source: prior, margin 50%); limit at that reach is 2.20 kg.
+```
+
+## 15.3 Good and bad implementation choices
+
+| Situation | Bad | Good |
+| --- | --- | --- |
+| Object not seen for 3 s; a read arrives | Return `ESTALE` | Return the last value; `.seen` shows 3.0 |
+| Same, but a write | Proceed with old data | `ESTALE` |
+| Payload and permission both fail | Return whichever was coded first | Permission (`EACCES`): it is earlier in the fixed order |
+| Grasp slips | Return 0 because "the command was executed" | `EIO`; tree corrected |
+| Model renames `gear` to `cog` after the user renamed it `sprocket` | Name becomes `cog` | Stays `sprocket` |
+
+---
+
+# 16. Instructions for AI agents
+
+- Implement requirements by ID. Put the ID in a comment above the code that satisfies it: `/* FS-49 */`.
+- Do not invent behaviour for a case this spec does not cover. Add an open point and ask.
+- A change that alters behaviour bumps the spec version; do not do it without a decision record.
+- The errno table is protected by a contract test. Do not "improve" a mapping.
+- When testing with a real tool reveals different behaviour from section 11, record it in `handover.md` and here.
+
+---
+
+# Related documents
+
+| Document | Why you would open it |
+| --- | --- |
+| `design-doc.md` | Why each operation means what it means |
+| `technical-doc.md` | Handler table and data structures |
+| `flow.md` | The sequence behind each operation |
+| `content.md` | The catalogue of commands, messages and rule verbs |
+| `testing.md` | The test for each `FS-n` |
+| `constraints.md` | Invariants this spec implements |
+| `decisions.md` | Why objects are directories, why size is mass |

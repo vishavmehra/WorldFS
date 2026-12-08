@@ -1,0 +1,512 @@
+# WorldFS — AI Models: Routing, Budget and Attribution
+
+| Field | Value |
+| --- | --- |
+| Document | `docs/models.md` |
+| Project | WorldFS: the physical world as a QNX filesystem |
+| Status | Active from 2026-12-08. The attribution log has two rows, both documentation |
+| Owner / authority | The user sets the routing. Agents follow it |
+| Edit policy | Sections 1 to 4 and 7 to 9: ask before changing. Sections 5 and 6: append rows |
+| Related | `CLAUDE.md` section 5.1, `roadmap.md`, `checklist.md`, `bugs.md`, `prompts.md` |
+
+This file is about the AI models that **build** WorldFS. The vision models that WorldFS **uses** at run time are in `datasets.md`.
+
+---
+
+# 0. Purpose
+
+## 0.1 Why this document exists
+
+The user has a limited token budget and wants the most out of it. Three models are available, at very different costs and strengths. Without written routing:
+
+- **The expensive model does cheap work.** Opus renames variables and updates logs, and the budget is gone by day three.
+- **The cheap model does delicate work.** Haiku edits the control loop, the timing claim quietly breaks, and nobody knows who touched it.
+- **A model reviews its own code.** It approves the same mistake it made.
+- **Nobody can say what was AI-built.** The Devpost write-up asks how it was built, and honesty matters.
+
+## 0.2 The three goals
+
+| Goal | How this file serves it |
+| --- | --- |
+| Budget | Routing rules that send each kind of work to the cheapest model that can do it well |
+| Debugging | An attribution log, so a misbehaving subsystem can be traced to who wrote it |
+| Honesty | A record that supports a truthful "How we built it" |
+
+---
+
+# 1. Models available
+
+| Model | Role on this project | Strengths | Failure modes seen in practice | Relative cost |
+| --- | --- | --- | --- | --- |
+| **Opus** | Planner and reviewer. Main agent only | Hard reasoning; system design; spotting subtle concurrency, timing and maths errors; judging trade-offs | Over-engineers when asked to implement; expensive context | Highest |
+| **Sonnet** | Implementer | Writes correct code from a clear plan; good at tests; fast | Invents plausible QNX calls; drifts from the plan on long tasks; optimistic "done" | Medium |
+| **Haiku** | Small tasks | Fast and cheap; fine for mechanical edits, summaries, running commands | Misses subtle constraints; should not make judgement calls | Lowest |
+
+"Cost" is relative. Check real usage with Ccusage (section 4).
+
+---
+
+# 2. Routing rules
+
+## 2.1 The rule in one table
+
+| Work type | Model | Why |
+| --- | --- | --- |
+| Plan a feature before any code | **Opus** | A good plan saves many implementation tokens |
+| Review a finished diff | **Opus** | Fresh, stronger eyes catch what the implementer missed |
+| Hard reasoning: real-time design, kinematics, concurrency, security policy | **Opus** | This is what it is for |
+| An error that came back after two failed fixes | **Opus** | Stop the loop; think properly |
+| Implement from an approved plan | **Sonnet** | The bulk of the work |
+| Write tests | **Sonnet** | Needs understanding of the code |
+| Debug a first-time failure | **Sonnet** | Usually simple |
+| Host-side Python (plant, coprocessor) | **Sonnet** | Ordinary code |
+| Dashboard HTML, CSS, JavaScript | **Sonnet** | Ordinary code |
+| Rename, reformat, move files | **Haiku** | Mechanical |
+| Update `handover.md`, `diff.md`, `bugs.md`, this log | **Haiku** | Bookkeeping |
+| Run a command and report its output | **Haiku** | No reasoning needed |
+| Search the code and summarise | **Haiku** | Cheap reading |
+| Boilerplate from an existing template | **Haiku** | Copy with small changes |
+| Cookbook scripts, manual page, README sections | **Haiku** | Simple writing |
+
+## 2.2 Opus rules (strict)
+
+1. **Opus is only ever the main agent.** Never spawn Opus as a sub-agent. *Why:* a sub-agent starts cold and re-reads context; at Opus prices that is the most expensive way to work.
+2. **Opus does not write routine code.** It writes plans and reviews. If Opus finds itself typing more than about 20 lines of implementation, it should stop and hand a plan to Sonnet. *Why:* its tokens are better spent on judgement.
+3. **Opus is used when:** (a) a feature needs a plan; (b) a diff needs review; (c) the reasoning is hard; (d) the same error has returned twice.
+4. **Opus is not used when:** the task is a small fix, a doc update, a rename, running tests, or anything a table row above gives to Sonnet or Haiku.
+5. **Opus plans are short.** Three to six lines plus a file list and a verification command. *Why:* a long plan costs tokens to write and tokens to read.
+6. **Opus reviews are focused.** It reads the diff and the files the diff touches, not the whole repository.
+
+## 2.3 Sonnet rules
+
+1. Sonnet implements only from a plan that names files and a verification command.
+2. Sonnet does not plan features. If there is no plan, it asks for one.
+3. Sonnet does not approve its own diff for a protected module.
+4. After two failed attempts at one error, Sonnet stops and writes the escalation note (section 2.6).
+5. Sonnet marks every QNX call it has not verified with a `VERIFY` comment.
+
+## 2.4 Haiku rules
+
+1. Haiku never edits `qnx/ctrl/`, `qnx/safety/`, `qnx/armdrv/`, `qnx/tree/connect.c` or `qnx/common/ipc.h`.
+2. Haiku never changes a number in `config.h`.
+3. Haiku does not decide anything. If a task needs a choice, it stops and asks.
+4. Haiku's bookkeeping must be factual: what changed, which commit, which test passed.
+
+## 2.5 Who reviews what
+
+| Diff touches | Reviewer | Why |
+| --- | --- | --- |
+| `qnx/ctrl/`, `qnx/safety/`, `qnx/armdrv/` | Opus, then the user | The timing and safety claims |
+| `qnx/tree/connect.c`, `qnx/tree/queue.c`, `qnx/tree/perm.c` | Opus | The contract every program relies on |
+| `qnx/common/ipc.h`, `shm.h`, `prio.h`, `config.h` | Opus | Shared by all nine processes |
+| `qnx/security/` | Opus | A wrong policy is a silent hole |
+| `qnx/referee/`, `qnx/plan/` | Opus for the algorithm; Sonnet may review style | Maths errors hide well |
+| Other `qnx/` code | A different Sonnet session, or Opus if anything looks odd | Never the author |
+| `host/`, `tests/`, scripts | Sonnet (a different session) | Lower risk |
+| `docs/` | Haiku for format; the user for content | — |
+
+**Rule:** no model approves its own work. A review must come from a different model or, at minimum, a fresh session with no memory of writing the code.
+
+## 2.6 Escalation
+
+When Sonnet (or Haiku) hits the same error twice:
+
+```
+ESCALATION TO OPUS
+Feature:    <ID>
+Error:      <exact text, 5 lines max>
+Attempt 1:  <what was changed> -> <what happened>
+Attempt 2:  <what was changed> -> <what happened>
+Suspect:    <one sentence>
+Files:      <the 1-3 files that matter>
+```
+
+Opus reads only that note and the named files. *Why:* the note is a few hundred tokens; re-reading the failed session is thousands.
+
+When Opus is stuck: it tells the user and proposes the smallest experiment that would tell it more. It does not keep trying variations.
+
+---
+
+# 3. Task cards
+
+Short prompt templates. Use them as written; fill the brackets.
+
+## 3.1 Opus: plan a feature
+
+```
+Read CLAUDE.md sections 2-5, docs/handover.md, and docs/features.md row <ID>.
+Read only these code files: <list>.
+Write a plan for feature <ID> in this exact format:
+  Change / Files / Why / Verify / Risk
+Maximum 6 lines plus the file list.
+List any QNX call whose existence in SDP 8.0 you are not certain of.
+Do not write the implementation.
+```
+
+## 3.2 Opus: review a diff
+
+```
+Review this diff for feature <ID>. Files: <list>.
+Check, in order:
+ 1. Does it match the plan?
+ 2. Protected-module rules (CLAUDE.md 4.1): allocation, locks, blocking calls.
+ 3. Any QNX call that may not exist in SDP 8.0.
+ 4. Units, frames, struct versions.
+ 5. Does the verification command actually test the change?
+Reply: APPROVE, or a numbered list of required changes (max 8), most serious first.
+Do not rewrite the code.
+```
+
+## 3.3 Opus: break an error loop
+
+```
+Read the escalation note below and only the files it names.
+State the most likely root cause in two sentences.
+Give one change to try, and how to tell if it worked.
+If you cannot tell, say what single measurement would decide it.
+<note>
+```
+
+## 3.4 Sonnet: implement
+
+```
+Implement this approved plan exactly. Do not widen the scope.
+<plan>
+Rules: C11; no new dependencies; numbers go in config.h; every unverified QNX
+call gets a // VERIFY IN QNX 8.0 comment; add or update the host unit test.
+When done: run <verify command>, paste its output, and give the end-of-task report.
+If the same error occurs twice, stop and write an escalation note.
+```
+
+## 3.5 Sonnet: write tests
+
+```
+Write host unit tests for <file>. Cover: normal case, each boundary in
+config-thresholds.md for this module, and one hostile input.
+Do not change <file>. If a test reveals a bug, report it; do not fix it.
+```
+
+## 3.6 Haiku: bookkeeping
+
+```
+Update docs/handover.md, docs/diff.md and the attribution log in docs/models.md
+for this finished task. Facts only:
+  commit <hash>, feature <ID>, files <list>, test <AT-id> result <pass/fail>,
+  implemented by <model>, reviewed by <model>.
+Do not change any other section. Do not rephrase existing entries.
+```
+
+## 3.7 Haiku: run and report
+
+```
+Run: <command>
+Report: exit status, the last 20 lines of output, and any line containing
+"error", "warning" or "FAIL". Do not interpret. Do not fix anything.
+```
+
+---
+
+# 4. Budget tracking
+
+## 4.1 What to record
+
+At the end of every session, run Ccusage and add a row to the log in section 4.3.
+
+## 4.2 Warning signs
+
+| Sign | Likely cause | Response |
+| --- | --- | --- |
+| An Opus session with more than a few hundred lines of code output | Opus is implementing | Stop; hand a plan to Sonnet |
+| A session that read more than 8 docs | Reading by habit | Re-read `CLAUDE.md` section 1 |
+| The same file read three times in one session | No notes kept | Summarise once, refer to the summary |
+| Three fix attempts on one error | Escalation rule ignored | Escalate now |
+| Long tool output pasted into context | Raw logs | Use Rtk or ask Haiku for the last 20 lines |
+| Sonnet session over an hour on one feature | Plan too big | Split the feature |
+
+## 4.3 Session usage log
+
+| Date | Session goal | Model(s) | Tokens (from Ccusage) | Outcome | Worth it? |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-07 | Idea search, design doc | Opus | not recorded | WorldFS chosen; design doc written | Yes |
+| 2026-12-08 | Documentation pack, first files | Opus | not recorded | `CLAUDE.md`, design, technical, features, datasets, models, demo | — |
+
+Template:
+
+```
+| YYYY-MM-DD | <goal> | <models> | <tokens> | <outcome> | <yes / no / partly + why> |
+```
+
+## 4.4 Rough budget by day
+
+A plan, to be corrected with real figures.
+
+| Day | Opus | Sonnet | Haiku |
+| --- | --- | --- | --- |
+| 2026-12-09 | Plan: tree skeleton, arm driver, loop | Implement both skeletons | Set-up commands, logs |
+| 2026-12-10 | Review loop and driver. Plan: kinematics | Implement inverse kinematics, pick and place | Logs |
+| 2026-12-11 | Plan: perception pipeline. Review kinematics | Implement geometry and tracker | Scene generation runs |
+| 2026-12-12 | Plan: rename path end to end. Review perception | Implement rename, reduced referee, verify | Logs |
+| 2026-12-13 | Review rename path. Plan: safety | Implement monitor, stop, permissions, staleness | Logs |
+| 2026-12-14 | Final review of protected modules | Demo moments, order script, dashboard | README, evidence file, cookbook |
+| 2026-12-15 | Only if something breaks | Fixes | Submission text, checklists |
+
+**Rule of thumb:** per feature, Opus should spend roughly one tenth of what Sonnet spends. If the ratio is near one to one, routing has gone wrong.
+
+---
+
+# 5. Attribution log
+
+One row per merged change. Haiku writes it; the facts come from the end-of-task report.
+
+| Date | Feature | Files | Planned by | Implemented by | Reviewed by | Commit | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-08 | — (docs) | `CLAUDE.md`, `docs/design-doc.md`, `docs/technical-doc.md`, `docs/features.md`, `docs/datasets.md`, `docs/models.md`, `docs/demo.md` | Opus | Opus | The user (pending) | not committed | Documentation only. No code exists |
+| 2026-12-08 | — (docs) | The remaining 27 files of the pack: `qnx-evidence.md` and, under `docs/`, handover, constraints, mental-model, architecture, flow, filesystem-spec, roadmap, competition-rules, decisions, checklist, testing, config-thresholds, business-case, submission, ui-design, assets, performance, dependencies, env.template, bugs, diff, git-recovery, glossary, content, prompts, user-testing | Opus | Opus | The user (pending) | not committed | Documentation only. Written and self-checked by one model, so not independently reviewed: the user's read is the review |
+
+Template:
+
+```
+| YYYY-MM-DD | <ID> | <files> | <model> | <model> | <model or user> | <hash> | <notes> |
+```
+
+---
+
+# 6. Failure patterns by model
+
+Append when a pattern is seen twice. This is how routing improves.
+
+| Model | Pattern | Seen in | Guard |
+| --- | --- | --- | --- |
+| Sonnet | Writes a Linux call (`epoll`, `inotify`, `timerfd`) in QNX code | Expected; not yet seen | Pre-commit grep; `VERIFY` rule |
+| Sonnet | Invents a QNX function name that sounds right | Expected | Check against SDP headers before merge |
+| Sonnet | Says "tests pass" without running them | Expected | End-of-task report must paste output |
+| Sonnet | Widens a tolerance to make a test pass | Expected | Contract tests are protected; review checks numbers |
+| Haiku | Rephrases existing log entries while adding one | Expected | Task card says "do not rephrase" |
+| Opus | Proposes a larger redesign than asked | Expected | Plan limit of 6 lines; the user approves scope |
+| Any | Adds `malloc` or `printf` inside the control loop | Expected | Contract test greps `loop.c` |
+| Any | Forgets to bump a struct version | Expected | Review checklist item |
+
+Template:
+
+```
+| <model> | <pattern> | <B-xx or date> | <guard added> |
+```
+
+---
+
+# 7. Build plan by subsystem
+
+| Subsystem | Plan | Implement | Review | Context to give | Day |
+| --- | --- | --- | --- | --- | --- |
+| `common/` (ipc, shm, prio, config) | Opus | Sonnet | Opus | technical-doc sections 3, 4 | 12-09 |
+| `tree/` skeleton (static tree) | Opus | Sonnet | Opus | filesystem-spec; technical-doc 6.1 | 12-09 |
+| `armdrv/` | Opus | Sonnet | Opus + user | technical-doc 6.2; config | 12-09 |
+| `ctrl/` | Opus | Sonnet | Opus + user | technical-doc 5.15, 5.16 | 12-09 |
+| `host/plant/` | — | Sonnet | Sonnet | technical-doc 6.4; datasets | 12-09 |
+| `plan/` (kin, ik, grasp, traj) | Opus | Sonnet | Opus | technical-doc 5.11 to 5.14 | 12-10 |
+| `eyes/` geometry | Opus | Sonnet | Opus (algorithms) | technical-doc 5.1 to 5.4 | 12-11 |
+| `scene/` | Opus | Sonnet | Opus | technical-doc 5.5, 5.6 | 12-11 |
+| `host/coproc/` | — | Sonnet | Sonnet | technical-doc 6.3; datasets | 12-11 |
+| `tree/connect.c` rename path | Opus | Sonnet | Opus | flow.md; filesystem-spec | 12-12 |
+| `referee/` reduced | Opus | Sonnet | Opus | technical-doc 5.7 to 5.10 | 12-12 |
+| `safety/` | Opus | Sonnet | Opus + user | design-doc 15 | 12-13 |
+| `tree/perm.c` | Opus | Sonnet | Opus | filesystem-spec permissions | 12-13 |
+| `ha/`, `security/` | Opus | Sonnet | Opus | technical-doc 7 | 12-13 |
+| Dashboard | — | Sonnet | Sonnet + design skills | ui-design | 12-14 |
+| Order script, cookbook, `wfs` helper | — | Haiku | Sonnet | design-doc 16, 21 | 12-14 |
+| README, evidence file | — | Haiku | The user | competition-rules | 12-14 |
+
+---
+
+# 8. Working well with models
+
+## 8.1 Context packing
+
+Give a model the least it needs.
+
+| Task | Give | Do not give |
+| --- | --- | --- |
+| Implement one function | The plan, the header it implements, one similar file as a style example | The whole repo |
+| Review a diff | The diff, the plan, the touched files | Unrelated modules |
+| Fix a failing test | The test, the function, the failure output | The session that wrote it |
+| Bookkeeping | The end-of-task report | Any code |
+
+## 8.2 Prompt anti-patterns
+
+| Anti-pattern | Why it fails | Instead |
+| --- | --- | --- |
+| "Implement the filesystem" | No boundary; the model invents scope | One handler, named file, named test |
+| "Make it faster" | No measure | "Reduce X from A to B, measured by C" |
+| "Fix the bug" with no output | The model guesses | Paste the exact error |
+| "Use best practices" | Means nothing | State the rule you want followed |
+| Asking for code and a review in one prompt | Self-approval | Two sessions |
+| Pasting 500 lines of log | Burns tokens | Last 20 lines plus error lines |
+
+## 8.3 Cross-model review prompts
+
+When Opus reviews Sonnet's work, add: *"Assume the author believes this is correct. Look specifically for: a QNX call that may not exist; a blocking call in a real-time path; a unit mismatch; a struct change without a version bump."*
+
+## 8.4 Hand-offs between sessions
+
+A session that stops mid-task writes this into `handover.md`:
+
+```
+HALF-DONE TASK
+Feature:      <ID>
+Plan:         <the approved plan, verbatim>
+Done so far:  <files and what works>
+Not done:     <what is left>
+State:        <branch name; last commit; do tests pass?>
+Next step:    <one concrete action>
+Watch out:    <anything surprising found>
+```
+
+## 8.5 Signs a model is out of its depth
+
+| Sign | Do |
+| --- | --- |
+| The explanation of a fix changes each attempt | Escalate |
+| It proposes disabling a check or test | Stop; escalate |
+| It cannot say how to verify the change | Stop; ask Opus for a verification plan |
+| It cites a QNX function with no header or doc reference | Treat as invented until checked |
+| It produces very long code for a small ask | Re-scope |
+
+## 8.6 Decision tree
+
+```
+Is it bookkeeping, a rename, or running a command?  -> Haiku
+Is there an approved plan with files and a test?    -> Sonnet implements
+Is it a new feature with no plan?                   -> Opus plans, then Sonnet
+Has the same error failed twice?                    -> Opus, with an escalation note
+Does the diff touch a protected module?             -> Opus reviews, then the user
+Otherwise                                           -> Sonnet
+```
+
+---
+
+# 9. Honesty rules and what to claim publicly
+
+## 9.1 Rules
+
+- The attribution log records the truth, including when the AI was wrong.
+- Never say a human wrote what a model wrote, or the reverse.
+- Never claim a test passed that was not run.
+- A model's review does not replace the user's sign-off on protected modules.
+
+## 9.2 For the "How we built it" section
+
+A truthful shape, to be filled from the log:
+
+> WorldFS was built by one developer working with AI coding models under a written routing policy: a stronger model planned and reviewed, a mid-sized model implemented, a small model kept the logs. Every QNX call the models wrote was checked against the SDP 8.0 headers before merge, because models trained mostly on Linux code readily invent QNX functions. The control loop, safety monitor and arm driver were reviewed line by line by the developer.
+
+Adjust to what actually happened. Do not publish that paragraph if the line-by-line review did not happen.
+
+---
+
+# 10. Instructions for AI agents
+
+- State which model you are at the start of your end-of-task report.
+- If the task is outside your row in section 2.1, say so and stop.
+- Never spawn an Opus sub-agent.
+- Never approve your own diff.
+- Add your row to the attribution log, or ask Haiku to.
+- If routing seems wrong for a task, say why and ask the user; do not re-route yourself.
+
+---
+
+# 11. Worked example: one feature through the routing
+
+Feature B9, the 1 kHz control loop. This shows who does what and roughly what each costs.
+
+| Step | Model | Reads | Produces | Size |
+| --- | --- | --- | --- | --- |
+| 1. Plan | Opus | `CLAUDE.md` 2 to 5; `technical-doc.md` 5.15, 5.16; `config-thresholds.md` control section | A 6-line plan; a list of 3 QNX calls to verify | Small |
+| 2. Verify calls | Haiku | The SDP headers, by `grep` | "timer_create: found in `<time.h>`; SIGEV_PULSE_INIT: found in `<sys/siginfo.h>`" or "not found" | Tiny |
+| 3. Implement | Sonnet | The plan; `ipc.h`; `config.h`; `armdrv` header | `loop.c`, `law.c`, `timing.c`, `test_law.c` | Medium |
+| 4. Run checks | Haiku | — | Test output, last 20 lines | Tiny |
+| 5. Review | Opus | The diff and the three files | APPROVE, or up to 8 numbered changes | Small |
+| 6. Fix | Sonnet | The review list | A second diff | Small |
+| 7. Sign-off | The user | The diff | Yes or no | — |
+| 8. Bookkeeping | Haiku | The end-of-task report | Rows in handover, diff, this log | Tiny |
+
+What went right in this shape: Opus spoke twice, briefly. Sonnet did the typing. Haiku did everything mechanical. Nobody reviewed their own work.
+
+What the wrong shape looks like: Opus reads ten documents, writes all three files itself, runs the tests, fixes its own bugs and updates the logs. The same result at several times the cost, with no independent review.
+
+---
+
+# 12. Review checklists for protected modules
+
+Opus uses these when reviewing. They are short on purpose.
+
+## 12.1 `qnx/ctrl/loop.c`
+
+- [ ] No `malloc`, `calloc`, `realloc`, `free` after start-up.
+- [ ] No mutex, semaphore or condition variable in the loop body.
+- [ ] No `printf`, `fprintf`, `syslog`, file write or socket call in the loop body.
+- [ ] No blocking `MsgSend` to a process with lower priority.
+- [ ] The heartbeat is a pulse, not a message that waits for a reply.
+- [ ] The timing record writes only to a pre-allocated ring buffer.
+- [ ] Every array index is bounded.
+- [ ] The trajectory sample lookup cannot read past the end.
+- [ ] What happens on tick overrun is defined and counted.
+
+## 12.2 `qnx/armdrv/`
+
+- [ ] Every command field is range-checked before it leaves the process.
+- [ ] A rejected command is counted and never partially applied.
+- [ ] No path exists for another process to bypass the limits.
+- [ ] Loss of the plant link results in a safe state and a status flag.
+- [ ] Record layouts are packed, versioned and little-endian.
+
+## 12.3 `qnx/safety/`
+
+- [ ] It depends on no process of lower priority to do its job.
+- [ ] The stop latches; re-arm needs the operator group.
+- [ ] Two missed heartbeats stop the arm.
+- [ ] Limits come from `config.h`, not literals.
+- [ ] It keeps working if `wfs-tree` is dead.
+
+## 12.4 `qnx/tree/connect.c` and `queue.c`
+
+- [ ] Permission is checked on object, source place and destination place.
+- [ ] A refused request causes zero motion.
+- [ ] The client is replied to exactly once on every path, including errors and unblock.
+- [ ] A client that is killed while waiting is handled (unblock handler).
+- [ ] The queue cannot grow without bound.
+- [ ] errno values match `filesystem-spec.md`.
+
+## 12.5 `qnx/common/ipc.h` and `shm.h`
+
+- [ ] The version constant was bumped if any layout changed.
+- [ ] No pointer is ever sent between processes.
+- [ ] Fixed-width integer types only.
+- [ ] Every process that includes the header was rebuilt.
+
+---
+
+# 13. Questions and answers
+
+| Question | Answer |
+| --- | --- |
+| Can Sonnet plan a tiny feature itself? | If the feature is not marked S+O in `features.md` and touches one non-protected file, yes: Sonnet posts the plan and proceeds on the user's yes |
+| Can Opus fix a one-line bug it finds during review? | It names the line and the fix; Sonnet or Haiku applies it. This keeps the "no self-approval" rule clean |
+| What if only Opus is available in a session? | Say so. Do the planning and review work; leave implementation notes for a Sonnet session. Do not quietly implement |
+| What if Haiku is asked to judge something? | It stops and asks |
+| Who decides routing disputes? | The user |
+| Is a sub-agent ever right? | For cheap parallel searches by Haiku or Sonnet, if the user asks. Never Opus |
+| How do I know a session cost too much? | Compare its Ccusage figure with similar rows in section 4.3 |
+
+---
+
+# Related documents
+
+| Document | Why you would open it |
+| --- | --- |
+| `CLAUDE.md` | The short version of the routing and all working rules |
+| `roadmap.md` | Which subsystem is built on which day |
+| `checklist.md` | What a reviewer verifies |
+| `bugs.md` | Where failure patterns are first recorded |
+| `prompts.md` | Prompts for the run-time vision and agent models |
+| `datasets.md` | The run-time models WorldFS uses |
+| `submission.md` | The public "How we built it" text |
