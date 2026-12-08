@@ -642,7 +642,9 @@ The exact contract is `filesystem-spec.md`. Summary of handlers in `wfs-tree`:
 
 The driver rejects any command outside joint, torque or rate limits with `ERANGE` and counts the rejection.
 
-## 6.3 The coprocessor contract (HTTP, JSON)
+## 6.3 The coprocessor contract (line protocol; the HTTP JSON form is not built)
+
+**Status.** The implemented contract is the line protocol in `prompts.md` section 7, not the HTTP JSON below. D-43 chose the line protocol for replay mode and says an HTTP contract may wrap it later. D-64 added the error replies, the lookup rules and the limits. Hosted mode (D-98, D-102) sits behind the same line protocol in `host/coproc/`: the Gemini API names objects and the Claude Messages API answers `ask`. The JSON below is the earlier design and is kept only as the shape of a possible wrapper.
 
 ```
 POST /v1/name
@@ -660,7 +662,9 @@ response: { "v": 1, "objects": [ { "box_index": 0, "label": "gear", "confidence"
 | Link | Transport | Format |
 | --- | --- | --- |
 | Arm | UDP, one datagram each way per tick | `arm_cmd_t` out, `arm_state_t` back, little-endian packed |
-| Frames | TCP stream | 16-byte header (magic, width, height, timestamp, sizes) + JPEG + 16-bit PNG |
+| Frames | TCP stream | 104-byte header + JPEG + raw uint16 depth (`width * height * 2` bytes, little-endian millimetres). A real camera sends JPEG only, with `depth_len` 0 (D-38, D-86, D-104) |
+
+The frame header is `wfs_frame_hdr_t` in `qnx/common/ipc.h`, packed little-endian as Python `struct` format `<IHHHHIQII4f7d`: magic, version, encoding bits, width, height, sequence, time in ns, `color_len`, `depth_len`, the intrinsics `fx fy cx cy`, and the camera pose (position 3 and quaternion 4, all doubles). It carries the intrinsics and the pose, so `wfs-eyes` needs no calibration file (D-38). The header has an encoding bit for a 16-bit PNG depth image, but the plant sends raw depth (D-86).
 
 ## 6.5 The dashboard link
 
