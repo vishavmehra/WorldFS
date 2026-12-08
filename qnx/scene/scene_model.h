@@ -8,6 +8,10 @@
  * frame to frame. Tentative tracks are not objects yet; lost ones are removed from the tree.
  * parent_id comes from relations.c. locked_by_pid is always 0 here: reservations are not part of
  * perception and are applied by whoever owns them.
+ *
+ * An object whose track has height_unknown carries it into the scene (shm.h says what that
+ * means). Its size[2] is the bound WFS_OBJ_MAX_M, so the table prior mass, volume times density,
+ * is a ceiling for it: still MASS_PRIOR, and tracker_set_mass() replaces it as for any object.
  */
 #ifndef WFS_SCENE_MODEL_H
 #define WFS_SCENE_MODEL_H

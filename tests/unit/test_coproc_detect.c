@@ -1,4 +1,4 @@
-// SOURCES: qnx/eyes/coproc_proto.c
+// SOURCES: qnx/eyes/coproc_common.c qnx/eyes/coproc_label.c qnx/eyes/coproc_detect.c
 /* tests/unit/test_coproc_detect.c -- the DETECT verb, QNX side: the request line, the DETS head
  * and the DET lines (grammar pinned by Opus, server side in lane L17). Golden lines, the limits
  * at both edges, every proper prefix of every golden line. The refusals are in

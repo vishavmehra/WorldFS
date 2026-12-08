@@ -25,11 +25,34 @@ static void copy_label(char *dst, const char *src) {
 
 static int det_valid(const wfs_detection_t *d) {
     for (int k = 0; k < 3; k++) {
-        if (!isfinite(d->centre[k]) || !isfinite(d->size[k])) {
+        if (!isfinite(d->centre[k]) || (!isfinite(d->size[k]) && !(k == 2 && d->height_unknown))) {
             return 0;
         }
     }
     return 1;
+}
+
+/* The detection as the tracker uses it: a height the camera did not give becomes the bound
+ * WFS_OBJ_MAX_M with the centre half of it above the given bottom, so the bottom stays exact.
+ * A sphere is as tall as it is wide, so nothing about it is unknown. */
+static void det_effective(const wfs_detection_t *d, wfs_detection_t *e) {
+    *e = *d;
+    e->height_unknown = d->height_unknown != 0;
+    if (!e->height_unknown) {
+        return;
+    }
+    if (d->shape == SHAPE_SPHERE) {
+        e->height_unknown = 0;
+        e->size[2] = d->size[0];
+        e->centre[2] = d->centre[2] + d->size[0];
+    } else {
+        e->size[2] = WFS_OBJ_MAX_M;
+        e->centre[2] = d->centre[2] + 0.5 * WFS_OBJ_MAX_M;
+    }
+}
+
+static double bottom_z(double centre_z, uint32_t shape, const double size[3]) {
+    return centre_z - 0.5 * (shape == SHAPE_SPHERE ? 2.0 * size[2] : size[2]);
 }
 
 static int track_eligible(const wfs_track_t *t) {
@@ -42,12 +65,26 @@ static int track_eligible(const wfs_track_t *t) {
  * length of the size-vector difference in metres; colour difference is the RGB distance scaled
  * to 0..1. */
 static double pair_cost(const wfs_track_t *t, const wfs_detection_t *d) {
+    /* One side's height is a guess and the other's is not (a camera switch): their centres differ
+     * by half the guess' error, so compare where each stands and leave the height out of the
+     * size difference. Same flag on both sides: the plain comparison. */
+    int mixed = t->height_unknown != d->height_unknown;
     double dist = math3d_dist_v3(t->pose.p, d->centre);
+    if (mixed) {
+        const double a[3] = { t->pose.p[0], t->pose.p[1],
+                              bottom_z(t->pose.p[2], t->shape, t->size) };
+        const double b[3] = { d->centre[0], d->centre[1],
+                              bottom_z(d->centre[2], d->shape, d->size) };
+        dist = math3d_dist_v3(a, b);
+    }
     if (dist > WFS_TRACK_GATE_M) {
         return -1.0;
     }
     double ds[3];
     math3d_sub_v3(t->size, d->size, ds);
+    if (mixed) {
+        ds[2] = 0.0;
+    }
     double dr = (double)t->color_rgb[0] - (double)d->color_rgb[0];
     double dg = (double)t->color_rgb[1] - (double)d->color_rgb[1];
     double db = (double)t->color_rgb[2] - (double)d->color_rgb[2];
@@ -121,6 +158,11 @@ static void confirm_if_ready(wfs_tracker_t *tr, wfs_track_t *t) {
 
 static void apply_detection(wfs_tracker_t *tr, wfs_track_t *t, const wfs_detection_t *d,
                             uint64_t t_ns) {
+    if (t->height_unknown != d->height_unknown) {
+        /* The height changed hands: the bottom is what stayed, the centre moves with the height.
+         * Re-base z so the filter does not read the jump as motion. */
+        t->pose.p[2] = t->anchor[2] = d->centre[2];
+    }
     predict(t);
     for (int k = 0; k < 3; k++) {
         double gain = t->var[k] / (t->var[k] + WFS_TRACK_R_POS);
@@ -131,6 +173,7 @@ static void apply_detection(wfs_tracker_t *tr, wfs_track_t *t, const wfs_detecti
     memcpy(t->size, d->size, sizeof t->size);
     memcpy(t->color_rgb, d->color_rgb, sizeof t->color_rgb);
     t->shape = d->shape;
+    t->height_unknown = d->height_unknown;
     if (d->label[0] != '\0' && (t->cls[0] == '\0' || d->confidence >= t->confidence)) {
         copy_label(t->cls, d->label);
         t->confidence = d->confidence;
@@ -232,6 +275,7 @@ static void spawn_track(wfs_tracker_t *tr, int slot, const wfs_detection_t *d, u
         t->var[k] = WFS_TRACK_R_POS;   /* one measurement's worth of uncertainty */
     }
     memcpy(t->size, d->size, sizeof t->size);
+    t->height_unknown = d->height_unknown;
     memcpy(t->color_rgb, d->color_rgb, sizeof t->color_rgb);
     copy_label(t->cls, d->label);
     t->confidence = d->label[0] != '\0' ? d->confidence : 0.0f;
@@ -261,17 +305,22 @@ void tracker_init(wfs_tracker_t *tr, uint32_t first_id) {
     tr->next_id = first_id != 0 ? first_id : 1u;   /* 0 means "no id" */
 }
 
-void tracker_update_frame(wfs_tracker_t *tr, const wfs_tracker_frame_t *f) {
+void tracker_update_frame(wfs_tracker_t *tr, const wfs_tracker_frame_t *frame) {
     int det_of[WFS_MAX_OBJECTS];
     uint8_t taken[WFS_MAX_OBJECTS];
-    uint32_t nd = f->n_dets < WFS_MAX_OBJECTS ? f->n_dets : WFS_MAX_OBJECTS;
+    wfs_detection_t eff[WFS_MAX_OBJECTS];   /* the detections as the tracker uses them */
+    wfs_tracker_frame_t ef = *frame;
+    const wfs_tracker_frame_t *f = &ef;
+    uint32_t nd = frame->n_dets < WFS_MAX_OBJECTS ? frame->n_dets : WFS_MAX_OBJECTS;
 
-    if (f->dets == NULL) {
+    if (frame->dets == NULL) {
         nd = 0;   /* a caller bug must not become a crash in the scene process */
     }
+    ef.dets = eff;
 
     for (uint32_t j = 0; j < nd; j++) {
-        taken[j] = !det_valid(&f->dets[j]);   /* an invalid blob neither matches nor spawns */
+        taken[j] = !det_valid(&frame->dets[j]);   /* an invalid blob neither matches nor spawns */
+        det_effective(&frame->dets[j], &eff[j]);
     }
     for (int i = 0; i < WFS_MAX_OBJECTS; i++) {
         if (tr->tracks[i].pinned && f->t_ns > tr->tracks[i].pin_until_ns) {

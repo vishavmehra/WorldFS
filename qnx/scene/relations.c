@@ -99,11 +99,15 @@ static int is_better_in(const best_t *b, double vol, int is_place, uint32_t id) 
     return id < b->id;
 }
 
-/* Centre c inside the box of half extents h centred at m: x, y within, z in [z_lo, z_hi]. */
+/* Centre c inside the box of half extents h centred at m: x, y within, z in [z_lo, z_hi]. An
+ * object of unknown height has no known centre, only a bottom, and that must be in the box
+ * (within the same tolerance as "on", since a thing on the floor has its bottom at z_lo). */
 static void consider_in(best_t *b, const wfs_object_t *o, const double m[2], const double h[2],
                         double z_lo, double z_hi, int is_place, uint32_t id) {
     const double *p = o->pose.p;
-    if (fabs(p[0] - m[0]) > h[0] || fabs(p[1] - m[1]) > h[1] || p[2] < z_lo || p[2] > z_hi) {
+    double z = o->height_unknown ? p[2] - 0.5 * obj_height(o) : p[2];
+    double slack = o->height_unknown ? WFS_ON_TOL_M : 0.0;
+    if (fabs(p[0] - m[0]) > h[0] || fabs(p[1] - m[1]) > h[1] || z + slack < z_lo || z > z_hi) {
         return;
     }
     double vol = 4.0 * h[0] * h[1] * (z_hi - z_lo);
@@ -138,7 +142,8 @@ static void find_container(best_t *b, const wfs_object_t *objs, uint32_t n_objs,
     }
     for (uint32_t k = 0; k < n_objs; k++) {
         const wfs_object_t *c = &objs[k];
-        if (k == self || !c->container || c->state == ST_HELD || !(obj_height(c) > 0.0)) {
+        if (k == self || !c->container || c->state == ST_HELD || !(obj_height(c) > 0.0)
+            || c->height_unknown) {          /* no known opening depth: nothing is "in" it */
             continue;
         }
         double h[2];
@@ -155,7 +160,7 @@ static void find_support(best_t *b, const wfs_object_t *objs, uint32_t n_objs, u
         consider_on(b, &objs[self], &s);
     }
     for (uint32_t k = 0; k < n_objs; k++) {
-        if (k != self && objs[k].state != ST_HELD) {
+        if (k != self && objs[k].state != ST_HELD && !objs[k].height_unknown) {   /* top unknown */
             surface_t s = object_surface(&objs[k]);
             consider_on(b, &objs[self], &s);
         }

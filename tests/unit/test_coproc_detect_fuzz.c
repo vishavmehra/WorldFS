@@ -1,4 +1,4 @@
-// SOURCES: qnx/eyes/coproc_proto.c
+// SOURCES: qnx/eyes/coproc_common.c qnx/eyes/coproc_label.c qnx/eyes/coproc_detect.c
 /* tests/unit/test_coproc_detect_fuzz.c -- random hostile replies to the DETECT verb.
  *
  * 100000 mutants of the DETS head and 100000 of the DET line, from a fixed seed. Each line is
