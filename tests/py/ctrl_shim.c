@@ -50,15 +50,23 @@ int ctrl_sim_begin(ctrl_sim_t *c, const wfs_traj_slot_t *slot, uint32_t object_i
 }
 
 /* One tick. held: the payload to feed forward, or NULL. Returns the driver's verdict
- * (armdrv_lim_e, 0 = accepted). *rejected is the driver's running count. The command goes to
- * out; the baseline for the next tick is the command the driver accepted. */
+ * (armdrv_lim_e, 0 = accepted), or CTRL_SIM_NOT_SENT when law_compute had no safe command (the
+ * loop sends nothing and raises a fault). *rejected is the driver's running count. The command
+ * goes to out; the baseline for the next tick is the command the driver accepted. */
+#define CTRL_SIM_NOT_SENT (-1)
+
 int ctrl_sim_tick(ctrl_sim_t *c, const wfs_arm_state_t *s, uint32_t mode, uint32_t tick,
                   const law_payload_t *held, wfs_arm_cmd_t *out, exec_event_t *ev,
                   uint32_t *rejected, uint32_t *held_seen) {
     const wfs_traj_sample_t *want = exec_step(&c->exec, s, ev);
     if (c->exec.held) c->held_ticks++;
-    if (law_compute(s, want, mode, tick, c->have_prev ? &c->prev : NULL, held, out)) {
-        c->fallbacks++;
+    int law = law_compute(s, want, mode, tick, c->have_prev ? &c->prev : NULL, held,
+                          WFS_ARM_GRIP_FORCE_N, out);
+    if (law != 0) c->fallbacks++;
+    if (law == 2) {
+        *rejected = c->lim.rejected;
+        *held_seen = c->held_ticks;
+        return CTRL_SIM_NOT_SENT;
     }
     int verdict = (int)armdrv_limits_check(&c->lim, out, s);
     if (verdict == ARMDRV_LIM_OK) {

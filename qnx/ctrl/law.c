@@ -3,6 +3,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <string.h>
 
 #include "../plan/kin.h"
 
@@ -37,21 +38,26 @@ static int cmd_finite(const wfs_arm_cmd_t *c) {
            isfinite(c->grip_force_n);
 }
 
-static void hold_command(uint32_t mode, const wfs_arm_cmd_t *prev, wfs_arm_cmd_t *out) {
-    if (prev != NULL && cmd_finite(prev)) {
-        out->mode = prev->mode;
-        for (int i = 0; i < WFS_ARM_NJOINTS; i++) out->val[i] = prev->val[i];
-        out->grip_target_m = prev->grip_target_m;
-        out->grip_force_n = prev->grip_force_n;
-        return;
+/* A command that may be repeated: finite, with a mode the driver accepts. */
+static int prev_usable(const wfs_arm_cmd_t *p) {
+    return p != NULL && cmd_finite(p) &&
+           (p->mode == WFS_ARM_MODE_TORQUE || p->mode == WFS_ARM_MODE_POSITION);
+}
+
+/* Bad input: repeat prev (1), or when there is none say so (2): all zero, LAW_MODE_NONE. */
+static int hold_command(uint32_t tick, const wfs_arm_cmd_t *prev, wfs_arm_cmd_t *out) {
+    if (!prev_usable(prev)) {
+        memset(out, 0, sizeof *out);
+        out->mode = LAW_MODE_NONE;
+        return 2;
     }
-    out->mode = mode;
-    for (int i = 0; i < WFS_ARM_NJOINTS; i++) {
-        out->val[i] = mode == WFS_ARM_MODE_TORQUE ? 0.0
-                                                  : clamp(0.0, WFS_ARM_Q_MIN[i], WFS_ARM_Q_MAX[i]);
-    }
-    out->grip_target_m = WFS_ARM_GRIP_MAX_M;
-    out->grip_force_n = WFS_ARM_GRIP_FORCE_N;
+    wfs_hdr_init(&out->hdr, WFS_MSG_ARM_CMD, tick);
+    out->tick = tick;
+    out->mode = prev->mode;
+    for (int i = 0; i < WFS_ARM_NJOINTS; i++) out->val[i] = prev->val[i];
+    out->grip_target_m = prev->grip_target_m;
+    out->grip_force_n = prev->grip_force_n;
+    return 1;
 }
 
 static void position_law(const wfs_traj_sample_t *t, wfs_arm_cmd_t *out) {
@@ -78,33 +84,30 @@ static void torque_law(const wfs_arm_state_t *s, const wfs_traj_sample_t *t,
             double step = WFS_CTRL_SLEW_MARGIN * WFS_ARM_CMD_RATE_FRAC * WFS_ARM_TAU_MAX[i];
             tau = clamp(tau, prev->val[i] - step, prev->val[i] + step);
         }
-        out->val[i] = tau;
+        /* prev may itself have been out of range: never let the slew carry that into out */
+        out->val[i] = clamp(tau, -WFS_ARM_TAU_MAX[i], WFS_ARM_TAU_MAX[i]);
     }
 }
 
 int law_compute(const wfs_arm_state_t *s, const wfs_traj_sample_t *t, uint32_t mode,
                 uint32_t tick, const wfs_arm_cmd_t *prev, const law_payload_t *held,
-                wfs_arm_cmd_t *out) {
+                double grip_force_n, wfs_arm_cmd_t *out) {
+    if (!law_state_finite(s) || !law_sample_finite(t) || !payload_ok(held) ||
+        !isfinite(grip_force_n)) {
+        return hold_command(tick, prev, out);
+    }
     wfs_hdr_init(&out->hdr, WFS_MSG_ARM_CMD, tick);
     out->tick = tick;
     out->mode = mode;
-    int bad = !law_state_finite(s) || !law_sample_finite(t) || !payload_ok(held);
-    if (bad) {
-        hold_command(mode, prev, out);
-        return 1;
-    }
     if (mode == WFS_ARM_MODE_TORQUE) {
         torque_law(s, t, prev, held, out);
     } else {
         position_law(t, out);
     }
     out->grip_target_m = clamp(t->grip_m, WFS_ARM_GRIP_MIN_M, WFS_ARM_GRIP_MAX_M);
-    /* The trajectory carries no force. Fragile objects (WFS_ARM_GRIP_FORCE_FRAGILE_N) are not
-     * routed to the controller yet: a gap to close before the demo. */
-    out->grip_force_n = WFS_ARM_GRIP_FORCE_N;
+    out->grip_force_n = clamp(grip_force_n, 0.0, WFS_ARM_GRIP_FORCE_N);
     if (!cmd_finite(out)) {              /* finite inputs can still overflow: inf - inf is NaN */
-        hold_command(mode, prev, out);
-        return 1;
+        return hold_command(tick, prev, out);
     }
     return 0;
 }

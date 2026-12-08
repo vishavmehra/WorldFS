@@ -35,12 +35,32 @@ static wfs_traj_sample_t sample_at(double offset) {
 
 static const law_payload_t ONE_KG = {1.0, {0.01, -0.02, -0.03}};
 
+/* law_compute with the normal closing force; the tests of the force call law_compute itself. */
+static int lc(const wfs_arm_state_t *s, const wfs_traj_sample_t *t, uint32_t mode, uint32_t tick,
+              const wfs_arm_cmd_t *prev, const law_payload_t *held, wfs_arm_cmd_t *out) {
+    return law_compute(s, t, mode, tick, prev, held, WFS_ARM_GRIP_FORCE_N, out);
+}
+
 static int finite_cmd(const wfs_arm_cmd_t *c) {
     for (int i = 0; i < NJ; i++) {
         if (!isfinite(c->val[i])) return 0;
     }
     return isfinite(c->grip_target_m) && isfinite(c->grip_force_n);
 }
+
+/* What a result of 2 leaves in out: LAW_MODE_NONE (no WFS_ARM_MODE_*; note that mode 0 IS
+ * torque), a header that fails wfs_hdr_ok, no joint value, no gripper opening or force. Nothing
+ * that could be sent. */
+#define CHECK_NOT_SENDABLE(c)  \
+    do {  \
+        CHECK(!wfs_hdr_ok(&(c).hdr, WFS_MSG_ARM_CMD)); \
+        CHECK((c).mode != WFS_ARM_MODE_TORQUE && (c).mode != WFS_ARM_MODE_POSITION); \
+        CHECK_EQ_INT((c).mode, LAW_MODE_NONE); \
+        for (int i_ = 0; i_ < NJ; i_++) CHECK_NEAR((c).val[i_], 0.0, 0.0); \
+        CHECK_NEAR((c).grip_target_m, 0.0, 0.0); \
+        CHECK_NEAR((c).grip_force_n, 0.0, 0.0); \
+        CHECK(finite_cmd(&(c))); \
+    } while (0)
 
 /* Zero error and zero velocity: the command is gravity alone, with and without a payload. */
 static void test_zero_error_is_gravity(void) {
@@ -51,7 +71,7 @@ static void test_zero_error_is_gravity(void) {
     kin_compute_gravity(s.q, 0.0, NULL, g0);
     kin_compute_gravity(s.q, ONE_KG.mass_kg, ONE_KG.com_tool, g1);
 
-    CHECK_EQ_INT(law_compute(&s, &t, WFS_ARM_MODE_TORQUE, 7, NULL, NULL, &c), 0);
+    CHECK_EQ_INT(lc(&s, &t, WFS_ARM_MODE_TORQUE, 7, NULL, NULL, &c), 0);
     CHECK(wfs_hdr_ok(&c.hdr, WFS_MSG_ARM_CMD));
     CHECK_EQ_INT(c.tick, 7);
     CHECK_EQ_INT(c.mode, WFS_ARM_MODE_TORQUE);
@@ -62,14 +82,14 @@ static void test_zero_error_is_gravity(void) {
     }
     CHECK(fabs(g0[1]) > 1.0);                                /* the shoulder carries the arm */
 
-    law_compute(&s, &t, WFS_ARM_MODE_TORQUE, 8, NULL, &ONE_KG, &c);
+    lc(&s, &t, WFS_ARM_MODE_TORQUE, 8, NULL, &ONE_KG, &c);
     for (int i = 0; i < NJ; i++) CHECK_NEAR(c.val[i], g1[i], 1e-12);
     /* The payload loads the shoulder: more torque than the bare arm on the leaning joints. */
     CHECK(fabs(g1[1] - g0[1]) > 0.1);
 
     /* A zero-mass payload is no payload. */
     const law_payload_t none = {0.0, {0.1, 0.1, 0.1}};
-    law_compute(&s, &t, WFS_ARM_MODE_TORQUE, 9, NULL, &none, &c);
+    lc(&s, &t, WFS_ARM_MODE_TORQUE, 9, NULL, &none, &c);
     for (int i = 0; i < NJ; i++) CHECK_NEAR(c.val[i], g0[i], 1e-12);
 }
 
@@ -84,7 +104,7 @@ static void test_sign_of_each_term(void) {
             /* position error: sample ahead of (sgn > 0) or behind the arm */
             wfs_traj_sample_t t = sample_at(0.0);
             t.q[j] += sgn * 0.01;
-            law_compute(&s, &t, WFS_ARM_MODE_TORQUE, 1, NULL, NULL, &c);
+            lc(&s, &t, WFS_ARM_MODE_TORQUE, 1, NULL, NULL, &c);
             for (int i = 0; i < NJ; i++) {
                 double want = g[i] + (i == j ? sgn * WFS_CTRL_KP[j] * 0.01 : 0.0);
                 CHECK(fabs(want) < WFS_ARM_TAU_MAX[i]);
@@ -94,7 +114,7 @@ static void test_sign_of_each_term(void) {
             /* desired speed above the measured one: speed up */
             t = sample_at(0.0);
             t.qd[j] = sgn * 0.1;
-            law_compute(&s, &t, WFS_ARM_MODE_TORQUE, 2, NULL, NULL, &c);
+            lc(&s, &t, WFS_ARM_MODE_TORQUE, 2, NULL, NULL, &c);
             for (int i = 0; i < NJ; i++) {
                 double want = g[i] + (i == j ? sgn * WFS_CTRL_KD[j] * 0.1 : 0.0);
                 CHECK(fabs(want) < WFS_ARM_TAU_MAX[i]);          /* so the clamp is not in play */
@@ -104,7 +124,7 @@ static void test_sign_of_each_term(void) {
             t = sample_at(0.0);
             wfs_arm_state_t moving = s;
             moving.qd[j] = sgn * 0.1;
-            law_compute(&moving, &t, WFS_ARM_MODE_TORQUE, 3, NULL, NULL, &c);
+            lc(&moving, &t, WFS_ARM_MODE_TORQUE, 3, NULL, NULL, &c);
             for (int i = 0; i < NJ; i++) {
                 double want = g[i] + (i == j ? -sgn * WFS_CTRL_KD[j] * 0.1 : 0.0);
                 CHECK(fabs(want) < WFS_ARM_TAU_MAX[i]);
@@ -124,7 +144,7 @@ static void test_gravity_uses_the_measured_pose(void) {
     double g[NJ];
     wfs_arm_cmd_t c;
     kin_compute_gravity(s.q, 0.0, NULL, g);
-    law_compute(&s, &t, WFS_ARM_MODE_TORQUE, 1, NULL, NULL, &c);
+    lc(&s, &t, WFS_ARM_MODE_TORQUE, 1, NULL, NULL, &c);
     CHECK_NEAR(c.val[1], g[1], 1e-12);
 }
 
@@ -132,31 +152,31 @@ static void test_clamps(void) {
     wfs_arm_state_t s = state_at(0.0);
     wfs_arm_cmd_t c;
     wfs_traj_sample_t t = sample_at(2.0);                  /* far ahead: saturates high */
-    law_compute(&s, &t, WFS_ARM_MODE_TORQUE, 1, NULL, NULL, &c);
+    lc(&s, &t, WFS_ARM_MODE_TORQUE, 1, NULL, NULL, &c);
     for (int i = 0; i < NJ; i++) CHECK_NEAR(c.val[i], WFS_ARM_TAU_MAX[i], 0.0);
     t = sample_at(-2.0);                                   /* far behind: saturates low */
-    law_compute(&s, &t, WFS_ARM_MODE_TORQUE, 2, NULL, NULL, &c);
+    lc(&s, &t, WFS_ARM_MODE_TORQUE, 2, NULL, NULL, &c);
     for (int i = 0; i < NJ; i++) CHECK_NEAR(c.val[i], -WFS_ARM_TAU_MAX[i], 0.0);
 
     t = sample_at(10.0);                                   /* position mode: into the range */
-    law_compute(&s, &t, WFS_ARM_MODE_POSITION, 3, NULL, NULL, &c);
+    lc(&s, &t, WFS_ARM_MODE_POSITION, 3, NULL, NULL, &c);
     CHECK_EQ_INT(c.mode, WFS_ARM_MODE_POSITION);
     for (int i = 0; i < NJ; i++) CHECK_NEAR(c.val[i], WFS_ARM_Q_MAX[i], 0.0);
     t = sample_at(-10.0);
-    law_compute(&s, &t, WFS_ARM_MODE_POSITION, 4, NULL, NULL, &c);
+    lc(&s, &t, WFS_ARM_MODE_POSITION, 4, NULL, NULL, &c);
     for (int i = 0; i < NJ; i++) CHECK_NEAR(c.val[i], WFS_ARM_Q_MIN[i], 0.0);
     t = sample_at(0.2);                                    /* inside: passed through */
-    law_compute(&s, &t, WFS_ARM_MODE_POSITION, 5, NULL, NULL, &c);
+    lc(&s, &t, WFS_ARM_MODE_POSITION, 5, NULL, NULL, &c);
     for (int i = 0; i < NJ; i++) CHECK_NEAR(c.val[i], t.q[i], 0.0);
 
     t.grip_m = 1.0;
-    law_compute(&s, &t, WFS_ARM_MODE_POSITION, 6, NULL, NULL, &c);
+    lc(&s, &t, WFS_ARM_MODE_POSITION, 6, NULL, NULL, &c);
     CHECK_NEAR(c.grip_target_m, WFS_ARM_GRIP_MAX_M, 0.0);
     t.grip_m = -1.0;
-    law_compute(&s, &t, WFS_ARM_MODE_POSITION, 7, NULL, NULL, &c);
+    lc(&s, &t, WFS_ARM_MODE_POSITION, 7, NULL, NULL, &c);
     CHECK_NEAR(c.grip_target_m, WFS_ARM_GRIP_MIN_M, 0.0);
     t.grip_m = 0.04;
-    law_compute(&s, &t, WFS_ARM_MODE_POSITION, 8, NULL, NULL, &c);
+    lc(&s, &t, WFS_ARM_MODE_POSITION, 8, NULL, NULL, &c);
     CHECK_NEAR(c.grip_target_m, 0.04, 0.0);
     CHECK_NEAR(c.grip_force_n, WFS_ARM_GRIP_FORCE_N, 0.0);
 }
@@ -167,26 +187,27 @@ static void test_slew(void) {
     memset(&prev, 0, sizeof prev);
     prev.mode = WFS_ARM_MODE_TORQUE;
     wfs_traj_sample_t t = sample_at(2.0);
-    law_compute(&s, &t, WFS_ARM_MODE_TORQUE, 5, &prev, NULL, &c);
+    lc(&s, &t, WFS_ARM_MODE_TORQUE, 5, &prev, NULL, &c);
     for (int i = 0; i < NJ; i++) {
         double step = WFS_CTRL_SLEW_MARGIN * WFS_ARM_CMD_RATE_FRAC * WFS_ARM_TAU_MAX[i];
         CHECK_NEAR(c.val[i], step, 1e-12);
         CHECK(c.val[i] < WFS_ARM_CMD_RATE_FRAC * WFS_ARM_TAU_MAX[i]);   /* the driver accepts it */
     }
     t = sample_at(-2.0);                                   /* and downwards */
-    law_compute(&s, &t, WFS_ARM_MODE_TORQUE, 6, &prev, NULL, &c);
+    lc(&s, &t, WFS_ARM_MODE_TORQUE, 6, &prev, NULL, &c);
     for (int i = 0; i < NJ; i++) {
         double step = WFS_CTRL_SLEW_MARGIN * WFS_ARM_CMD_RATE_FRAC * WFS_ARM_TAU_MAX[i];
         CHECK_NEAR(c.val[i], -step, 1e-12);
     }
     /* a previous position command is no baseline for torque */
     prev.mode = WFS_ARM_MODE_POSITION;
-    law_compute(&s, &t, WFS_ARM_MODE_TORQUE, 7, &prev, NULL, &c);
+    lc(&s, &t, WFS_ARM_MODE_TORQUE, 7, &prev, NULL, &c);
     CHECK_NEAR(c.val[0], -WFS_ARM_TAU_MAX[0], 0.0);
 }
 
 /* Anything that is not a finite number in the state, the sample or the payload gives the hold
- * command: prev unchanged but for the tick, or the neutral command with no prev. Never a NaN. */
+ * command (1): prev unchanged but for the tick. With no usable prev it gives 2, no safe command:
+ * all zero, LAW_MODE_NONE, which nothing can send. Never a NaN, never a pose, never an open gripper. */
 static void test_bad_input_holds(void) {
     wfs_arm_cmd_t prev, c;
     memset(&prev, 0, sizeof prev);
@@ -217,7 +238,7 @@ static void test_bad_input_holds(void) {
         }
         /* Case 11 overflows only in the torque law; position mode clamps a huge angle. */
         for (uint32_t mode = 0; mode < (what == 11 ? 1u : 2u); mode++) {
-            int r = law_compute(&s, &t, mode, 11, &prev, &p, &c);
+            int r = lc(&s, &t, mode, 11, &prev, &p, &c);
             CHECK_EQ_INT(r, 1);
             CHECK(finite_cmd(&c));
             CHECK_EQ_INT(c.tick, 11);
@@ -227,29 +248,88 @@ static void test_bad_input_holds(void) {
             CHECK_NEAR(c.grip_target_m, 0.03, 0.0);
             CHECK_NEAR(c.grip_force_n, 12.0, 0.0);
 
-            r = law_compute(&s, &t, mode, 1, NULL, &p, &c);     /* the first tick: no prev */
-            CHECK_EQ_INT(r, 1);
-            CHECK(finite_cmd(&c));
-            CHECK_EQ_INT(c.mode, mode);
-            for (int i = 0; i < NJ; i++) {
-                if (mode == WFS_ARM_MODE_TORQUE) CHECK_NEAR(c.val[i], 0.0, 0.0);
-                else CHECK(c.val[i] >= WFS_ARM_Q_MIN[i] && c.val[i] <= WFS_ARM_Q_MAX[i]);
-            }
-            CHECK_NEAR(c.grip_target_m, WFS_ARM_GRIP_MAX_M, 0.0);
+            /* The first tick, no prev: nothing safe to say. All zero with LAW_MODE_NONE, so that no
+             * pose and no open gripper can be sent, and the driver would refuse it anyway. */
+            memset(&c, 0x5a, sizeof c);
+            r = lc(&s, &t, mode, 1, NULL, &p, &c);
+            CHECK_EQ_INT(r, 2);
+            CHECK_NOT_SENDABLE(c);
         }
     }
-    /* A prev that is itself bad is not repeated. */
+    /* A prev that is itself bad is not repeated: no safe command either. */
     wfs_arm_state_t s = state_at(0.0);
     wfs_traj_sample_t t = sample_at(0.0);
+    wfs_arm_cmd_t c2;
     s.q[0] = NAN;
     prev.val[2] = NAN;
-    CHECK_EQ_INT(law_compute(&s, &t, WFS_ARM_MODE_TORQUE, 12, &prev, NULL, &c), 1);
-    CHECK(finite_cmd(&c));
+    CHECK_EQ_INT(lc(&s, &t, WFS_ARM_MODE_TORQUE, 12, &prev, NULL, &c2), 2);
+    CHECK_NOT_SENDABLE(c2);
+    prev.val[2] = 0.3;
+    prev.mode = LAW_MODE_NONE;                       /* a prev with no valid mode (a result of 2) */
+    CHECK_EQ_INT(lc(&s, &t, WFS_ARM_MODE_TORQUE, 12, &prev, NULL, &c2), 2);
+    CHECK_NOT_SENDABLE(c2);
+    prev.mode = WFS_ARM_MODE_POSITION;               /* a position prev is repeated as it is */
+    CHECK_EQ_INT(lc(&s, &t, WFS_ARM_MODE_TORQUE, 12, &prev, NULL, &c2), 1);
+    CHECK_EQ_INT(c2.mode, WFS_ARM_MODE_POSITION);
     /* ... and does not slew a good command either. */
+    prev.mode = WFS_ARM_MODE_TORQUE;
+    prev.val[2] = NAN;
     s = state_at(0.0);
     t = sample_at(2.0);
-    CHECK_EQ_INT(law_compute(&s, &t, WFS_ARM_MODE_TORQUE, 13, &prev, NULL, &c), 0);
-    for (int i = 0; i < NJ; i++) CHECK_NEAR(c.val[i], WFS_ARM_TAU_MAX[i], 0.0);
+    CHECK_EQ_INT(lc(&s, &t, WFS_ARM_MODE_TORQUE, 13, &prev, NULL, &c2), 0);
+    for (int i = 0; i < NJ; i++) CHECK_NEAR(c2.val[i], WFS_ARM_TAU_MAX[i], 0.0);
+}
+
+/* The last word on torque: even if prev was out of range (a corrupt baseline), the slew never
+ * carries it into the command. */
+static void test_final_clamp_after_slew(void) {
+    wfs_arm_state_t s = state_at(0.0);
+    wfs_arm_cmd_t prev, c;
+    memset(&prev, 0, sizeof prev);
+    prev.mode = WFS_ARM_MODE_TORQUE;
+    for (int sgn = -1; sgn <= 1; sgn += 2) {
+        for (int i = 0; i < NJ; i++) prev.val[i] = sgn * 2.0 * WFS_ARM_TAU_MAX[i];
+        for (int ahead = -1; ahead <= 1; ahead += 2) {          /* wanting more or less */
+            wfs_traj_sample_t t = sample_at(ahead * 0.5);
+            CHECK_EQ_INT(lc(&s, &t, WFS_ARM_MODE_TORQUE, 3, &prev, NULL, &c), 0);
+            for (int i = 0; i < NJ; i++) {
+                CHECK(fabs(c.val[i]) <= WFS_ARM_TAU_MAX[i]);
+                if (ahead == sgn) CHECK_NEAR(c.val[i], sgn * WFS_ARM_TAU_MAX[i], 0.0);
+            }
+        }
+        /* with the slew alone the result would be out of range: prev - step still is */
+        double step = WFS_CTRL_SLEW_MARGIN * WFS_ARM_CMD_RATE_FRAC * WFS_ARM_TAU_MAX[0];
+        CHECK(2.0 * WFS_ARM_TAU_MAX[0] - step > WFS_ARM_TAU_MAX[0]);
+    }
+}
+
+/* The closing force comes from the caller (normal or fragile), clamped into [0, normal]. */
+static void test_grip_force(void) {
+    wfs_arm_state_t s = state_at(0.0);
+    wfs_traj_sample_t t = sample_at(0.0);
+    wfs_arm_cmd_t c, prev;
+    memset(&prev, 0, sizeof prev);
+    prev.mode = WFS_ARM_MODE_POSITION;
+    prev.grip_force_n = 12.0;
+    for (uint32_t mode = 0; mode < 2; mode++) {
+        CHECK_EQ_INT(law_compute(&s, &t, mode, 1, NULL, NULL, WFS_ARM_GRIP_FORCE_N, &c), 0);
+        CHECK_NEAR(c.grip_force_n, WFS_ARM_GRIP_FORCE_N, 0.0);
+        CHECK_EQ_INT(law_compute(&s, &t, mode, 1, NULL, NULL, WFS_ARM_GRIP_FORCE_FRAGILE_N, &c),
+                     0);
+        CHECK_NEAR(c.grip_force_n, WFS_ARM_GRIP_FORCE_FRAGILE_N, 0.0);
+        CHECK(WFS_ARM_GRIP_FORCE_FRAGILE_N < WFS_ARM_GRIP_FORCE_N);      /* they really differ */
+        law_compute(&s, &t, mode, 1, NULL, NULL, 1e6, &c);               /* too hard: the limit */
+        CHECK_NEAR(c.grip_force_n, WFS_ARM_GRIP_FORCE_N, 0.0);
+        CHECK_EQ_INT(law_compute(&s, &t, mode, 1, NULL, NULL, -3.0, &c), 0);
+        CHECK_NEAR(c.grip_force_n, 0.0, 0.0);                            /* never negative */
+        /* a NaN force is bad input: hold with a prev, nothing safe without */
+        CHECK_EQ_INT(law_compute(&s, &t, mode, 5, &prev, NULL, NAN, &c), 1);
+        CHECK_NEAR(c.grip_force_n, 12.0, 0.0);
+        CHECK_EQ_INT(law_compute(&s, &t, mode, 5, NULL, NULL, NAN, &c), 2);
+        CHECK_NOT_SENDABLE(c);
+        CHECK_EQ_INT(law_compute(&s, &t, mode, 5, NULL, NULL, -INFINITY, &c), 2);
+        CHECK_EQ_INT(law_compute(&s, &t, mode, 5, &prev, NULL, INFINITY, &c), 1);
+    }
 }
 
 static wfs_traj_slot_t slot_store;
@@ -276,6 +356,8 @@ int main(void) {
     test_clamps();
     test_slew();
     test_bad_input_holds();
+    test_final_clamp_after_slew();
+    test_grip_force();
     test_traj_sample();
     return UT_DONE();
 }

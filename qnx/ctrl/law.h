@@ -28,24 +28,40 @@ typedef struct {
     double com_tool[3];
 } law_payload_t;
 
+/* The mode of a command that must not be sent (law_compute returned 2). WFS_ARM_MODE_TORQUE is
+ * 0 in ipc.h, so a zeroed command is NOT unsendable by its mode: this value is no
+ * WFS_ARM_MODE_*, and the all-zero header fails wfs_hdr_ok too. Either way wfs-armdrv refuses
+ * it as ARMDRV_LIM_BAD_MSG. */
+#define LAW_MODE_NONE 0xFFFFFFFFu
+
 /* True when every entry the law reads is a finite number: the joint angles, speeds and gripper
  * opening of the state, or of a trajectory sample. */
 int law_state_finite(const wfs_arm_state_t *s);
 int law_sample_finite(const wfs_traj_sample_t *t);
 
 /* The command for this tick. mode is WFS_ARM_MODE_*; prev is the command sent on the previous
- * tick (NULL on the first); held is the payload in the gripper or NULL. tick is stored in the
- * command.
+ * tick (NULL on the first); held is the payload in the gripper or NULL; grip_force_n is the
+ * closing force the caller wants, WFS_ARM_GRIP_FORCE_N or WFS_ARM_GRIP_FORCE_FRAGILE_N for a
+ * fragile object (the trajectory carries no force). The law clamps it into
+ * [0, WFS_ARM_GRIP_FORCE_N]. tick is stored in the command.
  *
- * If the state, the sample or the payload holds a NaN, an infinity or a negative mass, the
- * result is the HOLD command and the return value is 1 (else 0). The hold command repeats prev
- * unchanged apart from the tick, which the driver already accepted and which is therefore
- * finite and inside the limits, with no step to reject. With no prev (the first tick) it is
- * zero torque, or zero clamped into the joint range in position mode, with the gripper open.
- * Whatever the input, the command is finite. */
+ * Returns
+ *   0  a normal command in out.
+ *   1  HOLD. The state, the sample, the payload or the grip force holds a NaN, an infinity, or
+ *      the mass is negative (or a finite input overflowed to a NaN). out repeats prev unchanged
+ *      apart from the tick: the driver already accepted prev, so it is finite, inside the
+ *      limits and a zero step.
+ *   2  NO SAFE COMMAND. Same bad input, but there is no prev to repeat (the first tick, a
+ *      restart of wfs-ctrl, or a prev that is itself not finite or has no valid mode). Any
+ *      command built from nothing would be a lie: a zero pose drives the arm there, an open
+ *      gripper drops what it holds. out is all zero (header included) with mode
+ *      LAW_MODE_NONE, which wfs-armdrv refuses as ARMDRV_LIM_BAD_MSG on two counts. THE LOOP SENDS NOTHING THIS TICK
+ *      and raises a fault to wfs-safety, which owns the stop. A result of 2 is never stored as
+ *      the next prev.
+ * Whatever the input, out is finite. */
 int law_compute(const wfs_arm_state_t *s, const wfs_traj_sample_t *t, uint32_t mode,
                 uint32_t tick, const wfs_arm_cmd_t *prev, const law_payload_t *held,
-                wfs_arm_cmd_t *out);
+                double grip_force_n, wfs_arm_cmd_t *out);
 
 /* Sample k of a slot; past the end it holds the last sample. A slot with no samples, or with a
  * corrupt sample count, gives NULL. */
