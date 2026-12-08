@@ -76,4 +76,8 @@ static const double WFS_ARM_HAND_COM[3] = {
     -0.006791946951202286, 0.006791946476855067, 0.13812105263157895
 };
 
+/* Gravity, m/s^2, in the bench frame, as the model has it (opt.gravity). kin_compute_gravity
+ * reads it from here so no file types 9.81 again. */
+static const double WFS_ARM_GRAVITY[3] = {0.0, 0.0, -9.81};
+
 #endif /* WFS_ARM_MODEL_GEN_H */
