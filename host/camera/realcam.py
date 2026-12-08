@@ -30,6 +30,9 @@ import sources  # noqa: E402
 
 DEFAULT_CAL = HERE.parent.parent / "data" / "camera" / "desk_cal.json"
 CAL_VERSION = 1
+MAX_CAL_BYTES = 1 << 16       # a calibration file is a few hundred bytes
+MAX_IMAGE_SIDE = 8192         # a calibration for a bigger image is a typo or an attack
+FOCAL_RANGE = (1.0, 1e6)      # pixels; a real lens is hundreds to a few thousand
 MAX_CLIENTS = 4
 STALL_S = 5.0            # a client that takes no byte for this long is dropped
 RETRY_S = 2.0
@@ -61,9 +64,14 @@ class Cal:
 
 
 def load_cal(path):
-    """Read and check a calibration file; ValueError says what is wrong."""
+    """Read and check a calibration file; ValueError says what is wrong. Nothing in the file
+    can raise anything else: a number too big for a float (OverflowError) is a ValueError too."""
     try:
-        d = json.loads(Path(path).read_text())
+        with open(path, "rb") as fh:
+            raw = fh.read(MAX_CAL_BYTES + 1)
+        if len(raw) > MAX_CAL_BYTES:
+            raise ValueError(f"more than {MAX_CAL_BYTES} bytes")
+        d = json.loads(raw)
         if d["v"] != CAL_VERSION:
             raise ValueError(f"version {d['v']}, want {CAL_VERSION}")
         k, pose = d["K"], d["pose"]
@@ -72,15 +80,24 @@ def load_cal(path):
         q = tuple(float(x) for x in pose["q"])
         w, h = int(d["width"]), int(d["height"])
         z, rms = float(d["desk_z_m"]), float(d["rms_px"])
-    except (OSError, KeyError, TypeError, ValueError) as e:
+    except (OSError, KeyError, TypeError, ValueError, ArithmeticError, RecursionError) as e:
         raise ValueError(f"calibration {path}: {e}") from e
     if not all(math.isfinite(x) for x in (*intr, *p, *q, z, rms)):
         raise ValueError(f"calibration {path}: a value is not finite")
-    if len(p) != 3 or len(q) != 4 or intr[0] <= 0 or intr[1] <= 0:
-        raise ValueError(f"calibration {path}: bad shape or focal length")
-    if not (0 < w <= 65535 and 0 < h <= 65535):
-        raise ValueError(f"calibration {path}: bad image size")
-    n = math.sqrt(sum(x * x for x in q))
+    if len(p) != 3 or len(q) != 4:
+        raise ValueError(f"calibration {path}: bad pose shape")
+    if not (0 < w <= MAX_IMAGE_SIDE and 0 < h <= MAX_IMAGE_SIDE):
+        raise ValueError(f"calibration {path}: image size {w}x{h} is not in 1..{MAX_IMAGE_SIDE}")
+    fx, fy, cx, cy = intr
+    if not all(FOCAL_RANGE[0] <= f <= FOCAL_RANGE[1] for f in (fx, fy)):
+        raise ValueError(f"calibration {path}: focal length not in {FOCAL_RANGE[0]:g}.."
+                         f"{FOCAL_RANGE[1]:g} pixels")
+    if not (0 <= cx <= w - 1 and 0 <= cy <= h - 1):
+        raise ValueError(f"calibration {path}: the principal point is outside the image")
+    try:
+        n = math.sqrt(sum(x * x for x in q))
+    except OverflowError as e:
+        raise ValueError(f"calibration {path}: quaternion too large") from e
     if abs(n - 1.0) > 1e-3:
         raise ValueError(f"calibration {path}: quaternion norm {n:.4f}")
     return Cal(w, h, intr, (p, tuple(x / n for x in q)), z, rms)
@@ -204,7 +221,17 @@ class ClientHub:
 # ---- the capture loop ---------------------------------------------------------------------
 
 def run(hub, make_source, cal, stop, log=print):
-    """Pull frames from a fresh source until stop is set; reopen it after a failure."""
+    """Pull frames from a fresh source until stop is set; reopen it after a failure. Returns the
+    exit code: 0 after a stop, 2 if the calibration cannot be put on the wire (it is checked
+    before the first frame and again for every frame, so this never ends in a traceback)."""
+    def pack(seq, t_ns, size, jpeg):
+        return pack_jpeg_frame(seq, t_ns, *size, cal.intrinsics, cal.pose, jpeg)
+
+    try:
+        pack(0, 0, (cal.width, cal.height), b"")
+    except (struct.error, OverflowError) as e:
+        log(f"realcam: the calibration does not fit the frame header: {e}")
+        return 2
     seq = skipped = 0
     last_status = time.monotonic()
     while not stop.is_set():
@@ -225,8 +252,12 @@ def run(hub, make_source, cal, stop, log=print):
                     skipped += 1
                     continue
                 if hub.client_count():
-                    hub.broadcast(pack_jpeg_frame(seq, t_ns, *size, cal.intrinsics, cal.pose,
-                                                  jpeg))
+                    try:
+                        frame = pack(seq, t_ns, size, jpeg)
+                    except (struct.error, OverflowError) as e:
+                        log(f"realcam: the calibration does not fit the frame header: {e}")
+                        return 2
+                    hub.broadcast(frame)
                     seq += 1
                 if time.monotonic() - last_status > STATUS_S:
                     last_status = time.monotonic()
@@ -238,6 +269,7 @@ def run(hub, make_source, cal, stop, log=print):
             if src is not None:
                 src.close()
         stop.wait(RETRY_S)
+    return 0
 
 
 def main(argv=None):
@@ -266,14 +298,15 @@ def main(argv=None):
     print(f"realcam: serving {cal.width}x{cal.height} JPEG frames on 127.0.0.1:{hub.port}",
           flush=True)
     stop = threading.Event()
+    rc = 0
     try:
-        run(hub, lambda: sources.open_source(a), cal, stop, lambda m: print(m, flush=True))
+        rc = run(hub, lambda: sources.open_source(a), cal, stop, lambda m: print(m, flush=True))
     except KeyboardInterrupt:
         pass
     finally:
         stop.set()
         hub.close()
-    return 0
+    return rc
 
 
 if __name__ == "__main__":

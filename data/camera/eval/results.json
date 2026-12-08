@@ -1,0 +1,1776 @@
+{
+ "label": "measured on host against rendered frames",
+ "frames": [
+  {
+   "file": "frame_00_demo-top.jpg",
+   "n_truth": 15,
+   "n_ignored": 0,
+   "n_det": 16,
+   "tp": 11,
+   "matches": [
+    {
+     "name": "gear.2",
+     "class": "gear",
+     "label": "ball-bearing",
+     "label_ok": false,
+     "iou": 0.9234274336817131,
+     "centre_err_px": 1.083478195442801
+    },
+    {
+     "name": "solvent",
+     "class": "solvent",
+     "label": "oil-bottle",
+     "label_ok": false,
+     "iou": 0.923040014930945,
+     "centre_err_px": 0.9180005446621332
+    },
+    {
+     "name": "gear",
+     "class": "gear",
+     "label": "ball-bearing",
+     "label_ok": false,
+     "iou": 0.922816504124667,
+     "centre_err_px": 1.1077567422498753
+    },
+    {
+     "name": "motor",
+     "class": "motor",
+     "label": "motor",
+     "label_ok": true,
+     "iou": 0.9169013137287946,
+     "centre_err_px": 1.6020377648482684
+    },
+    {
+     "name": "gear.7",
+     "class": "gear",
+     "label": "ball-bearing",
+     "label_ok": false,
+     "iou": 0.9112783096937475,
+     "centre_err_px": 1.1765202930676677
+    },
+    {
+     "name": "bracket",
+     "class": "bracket",
+     "label": "bracket",
+     "label_ok": true,
+     "iou": 0.9003115384615397,
+     "centre_err_px": 0.4293308747341584
+    },
+    {
+     "name": "sensor-box",
+     "class": "sensor-box",
+     "label": "sensor-box",
+     "label_ok": true,
+     "iou": 0.8932159574468088,
+     "centre_err_px": 0.5685068161420826
+    },
+    {
+     "name": "gear.5",
+     "class": "gear",
+     "label": "ball-bearing",
+     "label_ok": false,
+     "iou": 0.8907525494030493,
+     "centre_err_px": 1.3711765021323992
+    },
+    {
+     "name": "oil-bottle",
+     "class": "oil-bottle",
+     "label": "solvent",
+     "label_ok": false,
+     "iou": 0.8803160000000005,
+     "centre_err_px": 0.9699999999999989
+    },
+    {
+     "name": "vial",
+     "class": "vial",
+     "label": "vial",
+     "label_ok": true,
+     "iou": 0.8500253196930954,
+     "centre_err_px": 0.6124132591640986
+    },
+    {
+     "name": "apple",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.7367845237924684,
+     "centre_err_px": 5.725788155354593
+    }
+   ],
+   "plane": [
+    {
+     "name": "apple",
+     "err_m": 0.05089679158940286,
+     "floor_m": 0.04412166105688926,
+     "det_m": 0.010938619162955951,
+     "rc": 0
+    }
+   ],
+   "plane_failures": 0,
+   "on_furniture": 5,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 4,
+   "group": "overhead",
+   "latency_s": 13.116
+  },
+  {
+   "file": "frame_01_demo-front.jpg",
+   "n_truth": 12,
+   "n_ignored": 3,
+   "n_det": 14,
+   "tp": 9,
+   "matches": [
+    {
+     "name": "oil-bottle",
+     "class": "oil-bottle",
+     "label": "solvent",
+     "label_ok": false,
+     "iou": 0.9228060265339627,
+     "centre_err_px": 1.2473371637211679
+    },
+    {
+     "name": "gear",
+     "class": "gear",
+     "label": "gear",
+     "label_ok": true,
+     "iou": 0.9201922640910541,
+     "centre_err_px": 1.118033988749915
+    },
+    {
+     "name": "gear.2",
+     "class": "gear",
+     "label": "gear",
+     "label_ok": true,
+     "iou": 0.9180250593712265,
+     "centre_err_px": 0.7621679604916838
+    },
+    {
+     "name": "sensor-box",
+     "class": "sensor-box",
+     "label": "sensor-box",
+     "label_ok": true,
+     "iou": 0.9118392764857881,
+     "centre_err_px": 0.7110028129339587
+    },
+    {
+     "name": "solvent",
+     "class": "solvent",
+     "label": "oil-bottle",
+     "label_ok": false,
+     "iou": 0.8644309269207008,
+     "centre_err_px": 2.517503723929692
+    },
+    {
+     "name": "bracket",
+     "class": "bracket",
+     "label": "bracket",
+     "label_ok": true,
+     "iou": 0.8560592320261441,
+     "centre_err_px": 0.3553167600887942
+    },
+    {
+     "name": "motor",
+     "class": "motor",
+     "label": "motor",
+     "label_ok": true,
+     "iou": 0.8094957908162842,
+     "centre_err_px": 5.305659713928149
+    },
+    {
+     "name": "vial",
+     "class": "vial",
+     "label": "vial",
+     "label_ok": true,
+     "iou": 0.7747337931034508,
+     "centre_err_px": 0.5059644256269479
+    },
+    {
+     "name": "apple",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.7127908524981917,
+     "centre_err_px": 4.392408223287075
+    }
+   ],
+   "plane": [
+    {
+     "name": "apple",
+     "err_m": 0.02611558212973528,
+     "floor_m": 0.018109482341924863,
+     "det_m": 0.010926069312894875,
+     "rc": 0
+    }
+   ],
+   "plane_failures": 0,
+   "on_furniture": 5,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 3,
+   "group": "oblique",
+   "latency_s": 12.015
+  },
+  {
+   "file": "frame_02_scene-03.jpg",
+   "n_truth": 8,
+   "n_ignored": 1,
+   "n_det": 12,
+   "tp": 7,
+   "matches": [
+    {
+     "name": "bracket",
+     "class": "bracket",
+     "label": "bracket",
+     "label_ok": true,
+     "iou": 0.9642947326779256,
+     "centre_err_px": 0.4917570538386089
+    },
+    {
+     "name": "sensor-box",
+     "class": "sensor-box",
+     "label": "sensor-box",
+     "label_ok": true,
+     "iou": 0.9567312564912681,
+     "centre_err_px": 0.2600480724789077
+    },
+    {
+     "name": "solvent.2",
+     "class": "solvent",
+     "label": "oil-bottle",
+     "label_ok": false,
+     "iou": 0.9464019034406806,
+     "centre_err_px": 0.6800735254367789
+    },
+    {
+     "name": "apple.2",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.9276997977755326,
+     "centre_err_px": 0.4011545836706779
+    },
+    {
+     "name": "solvent",
+     "class": "solvent",
+     "label": "oil-bottle",
+     "label_ok": false,
+     "iou": 0.9147651960784319,
+     "centre_err_px": 0.473339201841558
+    },
+    {
+     "name": "gear.2",
+     "class": "gear",
+     "label": "vial",
+     "label_ok": false,
+     "iou": 0.8601020226087143,
+     "centre_err_px": 1.7124908758880755
+    },
+    {
+     "name": "bracket.2",
+     "class": "bracket",
+     "label": "bracket",
+     "label_ok": true,
+     "iou": 0.841723165155324,
+     "centre_err_px": 2.8455315847834104
+    }
+   ],
+   "plane": [],
+   "plane_failures": 0,
+   "on_furniture": 5,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 1,
+   "group": "overhead",
+   "latency_s": 9.494
+  },
+  {
+   "file": "frame_03_scene-11.jpg",
+   "n_truth": 4,
+   "n_ignored": 0,
+   "n_det": 9,
+   "tp": 4,
+   "matches": [
+    {
+     "name": "sensor-box",
+     "class": "sensor-box",
+     "label": "sensor-box",
+     "label_ok": true,
+     "iou": 0.9482070216049379,
+     "centre_err_px": 0.040311288741470185
+    },
+    {
+     "name": "sensor-box.2",
+     "class": "sensor-box",
+     "label": "sensor-box",
+     "label_ok": true,
+     "iou": 0.9361424079065589,
+     "centre_err_px": 0.8942175350551037
+    },
+    {
+     "name": "gear",
+     "class": "gear",
+     "label": "ball-bearing",
+     "label_ok": false,
+     "iou": 0.8530380572389298,
+     "centre_err_px": 2.012473602311312
+    },
+    {
+     "name": "vial",
+     "class": "vial",
+     "label": "vial",
+     "label_ok": true,
+     "iou": 0.8183571428571437,
+     "centre_err_px": 0.20223748416156984
+    }
+   ],
+   "plane": [],
+   "plane_failures": 0,
+   "on_furniture": 5,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "overhead",
+   "latency_s": 7.453
+  },
+  {
+   "file": "frame_04_scene-19.jpg",
+   "n_truth": 5,
+   "n_ignored": 3,
+   "n_det": 10,
+   "tp": 5,
+   "matches": [
+    {
+     "name": "bracket",
+     "class": "bracket",
+     "label": "bracket",
+     "label_ok": true,
+     "iou": 0.9288560021744319,
+     "centre_err_px": 0.9541095324961258
+    },
+    {
+     "name": "vial",
+     "class": "vial",
+     "label": "vial",
+     "label_ok": true,
+     "iou": 0.9272418209876556,
+     "centre_err_px": 0.38993589216687086
+    },
+    {
+     "name": "vial.2",
+     "class": "vial",
+     "label": "vial",
+     "label_ok": true,
+     "iou": 0.9053179597701163,
+     "centre_err_px": 0.16324827717315676
+    },
+    {
+     "name": "vial.3",
+     "class": "vial",
+     "label": "vial",
+     "label_ok": true,
+     "iou": 0.8624541666666671,
+     "centre_err_px": 1.3365346983898319
+    },
+    {
+     "name": "vial.4",
+     "class": "vial",
+     "label": "vial",
+     "label_ok": true,
+     "iou": 0.8122564762836696,
+     "centre_err_px": 1.1893800906354433
+    }
+   ],
+   "plane": [],
+   "plane_failures": 0,
+   "on_furniture": 5,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "overhead",
+   "latency_s": 6.7
+  },
+  {
+   "file": "frame_05_scene-27.jpg",
+   "n_truth": 7,
+   "n_ignored": 1,
+   "n_det": 12,
+   "tp": 7,
+   "matches": [
+    {
+     "name": "solvent",
+     "class": "solvent",
+     "label": "solvent",
+     "label_ok": true,
+     "iou": 0.9546575133485882,
+     "centre_err_px": 0.28460498941513795
+    },
+    {
+     "name": "oil-bottle",
+     "class": "oil-bottle",
+     "label": "oil-bottle",
+     "label_ok": true,
+     "iou": 0.9357415455485416,
+     "centre_err_px": 0.9081987667906448
+    },
+    {
+     "name": "bracket.3",
+     "class": "bracket",
+     "label": "bracket",
+     "label_ok": true,
+     "iou": 0.9313800424532012,
+     "centre_err_px": 0.7749999999999773
+    },
+    {
+     "name": "bracket",
+     "class": "bracket",
+     "label": "bracket",
+     "label_ok": true,
+     "iou": 0.9250708992253736,
+     "centre_err_px": 0.6400781202321966
+    },
+    {
+     "name": "motor",
+     "class": "motor",
+     "label": "motor",
+     "label_ok": true,
+     "iou": 0.8657949029420728,
+     "centre_err_px": 4.709885879721507
+    },
+    {
+     "name": "ball-bearing",
+     "class": "ball-bearing",
+     "label": "ball-bearing",
+     "label_ok": true,
+     "iou": 0.8525365789473686,
+     "centre_err_px": 0.32962099447697063
+    },
+    {
+     "name": "vial",
+     "class": "vial",
+     "label": "vial",
+     "label_ok": true,
+     "iou": 0.8515656470588245,
+     "centre_err_px": 0.6150000000000091
+    }
+   ],
+   "plane": [],
+   "plane_failures": 0,
+   "on_furniture": 5,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "overhead",
+   "latency_s": 8.214
+  },
+  {
+   "file": "frame_06_scene-36.jpg",
+   "n_truth": 4,
+   "n_ignored": 1,
+   "n_det": 9,
+   "tp": 4,
+   "matches": [
+    {
+     "name": "motor.2",
+     "class": "motor",
+     "label": "motor",
+     "label_ok": true,
+     "iou": 0.9651029347826086,
+     "centre_err_px": 0.49145193050797464
+    },
+    {
+     "name": "motor",
+     "class": "motor",
+     "label": "motor",
+     "label_ok": true,
+     "iou": 0.9523975480769229,
+     "centre_err_px": 0.25124689052802285
+    },
+    {
+     "name": "oil-bottle",
+     "class": "oil-bottle",
+     "label": "vial",
+     "label_ok": false,
+     "iou": 0.9429670495442111,
+     "centre_err_px": 1.0502023614522873
+    },
+    {
+     "name": "solvent",
+     "class": "solvent",
+     "label": "oil-bottle",
+     "label_ok": false,
+     "iou": 0.9200909090909096,
+     "centre_err_px": 0.05830951894844871
+    }
+   ],
+   "plane": [],
+   "plane_failures": 0,
+   "on_furniture": 5,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "overhead",
+   "latency_s": 7.976
+  },
+  {
+   "file": "frame_07_scene-44.jpg",
+   "n_truth": 4,
+   "n_ignored": 0,
+   "n_det": 9,
+   "tp": 4,
+   "matches": [
+    {
+     "name": "apple.2",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.9589361616161617,
+     "centre_err_px": 0.08200609733428875
+    },
+    {
+     "name": "apple.3",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.9234622222222215,
+     "centre_err_px": 0.3407711842277613
+    },
+    {
+     "name": "apple",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.8995636363636362,
+     "centre_err_px": 0.39284220750829224
+    },
+    {
+     "name": "gear",
+     "class": "gear",
+     "label": "ball-bearing",
+     "label_ok": false,
+     "iou": 0.8820386100386116,
+     "centre_err_px": 0.9287222405003557
+    }
+   ],
+   "plane": [],
+   "plane_failures": 0,
+   "on_furniture": 5,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "overhead",
+   "latency_s": 7.187
+  },
+  {
+   "file": "frame_08_desk-00.jpg",
+   "n_truth": 4,
+   "n_ignored": 0,
+   "n_det": 4,
+   "tp": 4,
+   "matches": [
+    {
+     "name": "sensor-box",
+     "class": "sensor-box",
+     "label": "sensor-box",
+     "label_ok": true,
+     "iou": 0.9469730982637974,
+     "centre_err_px": 0.7752418977325513
+    },
+    {
+     "name": "sensor-box.2",
+     "class": "sensor-box",
+     "label": "sensor-box",
+     "label_ok": true,
+     "iou": 0.9391332915360497,
+     "centre_err_px": 0.08544003745321403
+    },
+    {
+     "name": "gear",
+     "class": "gear",
+     "label": "ball-bearing",
+     "label_ok": false,
+     "iou": 0.9222010256410266,
+     "centre_err_px": 0.6300991985394025
+    },
+    {
+     "name": "gear.2",
+     "class": "gear",
+     "label": "ball-bearing",
+     "label_ok": false,
+     "iou": 0.9213713792431929,
+     "centre_err_px": 0.7530770212933054
+    }
+   ],
+   "plane": [
+    {
+     "name": "sensor-box",
+     "err_m": 0.04128155090235003,
+     "floor_m": 0.041774038275846914,
+     "det_m": 0.0005020950330610099,
+     "rc": 0
+    },
+    {
+     "name": "sensor-box.2",
+     "err_m": 0.045307562998503914,
+     "floor_m": 0.043026564378129406,
+     "det_m": 0.0023040746404187963,
+     "rc": 0
+    },
+    {
+     "name": "gear",
+     "err_m": 0.03186366054109197,
+     "floor_m": 0.03015883439370731,
+     "det_m": 0.001705507238178285,
+     "rc": 0
+    },
+    {
+     "name": "gear.2",
+     "err_m": 0.03128809145460272,
+     "floor_m": 0.030295232468908747,
+     "det_m": 0.00122846427644416,
+     "rc": 0
+    }
+   ],
+   "plane_failures": 0,
+   "on_furniture": 0,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "desk",
+   "latency_s": 5.817
+  },
+  {
+   "file": "frame_09_desk-01.jpg",
+   "n_truth": 6,
+   "n_ignored": 0,
+   "n_det": 6,
+   "tp": 6,
+   "matches": [
+    {
+     "name": "motor.2",
+     "class": "motor",
+     "label": "motor",
+     "label_ok": true,
+     "iou": 0.9834199831687577,
+     "centre_err_px": 0.3170567772497496
+    },
+    {
+     "name": "apple",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.9552013318534958,
+     "centre_err_px": 0.5426094359665905
+    },
+    {
+     "name": "motor",
+     "class": "motor",
+     "label": "motor",
+     "label_ok": true,
+     "iou": 0.9437266830466824,
+     "centre_err_px": 0.6879680225127116
+    },
+    {
+     "name": "apple.2",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.9356121311475415,
+     "centre_err_px": 0.5458937625582652
+    },
+    {
+     "name": "vial",
+     "class": "vial",
+     "label": "vial",
+     "label_ok": true,
+     "iou": 0.8986732954545454,
+     "centre_err_px": 0.4936851223198933
+    },
+    {
+     "name": "ball-bearing",
+     "class": "ball-bearing",
+     "label": "ball-bearing",
+     "label_ok": true,
+     "iou": 0.8332291666666685,
+     "centre_err_px": 0.5428858075138908
+    }
+   ],
+   "plane": [
+    {
+     "name": "motor.2",
+     "err_m": 0.0646395465696701,
+     "floor_m": 0.06468302531354575,
+     "det_m": 0.0002820831418527245,
+     "rc": 0
+    },
+    {
+     "name": "apple",
+     "err_m": 0.015601689475693997,
+     "floor_m": 0.014277170719886148,
+     "det_m": 0.00134101546885232,
+     "rc": 0
+    },
+    {
+     "name": "motor",
+     "err_m": 0.0509652203976299,
+     "floor_m": 0.050068078800318744,
+     "det_m": 0.001027318144711059,
+     "rc": 0
+    },
+    {
+     "name": "apple.2",
+     "err_m": 0.01768169714643668,
+     "floor_m": 0.016888753317455443,
+     "det_m": 0.0008053368863697431,
+     "rc": 0
+    },
+    {
+     "name": "vial",
+     "err_m": 0.015463436133939912,
+     "floor_m": 0.013054130712422568,
+     "det_m": 0.002817311768154708,
+     "rc": 0
+    },
+    {
+     "name": "ball-bearing",
+     "err_m": 0.008263868454040703,
+     "floor_m": 0.005963033539646639,
+     "det_m": 0.002414730855237267,
+     "rc": 0
+    }
+   ],
+   "plane_failures": 0,
+   "on_furniture": 0,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "desk",
+   "latency_s": 5.529
+  },
+  {
+   "file": "frame_10_desk-02.jpg",
+   "n_truth": 3,
+   "n_ignored": 0,
+   "n_det": 3,
+   "tp": 3,
+   "matches": [
+    {
+     "name": "apple",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.9455325602140952,
+     "centre_err_px": 0.45002777692048046
+    },
+    {
+     "name": "bracket",
+     "class": "bracket",
+     "label": "bracket",
+     "label_ok": true,
+     "iou": 0.9441350232118132,
+     "centre_err_px": 0.9158738996171812
+    },
+    {
+     "name": "vial",
+     "class": "vial",
+     "label": "vial",
+     "label_ok": true,
+     "iou": 0.9199371301775144,
+     "centre_err_px": 0.7092601779318909
+    }
+   ],
+   "plane": [
+    {
+     "name": "apple",
+     "err_m": 0.016615935217805262,
+     "floor_m": 0.016196885622262652,
+     "det_m": 0.00045422643115920747,
+     "rc": 0
+    },
+    {
+     "name": "bracket",
+     "err_m": 0.035186403159761605,
+     "floor_m": 0.03542349356022621,
+     "det_m": 0.00023844686097215358,
+     "rc": 0
+    },
+    {
+     "name": "vial",
+     "err_m": 0.014018456239213143,
+     "floor_m": 0.013713622369459305,
+     "det_m": 0.0007355236824617162,
+     "rc": 0
+    }
+   ],
+   "plane_failures": 0,
+   "on_furniture": 0,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "desk",
+   "latency_s": 5.796
+  },
+  {
+   "file": "frame_11_desk-03.jpg",
+   "n_truth": 5,
+   "n_ignored": 0,
+   "n_det": 5,
+   "tp": 5,
+   "matches": [
+    {
+     "name": "sensor-box",
+     "class": "sensor-box",
+     "label": "sensor-box",
+     "label_ok": true,
+     "iou": 0.9874986252563164,
+     "centre_err_px": 0.15811388300842796
+    },
+    {
+     "name": "bracket.2",
+     "class": "bracket",
+     "label": "bracket",
+     "label_ok": true,
+     "iou": 0.9732299019607846,
+     "centre_err_px": 0.17464249196572396
+    },
+    {
+     "name": "solvent",
+     "class": "solvent",
+     "label": "solvent",
+     "label_ok": true,
+     "iou": 0.9693054009087758,
+     "centre_err_px": 0.19646882704387122
+    },
+    {
+     "name": "bracket",
+     "class": "bracket",
+     "label": "bracket",
+     "label_ok": true,
+     "iou": 0.8965711325210949,
+     "centre_err_px": 1.1260550608207405
+    },
+    {
+     "name": "vial",
+     "class": "vial",
+     "label": "vial",
+     "label_ok": true,
+     "iou": 0.8597286956521738,
+     "centre_err_px": 0.5234500931320782
+    }
+   ],
+   "plane": [
+    {
+     "name": "sensor-box",
+     "err_m": 0.035049392975257325,
+     "floor_m": 0.035299570581086154,
+     "det_m": 0.0003322940402458472,
+     "rc": 0
+    },
+    {
+     "name": "bracket.2",
+     "err_m": 0.021687668584272034,
+     "floor_m": 0.020803578493353687,
+     "det_m": 0.0010047244778229622,
+     "rc": 0
+    },
+    {
+     "name": "solvent",
+     "err_m": 0.035108745038409425,
+     "floor_m": 0.035595364595320256,
+     "det_m": 0.0005389877957365999,
+     "rc": 0
+    },
+    {
+     "name": "bracket",
+     "err_m": 0.03433771419907735,
+     "floor_m": 0.0329864503128616,
+     "det_m": 0.0014288231978379366,
+     "rc": 0
+    },
+    {
+     "name": "vial",
+     "err_m": 0.013579076038148334,
+     "floor_m": 0.01262765285848301,
+     "det_m": 0.0012995432425423567,
+     "rc": 0
+    }
+   ],
+   "plane_failures": 0,
+   "on_furniture": 0,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "desk",
+   "latency_s": 6.587
+  },
+  {
+   "file": "frame_12_desk-04.jpg",
+   "n_truth": 3,
+   "n_ignored": 0,
+   "n_det": 3,
+   "tp": 3,
+   "matches": [
+    {
+     "name": "gear.2",
+     "class": "gear",
+     "label": "ball-bearing",
+     "label_ok": false,
+     "iou": 0.9580533790737561,
+     "centre_err_px": 0.092195444572956
+    },
+    {
+     "name": "solvent",
+     "class": "solvent",
+     "label": "oil-bottle",
+     "label_ok": false,
+     "iou": 0.9551385676607829,
+     "centre_err_px": 0.5316013544000654
+    },
+    {
+     "name": "gear",
+     "class": "gear",
+     "label": "ball-bearing",
+     "label_ok": false,
+     "iou": 0.9417737456737793,
+     "centre_err_px": 0.31064449134018246
+    }
+   ],
+   "plane": [
+    {
+     "name": "gear.2",
+     "err_m": 0.030498489104523237,
+     "floor_m": 0.030097120453637983,
+     "det_m": 0.00040137477707475293,
+     "rc": 0
+    },
+    {
+     "name": "solvent",
+     "err_m": 0.035620385285664344,
+     "floor_m": 0.03529516982244208,
+     "det_m": 0.00044081578434637973,
+     "rc": 0
+    },
+    {
+     "name": "gear",
+     "err_m": 0.030155173481222253,
+     "floor_m": 0.030223752966473786,
+     "det_m": 7.614487183052056e-05,
+     "rc": 0
+    }
+   ],
+   "plane_failures": 0,
+   "on_furniture": 0,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "desk",
+   "latency_s": 6.206
+  },
+  {
+   "file": "frame_13_desk-05.jpg",
+   "n_truth": 5,
+   "n_ignored": 0,
+   "n_det": 5,
+   "tp": 5,
+   "matches": [
+    {
+     "name": "apple",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.9605038015920732,
+     "centre_err_px": 0.7218379319487082
+    },
+    {
+     "name": "oil-bottle",
+     "class": "oil-bottle",
+     "label": "vial",
+     "label_ok": false,
+     "iou": 0.9579739527389903,
+     "centre_err_px": 0.6318623267769696
+    },
+    {
+     "name": "oil-bottle.2",
+     "class": "oil-bottle",
+     "label": "vial",
+     "label_ok": false,
+     "iou": 0.9540243650123369,
+     "centre_err_px": 0.364005494464054
+    },
+    {
+     "name": "apple.2",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.9354313559322041,
+     "centre_err_px": 0.35046397817753394
+    },
+    {
+     "name": "ball-bearing",
+     "class": "ball-bearing",
+     "label": "ball-bearing",
+     "label_ok": true,
+     "iou": 0.8623638095238104,
+     "centre_err_px": 0.6548473104472357
+    }
+   ],
+   "plane": [
+    {
+     "name": "apple",
+     "err_m": 0.01649325189306713,
+     "floor_m": 0.017130909587888297,
+     "det_m": 0.0006377217265850113,
+     "rc": 0
+    },
+    {
+     "name": "oil-bottle",
+     "err_m": 0.030088779656767716,
+     "floor_m": 0.030083881847333644,
+     "det_m": 0.00017147614090735075,
+     "rc": 0
+    },
+    {
+     "name": "oil-bottle.2",
+     "err_m": 0.03134245540858332,
+     "floor_m": 0.0303162975706311,
+     "det_m": 0.001031268757555843,
+     "rc": 0
+    },
+    {
+     "name": "apple.2",
+     "err_m": 0.01794845129789962,
+     "floor_m": 0.016463698607213577,
+     "det_m": 0.0015344044430227039,
+     "rc": 0
+    },
+    {
+     "name": "ball-bearing",
+     "err_m": 0.008440429159764099,
+     "floor_m": 0.008061415343676928,
+     "det_m": 0.0005694430332809539,
+     "rc": 0
+    }
+   ],
+   "plane_failures": 0,
+   "on_furniture": 0,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "desk",
+   "latency_s": 3.907
+  },
+  {
+   "file": "frame_14_desk-06.jpg",
+   "n_truth": 3,
+   "n_ignored": 0,
+   "n_det": 3,
+   "tp": 3,
+   "matches": [
+    {
+     "name": "sensor-box",
+     "class": "sensor-box",
+     "label": "sensor-box",
+     "label_ok": true,
+     "iou": 0.938152835820895,
+     "centre_err_px": 0.07433034373657846
+    },
+    {
+     "name": "gear.2",
+     "class": "gear",
+     "label": "ball-bearing",
+     "label_ok": false,
+     "iou": 0.9253552492046654,
+     "centre_err_px": 0.4151204644437766
+    },
+    {
+     "name": "gear",
+     "class": "gear",
+     "label": "ball-bearing",
+     "label_ok": false,
+     "iou": 0.9159754703832748,
+     "centre_err_px": 0.15811388300840098
+    }
+   ],
+   "plane": [
+    {
+     "name": "sensor-box",
+     "err_m": 0.028661216225046703,
+     "floor_m": 0.028194885869516812,
+     "det_m": 0.0004695128657764085,
+     "rc": 0
+    },
+    {
+     "name": "gear.2",
+     "err_m": 0.03170627242395743,
+     "floor_m": 0.03012661141828816,
+     "det_m": 0.0016975491500498179,
+     "rc": 0
+    },
+    {
+     "name": "gear",
+     "err_m": 0.0315735792094261,
+     "floor_m": 0.03009021296943596,
+     "det_m": 0.0014836114772517769,
+     "rc": 0
+    }
+   ],
+   "plane_failures": 0,
+   "on_furniture": 0,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "desk",
+   "latency_s": 5.646
+  },
+  {
+   "file": "frame_15_desk-07.jpg",
+   "n_truth": 6,
+   "n_ignored": 0,
+   "n_det": 6,
+   "tp": 6,
+   "matches": [
+    {
+     "name": "motor",
+     "class": "motor",
+     "label": "motor",
+     "label_ok": true,
+     "iou": 0.9565733547351523,
+     "centre_err_px": 0.5045047076093618
+    },
+    {
+     "name": "apple",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.9535257440476189,
+     "centre_err_px": 0.2298368986911758
+    },
+    {
+     "name": "apple.2",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.9426030412164864,
+     "centre_err_px": 0.2975315109362461
+    },
+    {
+     "name": "bracket",
+     "class": "bracket",
+     "label": "bracket",
+     "label_ok": true,
+     "iou": 0.921836554145587,
+     "centre_err_px": 1.9788127753782014
+    },
+    {
+     "name": "ball-bearing",
+     "class": "ball-bearing",
+     "label": "ball-bearing",
+     "label_ok": true,
+     "iou": 0.8721484224965688,
+     "centre_err_px": 0.22940139493913336
+    },
+    {
+     "name": "ball-bearing.2",
+     "class": "ball-bearing",
+     "label": "ball-bearing",
+     "label_ok": true,
+     "iou": 0.8655968379446646,
+     "centre_err_px": 0.42755116652865166
+    }
+   ],
+   "plane": [
+    {
+     "name": "motor",
+     "err_m": 0.06332050314085824,
+     "floor_m": 0.06212503366867144,
+     "det_m": 0.0012975211212622481,
+     "rc": 0
+    },
+    {
+     "name": "apple",
+     "err_m": 0.01909596450145999,
+     "floor_m": 0.018114681031938362,
+     "det_m": 0.0010180115076072341,
+     "rc": 0
+    },
+    {
+     "name": "apple.2",
+     "err_m": 0.01523830189891642,
+     "floor_m": 0.0131208136567294,
+     "det_m": 0.0021254500631446888,
+     "rc": 0
+    },
+    {
+     "name": "bracket",
+     "err_m": 0.03447369013071431,
+     "floor_m": 0.03473425598087073,
+     "det_m": 0.0005771250804401702,
+     "rc": 0
+    },
+    {
+     "name": "ball-bearing",
+     "err_m": 0.009442745289610546,
+     "floor_m": 0.007459224889358896,
+     "det_m": 0.0019971136371278765,
+     "rc": 0
+    },
+    {
+     "name": "ball-bearing.2",
+     "err_m": 0.0066874937064077215,
+     "floor_m": 0.006113356842132073,
+     "det_m": 0.0007276370310629911,
+     "rc": 0
+    }
+   ],
+   "plane_failures": 0,
+   "on_furniture": 0,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "desk",
+   "latency_s": 5.038
+  },
+  {
+   "file": "frame_16_desk-08.jpg",
+   "n_truth": 5,
+   "n_ignored": 0,
+   "n_det": 5,
+   "tp": 5,
+   "matches": [
+    {
+     "name": "apple",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.9657610526315789,
+     "centre_err_px": 0.25465663156490725
+    },
+    {
+     "name": "motor",
+     "class": "motor",
+     "label": "motor",
+     "label_ok": true,
+     "iou": 0.9630838131313131,
+     "centre_err_px": 0.24520399670479454
+    },
+    {
+     "name": "sensor-box",
+     "class": "sensor-box",
+     "label": "bracket",
+     "label_ok": false,
+     "iou": 0.9567264817150066,
+     "centre_err_px": 0.27901612856608776
+    },
+    {
+     "name": "gear",
+     "class": "gear",
+     "label": "gear",
+     "label_ok": true,
+     "iou": 0.9308354585685426,
+     "centre_err_px": 0.8076663915255785
+    },
+    {
+     "name": "solvent",
+     "class": "solvent",
+     "label": "oil-bottle",
+     "label_ok": false,
+     "iou": 0.9290121904761907,
+     "centre_err_px": 0.24515301344263649
+    }
+   ],
+   "plane": [
+    {
+     "name": "apple",
+     "err_m": 0.016887119197774268,
+     "floor_m": 0.015746640699123998,
+     "det_m": 0.0011728025809706,
+     "rc": 0
+    },
+    {
+     "name": "motor",
+     "err_m": 0.06633896593965324,
+     "floor_m": 0.06405059859225513,
+     "det_m": 0.002360891955652371,
+     "rc": 0
+    },
+    {
+     "name": "sensor-box",
+     "err_m": 0.037297006444842844,
+     "floor_m": 0.03548630670070963,
+     "det_m": 0.0018152286936269973,
+     "rc": 0
+    },
+    {
+     "name": "gear",
+     "err_m": 0.029332922700537858,
+     "floor_m": 0.030110284958891984,
+     "det_m": 0.0008286296263768339,
+     "rc": 0
+    },
+    {
+     "name": "solvent",
+     "err_m": 0.03680152693884895,
+     "floor_m": 0.0352275389110339,
+     "det_m": 0.0015773634840520034,
+     "rc": 0
+    }
+   ],
+   "plane_failures": 0,
+   "on_furniture": 0,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "desk",
+   "latency_s": 9.291
+  },
+  {
+   "file": "frame_17_desk-09.jpg",
+   "n_truth": 4,
+   "n_ignored": 0,
+   "n_det": 4,
+   "tp": 4,
+   "matches": [
+    {
+     "name": "bracket",
+     "class": "bracket",
+     "label": "bracket",
+     "label_ok": true,
+     "iou": 0.9720608241231294,
+     "centre_err_px": 0.4812743500333131
+    },
+    {
+     "name": "apple",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.9309877118644065,
+     "centre_err_px": 0.7234984450570738
+    },
+    {
+     "name": "ball-bearing",
+     "class": "ball-bearing",
+     "label": "ball-bearing",
+     "label_ok": true,
+     "iou": 0.896609565217393,
+     "centre_err_px": 0.49381170500507493
+    },
+    {
+     "name": "sensor-box",
+     "class": "sensor-box",
+     "label": "sensor-box",
+     "label_ok": true,
+     "iou": 0.8483128897089562,
+     "centre_err_px": 3.5477915665946544
+    }
+   ],
+   "plane": [
+    {
+     "name": "bracket",
+     "err_m": 0.03696166759390671,
+     "floor_m": 0.03678805586247593,
+     "det_m": 0.0006243027215225501,
+     "rc": 0
+    },
+    {
+     "name": "apple",
+     "err_m": 0.017211657110326233,
+     "floor_m": 0.01650020516381955,
+     "det_m": 0.0007306380383342104,
+     "rc": 0
+    },
+    {
+     "name": "ball-bearing",
+     "err_m": 0.007930027522546883,
+     "floor_m": 0.006691553934892663,
+     "det_m": 0.0012410136022422767,
+     "rc": 0
+    },
+    {
+     "name": "sensor-box",
+     "err_m": 0.02712340919584957,
+     "floor_m": 0.04068936464080898,
+     "det_m": 0.013594800733501413,
+     "rc": 0
+    }
+   ],
+   "plane_failures": 0,
+   "on_furniture": 0,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "desk",
+   "latency_s": 3.864
+  },
+  {
+   "file": "frame_18_desk-10.jpg",
+   "n_truth": 3,
+   "n_ignored": 0,
+   "n_det": 3,
+   "tp": 3,
+   "matches": [
+    {
+     "name": "bracket",
+     "class": "bracket",
+     "label": "bracket",
+     "label_ok": true,
+     "iou": 0.9688962848297213,
+     "centre_err_px": 0.4366062299143408
+    },
+    {
+     "name": "motor",
+     "class": "motor",
+     "label": "sensor-box",
+     "label_ok": false,
+     "iou": 0.9492883759733035,
+     "centre_err_px": 0.7215434844830824
+    },
+    {
+     "name": "ball-bearing",
+     "class": "ball-bearing",
+     "label": "ball-bearing",
+     "label_ok": true,
+     "iou": 0.844778690476191,
+     "centre_err_px": 0.6017059082309187
+    }
+   ],
+   "plane": [
+    {
+     "name": "bracket",
+     "err_m": 0.03505673583738021,
+     "floor_m": 0.03484215113339019,
+     "det_m": 0.0005164129383936441,
+     "rc": 0
+    },
+    {
+     "name": "motor",
+     "err_m": 0.051707117130253354,
+     "floor_m": 0.0501623952144522,
+     "det_m": 0.0017940111554011272,
+     "rc": 0
+    },
+    {
+     "name": "ball-bearing",
+     "err_m": 0.009044127051220761,
+     "floor_m": 0.00796049029970485,
+     "det_m": 0.0010846222817771148,
+     "rc": 0
+    }
+   ],
+   "plane_failures": 0,
+   "on_furniture": 0,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "desk",
+   "latency_s": 5.031
+  },
+  {
+   "file": "frame_19_desk-11.jpg",
+   "n_truth": 3,
+   "n_ignored": 0,
+   "n_det": 3,
+   "tp": 3,
+   "matches": [
+    {
+     "name": "motor.2",
+     "class": "motor",
+     "label": "motor",
+     "label_ok": true,
+     "iou": 0.9636097826086959,
+     "centre_err_px": 0.19006577808746777
+    },
+    {
+     "name": "motor",
+     "class": "motor",
+     "label": "motor",
+     "label_ok": true,
+     "iou": 0.9622012411347516,
+     "centre_err_px": 0.5423329235810816
+    },
+    {
+     "name": "apple",
+     "class": "apple",
+     "label": "apple",
+     "label_ok": true,
+     "iou": 0.9131060654308231,
+     "centre_err_px": 1.5680003188774987
+    }
+   ],
+   "plane": [
+    {
+     "name": "motor.2",
+     "err_m": 0.06506247038824596,
+     "floor_m": 0.06388866042128023,
+     "det_m": 0.0012056669862500304,
+     "rc": 0
+    },
+    {
+     "name": "motor",
+     "err_m": 0.04825167185085791,
+     "floor_m": 0.04743587719372423,
+     "det_m": 0.000878526665404793,
+     "rc": 0
+    },
+    {
+     "name": "apple",
+     "err_m": 0.011045715734050847,
+     "floor_m": 0.01515491830830452,
+     "det_m": 0.004709264248323947,
+     "rc": 0
+    }
+   ],
+   "plane_failures": 0,
+   "on_furniture": 0,
+   "on_ignored": 0,
+   "fp": 0,
+   "fn": 0,
+   "group": "desk",
+   "latency_s": 7.125
+  }
+ ],
+ "unanswered": [],
+ "all": {
+  "frames": 20,
+  "truth_objects": 109,
+  "ignored_objects": 9,
+  "detections": 141,
+  "tp": 101,
+  "fp": 0,
+  "fn": 8,
+  "dets_on_furniture": 40,
+  "dets_on_ignored": 0,
+  "recall": 0.926605504587156,
+  "precision": 1.0,
+  "label_accuracy": 0.7326732673267327,
+  "labels_unknown": 0,
+  "matched": 101,
+  "mean_iou": 0.9127912751366124,
+  "centre_error_px": {
+   "n": 101,
+   "mean": 0.8626141192466925,
+   "median": 0.5428858075138908,
+   "p90": 1.6020377648482684,
+   "max": 5.725788155354593
+  },
+  "plane_error_mm": {
+   "n": 52,
+   "mean": 29.649834840292833,
+   "median": 30.326831292872747,
+   "p90": 50.9652203976299,
+   "max": 66.33896593965325
+  },
+  "plane_floor_mm": {
+   "n": 52,
+   "mean": 28.9144805437085,
+   "median": 30.118448188590072,
+   "p90": 50.068078800318744,
+   "max": 64.68302531354576
+  },
+  "plane_detector_mm": {
+   "n": 52,
+   "mean": 1.7829914007320444,
+   "median": 1.0579455196664789,
+   "p90": 2.4147308552372673,
+   "max": 13.594800733501414
+  },
+  "plane_objects": 52,
+  "plane_failures": 0,
+  "latency_s": {
+   "n": 20,
+   "median": 6.643259749995195,
+   "max": 13.115724700008286
+  }
+ },
+ "by_group": {
+  "overhead": {
+   "frames": 7,
+   "truth_objects": 47,
+   "ignored_objects": 6,
+   "detections": 77,
+   "tp": 42,
+   "fp": 0,
+   "fn": 5,
+   "dets_on_furniture": 35,
+   "dets_on_ignored": 0,
+   "recall": 0.8936170212765957,
+   "precision": 1.0,
+   "label_accuracy": 0.6904761904761905,
+   "labels_unknown": 0,
+   "matched": 42,
+   "mean_iou": 0.9027086856174779,
+   "centre_error_px": {
+    "n": 42,
+    "mean": 0.9873760387740679,
+    "median": 0.6600758228344877,
+    "p90": 1.7124908758880755,
+    "max": 5.725788155354593
+   },
+   "plane_error_mm": {
+    "n": 1,
+    "mean": 50.89679158940286,
+    "median": 50.89679158940286,
+    "p90": 50.89679158940286,
+    "max": 50.89679158940286
+   },
+   "plane_floor_mm": {
+    "n": 1,
+    "mean": 44.12166105688926,
+    "median": 44.12166105688926,
+    "p90": 44.12166105688926,
+    "max": 44.12166105688926
+   },
+   "plane_detector_mm": {
+    "n": 1,
+    "mean": 10.93861916295595,
+    "median": 10.93861916295595,
+    "p90": 10.93861916295595,
+    "max": 10.93861916295595
+   },
+   "plane_objects": 1,
+   "plane_failures": 0,
+   "latency_s": {
+    "n": 7,
+    "median": 7.976109000010183,
+    "max": 13.115724700008286
+   }
+  },
+  "oblique": {
+   "frames": 1,
+   "truth_objects": 12,
+   "ignored_objects": 3,
+   "detections": 14,
+   "tp": 9,
+   "fp": 0,
+   "fn": 3,
+   "dets_on_furniture": 5,
+   "dets_on_ignored": 0,
+   "recall": 0.75,
+   "precision": 1.0,
+   "label_accuracy": 0.7777777777777778,
+   "labels_unknown": 0,
+   "matched": 9,
+   "mean_iou": 0.8544859135385336,
+   "centre_error_px": {
+    "n": 9,
+    "mean": 1.8794883080841538,
+    "median": 1.118033988749915,
+    "p90": 5.305659713928149,
+    "max": 5.305659713928149
+   },
+   "plane_error_mm": {
+    "n": 1,
+    "mean": 26.11558212973528,
+    "median": 26.11558212973528,
+    "p90": 26.11558212973528,
+    "max": 26.11558212973528
+   },
+   "plane_floor_mm": {
+    "n": 1,
+    "mean": 18.109482341924863,
+    "median": 18.109482341924863,
+    "p90": 18.109482341924863,
+    "max": 18.109482341924863
+   },
+   "plane_detector_mm": {
+    "n": 1,
+    "mean": 10.926069312894874,
+    "median": 10.926069312894874,
+    "p90": 10.926069312894874,
+    "max": 10.926069312894874
+   },
+   "plane_objects": 1,
+   "plane_failures": 0,
+   "latency_s": {
+    "n": 1,
+    "median": 12.014736299985088,
+    "max": 12.014736299985088
+   }
+  },
+  "desk": {
+   "frames": 12,
+   "truth_objects": 50,
+   "ignored_objects": 0,
+   "detections": 50,
+   "tp": 50,
+   "fp": 0,
+   "fn": 0,
+   "dets_on_furniture": 0,
+   "dets_on_ignored": 0,
+   "recall": 1.0,
+   "precision": 1.0,
+   "label_accuracy": 0.76,
+   "labels_unknown": 0,
+   "matched": 50,
+   "mean_iou": 0.9317556154203395,
+   "centre_error_px": {
+    "n": 50,
+    "mean": 0.5747767528529542,
+    "median": 0.4937484136624841,
+    "p90": 0.9158738996171812,
+    "max": 3.5477915665946544
+   },
+   "plane_error_mm": {
+    "n": 50,
+    "mean": 29.29558075952178,
+    "median": 30.326831292872747,
+    "p90": 51.70711713025335,
+    "max": 66.33896593965325
+   },
+   "plane_floor_mm": {
+    "n": 50,
+    "mean": 28.82643689748055,
+    "median": 30.118448188590072,
+    "p90": 50.1623952144522,
+    "max": 64.68302531354576
+   },
+   "plane_detector_mm": {
+    "n": 50,
+    "mean": 1.4170172872443099,
+    "median": 1.029293451133451,
+    "p90": 2.360891955652371,
+    "max": 13.594800733501414
+   },
+   "plane_objects": 50,
+   "plane_failures": 0,
+   "latency_s": {
+    "n": 12,
+    "median": 5.721220199993695,
+    "max": 9.29077099999995
+   }
+  }
+ },
+ "created": "2026-12-09",
+ "commit": "ff5b8b3",
+ "run": {
+  "model": "gemini-robotics-er-2-preview",
+  "calls": 23,
+  "call_cap": 25,
+  "call_seconds": [
+   13.116,
+   12.015,
+   9.494,
+   7.453,
+   6.7,
+   8.214,
+   0.208,
+   7.976,
+   7.187,
+   5.817,
+   5.529,
+   5.796,
+   6.587,
+   0.318,
+   6.206,
+   3.907,
+   5.646,
+   5.038,
+   9.291,
+   3.864,
+   5.031,
+   0.34,
+   7.125
+  ],
+  "mode": "live"
+ },
+ "truth": "eval/truth.json"
+}

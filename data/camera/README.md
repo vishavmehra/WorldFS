@@ -21,3 +21,21 @@ corners of one A4 sheet.
 The camera tests (`tests/py/test_camera_*.py`) use no real camera and no real photo. Images are
 made on the fly with Pillow (random noise and flat colour); the calibration test projects known
 desk points through a known camera and adds 0.5 px of noise. Nothing here records a room.
+
+## eval/ (vision model check on rendered frames)
+
+`data/camera/eval/` holds 20 frames rendered from the plant's scene with known truth, and the
+hosted DETECT model's replies to them. No webcam and no real room: every frame is synthetic
+(`truth.json` says so). Made by `host/camera/eval_frames.py`, run by `host/camera/eval_detect.py`,
+maths in `host/camera/evalkit.py`.
+
+| File | What it is |
+| --- | --- |
+| `frame_NN_*.jpg` | 8 overhead or oblique scene frames and 12 desk frames. The 12 desk frames share one fixed camera |
+| `truth.json` | Per frame: K, pose, every object's class and its 3D box projected to pixels, sha256 of the JPEG |
+| `desk_cal.json` | Calibration of that fixed desk camera in the `calibrate.py` format, so `realcam.py` folder mode reads the 12 desk frames |
+| `detect.json` | The model's replies in L17's replay-cache format, keyed by sha256 of the exact JPEG bytes. Replays offline |
+| `results.json` | Scores, labelled "measured on host against rendered frames" |
+
+Re-score offline (no network, no key): `python host/camera/eval_detect.py`. Re-record live needs
+`--live --key-file <path>`; the key is read by path and never printed. A run is capped at 25 calls.

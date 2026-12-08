@@ -19,17 +19,17 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
-MAX_JPEG_BYTES = 8 << 20     # a frame bigger than this is garbage or an attack
+MAX_JPEG_BYTES = 2 << 20     # one cap for every JPEG reader here and in the dashboard (SEC-43)
+MAX_PIXELS = 16_000_000      # width times height of the frame header; above this is not a webcam
 READ_CHUNK = 65536
 NET_TIMEOUT_S = 5.0
 SOI = b"\xff\xd8\xff"        # start of image; the third byte is the first marker's 0xFF
 _ENTROPY_MARKER = re.compile(rb"\xff[^\x00\xff\xd0-\xd7]")   # a real marker in scan data
 _NEED_MORE, _BAD = -1, -2
+_SOF = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}   # frame headers: not DHT, JPG or DAC
 
 
 class SourceError(RuntimeError):
@@ -38,40 +38,55 @@ class SourceError(RuntimeError):
 
 # ---- JPEG splitting -----------------------------------------------------------------------
 
-def _jpeg_end(buf, s):
-    """Index one past the EOI of the JPEG whose SOI starts at buf[s], else _NEED_MORE / _BAD.
+def _walk(buf):
+    """The marker walk of the JPEG that starts at buf[0], as a generator over a buffer that may
+    still be growing. It yields (marker, offset, segment length) for every marker once the whole
+    segment is in the buffer, and None when it needs more bytes (resume it after appending). It
+    ends with the index one past the EOI, or _BAD. Nothing is looked at twice, so feeding a
+    stream in small chunks costs no more than feeding it whole (SEC-39).
 
-    Walks the marker segments by their lengths, so an EOI byte pair inside an embedded
-    thumbnail or a comment is not mistaken for the end. In scan data a 0xFF is followed by
-    0x00 (stuffing) or RSTn, so any other 0xFF pair there is a real marker.
+    The segments are walked by their lengths, so an EOI byte pair inside an embedded thumbnail or
+    a comment is not mistaken for the end. The standalone markers (TEM 01, RST D0 to D7) carry no
+    length. In scan data a 0xFF is followed by 0x00 (stuffing) or RSTn, so any other 0xFF pair
+    there is a real marker. The splitter and jpeg_size both read this walk, so they cannot
+    disagree about where a frame header is.
     """
-    i, n = s + 2, len(buf)
+    i = 2
     while True:
-        if i + 1 >= n:
-            return _NEED_MORE
+        while i + 1 >= len(buf):
+            yield None
         if buf[i] != 0xFF:
             return _BAD
         m = buf[i + 1]
         if m == 0xFF:                       # fill byte
             i += 1
         elif m == 0xD9:
+            yield m, i, 0
             return i + 2
         elif m in (0x00, 0xD8):             # stuffed zero or a nested SOI: not a marker here
             return _BAD
         elif m == 0x01 or 0xD0 <= m <= 0xD7:   # standalone markers carry no length
+            yield m, i, 0
             i += 2
         else:
-            if i + 3 >= n:
-                return _NEED_MORE
+            while i + 3 >= len(buf):
+                yield None
             seg = (buf[i + 2] << 8) | buf[i + 3]
             if seg < 2:
                 return _BAD
+            while i + 2 + seg > len(buf):
+                yield None
+            yield m, i, seg
             i += 2 + seg
             if m == 0xDA:                   # SOS: entropy-coded data up to the next marker
-                hit = _ENTROPY_MARKER.search(buf, i)
-                if hit is None:
-                    return _NEED_MORE
-                i = hit.start()
+                pos = i
+                while True:
+                    hit = _ENTROPY_MARKER.search(buf, pos)
+                    if hit is not None:
+                        i = hit.start()
+                        break
+                    pos = max(pos, len(buf) - 1)    # a last 0xFF may be half of a marker
+                    yield None
 
 
 class JpegSplitter:
@@ -81,19 +96,33 @@ class JpegSplitter:
     def __init__(self, max_frame=MAX_JPEG_BYTES):
         self._buf = bytearray()
         self._max = max_frame
+        self._gen = None            # the walk of the image at the start of the buffer, if any
+
+    def _step(self):
+        """Advance the walk as far as the buffer allows: an end index, _NEED_MORE or _BAD."""
+        while True:
+            try:
+                item = next(self._gen)
+            except StopIteration as done:
+                return done.value
+            if item is None:
+                return _NEED_MORE
 
     def feed(self, chunk):
         self._buf += chunk
         out = []
         while True:
-            s = self._buf.find(SOI)
-            if s < 0:
-                del self._buf[:max(0, len(self._buf) - 2)]   # keep a possible half SOI
-                return out
-            del self._buf[:s]
-            end = _jpeg_end(self._buf, 0)
+            if self._gen is None:
+                s = self._buf.find(SOI)
+                if s < 0:
+                    del self._buf[:max(0, len(self._buf) - 2)]   # keep a possible half SOI
+                    return out
+                del self._buf[:s]
+                self._gen = _walk(self._buf)
+            end = self._step()
             if end == _NEED_MORE and len(self._buf) <= self._max:
                 return out
+            self._gen = None
             if end < 0:                      # malformed, or it never completes: resync after it
                 del self._buf[:2]
                 continue
@@ -102,22 +131,34 @@ class JpegSplitter:
 
 
 def jpeg_size(jpeg):
-    """(width, height) from the frame header (SOFn) of a JPEG; ValueError if there is none."""
-    i = 2
-    while i + 4 <= len(jpeg) and jpeg[i] == 0xFF:
-        m = jpeg[i + 1]
-        if m == 0xFF:
-            i += 1
-        elif 0xC0 <= m <= 0xCF and m not in (0xC4, 0xC8, 0xCC):
-            if i + 9 > len(jpeg):
-                break
-            height = int.from_bytes(jpeg[i + 5:i + 7], "big")
-            return int.from_bytes(jpeg[i + 7:i + 9], "big"), height
-        elif m in (0xD9, 0xDA):
+    """(width, height) of a whole JPEG, from the one frame header (SOFn) in the same marker walk
+    the splitter uses. ValueError if there is no frame header or more than one, if the image is
+    not complete, or if it has more than MAX_PIXELS pixels."""
+    if jpeg[:3] != SOI:
+        raise ValueError("jpeg: no start of image")
+    walk, size = _walk(jpeg), None
+    while True:
+        try:
+            item = next(walk)
+        except StopIteration as done:
+            if done.value < 0:
+                raise ValueError("jpeg: bad marker structure") from None
             break
-        else:
-            i += 2 + int.from_bytes(jpeg[i + 2:i + 4], "big")
-    raise ValueError("jpeg: no frame header")
+        if item is None:
+            raise ValueError("jpeg: not a whole image")
+        m, i, seg = item
+        if m not in _SOF:
+            continue
+        if size is not None:
+            raise ValueError("jpeg: more than one frame header")
+        if seg < 8 or seg != 8 + 3 * jpeg[i + 9]:
+            raise ValueError("jpeg: bad frame header")
+        size = (int.from_bytes(jpeg[i + 7:i + 9], "big"), int.from_bytes(jpeg[i + 5:i + 7], "big"))
+    if size is None:
+        raise ValueError("jpeg: no frame header")
+    if not (size[0] > 0 and size[1] > 0) or size[0] * size[1] > MAX_PIXELS:
+        raise ValueError(f"jpeg: {size[0]}x{size[1]} pixels is not a plausible camera frame")
+    return size
 
 
 class _Pacer:
@@ -161,7 +202,8 @@ class FolderSource(Source):
         while True:
             sent = 0
             for p in self.files:
-                got = JpegSplitter().feed(p.read_bytes()[:MAX_JPEG_BYTES])
+                with p.open("rb") as fh:
+                    got = JpegSplitter().feed(fh.read(MAX_JPEG_BYTES))
                 if not got:
                     print(f"folder source: {p.name} is not a whole JPEG, skipped", file=sys.stderr)
                     continue
@@ -269,10 +311,12 @@ class FfmpegSource(Source):
 
 # ---- (b) url ------------------------------------------------------------------------------
 
-def check_lan_url(url):
-    """Return url if it is http(s) to a loopback or LAN address, else raise SourceError.
-    Every address the name resolves to must pass.
-    ponytail: checked once at open; a hostile DNS could change its answer later."""
+def resolve_lan_url(url):
+    """(urlsplit result, ip string): url must be http(s) to a loopback or private LAN address.
+    The name is resolved here, once, and every address it resolves to must pass; the caller then
+    connects to the returned IP, so a second DNS answer cannot redirect it (SEC-42). Link-local
+    addresses (169.254/16, fe80::/10) are refused: a phone or IP camera on a LAN has a real one.
+    """
     u = urllib.parse.urlsplit(url)
     if u.scheme not in ("http", "https") or not u.hostname:
         raise SourceError("url source: want http://host[:port]/path")
@@ -281,34 +325,73 @@ def check_lan_url(url):
     try:
         infos = socket.getaddrinfo(u.hostname, u.port or (443 if u.scheme == "https" else 80),
                                    type=socket.SOCK_STREAM)
-    except OSError as e:
+    except (OSError, ValueError) as e:
         raise SourceError(f"url source: cannot resolve {u.hostname}: {e}") from e
     for info in infos:
         ip = ipaddress.ip_address(info[4][0].split("%")[0])
         ip = getattr(ip, "ipv4_mapped", None) or ip
-        if ip.is_unspecified or ip.is_multicast or not (
-                ip.is_loopback or ip.is_private or ip.is_link_local):
+        if ip.is_unspecified or ip.is_multicast or ip.is_link_local or not (
+                ip.is_loopback or ip.is_private):
             raise SourceError(f"url source: {ip} is not a loopback or LAN address; refusing")
+    if not infos:
+        raise SourceError(f"url source: {u.hostname} did not resolve")
+    return u, infos[0][4][0].split("%")[0]
+
+
+def check_lan_url(url):
+    """Return url if it passes resolve_lan_url, else raise SourceError."""
+    resolve_lan_url(url)
     return url
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None          # a redirect could point off the LAN, so it becomes an HTTPError
+class _PinnedHTTPS(http.client.HTTPSConnection):
+    """TLS to a fixed IP with the certificate checked against the URL's host name."""
+
+    def __init__(self, ip, port, hostname, **kw):
+        super().__init__(ip, port, **kw)
+        self._hostname = hostname
+
+    def connect(self):
+        http.client.HTTPConnection.connect(self)
+        self.sock = self._context.wrap_socket(self.sock, server_hostname=self._hostname)
 
 
 class UrlSource(Source):
     def __init__(self, url, fps=5.0):
-        self.url = check_lan_url(url)
+        self.url = url
+        self._parts, self._ip = resolve_lan_url(url)
         self.fps = fps
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
-        self._resp = None
+        self._resp = self._conn = None
 
     def _open(self):
+        """GET the URL on a connection to the checked IP. No redirects are followed: the reply
+        has to come from the address that was checked, so a 3xx is an error."""
+        u = self._parts
+        host = f"[{u.hostname}]" if ":" in u.hostname else u.hostname
+        port = u.port or (443 if u.scheme == "https" else 80)
+        path = (u.path or "/") + (f"?{u.query}" if u.query else "")
+        self._close_conn()
         try:
-            return self._opener.open(self.url, timeout=NET_TIMEOUT_S)
+            if u.scheme == "https":
+                conn = _PinnedHTTPS(self._ip, port, u.hostname, timeout=NET_TIMEOUT_S)
+            else:
+                conn = http.client.HTTPConnection(self._ip, port, timeout=NET_TIMEOUT_S)
+            self._conn = conn
+            conn.request("GET", path, headers={"Host": f"{host}:{u.port}" if u.port else host,
+                                               "Accept": "image/jpeg, multipart/x-mixed-replace",
+                                               "Connection": "close"})
+            resp = conn.getresponse()
         except (OSError, http.client.HTTPException) as e:
             raise SourceError(f"url source: {self.url}: {e}") from e
+        if resp.status != 200:
+            resp.close()
+            raise SourceError(f"url source: {self.url}: HTTP {resp.status} {resp.reason}")
+        return resp
+
+    def _close_conn(self):
+        if self._conn is not None:
+            self._conn.close()
+            self._conn = None
 
     def frames(self):
         self._resp = self._open()
@@ -351,6 +434,7 @@ class UrlSource(Source):
     def close(self):
         if self._resp is not None:
             self._resp.close()
+        self._close_conn()
 
 
 # ---- shared command-line pieces -----------------------------------------------------------
