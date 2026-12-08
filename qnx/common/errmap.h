@@ -14,7 +14,7 @@
  * The MinGW host lacks ESTALE. The fallback numbers follow Linux and collide with nothing
  * else the referee returns. Tests compare names (wfs_errno_name), never these numbers. */
 #ifndef ESTALE
-#define ESTALE 116
+#define ESTALE 1116   /* not 116: ENETDOWN is 116 on the MinGW host; no host errno is this big */
 #endif
 // VERIFY IN QNX 8.0: ESTALE exists in errno.h
 #ifndef EHOSTUNREACH

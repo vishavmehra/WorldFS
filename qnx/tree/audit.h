@@ -13,11 +13,7 @@
 
 #include <stddef.h>
 
-#include <errno.h>
-#ifndef ESTALE
-/* Host build only: MinGW has no ESTALE and every small number is taken. QNX defines it. */
-#define ESTALE 1116
-#endif
+#include "errmap.h"   /* errno.h, plus the host fallback for ESTALE */
 
 typedef struct {
     int year, mon, day;       /* mon 1..12, day 1..31 */
