@@ -19,7 +19,9 @@ Safety, in order of importance:
     writes detect_partial.json and results_partial.json to --partial-out (default: the system temp
     dir), leaves the repo files alone and exits 3 with a one-line reason.
   * results.json records the HTTP status of every call (and the kind of a failure that has no
-    status). It never records a response body.
+    status) and a Retry-After header if the reply had one. It never records a response body.
+  * The first call is a probe: a 429 on it stops the run at once. Two 429s in a row stop it too (a
+    quota that does not recover in one retry wait will not recover in this run).
 
 Results are labelled in results.json as measured on host against rendered frames. They say how the
 model does on clean simulator renders, which is easier than a real desk; they are not a promise
@@ -29,10 +31,12 @@ import argparse
 import datetime
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -48,6 +52,7 @@ LABEL = "measured on host against rendered frames"
 RETRY_WAIT_S = {429: 20.0}          # the quota; any other failure waits RETRY_DEFAULT_S
 RETRY_DEFAULT_S = 5.0
 SPACING_S = 6.0                     # between live calls: the quota refuses a burst
+RETRY_AFTER_OK = re.compile(r"[0-9A-Za-z ,:+-]{1,40}$")      # seconds or an HTTP date, nothing else
 
 
 # ---- files ---------------------------------------------------------------------------------------
@@ -120,8 +125,10 @@ class CallCounter:
     cap. log has one entry per attempt: {"status", "seconds"} and, for a failure, "kind". Never a
     response body: post_json keeps none, and only its status and kind are read here."""
 
-    def __init__(self, hosted, cap, spacing_s=0.0, sleep=time.sleep, clock=time.monotonic):
+    def __init__(self, hosted, cap, spacing_s=0.0, sleep=time.sleep, clock=time.monotonic,
+                 hint=None):
         self.hosted, self.cap, self.n, self.times, self.log = hosted, cap, 0, [], []
+        self.hint = hint                              # a RetryAfterSpy, or anything with retry_after
         self.spacing_s, self._sleep, self._clock, self._last_end = spacing_s, sleep, clock, None
         self._real = hosted.post_json
         hosted.post_json = self
@@ -134,6 +141,8 @@ class CallCounter:
             if wait > 0:
                 self._sleep(wait)
         self.n += 1
+        if self.hint:
+            self.hint.retry_after = None
         t0 = time.perf_counter()
         entry = {"status": None, "kind": "error"}   # what a non-ModelError escape leaves behind
         try:
@@ -144,6 +153,9 @@ class CallCounter:
             kind = getattr(e, "kind", None)
             entry = {"status": getattr(e, "status", None),
                      "kind": kind if isinstance(kind, str) and len(kind) <= 16 else "error"}
+            after = getattr(self.hint, "retry_after", None)
+            if isinstance(after, str) and RETRY_AFTER_OK.match(after):
+                entry["retry_after"] = after
             raise
         finally:
             dt = time.perf_counter() - t0
@@ -155,10 +167,34 @@ class CallCounter:
         self.hosted.post_json = self._real
 
 
-def run_frames(model, doc, jpegs, counter, errors, sleep=time.sleep, log=print, attempts=2):
+class RetryAfterSpy:
+    """post_json drops the headers of an error reply. This stands in for hosted's opener, keeps the
+    Retry-After header of the last HTTP error and passes everything else through untouched. It
+    never reads a body."""
+    retry_after = None
+
+    def __init__(self, hosted):
+        self.hosted, self._real = hosted, hosted._get_opener()
+        hosted._opener = self
+
+    def open(self, req, timeout=None):
+        try:
+            return self._real.open(req, timeout=timeout)
+        except urllib.error.HTTPError as e:
+            self.retry_after = e.headers.get("Retry-After") if e.headers is not None else None
+            raise
+
+    def restore(self):
+        self.hosted._opener = self._real
+
+
+def run_frames(model, doc, jpegs, counter, errors, sleep=time.sleep, log=print, attempts=2,
+               quota_stop=2):
     """Detect every frame once, retrying a failed call while the cap allows. Returns
-    ({file: dets}, {file: seconds of the call that answered}, {file: failure text})."""
+    ({file: dets}, {file: seconds of the call that answered}, {file: failure text}). The first
+    call is a probe: a 429 on it ends the run. So does quota_stop 429s in a row."""
     dets, lat, failed = {}, {}, {}
+    streak = 0                                      # 429s in a row
     for f in doc["frames"]:
         name = f["file"]
         for attempt in range(attempts):
@@ -171,9 +207,14 @@ def run_frames(model, doc, jpegs, counter, errors, sleep=time.sleep, log=print, 
             except errors as e:                     # str(e) is provider, kind and HTTP status only
                 failed[name] = str(e)
                 log(f"{name}: failed: {e} (call {counter.n} of {counter.cap})")
+                streak = streak + 1 if getattr(e, "status", None) == 429 else 0
+                if streak and (counter.n == 1 or streak >= quota_stop):
+                    log("quota: not trying again")
+                    return dets, lat, failed
                 if attempt + 1 < attempts:
                     sleep(RETRY_WAIT_S.get(getattr(e, "status", None), RETRY_DEFAULT_S))
                 continue
+            streak = 0
             failed.pop(name, None)
             if len(counter.times) > before:
                 lat[name] = counter.times[-1]
@@ -249,11 +290,17 @@ def live(a, doc, jpegs):
         hosted.mass_max_kg = lambda path=None: 50.0
     model = hosted.Hosted(cfg, hosted.load_classes(REPO / "data" / "class_properties.csv"),
                           wait_on_rate=True)
-    counter = CallCounter(hosted, a.max_calls, a.spacing_s)
+    try:
+        spy = RetryAfterSpy(hosted)
+    except AttributeError:                          # a hosted.py without its opener: no hint
+        spy = None
+    counter = CallCounter(hosted, a.max_calls, a.spacing_s, hint=spy)
     try:
         dets, lat, failed = run_frames(model, doc, jpegs, counter, (hosted.ModelError,))
     finally:
         counter.restore()
+        if spy:
+            spy.restore()
     print(f"{counter.n} model calls made (cap {a.max_calls})")
     return dets, lat, failed, {"model": cfg.vlm_model, "calls": counter.n, "call_cap": a.max_calls,
                                "spacing_s": a.spacing_s, "call_log": counter.log}, mods
@@ -327,6 +374,9 @@ def main(argv=None):
                 mods["detect"], doc, dets, run_info["model"], "host/camera/eval_detect.py --live")[0],
                 encoding="utf-8")
         why = ", ".join(sorted(set(failed.values()))) or "no recording for them"
+        hints = [e["retry_after"] for e in run_info.get("call_log", []) if "retry_after" in e]
+        if hints:
+            why += f"; retry-after {hints[-1]}"
         print(f"eval_detect: {len(res['unanswered'])} of {len(doc['frames'])} frames unanswered "
               f"({why}); detect.json and results.json left alone, partial output in {out}",
               file=sys.stderr)

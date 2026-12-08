@@ -212,6 +212,73 @@ def test_run_frames_retries_within_the_cap_and_sleeps_as_scripted():
     assert not any("key" in m.lower() for m in logs)
 
 
+def test_a_429_on_the_probe_call_stops_the_run_at_once():
+    h = fake_hosted([FakeModelError("gemini", "http", 429), {"never": 1}, {"never": 2}])
+    c = ed.CallCounter(h, 25)
+    sleeps = []
+    dets, lat, failed = ed.run_frames(ScriptedModel(h), doc_of("f1", "f2"), {"f1": b"", "f2": b""}, c,
+                                      (FakeModelError,), sleeps.append, lambda m: None)
+    assert c.n == 1 and dets == {} and failed == {"f1": "gemini http 429"} and sleeps == []
+
+
+def test_two_429s_in_a_row_stop_the_run_but_one_that_clears_does_not():
+    script = [{"a": 1}, FakeModelError("gemini", "http", 429), {"a": 2},          # f1, f2 (retried)
+              FakeModelError("gemini", "http", 429), FakeModelError("gemini", "http", 429),
+              {"never": 1}]                                                    # f3 refused twice
+    h = fake_hosted(script)
+    c = ed.CallCounter(h, 25)
+    sleeps = []
+    dets, lat, failed = ed.run_frames(ScriptedModel(h), doc_of("f1", "f2", "f3", "f4"),
+                                      dict.fromkeys(("f1", "f2", "f3", "f4"), b""), c,
+                                      (FakeModelError,), sleeps.append, lambda m: None)
+    assert sorted(dets) == ["f1", "f2"] and failed == {"f3": "gemini http 429"}
+    assert c.n == 5 and sleeps == [20.0, 20.0]          # no wait after the refusal that ended it
+
+
+def test_counter_keeps_a_retry_after_hint_only_when_it_looks_like_one():
+    hint = types.SimpleNamespace(retry_after=None)
+
+    def post_json(provider, url, headers, body, timeout, clock=None):
+        hint.retry_after = values.pop(0)               # what the opener spy would have seen
+        raise FakeModelError("gemini", "http", 429)
+
+    values = ["120", "Wed, 09 Dec 2026 05:30:00 GMT", "x" * 100, "<script>", None]
+    h = types.SimpleNamespace(post_json=post_json, ModelError=FakeModelError)
+    c = ed.CallCounter(h, 9, hint=hint)
+    for _ in values[:]:
+        with pytest.raises(FakeModelError):
+            c("gemini", "u", {}, {}, 1)
+    assert [e.get("retry_after") for e in c.log] == ["120", "Wed, 09 Dec 2026 05:30:00 GMT",
+                                                      None, None, None]
+
+
+def test_retry_after_spy_reads_that_header_and_passes_the_reply_through():
+    import urllib.error
+    from email.message import Message
+
+    class Opener:
+        def __init__(self):
+            self.err = None
+
+        def open(self, req, timeout=None):
+            if self.err:
+                raise self.err
+            return "reply"
+
+    real = Opener()
+    h = types.SimpleNamespace(_opener=real, _get_opener=lambda: real)
+    spy = ed.RetryAfterSpy(h)
+    assert h._opener is spy and spy.open("req", timeout=3) == "reply"
+    msg = Message()
+    msg["Retry-After"] = "90"
+    real.err = urllib.error.HTTPError("u", 429, "Too Many", msg, None)
+    with pytest.raises(urllib.error.HTTPError):
+        spy.open("req", timeout=3)
+    assert spy.retry_after == "90"
+    spy.restore()
+    assert h._opener is real
+
+
 def test_run_frames_never_exceeds_the_cap_even_when_everything_fails():
     h = fake_hosted([FakeModelError("gemini", "http", 503)] * 10)
     c = ed.CallCounter(h, 5)
