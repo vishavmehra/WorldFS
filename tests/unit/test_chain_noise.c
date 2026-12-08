@@ -10,6 +10,13 @@
  * noise); test_geom_scenes.c renders without noise. Dropout is 2% of the pixels reading 0 (no
  * depth), independently per pixel: no existing test has dropout, so this level is this test's
  * own (sparse holes, as a structured-light sensor leaves on matt surfaces). */
+/* Test-side choices (not from a spec): the flat world (shelf and totes left out:
+ * test_chain_demo.c shows why), the bracket and motor as their bounding boxes (the renderer
+ * draws primitives, not meshes), the stub labeller (the truth object within WFS_VERIFY_TOL_M of a
+ * blob names it; no model runs), the arm parked at CH_PARK (not the plant's HOME_Q:
+ * chain_common.h says why), the position gate WFS_VERIFY_TOL_M and the size gate
+ * WFS_CLEARANCE_M (the margin the referee keeps).
+ * This test: 30 frames; 1 mm uniform depth noise and 2% dropout (levels explained above). */
 #include "chain_common.h"
 
 #define FRAMES 30

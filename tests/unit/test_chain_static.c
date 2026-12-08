@@ -7,7 +7,15 @@
  *   - position within WFS_VERIFY_TOL_M, size within WFS_CLEARANCE_M, variance under
  *     WFS_POSVAR_MAX_M2, state RESTING, t_moved_ns unchanged (WFS_MOVE_THRESH_M, FS-31);
  *   - /world/<place>/<name> resolves to that id.
+ * Also: the parked arm hides none of them (blocked() is false at each centre and 5 cm round it).
  * Not tested here: that nothing else is in the scene (test_chain_ghosts.c). */
+/* Test-side choices (not from a spec): the flat world (shelf and totes left out:
+ * test_chain_demo.c shows why), the bracket and motor as their bounding boxes (the renderer
+ * draws primitives, not meshes), the stub labeller (the truth object within WFS_VERIFY_TOL_M of a
+ * blob names it; no model runs), the arm parked at CH_PARK (not the plant's HOME_Q:
+ * chain_common.h says why), the position gate WFS_VERIFY_TOL_M and the size gate
+ * WFS_CLEARANCE_M (the margin the referee keeps).
+ * This test: 30 frames; confirmation expected at the 5th frame, WFS_TRACK_CONFIRM_HITS. */
 #include "chain_common.h"
 
 #define FRAMES 30
@@ -17,6 +25,14 @@ static ch_run_t RUN;
 
 int main(void) {
     ch_init(&C, CH_FLAT);
+    for (int i = 0; i < C.nobj; i++) {         /* the parked arm hides no object: not its centre, */
+        for (int k = 0; k < 9; k++) {          /* nor a point 5 cm round it (the mask's own test) */
+            const double a = 0.785398163 * k, r = k > 0 ? 0.05 : 0.0;
+            const double p[3] = { C.obj[i].prim.c[0] + r * cos(a), C.obj[i].prim.c[1] + r * sin(a),
+                                  C.obj[i].prim.c[2] + 0.02 };
+            CHECK(!ch_blocked(&C, p));
+        }
+    }
     for (int f = 0; f < FRAMES; f++) {
         ch_step(&C, 0.0, 0.0);
         ch_note(&C, &RUN);
@@ -31,7 +47,7 @@ int main(void) {
         CHECK_EQ_INT(r->first, WFS_TRACK_CONFIRM_HITS);           /* seen from the 5th hit on */
         CHECK_EQ_INT(r->n, FRAMES - WFS_TRACK_CONFIRM_HITS + 1);  /* and in every frame after */
         CHECK(ch_path_ok(&C, C.obj[i].place, r->name, r->id));
-        for (int j = 0; j < i; j++) {              /* appears once: nobody else has this id or name */
+        for (int j = 0; j < i; j++) {              /* nobody else has this id or name */
             CHECK(RUN.r[j].id != r->id);
             CHECK(strcmp(RUN.r[j].name, r->name) != 0);
         }

@@ -14,6 +14,14 @@
  *   N = 60 (4 s): both are re-acquired with the same id and name.
  *   N = 90 (6 s): the hidden gear is still OCCLUDED and comes back with the same id; the apple went
  *     LOST after WFS_TRACK_LOST_S and comes back as a new object with a larger id. */
+/* Test-side choices (not from a spec): the flat world (shelf and totes left out:
+ * test_chain_demo.c shows why), the bracket and motor as their bounding boxes (the renderer
+ * draws primitives, not meshes), the stub labeller (the truth object within WFS_VERIFY_TOL_M of a
+ * blob names it; no model runs), the arm parked at CH_PARK (not the plant's HOME_Q:
+ * chain_common.h says why), the position gate WFS_VERIFY_TOL_M and the size gate
+ * WFS_CLEARANCE_M (the margin the referee keeps).
+ * This test: the tool 30 cm up on the camera sight line; N = 60 and 90 frames, either side
+ * of WFS_TRACK_LOST_S (5 s at 15 fps); a margin of 5 frames either side of the LOST edge. */
 #include "../../qnx/plan/ik.h"
 #include "chain_common.h"
 
@@ -49,8 +57,6 @@ static int visible(int idx) {
 }
 
 static void scenario(int n_hidden, int expect_lost) {
-    static const double READY[WFS_ARM_NJOINTS] = { 0.0, -0.7853981634, 0.0, -2.3561944902, 0.0,
-                                                   1.5707963268, 0.7853981634 };
     double q_hide[WFS_ARM_NJOINTS], k;
     wfs_pose_t tool;
     ch_init(&C, CH_FLAT);
@@ -75,7 +81,7 @@ static void scenario(int n_hidden, int expect_lost) {
     }
     tool.p[2] = 0.30;
     tool.q[1] = 1.0;                                     /* 180 deg about x: the tool points down */
-    CHECK_EQ_INT(ik_solve_pose(&tool, READY, q_hide, NULL), 0);
+    CHECK_EQ_INT(ik_solve_pose(&tool, CH_PARK, q_hide, NULL), 0);
     CHECK(visible(GEAR4) > 0);                           /* in the open it is seen */
     ch_set_arm(&C, q_hide);
     CHECK_EQ_INT(visible(GEAR4), 0);                     /* under the arm it is not */
@@ -98,7 +104,7 @@ static void scenario(int n_hidden, int expect_lost) {
     CHECK_EQ_INT((int)C.scene.n_objects, expect_lost ? 1 : 2);
     CHECK_EQ_INT(tracker_find_track(&C.tr, apple_id)->state == ST_LOST, expect_lost);
 
-    ch_set_arm(&C, READY);
+    ch_set_arm(&C, CH_PARK);
     C.obj[APPLE].present = 1;
     for (int f = 0; f < 10; f++) {
         ch_step(&C, 0.0, 0.0);

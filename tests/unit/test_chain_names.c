@@ -8,6 +8,14 @@
  * the name gear.2 is gone from the tree; nothing is shifted down to fill the gap. Not pinned: what
  * a gear that comes back is called (the name table is scene-process glue that does not exist yet;
  * chain_common.h keeps the names of lost objects taken). */
+/* Test-side choices (not from a spec): the flat world (shelf and totes left out:
+ * test_chain_demo.c shows why), the bracket and motor as their bounding boxes (the renderer
+ * draws primitives, not meshes), the stub labeller (the truth object within WFS_VERIFY_TOL_M of a
+ * blob names it; no model runs), the arm parked at CH_PARK (not the plant's HOME_Q:
+ * chain_common.h says why), the position gate WFS_VERIFY_TOL_M and the size gate
+ * WFS_CLEARANCE_M (the margin the referee keeps).
+ * This test: 30 frames; the middle gear (gear.2) is the one taken away; what a returning gear
+ * is called is not pinned. */
 #include <errno.h>
 
 #include "chain_common.h"

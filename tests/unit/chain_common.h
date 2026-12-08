@@ -15,6 +15,7 @@
 
 #include "../../qnx/eyes/geom.h"
 #include "../../qnx/eyes/sanitize.h"
+#include "../../qnx/plan/arm_capsules.gen.h"
 #include "../../qnx/plan/kin.h"
 #include "../../qnx/scene/names.h"
 #include "../../qnx/scene/scene_model.h"
@@ -32,7 +33,6 @@
 #define CH_MAX_CL   WFS_MAX_OBJECTS      /* the cluster cap applies before the size filter */
 #define CH_FIRST_ID 100u                 /* object ids start clear of the place ids */
 #define CH_FRAME_NS (1000000000ULL / WFS_CAM_FPS)
-#define CH_ARM_R    0.06                 /* PLACEHOLDER: link radius until L2's capsules land */
 #define CH_FLAT     1
 #define CH_DEMO     0
 
@@ -43,8 +43,7 @@ typedef struct {
     const char  *name;        /* the demo scene's name (messages only) */
     synth_prim_t prim;        /* shape, size (shm.h convention), centre; yaw for a box */
     uint8_t      rgb[3];
-    int          place;       /* the place id it stands on or in */
-    int          present;     /* 0: not in the world now */
+    int          place, present;   /* the place id it stands on or in; 0: not in the world now */
     char         cls[WFS_CLASS_LEN];   /* what the stub coprocessor says: the name up to the dot */
 } ch_obj_t;
 
@@ -54,7 +53,7 @@ typedef struct {
     wfs_place_t      places[CH_NPLACES];
     ch_obj_t         obj[CH_MAX_OBJ];
     synth_prim_t     stat[CH_MAX_PRIM];         /* the bench, shelves and totes */
-    wfs_capsule_t    caps[WFS_KIN_NFRAMES];     /* the arm, always in the picture */
+    wfs_capsule_t    caps[WFS_ARM_NCAPSULES];   /* the arm, always in the picture */
     int              nplaces, nobj, nstat, ncaps;   /* nplaces: 2 in the flat world */
     uint16_t         bg[CH_NPIX], cur[CH_NPIX], win[CH_NPIX];
     wfs_pt_t         pts[CH_NPIX], out[CH_NPIX];
@@ -124,9 +123,9 @@ static const ch_obj_t CH_SPEC[] = {
 };
 
 /* data/demo_scene.xml and tests/scenes/demo.yaml on lane L7, numbers copied. flat = CH_FLAT: the
- * same 15 objects on the open bench (z lowered by the height of what they stood on), no shelf or
- * totes. plane_find_supports takes only supports 35 cm wide, so in the demo world the geometry
- * cannot see what stands on them (test_chain_demo.c); the rest of the chain is tested flat. */
+ * same 15 objects on the open bench (z lowered by what they stood on), no shelf or totes.
+ * plane_find_supports takes only 35 cm wide supports, so in the demo world the geometry cannot
+ * see what stands on them (test_chain_demo.c); the rest of the chain is tested flat. */
 static inline void ch_build_world(ch_t *c, int flat) {
     static const double TOP[] = { 0, 0, 0, 0, 0.05, 0.10, 0, 0.01 };   /* by place id */
     const double f = 240.0 / tan(22.5 * WFS_GEOM_PI / 180.0);          /* fovy 45 deg, 480 rows */
@@ -203,26 +202,26 @@ static inline void ch_blit(ch_t *c, const synth_prim_t *p) {
     }
 }
 
-/* The arm at joint vector q: capsules between the FK frame origins (lane L1's kin.c). */
+/* The arm at q: L2's arm_capsules.gen.h on the kin frames (frame.h clashes with tracker.h). */
 static inline void ch_set_arm(ch_t *c, const double q[WFS_ARM_NJOINTS]) {
     wfs_pose_t f[WFS_KIN_NFRAMES];
     kin_compute_frames(q, f);
-    c->ncaps = WFS_KIN_NFRAMES - 1;
+    c->ncaps = WFS_ARM_NCAPSULES;
     for (int i = 0; i < c->ncaps; i++) {
-        math3d_copy_v3(f[i].p, c->caps[i].a);
-        math3d_copy_v3(f[i + 1].p, c->caps[i].b);
-        c->caps[i].r = CH_ARM_R;
+        math3d_apply_pose(&f[WFS_ARM_CAPSULES[i].frame], WFS_ARM_CAPSULES[i].a, c->caps[i].a);
+        math3d_apply_pose(&f[WFS_ARM_CAPSULES[i].frame], WFS_ARM_CAPSULES[i].b, c->caps[i].b);
+        c->caps[i].r = WFS_ARM_CAPSULES[i].r;
     }
 }
 
-/* Drawn as a chain of spheres of the capsule radius, 3 cm apart: inside the mask's pad. */
+/* Drawn as a chain of spheres of the capsule radius, half a radius apart: inside the mask's pad. */
 static inline void ch_blit_arm(ch_t *c) {
     for (int i = 0; i < c->ncaps; i++) {
-        double d[3];
+        double d[3], r = c->caps[i].r;
         math3d_sub_v3(c->caps[i].b, c->caps[i].a, d);
-        int n = (int)ceil(math3d_norm_v3(d) / (0.5 * CH_ARM_R)) + 1;
+        int n = (int)ceil(math3d_norm_v3(d) / (0.5 * r)) + 2;
         for (int s = 0; s < n; s++) {
-            synth_prim_t sp = { SHAPE_SPHERE, { CH_ARM_R, CH_ARM_R, CH_ARM_R }, { 0, 0, 0 }, 0.0 };
+            synth_prim_t sp = { SHAPE_SPHERE, { r, r, r }, { 0, 0, 0 }, 0.0 };
             math3d_axpy_v3(c->caps[i].a, (double)s / (double)(n - 1), d, sp.c);
             ch_blit(c, &sp);
         }
@@ -345,13 +344,14 @@ static inline void ch_build_scene(ch_t *c) {
                       &prm);
 }
 
-/* The arm starts parked in the usual ready pose, over the empty tote 1043. */
+/* Where the arm waits: IK for the tool at (0, -0.30, 0.30) pointing down, hiding no object from
+ * the camera. Not the plant's HOME_Q: as capsules (an upper bound) that pose shades 12 of 15. */
+static const double CH_PARK[] = { -0.563, -1.224, -0.851, -2.753, -0.788, 1.650, -0.067 };
+
 static inline void ch_init(ch_t *c, int flat) {
-    static const double READY[WFS_ARM_NJOINTS] = { 0.0, -0.7853981634, 0.0, -2.3561944902, 0.0,
-                                                   1.5707963268, 0.7853981634 };
     ch_build_world(c, flat);
     synth_render_depth(c->bg, NULL, CH_W, CH_H, &c->k, &c->cam, c->stat, c->nstat, 0.0, 0);
-    ch_set_arm(c, READY);
+    ch_set_arm(c, CH_PARK);
     tracker_init(&c->tr, CH_FIRST_ID);
     names_init(&c->names);
     c->t_ns = 1000000000ULL;
