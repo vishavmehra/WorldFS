@@ -100,12 +100,12 @@ static void test_in_container_place(void) {
     wfs_object_t o[1];
     o[0] = make_box(10, 0.3, 0.3, 0.012, 0.04, 0.04, 0.03);   /* centre z 0.027: inside */
     CHECK_EQ_INT(parent_of(o, 1, pl, 2, 0), 2);               /* "in" beats "on" the bench */
-    o[0] = make_box(10, 0.3 + 0.11, 0.3, 0.0, 0.04, 0.04, 0.03);   /* centre outside the opening */
+    o[0] = make_box(10, 0.3 + 0.11, 0.3, 0.0, 0.04, 0.04, 0.03);   /* centre beside the opening */
     CHECK_EQ_INT(parent_of(o, 1, pl, 2, 0), BENCH_ID);
-    o[0] = make_box(10, 0.3, 0.3, 0.0, 0.04, 0.04, 0.01);    /* centre 0.005, below the tote floor */
+    o[0] = make_box(10, 0.3, 0.3, 0.0, 0.04, 0.04, 0.01);    /* centre 0.005: below the floor */
     CHECK_EQ_INT(parent_of(o, 1, pl, 2, 0), BENCH_ID);
     o[0] = make_box(10, 0.3, 0.3, 0.08, 0.04, 0.04, 0.03);   /* resting on the rim plane */
-    CHECK_EQ_INT(parent_of(o, 1, pl, 2, 0), 2);              /* centre above the rim: "on", not "in" */
+    CHECK_EQ_INT(parent_of(o, 1, pl, 2, 0), 2);              /* centre above rim: "on" */
 }
 
 static void test_in_container_object(void) {
