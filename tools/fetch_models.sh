@@ -3,17 +3,16 @@
 # into host/plant/models/menagerie (docs/assets.md 4.1). Does nothing when it is already there.
 # Downloads nothing else. WFS_MODELS_DIR overrides the destination (used for testing).
 #
-# SEC-27: the clone should be pinned to one commit so a later change upstream cannot swap the
-# arm model under us. VERIFY: docs/assets.md and docs/dependencies.md record no model commit yet,
-# so PIN is empty and every run warns. To pin: check the model, put its commit SHA in PIN (or in
-# WFS_MENAGERIE_PIN), and record it in docs/assets.md. With PIN set, the checkout must end on
-# exactly that SHA or this script fails and removes the clone.
+# SEC-27: the clone is pinned to one commit, so a later change upstream cannot swap the arm model
+# under us. The pin is recorded in docs/assets.md 4.1. The checkout must end on exactly that SHA or
+# this script fails and removes the clone. WFS_MENAGERIE_PIN overrides it; set it to the empty
+# string to follow the upstream default branch (the script then warns).
 DEST="${WFS_MODELS_DIR:-host/plant/models/menagerie}"
 URL="${WFS_MENAGERIE_URL:-https://github.com/google-deepmind/mujoco_menagerie.git}"
-PIN="${WFS_MENAGERIE_PIN:-}"
+PIN="${WFS_MENAGERIE_PIN-526cc497b73413ecd990200b926be9357c6e6b26}"
 
 warn_unpinned() {
-    echo "models: WARNING: the model clone is UNPINNED (PIN in tools/fetch_models.sh is empty)." >&2
+    echo "models: WARNING: the model clone is UNPINNED (WFS_MENAGERIE_PIN is empty)." >&2
     echo "models: WARNING: it follows the upstream default branch; pin a checked SHA (SEC-27)." >&2
 }
 

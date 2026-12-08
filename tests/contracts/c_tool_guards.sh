@@ -7,6 +7,7 @@
 #   SEC-27  fetch_models.sh checks out exactly the pinned commit, warns when unpinned, and fails
 #           and cleans up when the checkout is not the pin
 #   SEC-28  fake_world.sh builds in its own mktemp directory, not in /tmp/world
+#   eol     the extensionless scripts are marked eol=lf in .gitattributes
 # The groups run in parallel; each writes its complaints to $T/<group>.res.
 cd "$(dirname "$0")/../.." || exit 2
 ROOT=$(pwd)
@@ -55,7 +56,7 @@ g27() {
     [ "$(cat "$d/pinned/franka_emika_panda/panda.xml" 2>/dev/null)" = v1 ] ||
         echo "g27: the pinned fetch did not land on the pinned commit: $(echo "$out" | tail -n 1)"
     echo "$out" | grep -q UNPINNED && echo "g27: a pinned fetch warned that it is unpinned"
-    out=$(WFS_MODELS_DIR="$d/open" sh "$ROOT/tools/fetch_models.sh" 2>&1)
+    out=$(WFS_MENAGERIE_PIN= WFS_MODELS_DIR="$d/open" sh "$ROOT/tools/fetch_models.sh" 2>&1)
     echo "$out" | grep -q UNPINNED || echo "g27: an unpinned fetch did not warn"
     out=$(WFS_MENAGERIE_PIN=HEAD WFS_MODELS_DIR="$d/bad" sh "$ROOT/tools/fetch_models.sh" 2>&1); rc=$?
     { [ $rc -ne 0 ] && [ ! -e "$d/bad" ]; } || echo "g27: a checkout that is not the pin was kept (rc $rc)"
@@ -72,11 +73,27 @@ g28() {
     rm -rf "$w1" "$w2"
 }
 
-for g in g25 g26 g27 g28; do ( $g ) > "$T/$g.res" 2>&1 & done
+# Extensionless scripts (the hooks, the qnx/tools helpers) must check out with LF on every system.
+g29() {
+    cd "$ROOT" || return
+    for f in tools/pre-commit tools/hooks-lane/pre-commit qnx/tools/wfs tools/demo_host.sh; do
+        [ "$(git check-attr eol -- "$f" | sed 's/.*: //')" = lf ] || echo "g29: $f is not marked eol=lf"
+    done
+}
+
+# The default pin must be a full SHA and must be the one recorded in docs/assets.md.
+g30() {
+    cd "$ROOT" || return
+    pin=$(sed -n 's/^PIN="${WFS_MENAGERIE_PIN-\([0-9a-f]\{40\}\)}"$/\1/p' tools/fetch_models.sh)
+    [ -n "$pin" ] || { echo "g30: tools/fetch_models.sh has no default 40-digit PIN"; return; }
+    grep -q "$pin" docs/assets.md || echo "g30: docs/assets.md does not record the pin $pin"
+}
+
+for g in g25 g26 g27 g28 g29 g30; do ( $g ) > "$T/$g.res" 2>&1 & done
 wait
 failed=0
 for r in "$T"/*.res; do
     [ -s "$r" ] && { cat "$r"; failed=$((failed + $(wc -l < "$r"))); }
 done
-echo "c_tool_guards: 15 checks, $failed failed"
+echo "c_tool_guards: 21 checks, $failed failed"
 [ "$failed" -eq 0 ]

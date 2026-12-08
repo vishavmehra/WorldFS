@@ -156,6 +156,7 @@ Status: ⏳ planned · ✅ in place and checked · ❌ dropped.
 | Marks on the mesh or texture | Inspect a render from every camera angle used. If a logo is visible, hide it by choosing angles, or replace that material with a flat colour in a scene override (not by editing the vendored files) |
 | How we refer to it in the video | "a seven-joint arm" |
 | Kinematic constants | Generated from the model by `tests/gen_kin.py` into `arm_limits.gen.h`; never typed by hand |
+| Pinned commit | `526cc497b73413ecd990200b926be9357c6e6b26` of the MuJoCo Menagerie repository (https://github.com/google-deepmind/mujoco_menagerie), commit dated 2026-12-03, the one the main checkout used on 2026-12-09. It is the `PIN` in `tools/fetch_models.sh`; `make models` checks out exactly that commit and fails otherwise. To move it, check the new model, then change both places |
 
 ## 4.2 Scene and object models (AS-002 to AS-011)
 
