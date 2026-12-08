@@ -116,7 +116,7 @@ def test_truth_boxes_agree_with_the_renderers_own_segmentation():
 class FakeModelError(Exception):
     def __init__(self, provider, kind, status=None):
         super().__init__(f"{provider} {kind}" + (f" {status}" if status else ""))
-        self.status = status
+        self.kind, self.status = kind, status
 
 
 def fake_hosted(script):
@@ -162,6 +162,39 @@ def test_counter_counts_every_attempt_times_it_and_stops_at_the_cap():
     assert c.n == 3 and len(c.times) == 3 and all(t >= 0 for t in c.times)
     c.restore()
     assert h.post_json is real
+
+
+def test_counter_logs_the_status_of_every_call_and_never_a_body():
+    secret = "text from the key's account"
+    h = fake_hosted([{"candidates": [secret]}, FakeModelError("gemini", "http", 429),
+                     FakeModelError("gemini", "timeout"), {"ok": 1}])
+    c = ed.CallCounter(h, 9)
+    c("gemini", "u", {}, {}, 1)
+    for _ in range(2):
+        with pytest.raises(FakeModelError):
+            c("gemini", "u", {}, {}, 1)
+    c("gemini", "u", {}, {}, 1)
+    assert [(e["status"], e.get("kind")) for e in c.log] == [
+        (200, None), (429, "http"), (None, "timeout"), (200, None)]
+    assert all(set(e) <= {"status", "kind", "seconds"} and e["seconds"] >= 0 for e in c.log)
+    assert secret not in json.dumps(c.log)
+
+
+def test_counter_spaces_calls_and_counts_a_retry_wait_towards_the_spacing():
+    now, slept = [100.0], []
+    h = fake_hosted([{"ok": i} for i in range(4)])
+    c = ed.CallCounter(h, 9, spacing_s=6.0, sleep=lambda s: (slept.append(s), now.append(now[-1] + s)),
+                       clock=lambda: now[-1])
+    c("g", "u", {}, {}, 1)
+    assert slept == []                                  # the first call goes at once
+    now.append(now[-1] + 1.5)                           # 1.5 s pass between two calls
+    c("g", "u", {}, {}, 1)
+    assert slept == [pytest.approx(4.5)]                # only the rest of the 6 s
+    now.append(now[-1] + 20.0)                          # a 20 s retry wait is longer than 6 s
+    c("g", "u", {}, {}, 1)
+    assert slept == [pytest.approx(4.5)]
+    c("g", "u", {}, {}, 1)
+    assert slept == [pytest.approx(4.5), pytest.approx(6.0)]
 
 
 def test_run_frames_retries_within_the_cap_and_sleeps_as_scripted():
@@ -245,12 +278,41 @@ def test_replay_keeps_the_latencies_of_the_live_run(tmp_path):
     assert again["all"]["latency_s"] == {"n": 1, "median": 4.5, "max": 4.5}
 
 
-def test_a_frame_the_recording_does_not_know_is_unanswered_not_empty(tmp_path):
+def test_replay_carries_the_live_run_record_forward(tmp_path):
+    make_folder(tmp_path)
+    live_run = {"mode": "live", "calls": 2, "call_log": [{"status": 429, "kind": "http",
+                                                          "seconds": 0.2}, {"status": 200,
+                                                                            "seconds": 5.0}]}
+    (tmp_path / "results.json").write_text(json.dumps({"frames": [], "run": live_run}))
+    for _ in range(2):                                  # a second re-score keeps it too
+        assert ed.main(["--folder", str(tmp_path)]) == 0
+        res = json.loads((tmp_path / "results.json").read_text())
+        assert res["run"] == {"mode": "replay", "recorded": live_run}
+
+
+def test_a_frame_the_recording_does_not_know_is_unanswered_and_nothing_is_replaced(
+        tmp_path, monkeypatch, capsys):
     make_folder(tmp_path)
     (tmp_path / "detect.json").write_text(json.dumps({"v": 1, "stub": False, "entries": {}}))
-    assert ed.main(["--folder", str(tmp_path)]) == 0
-    res = json.loads((tmp_path / "results.json").read_text())
+    committed = json.dumps({"frames": [], "run": {"mode": "live"}, "note": "the committed results"})
+    (tmp_path / "results.json").write_text(committed)
+    tmp = tmp_path / "systemtemp"
+    monkeypatch.setattr(ed.tempfile, "gettempdir", lambda: str(tmp))      # the default --partial-out
+    assert ed.main(["--folder", str(tmp_path)]) == 3
+    assert (tmp_path / "results.json").read_text() == committed
+    res = json.loads((tmp / "results_partial.json").read_text())
     assert res["unanswered"] == ["frame_00_x.jpg"] and res["all"]["frames"] == 0
+    assert res["run"]["recorded"] == {"mode": "live"}
+    err = capsys.readouterr().err.strip()
+    assert "\n" not in err and "1 of 1 frames unanswered" in err
+    assert not (tmp / "detect_partial.json").exists()          # replay has no recording to part
+
+
+def test_spacing_must_not_be_negative(tmp_path, capsys):
+    make_folder(tmp_path)
+    assert ed.main(["--folder", str(tmp_path), "--spacing-s", "-1"]) == 2
+    assert "--spacing-s" in capsys.readouterr().err
+    assert ed.main(["--folder", str(tmp_path), "--spacing-s", "0"]) == 0
 
 
 @pytest.mark.parametrize("kw,text", [({"synthetic": False}, "synthetic"),
@@ -305,6 +367,74 @@ def test_a_recording_the_reader_refuses_does_not_replace_the_old_one(tmp_path):
     with pytest.raises(ValueError):
         ed.write_recording({"detect": Refuses}, out, {}, doc, {"frame_00_x.jpg": []}, "m", "c")
     assert out.read_text() == "old"
+
+
+# ---- a whole live run with the model scripted: what it may and may not write ----------------
+
+def two_frame_folder(tmp):
+    """make_folder plus a second frame, so that one can be answered and the other not."""
+    make_folder(tmp)
+    doc = json.loads((tmp / "truth.json").read_text())
+    jpeg = b"\xff\xd8\xff" + b"a second synthetic frame" + b"\xff\xd9"
+    (tmp / "frame_01_y.jpg").write_bytes(jpeg)
+    second = dict(doc["frames"][0], file="frame_01_y.jpg", sha256=hashlib.sha256(jpeg).hexdigest())
+    doc["frames"].append(second)
+    (tmp / "truth.json").write_text(json.dumps(doc))
+
+
+def scripted_live(monkeypatch, script):
+    """ed.import_hosted answers with a stand-in for L17's modules; every HTTP attempt follows the
+    script. Waits are not slept."""
+    h = fake_hosted(script)
+    h.ConfigError = type("ConfigError", (Exception,), {})
+    h.Config = types.SimpleNamespace(from_env=lambda env: types.SimpleNamespace(
+        key_lines=lambda: ["gemini: key: loaded from file"], vlm_key="k", vlm_model="gemini-test"))
+    h.load_classes = lambda path: {}
+    h.mass_max_kg = lambda path=None: 1.0
+    h.Hosted = lambda cfg, classes, wait_on_rate: ScriptedModel(h)
+    monkeypatch.setattr(ed, "import_hosted", lambda d: {"hosted": h, "detect": FakeDetect})
+    real = ed.run_frames
+    monkeypatch.setattr(ed, "run_frames", lambda *a, **k: real(*a, sleep=lambda s: None, **k))
+    return h
+
+
+LIVE = ["--live", "--key-file", "k.env", "--spacing-s", "0"]
+
+
+def test_a_rate_limited_live_run_leaves_the_repo_files_alone_and_exits_3(tmp_path, monkeypatch,
+                                                                         capsys):
+    two_frame_folder(tmp_path)
+    (tmp_path / "results.json").write_text("the committed results")
+    committed = (tmp_path / "detect.json").read_text()
+    scripted_live(monkeypatch, [{"ok": 1}] + [FakeModelError("gemini", "http", 429)] * 2)
+    out = tmp_path / "partial"
+    assert ed.main(["--folder", str(tmp_path), *LIVE, "--partial-out", str(out)]) == 3
+    # the repo files: byte for byte what they were
+    assert (tmp_path / "detect.json").read_text() == committed
+    assert (tmp_path / "results.json").read_text() == "the committed results"
+    # the part that was got lands in the partial folder
+    res = json.loads((out / "results_partial.json").read_text())
+    assert res["unanswered"] == ["frame_01_y.jpg"] and res["all"]["frames"] == 1
+    assert res["run"]["mode"] == "live" and res["run"]["calls"] == 3
+    assert [(e["status"], e.get("kind")) for e in res["run"]["call_log"]] == [
+        (200, None), (429, "http"), (429, "http")]
+    rec = json.loads((out / "detect_partial.json").read_text())
+    assert len(rec["entries"]) == 1 and rec["_meta"]["kind"] == "detect-cache"
+    err = capsys.readouterr().err.strip()
+    assert "\n" not in err and "1 of 2 frames unanswered" in err and "gemini http 429" in err
+    assert "k.env" not in err and "left alone" in err
+
+
+def test_a_complete_live_run_writes_both_repo_files_with_the_call_statuses(tmp_path, monkeypatch):
+    two_frame_folder(tmp_path)
+    scripted_live(monkeypatch, [{"ok": 1}, FakeModelError("gemini", "http", 429), {"ok": 2}])
+    assert ed.main(["--folder", str(tmp_path), *LIVE, "--partial-out", str(tmp_path / "p")]) == 0
+    assert not (tmp_path / "p").exists()
+    res = json.loads((tmp_path / "results.json").read_text())
+    assert res["unanswered"] == [] and res["all"]["frames"] == 2
+    assert res["run"]["spacing_s"] == 0.0 and res["run"]["call_cap"] == 25
+    assert [e["status"] for e in res["run"]["call_log"]] == [200, 429, 200]
+    assert len(json.loads((tmp_path / "detect.json").read_text())["entries"]) == 2
 
 
 def test_import_hosted_refuses_a_folder_without_detect(tmp_path):
