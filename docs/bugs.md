@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/bugs.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active log. As of 2026-12-09: BUG-001 to BUG-005 and BUG-024 come from tests and lane reports; BUG-006 to BUG-023 are the security findings of lane L13 (tag `security`); BUG-025 is a tooling incident; BUG-026 is the demo move failing in physics; BUG-027 is a tooling incident (a lane killed every host-test). Section 4 holds **anticipated** problems, clearly marked as predictions |
+| Status | Active log. As of 2026-12-09: BUG-001 to BUG-005 and BUG-024 come from tests and lane reports; BUG-006 to BUG-023 are the security findings of lane L13 (tag `security`); BUG-025 is a tooling incident; BUG-026 is the demo move failing in physics; BUG-027 is a tooling incident (a lane killed every host-test); BUG-028 is a missing event kind. Section 4 holds **anticipated** problems, clearly marked as predictions |
 | Owner / authority | Whoever finds a bug logs it. The user sets severity when in doubt |
 | Edit policy | Append-only for entries. Never delete an entry; change its status. Fix the cause, then record what the cause was |
 | Related | `testing.md`, `checklist.md`, `diff.md`, `git-recovery.md`, `handover.md`, `CLAUDE.md` section 5.1 (when to escalate to Opus) |
@@ -980,6 +980,31 @@ Happens: 3 of 3 runs
 
 ---
 
+## BUG-028 — The events code has no refused kind, so FS-111 is not met
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 by lane L10 while reconciling the spec with content.md (D-115), after lane L11's script comment |
+| Severity | S2 (a required event is never written; nothing else breaks) |
+| Status | open, not yet assigned (suggested owner: L6, which owns `qnx/tree`) |
+| Area | tree |
+| Commit seen on | c4b5db0 (main) |
+| Test | `tests/fs/fs_errors.sh`, FS-111 (not run: no QNX yet) |
+
+**Expected.** Every refusal emits a `refused` event on `/world/.wfs/events` (FS-111, content.md 7.1: `10:42:19.553 refused bench/motor EFBIG`).
+
+**Actual.** `event_kind_e` in `qnx/tree/events.h` has ten kinds (appear, vanish, moved, nudged, renamed, state, mode, stop, clear, proc) and no `refused`. The kinds `low`, `short`, `stale` and `fresh` are missing too (OP-7 in the spec).
+
+**Reproduce.** `grep -i refused qnx/tree/events.h qnx/tree/events.c` finds nothing on main (c4b5db0) and on lane/L6. Happens: always.
+
+**Evidence.** The grep above, and the comment in `tests/fs/fs_errors.sh` ("content.md 7.1 has no such kind and lane L6 (qnx/tree/events.h) none either").
+
+**Fix.** Add the kind and its word to `events.h` and `events.c`, with a host test. The line format is already fixed.
+
+**Guard.** none yet. FS-111 in `fs_errors.sh` will fail on QNX until the kind exists.
+
+---
+
 # 7. Index
 
 Keep this table in step with section 6.
@@ -1013,6 +1038,7 @@ Keep this table in step with section 6.
 | BUG-025 | The session crashed when VS Code closed, and every lane had to be resumed | S4 | fixed | build | 2026-12-09 | — |
 | BUG-026 | The demo move fails in physics: the planner refuses it | S1 | open, fixes in flight | plan | 2026-12-09 | — |
 | BUG-027 | A lane killed every host-test on the machine and broke the merge gate on main | S2 | fixed | build | 2026-12-09 | the no-kill rule in BRIEF-COMMON.md |
+| BUG-028 | The events code has no refused kind, so FS-111 is not met | S2 | open | tree | 2026-12-09 | — |
 
 ---
 
