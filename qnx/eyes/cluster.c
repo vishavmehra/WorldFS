@@ -147,6 +147,42 @@ static int cluster_of(const wfs_cluster_ws_t *ws, const wfs_plane_t *planes, int
     return s == SLOT_NONE ? -1 : ws->vox[s].cluster;
 }
 
+/* Raw point count and bounding box of each kept cluster. */
+static void tally_points(const wfs_cluster_ws_t *ws, const wfs_pt_t *pts, size_t n,
+                         const wfs_plane_t *planes, int np, wfs_cluster_t *clusters) {
+    for (size_t i = 0; i < n; i++) {
+        int id = cluster_of(ws, planes, np, &pts[i]);
+        if (id < 0) {
+            continue;
+        }
+        const float c[3] = { pts[i].x, pts[i].y, pts[i].z };
+        clusters[id].count++;
+        for (int a = 0; a < 3; a++) {
+            clusters[id].lo[a] = c[a] < clusters[id].lo[a] ? c[a] : clusters[id].lo[a];
+            clusters[id].hi[a] = c[a] > clusters[id].hi[a] ? c[a] : clusters[id].hi[a];
+        }
+    }
+}
+
+/* Drops clusters whose longest side is out of range (count = 0 marks a dropped one) and
+ * gives the others their place in the output array. */
+static void filter_and_place(wfs_cluster_t *clusters, int ncand) {
+    uint32_t next = 0;
+    for (int id = 0; id < ncand; id++) {
+        double ext = 0.0;
+        for (int a = 0; a < 3; a++) {
+            double e = clusters[id].hi[a] - clusters[id].lo[a];
+            ext = e > ext ? e : ext;
+        }
+        if (ext < WFS_OBJ_MIN_M || ext > WFS_OBJ_MAX_M) {
+            clusters[id].count = 0;
+            continue;
+        }
+        clusters[id].first = next;
+        next += clusters[id].count;
+    }
+}
+
 int cluster_find_objects(const wfs_pt_t *pts, size_t n, const wfs_plane_t *planes, int nplanes,
                          wfs_cluster_ws_t *ws, wfs_pt_t *out, wfs_cluster_t *clusters,
                          int max_clusters) {
@@ -174,39 +210,15 @@ int cluster_find_objects(const wfs_pt_t *pts, size_t n, const wfs_plane_t *plane
         ws->vox[s].count++;
     }
     int ncand = label_components(ws, clusters, max_clusters);
-    for (size_t i = 0; i < n; i++) {                           /* raw counts and boxes */
-        int id = cluster_of(ws, planes, nplanes, &pts[i]);
-        if (id < 0) {
-            continue;
-        }
-        const float c[3] = { pts[i].x, pts[i].y, pts[i].z };
-        clusters[id].count++;
-        for (int a = 0; a < 3; a++) {
-            clusters[id].lo[a] = c[a] < clusters[id].lo[a] ? c[a] : clusters[id].lo[a];
-            clusters[id].hi[a] = c[a] > clusters[id].hi[a] ? c[a] : clusters[id].hi[a];
-        }
-    }
-    uint32_t next = 0;                                         /* size filter, then offsets */
-    for (int id = 0; id < ncand; id++) {
-        double ext = 0.0;
-        for (int a = 0; a < 3; a++) {
-            double e = clusters[id].hi[a] - clusters[id].lo[a];
-            ext = e > ext ? e : ext;
-        }
-        if (ext < WFS_OBJ_MIN_M || ext > WFS_OBJ_MAX_M) {
-            clusters[id].count = 0;                            /* 0 marks a dropped cluster */
-            continue;
-        }
-        clusters[id].first = next;
-        next += clusters[id].count;
-    }
+    tally_points(ws, pts, n, planes, nplanes, clusters);
+    filter_and_place(clusters, ncand);
     for (size_t i = 0; i < n; i++) {                           /* copy points, grouped */
         int id = cluster_of(ws, planes, nplanes, &pts[i]);
         if (id >= 0 && clusters[id].count > 0) {
             out[clusters[id].first++] = pts[i];
         }
     }
-    int kept = 0;
+    int kept = 0;                                              /* first was a write cursor */
     for (int id = 0; id < ncand; id++) {
         if (clusters[id].count > 0) {
             clusters[id].first -= clusters[id].count;

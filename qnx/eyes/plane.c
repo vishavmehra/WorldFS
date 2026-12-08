@@ -43,9 +43,10 @@ static int plane_from_points(const wfs_pt_t *a, const wfs_pt_t *b, const wfs_pt_
     return 0;
 }
 
-static size_t count_inliers(const wfs_pt_t *pts, size_t n, const wfs_plane_t *pl) {
+/* Inliers among every step-th point. */
+static size_t count_inliers(const wfs_pt_t *pts, size_t n, size_t step, const wfs_plane_t *pl) {
     size_t cnt = 0;
-    for (size_t i = 0; i < n; i++) {
+    for (size_t i = 0; i < n; i += step) {
         if (fabs(plane_get_height(pl, &pts[i])) <= WFS_PLANE_TOL_M) {
             cnt++;
         }
@@ -53,8 +54,11 @@ static size_t count_inliers(const wfs_pt_t *pts, size_t n, const wfs_plane_t *pl
     return cnt;
 }
 
+/* Candidates are scored on at most about WFS_PLANE_SCORE_PTS points, so the cost of the 200
+ * trials does not grow with the image; only the few full passes after it do. */
 static int ransac_best(const wfs_pt_t *pts, size_t n, uint64_t *rng, wfs_plane_t *best) {
     const double cos_max = cos(WFS_PLANE_NORMAL_DEG * WFS_GEOM_PI / 180.0);
+    const size_t step = n / WFS_PLANE_SCORE_PTS + 1;
     size_t best_cnt = 0;
     for (int it = 0; it < WFS_PLANE_ITERS; it++) {
         size_t i = rng_next(rng) % n, j, k;
@@ -64,7 +68,7 @@ static int ransac_best(const wfs_pt_t *pts, size_t n, uint64_t *rng, wfs_plane_t
         if (plane_from_points(&pts[i], &pts[j], &pts[k], cos_max, &c) != 0) {
             continue;
         }
-        size_t cnt = count_inliers(pts, n, &c);
+        size_t cnt = count_inliers(pts, n, step, &c);
         if (cnt > best_cnt) {
             best_cnt = cnt;
             *best = c;
@@ -177,7 +181,7 @@ int plane_find_supports(wfs_pt_t *pts, size_t *n, uint64_t seed,
                 break;
             }
         }
-        pl.inliers = (uint32_t)count_inliers(pts, *n, &pl);
+        pl.inliers = (uint32_t)count_inliers(pts, *n, 1, &pl);
         /* The best plane left is not a support: nothing better exists, so stop. */
         if (pl.inliers < WFS_PLANE_MIN_PTS || pl.n[2] < cos_max ||
             !has_support_area(pts, *n, &pl)) {

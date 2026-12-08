@@ -314,6 +314,39 @@ static int plausible(double size) {
     return size >= 0.5 * WFS_OBJ_MIN_M && size <= WFS_OBJ_MAX_M;
 }
 
+typedef struct {
+    box_t box; cyl_t cyl; sph_t sph;
+    int   have_box, have_cyl, have_sph;       /* the fit exists and is a plausible object */
+} shapes_t;
+
+static void fit_all(const wfs_pt_t *pts, uint32_t n, const frame_t *f, shapes_t *s) {
+    top_t top;
+    rim_t rim;
+    find_top(pts, n, f, &top);
+    find_rim(pts, n, f, &top, &rim);
+    s->have_box = top.nt >= 8 && fit_box(pts, n, f, &top, &rim, &s->box) == 0 &&
+                  plausible(s->box.w) && plausible(s->box.d) && plausible(s->box.h);
+    s->have_cyl = top.nt >= 8 && fit_cylinder(pts, n, f, &top, &rim, &s->cyl) == 0 &&
+                  plausible(2.0 * s->cyl.r) && plausible(s->cyl.h);
+    s->have_sph = fit_sphere(pts, n, f, &s->sph) == 0 && plausible(2.0 * s->sph.r);
+}
+
+/* Mean point-to-surface distance of each shape; INFINITY for one that does not exist. */
+static void score_all(const wfs_pt_t *pts, uint32_t n, const frame_t *f, const shapes_t *s,
+                      wfs_fit_t *out) {
+    double rb = 0.0, rc = 0.0, rs = 0.0;
+    for (uint32_t i = 0; i < n; i++) {
+        double l[3];
+        to_local(f, &pts[i], l);
+        rb += s->have_box ? dist_box(&s->box, l) : 0.0;
+        rc += s->have_cyl ? dist_cyl(&s->cyl, l) : 0.0;
+        rs += s->have_sph ? dist_sph(&s->sph, l) : 0.0;
+    }
+    out->res_box_m = s->have_box ? rb / n : INFINITY;
+    out->res_cyl_m = s->have_cyl ? rc / n : INFINITY;
+    out->res_sph_m = s->have_sph ? rs / n : INFINITY;
+}
+
 int fit_cluster_shape(const wfs_pt_t *pts, uint32_t n, const wfs_plane_t *planes, int nplanes,
                       wfs_fit_t *out) {
     if (pts == NULL || planes == NULL || out == NULL || nplanes <= 0 ||
@@ -325,30 +358,11 @@ int fit_cluster_shape(const wfs_pt_t *pts, uint32_t n, const wfs_plane_t *planes
         return -1;
     }
     frame_t f;
-    top_t top;
-    rim_t rim;
-    box_t box = { { 0.0, 0.0 }, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
-    cyl_t cyl = { { 0.0, 0.0 }, 0.0, 0.0 };
-    sph_t sph = { { 0.0, 0.0, 0.0 }, 0.0 };
+    shapes_t s = { { { 0.0, 0.0 }, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }, { { 0.0, 0.0 }, 0.0, 0.0 },
+                   { { 0.0, 0.0, 0.0 }, 0.0 }, 0, 0, 0 };
     frame_init(&f, &planes[support]);
-    find_top(pts, n, &f, &top);
-    find_rim(pts, n, &f, &top, &rim);
-    int have_box = top.nt >= 8 && fit_box(pts, n, &f, &top, &rim, &box) == 0 &&
-                   plausible(box.w) && plausible(box.d) && plausible(box.h);
-    int have_cyl = top.nt >= 8 && fit_cylinder(pts, n, &f, &top, &rim, &cyl) == 0 &&
-                   plausible(2.0 * cyl.r) && plausible(cyl.h);
-    int have_sph = fit_sphere(pts, n, &f, &sph) == 0 && plausible(2.0 * sph.r);
-    double rb = 0.0, rc = 0.0, rs = 0.0;
-    for (uint32_t i = 0; i < n; i++) {
-        double l[3];
-        to_local(&f, &pts[i], l);
-        rb += have_box ? dist_box(&box, l) : 0.0;
-        rc += have_cyl ? dist_cyl(&cyl, l) : 0.0;
-        rs += have_sph ? dist_sph(&sph, l) : 0.0;
-    }
-    out->res_box_m = have_box ? rb / n : INFINITY;
-    out->res_cyl_m = have_cyl ? rc / n : INFINITY;
-    out->res_sph_m = have_sph ? rs / n : INFINITY;
+    fit_all(pts, n, &f, &s);
+    score_all(pts, n, &f, &s, out);
     int round_is_sphere = out->res_sph_m < out->res_cyl_m;
     double round_res = round_is_sphere ? out->res_sph_m : out->res_cyl_m;
     if (!isfinite(out->res_box_m) && !isfinite(round_res)) {
@@ -360,19 +374,19 @@ int fit_cluster_shape(const wfs_pt_t *pts, uint32_t n, const wfs_plane_t *planes
     if (out->res_box_m <= WFS_FIT_BOX_BIAS * round_res) {   /* a rounder shape must beat it */
         out->shape = SHAPE_BOX;
         out->residual_m = out->res_box_m;
-        out->size[0] = box.w; out->size[1] = box.d; out->size[2] = box.h;
-        c[0] = box.c[0]; c[1] = box.c[1]; c[2] = 0.5 * box.h;
-        yaw = box.yaw;
+        out->size[0] = s.box.w; out->size[1] = s.box.d; out->size[2] = s.box.h;
+        c[0] = s.box.c[0]; c[1] = s.box.c[1]; c[2] = 0.5 * s.box.h;
+        yaw = s.box.yaw;
     } else if (round_is_sphere) {
         out->shape = SHAPE_SPHERE;
         out->residual_m = out->res_sph_m;
-        out->size[0] = out->size[1] = out->size[2] = sph.r;
-        math3d_copy_v3(sph.c, c);
+        out->size[0] = out->size[1] = out->size[2] = s.sph.r;
+        math3d_copy_v3(s.sph.c, c);
     } else {
         out->shape = SHAPE_CYLINDER;
         out->residual_m = out->res_cyl_m;
-        out->size[0] = out->size[1] = cyl.r; out->size[2] = cyl.h;
-        c[0] = cyl.c[0]; c[1] = cyl.c[1]; c[2] = 0.5 * cyl.h;
+        out->size[0] = out->size[1] = s.cyl.r; out->size[2] = s.cyl.h;
+        c[0] = s.cyl.c[0]; c[1] = s.cyl.c[1]; c[2] = 0.5 * s.cyl.h;
     }
     const double up[3] = { 0.0, 0.0, 1.0 };
     double qyaw[4];

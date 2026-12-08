@@ -34,6 +34,7 @@
 #define WFS_FIT_YAW_STEP_DEG     1.0   /* CONFIG-REQUEST: move to config.h */
 #define WFS_PLANE_CELL_M         0.05  /* CONFIG-REQUEST: move to config.h */
 #define WFS_PLANE_FILL           0.8   /* CONFIG-REQUEST: move to config.h */
+#define WFS_PLANE_SCORE_PTS      16384 /* CONFIG-REQUEST: move to config.h */
 
 #define WFS_GEOM_PI 3.14159265358979323846   /* c11 has no M_PI */
 
