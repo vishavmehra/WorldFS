@@ -214,7 +214,7 @@ A nudge by a person moves an object a few centimetres between frames at most. Ei
 | `WFS_LOADED_SPEED_FRAC` | 0.5 | 0.2 to 1.0 | Speed when carrying a loaded container | Spills | Slow |
 | `WFS_LOADED_TILT_MAX_RAD` | 0.087 (5°) | 0.03 to 0.26 | Tilt allowed when loaded | Spills | Paths not found |
 | `WFS_FRAGILE_SPEED_FRAC` | 0.25 | 0.1 to 0.6 | Default speed for fragile objects | Breakage (notionally) | Slow |
-| `WFS_FRAGILE_MASS_MAX_KG` | 0.5 | not measured | Heaviest fragile object the referee lets move (D-119). Simulation only: the plant holds 1.10 kg at the fragile-move acceleration, so 0.5 kg leaves a 2.2x margin (`tests/py/grip_margin.py`) | Heavy fragile things slip in the gentle grip | Fragile objects of a few hundred grams refused |
+| `WFS_FRAGILE_MASS_MAX_KG` | 0.5 | not measured | Heaviest fragile object the referee lets move (D-119); over it the referee answers `EFBIG` (D-122). Simulation only: the plant holds 1.10 kg at the fragile-move acceleration, so 0.5 kg leaves a 2.2x margin (`tests/py/grip_margin.py`) | Heavy fragile things slip in the gentle grip | Fragile objects of a few hundred grams refused |
 | `WFS_REFEREE_BUDGET_MS` | 50 | 10 to 200 | Time allowed for all checks | Tree threads held | Spurious timeouts |
 | `WFS_VERIFY_TOL_M` | 0.02 | 0.01 to 0.05 | Distance from planned pose that counts as verified | Misplacement accepted | Good placements fail |
 | `WFS_VERIFY_FRAMES` | 1 | 1 to 5 | Fresh frames needed to verify | Slow | Verifying on a frame taken mid-release |

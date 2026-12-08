@@ -967,6 +967,86 @@ Section 6 (summary by day) gives the build story.
 
 **Bugs.** none new · **Decisions.** D-119; D-120; D-117 extended again
 
+## 2026-12-09 04:46 IST — Merge e46b50c: merge: lane L19 camera SEC-39..43 hardening, vision eval on rendered frames with hosted DETECT recording
+
+| Field | Value |
+| --- | --- |
+| Commit | e46b50c (merge to main) |
+| Files | 34 files, +9807 −69 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** Camera segment hardening from the L13 review (SEC-39 to SEC-43) and a vision eval on rendered frames with known truth, with a hosted DETECT recording kept for offline replay (25 files under `data/camera`). Why: Close the camera-side security findings and measure the vision step against known truth.
+
+## 2026-12-09 04:48 IST — Merge 5905d34: merge: lane L17 coprocessor hosted mode (Gemini LABEL and DETECT, Claude ASK), SEC-10..12 19..22 30
+
+| Field | Value |
+| --- | --- |
+| Commit | 5905d34 (merge to main) |
+| Files | 17 files, +4016 −37 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** Coprocessor hosted mode: Gemini for LABEL and DETECT, Claude for ASK, `record.py` writing real answers into the replay cache, the DETECT verb, a second-bind refusal with connection and request-time caps (SEC-10, SEC-11), patterns ending in `\Z` (SEC-12), and the transport, mass, fragile and manifest fixes from the L13 review (SEC-19 to SEC-22, SEC-30). `docs/prompts.md` gains the RP-5 DETECT prompt. Why: The hosted coprocessor (D-98, D-102, D-103) and the SEC findings against the coprocessor server.
+
+## 2026-12-09 05:03 IST — Merge 788a68e: merge: lane L9 parallel host-test build, model pin, eol=lf for hooks, devctl.h allowed, laptop README
+
+| Field | Value |
+| --- | --- |
+| Commit | 788a68e (merge to main) |
+| Files | 8 files, +75 −17 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** Host tests compile in parallel (`NPROC` jobs, default 4), the arm model is pinned to 526cc497 and recorded in `docs/assets.md` (SEC-27), `.gitattributes` marks the hooks and `qnx/tools` scripts `eol=lf`, `tools/check_includes.sh` allows `devctl.h` for the armdrv devctl command codes, and the README gains a block for running the host side on a laptop with no QNX. `tests/contracts/c_tool_guards.sh` is among the files changed. Why: Build time, the model pin (SEC-27), line endings, and a way to run without QNX.
+
+## 2026-12-09 05:09 IST — Merge e9a6c05: merge: lane L9 make results-host writes results/host (unit, py, summary with commit, machine, counts)
+
+| Field | Value |
+| --- | --- |
+| Commit | e9a6c05 (merge to main) |
+| Files | 3 files, +99 −29 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** `make results-host` writes `unit.txt`, `py.txt` and `summary.md` into `results/host/` (the summary records the commit, whether the tree was clean, the machine and the counts), through `tools/run_tests.sh`. `tests/contracts/c_tool_guards.sh` is among the files changed. Why: The host-only results had no place of their own; the QNX `results/` files stay for `make test`.
+
+## 2026-12-09 05:11 IST — Records: D-121, D-122, accepted residuals SEC-20 and SEC-49, merge entries (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), two coordinator rulings and two accepted residuals, on top of 5dc3b9c |
+| Models | Opus: rulings and approvals · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | the commit holding this entry, on lane/L10 after 5dc3b9c |
+| Tests | not run: documentation only. No code, no `tests/contracts` file, no `docs/constraints.md`, no `CLAUDE.md` was touched |
+
+**Goal.** Record D-121 (scenes 5 and 7 agree) and D-122 (`EFBIG` for a fragile object over the mass cap, closes OP-12), add SEC-20 and SEC-49 as accepted residuals, and keep the merge entries and the handover level with main.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/decisions.md` | edit | D-121 and D-122 appended; D-120's status carries "`gear.2` superseded by D-121" and an Extension; D-114 gets an Extension for its `pack.sh` bullet; header says latest entry D-122 | Rulings |
+| `docs/demo.md` | edit | Scene 5 packs order 1043 only (three CSV lines, `gear.2`, `.status` of 1043); Scene 7 packs 1044 with `gear.3`, `oil-bottle`, `vial` and has a story-line row; the D-120 conflict note is removed; the gear sentence in the scene table and the `orders.csv` checklist line match | D-121 |
+| `docs/datasets.md` | edit | 7.5 shows the header plus three lines for order 1043 | D-121 |
+| `docs/features.md` | edit | AT-W2 reads "Every tote the CSV names matches its pick list" | D-121 |
+| `docs/content.md` | edit | 4.2 gains the row "Fragile, over the fragile mass cap" (`EFBIG`) | D-122 |
+| `docs/filesystem-spec.md` | edit | 8.1 gains a row and 8.2 gains FS-126; OP-12 closed; section 13 row lists D-122 | D-122 |
+| `docs/glossary.md`, `docs/config-thresholds.md` | edit | The `EFBIG` row and the `WFS_FRAGILE_MASS_MAX_KG` row name the new refusal | D-122 |
+| `docs/bugs.md` | edit | BUG-030 (SEC-20) and BUG-031 (SEC-49) added as accepted residuals; BUG-015 (coprocessor part), 016 and 017 marked fixed (73844b8, 2d420a0, merged 5905d34); a line break inside BUG-029's Test field restored to `\n` | Coordinator; the merge |
+| `docs/handover.md`, `docs/models.md`, `MORNING.md` | edit | Brought up to date with main e9a6c05; action 16 added; attribution rows for e46b50c, 5905d34, 788a68e, e9a6c05 and this pass. MORNING.md stays at 79 lines | Standing instruction |
+| `docs/diff.md` | edit | Merge entries for e46b50c, 5905d34, 788a68e and e9a6c05, and this entry | Standing instruction |
+
+**Filesystem-spec ids changed in this batch.** FS-126 (new). OP-12 closed.
+
+**Protected files touched.** none
+
+**Verified.** The merge list, dates and file counts came from `git log` and `git diff --shortstat` on main's first parent. The SEC-20 and SEC-49 descriptions come from reading `host/coproc/hosted.py` (`post_json`, `_read_body`) and grepping `host/dashboard/bridge.py` on main. A dry `git merge-tree` of this lane against main showed no conflict.
+
+**Not verified.** Nothing was run. SEC-20's header-phase reading is from the code, not a reproduction; SEC-49's report was not read, only the coordinator's relay and the grep. No result file covers the merges after c4b5db0. That the fixes named for SEC-10, 11 and 12 work is taken from commit subjects on main, not from a test run. In D-122 the `{limit_g}` placeholder (the cap in grams, 500 today) is L10's reading of the ruling's literal "500 g".
+
+**Left open.** `data/orders.csv` and `data/cache/agent.json` were not edited (action 16); L17's Scene 7 golden test follows the stub's gear. The place of the fragile-mass check in the order of FS-110 is not ruled. Scene 8 types `cat gear.2/.seen`, by which time `gear.2` is in tote 1043 (unchanged by D-121). OP-1 (P1), OP-7, OP-8. L1's config rows (6672ddb) are not on main yet.
+
+**Docs updated.** the files above · **Docs that now need updating.** none known
+
+**Bugs.** BUG-030, BUG-031 · **Decisions.** D-121, D-122
+
 ---
 
 # 6. Summary by day

@@ -387,6 +387,7 @@ Values shown are illustrative of the format, not measurements. The earlier spec 
 | Destination parent is not a place or container | `ENOTDIR` | FS-95 |
 | Bad name; moving into itself; malformed control write | `EINVAL` | FS-96 |
 | Over payload | `EFBIG` | FS-97 |
+| Fragile object over the fragile mass cap | `EFBIG` | FS-126 |
 | No free footprint; over load limit; does not fit; unstable there | `ENOSPC` | FS-98 |
 | No joint solution; not graspable | `ERANGE` | FS-99 |
 | No collision-free path; no grasp found | `EHOSTUNREACH` | FS-100, FS-125 |
@@ -406,6 +407,7 @@ Values shown are illustrative of the format, not measurements. The earlier spec 
 - **FS-111** Every refusal MUST set the caller's `why` text and emit a `refused` event (6.2).
 - **FS-112** `why` text MUST give the fact and the limit with their numbers and units, and the rule number if a site rule decided it. The wording is content.md 4.2 (D-75, D-115); it does not have to name the check.
 - **FS-125** `EHOSTUNREACH`: the planner found no grasp, or no collision-free path; the `why` names which (D-118). An object that is too wide for the gripper is a different refusal and stays `ERANGE` (FS-99, D-74).
+- **FS-126** `EFBIG`: a fragile object heavier than `WFS_FRAGILE_MASS_MAX_KG` MUST be refused (D-119, D-122). The `why` says the object is fragile, gives its mass in grams and gives the cap in grams (content.md 4.2).
 
 ## 8.3 `why` sentence patterns
 
@@ -479,7 +481,7 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 | Version | Date | Change |
 | --- | --- | --- |
 | 1 | 2026-12-08 | First draft |
-| 1, amended in place | 2026-12-08 to 09 | D-96 and D-97 (FS-25, 29, 54, 62, 63, 89, 117), D-105 (5.2), D-115 (formats and wording reconciled with content.md; see `diff.md`), D-116 (FS-29, FS-59, the note under FS-62: discard is `wfs rm` or `mv`, `rmdir` on an object is `EPERM`), D-117 (FS-124: `.size`, `.pos` and `.pose` show `unknown` for an unknown height), D-118 (FS-125: `EHOSTUNREACH` covers no grasp and no path). The version number was not bumped |
+| 1, amended in place | 2026-12-08 to 09 | D-96 and D-97 (FS-25, 29, 54, 62, 63, 89, 117), D-105 (5.2), D-115 (formats and wording reconciled with content.md; see `diff.md`), D-116 (FS-29, FS-59, the note under FS-62: discard is `wfs rm` or `mv`, `rmdir` on an object is `EPERM`), D-117 (FS-124: `.size`, `.pos` and `.pose` show `unknown` for an unknown height), D-118 (FS-125: `EHOSTUNREACH` covers no grasp and no path), D-122 (FS-126: `EFBIG` for a fragile object over the fragile mass cap). The version number was not bumped |
 
 - `.wfs/version` reports the specification version the build implements.
 - A behaviour change bumps the version and adds a row here and a decision record.
@@ -501,7 +503,7 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 | OP-9 | FS-29 says `rmdir` on an object fails with `EPERM`; the note under FS-62 said `unlink` and `rmdir` on an empty object directory discard it, so that `rm -r` works (OP-1). **Closed:** FS-29 wins for P0 (D-116) | `rmdir` on an object is `EPERM`; discard is `wfs rm` or `mv` to the bin | — |
 | OP-10 | content.md 4.2 "No grasp" gives `EHOSTUNREACH`; section 8.1 mapped it only to "no collision-free path". **Closed:** `EHOSTUNREACH` covers both planning failures, and the `why` tells them apart (D-118, FS-125) | One errno for both; the sentence differs | — |
 | OP-11 | `.pose` also carries a z value, which is the same unknown centre when `height_unknown` is 1. **Closed:** wherever the tree shows the centre z, `.pose` included, it shows `unknown`; the orientation fields are unchanged (D-117 extension, FS-124) | `z=unknown` in `.pose` | — |
-| OP-12 | D-119 makes the referee refuse a fragile object heavier than `WFS_FRAGILE_MASS_MAX_KG` (0.5 kg). Neither section 8.1 nor content.md 4.2 has a row for it, so its errno and `why` sentence are not set | Needs a ruling; not inferred. L5 implements the check | — |
+| OP-12 | D-119 makes the referee refuse a fragile object heavier than `WFS_FRAGILE_MASS_MAX_KG` (0.5 kg). Neither section 8.1 nor content.md 4.2 had a row for it. **Closed:** `EFBIG`, with a `why` that gives the mass and the cap in grams (D-122, FS-126; content.md 4.2 has the sentence). L5 implements it | Same errno as "Over payload"; the two are told apart by the `why` | — |
 
 ---
 

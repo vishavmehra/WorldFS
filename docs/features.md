@@ -328,7 +328,7 @@ One test per P0 feature. IDs `AT-<feature>`. A feature is ✅ only when its test
 | AT-C8 | Copy `.image.jpg` out | A valid image of the object |
 | AT-H1 to H7 | Run each cookbook recipe | Does what its comment says |
 | AT-W1 | `cat orders/1042/.status` before and after packing | `open` then `complete` |
-| AT-W2 | Run the CSV script on `orders.csv` | Every tote matches its pick list |
+| AT-W2 | Run the CSV script on `orders.csv` | Every tote the CSV names matches its pick list |
 | AT-W3 | Remove an item from a packed tote in the plant | `.status` becomes `short`; event raised |
 | AT-W4 | Empty a bin below `.min` | `low` event |
 | AT-W5 | `wfs report today` | Counts match the log |

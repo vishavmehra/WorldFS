@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/decisions.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active. Latest entry D-120, 2026-12-09 |
+| Status | Active. Latest entry D-122, 2026-12-09 |
 | Owner / authority | The user makes decisions. Agents record them |
 | Edit policy | **Append only.** Never rewrite a past decision. To change one, add a new entry that supersedes it |
 | Related | `design-doc.md`, `technical-doc.md`, `architecture.md`, `constraints.md`, `roadmap.md` |
@@ -1448,6 +1448,7 @@ Consequences:
  - This is a paper rehearsal of the referee's answers. It does not show that the moves succeed in physics: the dry run of the demo move currently fails (BUG-026). Do not claim otherwise.
  - The `pack.sh` text in demo.md is intended, not yet run.
 Revisit if: The dry run in physics shows that a scene needs a different order or a different object.
+Extension (2026-12-09, D-121): the `pack.sh` bullet above is superseded in part. The script packs order 1043 only (`gear.2`, `bracket`, `sensor-box`); `gear.3` is left for scene 7, where the AI packs order 1044. The first-free-instance rule stands.
 
 ## D-115 — filesystem-spec and content.md reconciled: content.md wins on wording and formats, the spec wins on errno and behaviour
 Date:      2026-12-09
@@ -1537,7 +1538,7 @@ Revisit if: a measurement on real hardware gives a different holding mass, or a 
 
 ## D-120 — Scene 7 packs order 1044, not 1043
 Date:      2026-12-09
-Status:    accepted (coordinator ruling)
+Status:    accepted (coordinator ruling). The `gear.2` in Scene 7 is superseded by D-121: Scene 7's gear is `gear.3`
 Area:      demo
 Context:   `docs/demo.md` scene 7 typed `wfs ask "pack order 1043"`. The coordinator's ruling: order 1043 is packed by hand in scene 5, and the replay stub holds order 1044 with `gear.2`, `oil-bottle` and `vial`. L17 is switching its golden test to 1044.
 Options:   A. Scene 7 asks for 1043. B. Scene 7 asks for 1044.
@@ -1549,6 +1550,42 @@ Consequences:
  - Conflict found while editing, not ruled: scene 5 in `docs/demo.md`, as written, packs both order 1044 (`gear.3`, `oil-bottle`, `vial`) and order 1043 with the script. If it does, `oil-bottle` and `vial` are already in tote 1044 when scene 7 runs. demo.md carries a note under scene 7. The coordinator's ruling says 1043 is packed by hand in scene 5, which does not match what scene 5 says.
  - L17's golden test follows 1044 (coordinator's report; not read here).
 Revisit if: scene 5 is rewritten, or real model answers differ from the stub.
+Extension (2026-12-09, D-121): the conflict bullet above is resolved. Scene 5 packs order 1043 only, so Scene 7 packs order 1044 with `gear.3`, `oil-bottle` and `vial`; the `gear.2` in this entry's Decision line is superseded. The hand-written stub's 1044 entry still names `gear.2` and has to be changed to `gear.3` (see D-121).
+
+## D-121 — Scenes 5 and 7 agree: the script packs 1043, the AI packs 1044
+Date:      2026-12-09
+Status:    accepted (coordinator ruling)
+Area:      demo
+Context:   D-120 found that scene 5 of `docs/demo.md`, as written, packed both orders (`data/orders.csv` had six lines), so `oil-bottle` and `vial` would already be in tote 1044 when scene 7 ran. D-120 left the conflict open.
+Options:   Not recorded in the ruling.
+Decision:  Scene 5 packs order 1043 only; scene 7 packs order 1044.
+ - `data/orders.csv` becomes the header plus three lines: `1043,gear`, `1043,bracket`, `1043,sensor-box`.
+ - The script takes the first free gear. That is `gear.2`, because scene 3 put the bare `gear` into tote 1042. Scene 5 then checks `cat /world/orders/1043/.status`, which reads `complete`.
+ - Scene 7 packs order 1044 from its `.picklist` with `wfs ask "pack order 1044"`. The three moves are `gear.3`, `oil-bottle` and `vial`, all into `/world/orders/1044/`. `gear.3` is the only gear left on the shelf by then.
+ - The story line: the script packs the order that came in as a CSV export; the AI packs the next one from a sentence.
+Why:       The scenes must agree before the rehearsal (D-120). The ruling states the story line below; the reasons beyond that were not stated.
+Consequences:
+ - `docs/demo.md` scenes 5 and 7, the checklist line for `orders.csv`, `docs/datasets.md` section 7.5 and the AT-W2 wording in `docs/features.md` are updated. The D-120 conflict note in demo.md is removed.
+ - D-120's `gear.2` is superseded (Scene 7 is `gear.3`); D-114's `pack.sh` bullet is superseded in part. Both carry a mark.
+ - Not done in this record, because they are not documents: the file `data/orders.csv` and the replay stub `data/cache/agent.json`. The stub is hand-written (`stub: true`) and its "pack order 1044" entry names `gear.2`; it has to name `gear.3` until real model answers are recorded. L17's golden test follows the stub and must change with it. Neither file was edited here.
+ - Scene 8 types `cat gear.2/.seen`, and by then `gear.2` is in tote 1043. That was already true before this ruling and is not changed here.
+ - The scene 5 run time (1:05 to 1:32 in the plan) was planned for a longer job; with three moves instead of six the raw take is shorter. Not re-timed.
+Revisit if: the rehearsal shows the order of the scenes should change, or the demo scene gets a fourth gear.
+
+## D-122 — A fragile object over the mass cap is refused with EFBIG (closes OP-12)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling)
+Area:      referee, filesystem
+Context:   D-119 makes the referee refuse a fragile object heavier than `WFS_FRAGILE_MASS_MAX_KG` (0.5 kg) but gave no errno and no sentence (OP-12).
+Options:   Not recorded in the ruling.
+Decision:  `EFBIG`. The `why` sentence is: "<name> is fragile and weighs about <g> g; the gentle grip carries fragile parts only up to 500 g." The spec gets FS-126 and a row in section 8.1; content.md 4.2 gets a row ("Fragile, over the fragile mass cap"). OP-12 is closed. L5 implements the check and the `why`.
+Why:       Not stated in the ruling. The sentence says "fragile" and gives both masses in grams, which tells it from the payload refusal that shares the errno.
+Consequences:
+ - In content.md the sentence is a pattern, `{obj} is fragile and weighs about {g} g; the gentle grip carries fragile parts only up to {limit_g} g.` The ruling writes 500; that is `WFS_FRAGILE_MASS_MAX_KG` times 1000, so the pattern takes the number from the config instead of a literal, and a change to the cap changes the sentence. L5 should confirm that reading.
+ - Both refusals share `EFBIG`, so a program that reads only the errno cannot tell them apart. It reads `why` (FS-112). glossary.md's `EFBIG` row names both.
+ - The place of this check in the fixed order of FS-110 was not ruled. It is not set here. L5 chooses and records it; the natural neighbour is the payload check, but that is a suggestion.
+ - Handover next action 15 is updated: the errno and the sentence are known. Nothing was run; no code was read to see whether the check exists.
+Revisit if: a program needs to tell the two `EFBIG` causes apart without reading text.
 
 ---
 

@@ -658,7 +658,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 | --- | --- |
 | Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
 | Severity | S3 (L13: low) |
-| Status | open, fix assigned to L17 (coproc), L15 (dashboard) |
+| Status | coproc part fixed in 73844b8 (merged as 5905d34, 2026-12-09); the dashboard part (L15) is open; L10 did not re-run the tests |
 | Area | coproc, dashboard |
 | Commit seen on | not recorded in the L13 report |
 | Test | none yet |
@@ -680,7 +680,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 | --- | --- |
 | Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
 | Severity | S3 (L13: low) |
-| Status | open, fix assigned to L17 |
+| Status | fixed in 73844b8 (merged as 5905d34, 2026-12-09); L10 did not re-run the tests |
 | Area | coproc |
 | Commit seen on | not recorded in the L13 report |
 | Test | none yet |
@@ -702,7 +702,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 | --- | --- |
 | Found | 2026-12-09 (report received) from lane L13 (Sonnet, security review) |
 | Severity | S3 (L13: low) |
-| Status | open, fix assigned to L17 |
+| Status | fixed in 2d420a0 (merged as 5905d34, 2026-12-09); L10 did not re-run the tests |
 | Area | coproc |
 | Commit seen on | not recorded in the L13 report |
 | Test | none yet |
@@ -1014,8 +1014,7 @@ Happens: 3 of 3 runs
 | Status | open, routed to L6 (owner of `qnx/tree`) |
 | Area | tree |
 | Commit seen on | d4726df (main), c3429b3 (the commit that wrote it) |
-| Test | `tests/unit/test_tree_props.c` pins the shape word (`expect(PROP_CLASS, &o, 0, "cylinder
-")`) |
+| Test | `tests/unit/test_tree_props.c` pins the shape word (`expect(PROP_CLASS, &o, 0, "cylinder\n")`) |
 
 **Expected.** `/world/shelf/upper/gear/.class` reads `gear`: the object's class, as in filesystem-spec 5.2 and content.md 5 (D-115). The object record has a `cls` field (`qnx/common/shm.h`).
 
@@ -1028,6 +1027,54 @@ Happens: 3 of 3 runs
 **Fix.** Print `cls` for `PROP_CLASS` and change the test to match. This is a change to the test's expected text, made because the wrong text was the cause; the test is not loosened.
 
 **Guard.** The updated `test_tree_props.c`.
+
+---
+
+## BUG-030 — SEC-20: A drip of bytes in the hosted reply's header phase is not cut off at the deadline
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, in the L13 review (SEC-20); the body-phase part was fixed by L17, and the header-phase part was accepted as a residual by the coordinator |
+| Severity | not given in the ruling; S4 proposed by L10 |
+| Status | accepted residual, P0 (coordinator ruling). No fix is planned |
+| Area | coproc |
+| Commit seen on | 5905d34 (main) |
+| Test | `tests/py/test_coproc_hosted_probes.py` `test_sec20_a_drip_feed_is_cut_off_at_about_twice_the_timeout` covers the body phase only |
+| Tag | security |
+| File | `host/coproc/hosted.py` (`post_json`, `_read_body`) |
+| Owner | L17 |
+
+**Expected.** A reply that is dripped byte by byte is cut off at the whole-reply deadline, 2 times `WFS_MODEL_TIMEOUT_S` (`DEADLINE_FACTOR`), in every phase.
+
+**Actual.** `_read_body` checks the deadline between body chunks, which stops a body drip (fixed in 5731acc). The coordinator's ruling names the header phase as the part that stays open. From reading `post_json` on main: `urllib` returns from `open()` only after the status line and the headers are read, and its socket timeout restarts on every byte, so a peer that drips the headers is bounded by neither. This is a reading of the code, not a test, and not a reproduction.
+
+**Why accepted.** Not stated in the ruling.
+
+**Guard.** none for the header phase.
+
+---
+
+## BUG-031 — SEC-49: The dashboard bridge has no thread cap and no whole-request deadline
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, SEC-49 (the coordinator's relay; the report itself was not read by L10) |
+| Severity | not given in the ruling; S4 proposed by L10 |
+| Status | accepted residual, P1 (coordinator ruling). Loopback only |
+| Area | dashboard |
+| Commit seen on | 5905d34 (main) |
+| Test | none |
+| Tag | security |
+| File | `host/dashboard/bridge.py` |
+| Owner | L15 |
+
+**Expected.** A connection that sends its request slowly is dropped after a fixed total time, and the number of threads is bounded.
+
+**Actual.** From grep on main (`ThreadingHTTPServer`, `daemon_threads`, `timeout`; the whole file was not read): the bridge is a `ThreadingHTTPServer` bound to `127.0.0.1` with `daemon_threads = True`, so each connection gets a thread and nothing in those lines caps the number. The handler's `timeout = 10` is a socket timeout that restarts on every byte, so a client that sends a byte every few seconds keeps its thread. Only a process on the same machine can connect.
+
+**Why accepted.** Not stated in the ruling beyond "loopback only".
+
+**Guard.** none.
 
 ---
 
@@ -1051,9 +1098,9 @@ Keep this table in step with section 6.
 | BUG-012 | SEC-07: Status lines can be forged through bytes the cleaners let through | S2 | open, fix assigned | tree | 2026-12-09 | — |
 | BUG-013 | SEC-08: The dashboard parsers raise on nan, inf or huge numbers | S2 | open, fix assigned | dashboard | 2026-12-09 | — |
 | BUG-014 | SEC-09: A __proto__ name breaks the dashboard's plain objects | S3 | open, fix assigned | dashboard | 2026-12-09 | — |
-| BUG-015 | SEC-10: On Windows a second process can bind the same loopback port | S3 | open, fix assigned | coproc | 2026-12-09 | — |
-| BUG-016 | SEC-11: The coprocessor server has no connection cap and no request deadline | S3 | open, fix assigned | coproc | 2026-12-09 | — |
-| BUG-017 | SEC-12: valid_command accepts a trailing newline | S3 | open, fix assigned | coproc | 2026-12-09 | — |
+| BUG-015 | SEC-10: On Windows a second process can bind the same loopback port | S3 | coproc part fixed in 73844b8 (merged 5905d34); dashboard part open | coproc | 2026-12-09 | — |
+| BUG-016 | SEC-11: The coprocessor server has no connection cap and no request deadline | S3 | fixed in 73844b8 (merged 5905d34), not re-run by L10 | coproc | 2026-12-09 | — |
+| BUG-017 | SEC-12: valid_command accepts a trailing newline | S3 | fixed in 2d420a0 (merged 5905d34), not re-run by L10 | coproc | 2026-12-09 | — |
 | BUG-018 | SEC-13: The name table accepts the reserved name by-class and duplicate names | S3 | open, fix assigned | scene | 2026-12-09 | — |
 | BUG-019 | SEC-14: The plant frame server has no client cap and can stall or die | S3 | open, fix assigned | plant | 2026-12-09 | — |
 | BUG-020 | SEC-15: The plant accepts any loopback ArmCmd with no authentication or range check | S4 | open, fix assigned | plant | 2026-12-09 | — |
@@ -1066,6 +1113,8 @@ Keep this table in step with section 6.
 | BUG-027 | A lane killed every host-test on the machine and broke the merge gate on main | S2 | fixed | build | 2026-12-09 | the no-kill rule in BRIEF-COMMON.md |
 | BUG-028 | The events code has no refused kind, so FS-111 is not met | S2 | open, routed to L6 | tree | 2026-12-09 | — |
 | BUG-029 | `.class` serves the shape word, not the object's class | S2 | open, routed to L6 | tree | 2026-12-09 | — |
+| BUG-030 | SEC-20: A drip of bytes in the hosted reply's header phase is not cut off at the deadline | S4 (proposed) | accepted residual, P0 | coproc | 2026-12-09 | — |
+| BUG-031 | SEC-49: The dashboard bridge has no thread cap and no whole-request deadline | S4 (proposed) | accepted residual, P1 (loopback only) | dashboard | 2026-12-09 | — |
 
 ---
 

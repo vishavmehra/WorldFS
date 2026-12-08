@@ -93,7 +93,7 @@ results/
     unit.txt  py.txt  summary.md  clean_clone.txt  2026-12-*.txt
 ```
 
-`results/host/` holds the host-only results,. `results/summary.md` is the QNX `make test` file, and `results/host/summary.md` is the host-only one.
+`results/host/` holds the host-only results. `results/summary.md` is the QNX `make test` file, and `results/host/summary.md` is the host-only one.
 
 | File in `results/host/` | Written by | What it holds |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ results/
 | `clean_clone.txt` | `make check-clone` | The clean-clone check: a fresh clone of main and its six steps |
 | `2026-12-*.txt` | earlier runs | History. They stay as they are |
 
-`make results-host` writes the first three files. At the time of writing the target is on lane/L9 (f5e12e4), not on main, where it still writes `unit.txt` and `summary.md` into `results/`.
+`make results-host` writes the first three files. The target was merged to main as f5e12e4 (merge e9a6c05); L10 did not run it.
 
 ## 2.1 Why no test framework
 
