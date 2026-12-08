@@ -67,16 +67,6 @@ if need 69 WFS_PLANT_REMOVE "make an object vanish from the camera"; then
     else t_fail 69 "symlink: $R"; fi
 fi
 
-# A lock that has been taken: lock_hold put the probe in the background and waited for its
-# first line. take_lock PATH ex|sh leaves its pid in LP, or returns 1 and says why in LWHY.
-take_lock() {
-    lock_hold "$1" "$2" 60; LP=$BGPID
-    if bg_has "$BGOUT" '^LOCKED'; then return 0; fi
-    LWHY=$(cat "$BGOUT" 2>/dev/null); return 1
-}
-# Let go by asking the holder to stop (it closes the file), then wait for it.
-drop_lock() { kill -s TERM "$LP" 2>/dev/null; BGPID=$LP; bg_wait 5 || :; }
-
 # FS-70: an exclusive lock on an object makes other callers' rename and unlink fail with EBUSY.
 if take_lock "$M" ex; then
     acc_err EBUSY "rename of a locked object" rename "$M" "$T1043/motor"

@@ -163,6 +163,33 @@ joints() { plant joints 2>/dev/null; }
 # prints one number per joint, in degrees.
 same_joints() { awk -v a="$1" -v b="$2" 'BEGIN { na = split(a, x, /[^0-9.eE+-]+/); nb = split(b, y, /[^0-9.eE+-]+/); if (na != nb) exit 1; for (i = 1; i <= na; i++) { d = x[i] - y[i]; if (d < 0) d = -d; if (d > 0.01) exit 1 } exit 0 }'; }
 
+# ---- streaming reads and locks, used by more than one script ---------------------------------
+streaming_ready() { bg_line '^(WAITING|ERR) ?' 10 && bg_has "$BGOUT" '^WAITING'; }
+# follow_until FILE CMD...: a blocking read at the end of FILE has to wait, and has to answer after
+# CMD has changed the value. FDATA is the answer; FWHY says what went wrong.
+follow_until() {
+    _ff=$1; shift
+    bg_start follow "$_ff"
+    if ! streaming_ready; then FWHY="follow did not start: $(tail -n 1 "$BGOUT")"; return 1; fi
+    nap 1
+    if bg_has "$BGOUT" '^(OK|ERR) '; then FWHY="the read at the end returned at once: $(tail -n 1 "$BGOUT")"; return 1; fi
+    "$@"
+    if ! bg_wait 10; then FWHY="no answer within 10 s of the change"; return 1; fi
+    case $R in OK*) ;; *) FWHY="the blocked read gave: $R"; return 1 ;; esac
+    FDATA=$(rst data)
+    if [ -z "$FDATA" ]; then FWHY="the answer was empty"; return 1; fi
+    return 0
+}
+# A lock that has been taken: lock_hold put the probe in the background and waited for its
+# first line. take_lock PATH ex|sh leaves its pid in LP, or returns 1 and says why in LWHY.
+take_lock() {
+    lock_hold "$1" "$2" 60; LP=$BGPID
+    if bg_has "$BGOUT" '^LOCKED'; then return 0; fi
+    LWHY=$(cat "$BGOUT" 2>/dev/null); return 1
+}
+# Let go by asking the holder to stop (it closes the file), then wait for it.
+drop_lock() { kill -s TERM "$LP" 2>/dev/null; BGPID=$LP; bg_wait 5 || :; }
+
 # ---- start of a script: the mount must be there, the scene fresh, the world armed --------------
 t_begin() {                                    # t_begin FIRST_ID LAST_ID
     if [ ! -d "$W" ]; then

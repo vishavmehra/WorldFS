@@ -48,22 +48,6 @@ fmt_ok() {
 # wr FILE TEXT [trunc|append]: a write as an operator when users exist, else as this caller.
 # TEXT is passed with its backslash escapes for the probe, and quoted for the as_user shell.
 wr() { _wp=$1; _wt=$2; shift 2; if [ -n "$WFS_AS_USER" ]; then PU ops write "$_wp" "'$_wt'" "$@"; else P write "$_wp" "$_wt" "$@"; fi; }
-streaming_ready() { bg_line '^(WAITING|ERR) ?' 10 && bg_has "$BGOUT" '^WAITING'; }
-# follow_until FILE CMD...: a blocking read at the end of FILE has to wait, and has to answer after
-# CMD has changed the value. FDATA is the answer; FWHY says what went wrong.
-follow_until() {
-    _ff=$1; shift
-    bg_start follow "$_ff"
-    if ! streaming_ready; then FWHY="follow did not start: $(tail -n 1 "$BGOUT")"; return 1; fi
-    nap 1
-    if bg_has "$BGOUT" '^(OK|ERR) '; then FWHY="the read at the end returned at once: $(tail -n 1 "$BGOUT")"; return 1; fi
-    "$@"
-    if ! bg_wait 10; then FWHY="no answer within 10 s of the change"; return 1; fi
-    case $R in OK*) ;; *) FWHY="the blocked read gave: $R"; return 1 ;; esac
-    FDATA=$(rst data)
-    if [ -z "$FDATA" ]; then FWHY="the answer was empty"; return 1; fi
-    return 0
-}
 relabel_sb() { P rename "$SB" "$SB.b"; }
 nudge_sb() { plant perturb sensor-box 0.03 0 >/dev/null 2>&1; }
 
