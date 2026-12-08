@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/models.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active from 2026-12-08. The attribution log has two rows, both documentation |
+| Status | Active from 2026-12-08. The attribution log has one row per merged change and per lane in progress, up to 2026-12-09 |
 | Owner / authority | The user sets the routing. Agents follow it |
 | Edit policy | Sections 1 to 4 and 7 to 9: ask before changing. Sections 5 and 6: append rows |
 | Related | `CLAUDE.md` section 5.1, `roadmap.md`, `checklist.md`, `bugs.md`, `prompts.md` |
@@ -285,6 +285,12 @@ One row per merged change. Haiku writes it; the facts come from the end-of-task 
 | 2026-12-09 | L2 planner: collision, RRT-Connect, quintic trajectory | `qnx/plan/` | — | Sonnet | Opus | merged d14b70c | Merged to main; Opus reviewed |
 | 2026-12-09 | L7 host plant, demo scene, scene loader | `host/plant/`, `host/`, `data/` | — | Sonnet | Opus | merged eca5859 | Merged to main; Opus reviewed |
 | 2026-12-09 | L9 tools: contracts, single door, run_tests host mode, man pages | `tests/`, `tools/`, `qnx/tools/` | — | Haiku | Opus | merged c5298da | Merged to main; Opus reviewed |
+| 2026-12-09 | L14 JPEG decoder and frame record | `qnx/eyes/jpeg.c`, `jpeg_huff.c`, `framerec.c`, tests `test_jpeg_*.c`, `test_framerec_parse.c` | — | Sonnet | Opus | not merged (lane/L14 35cf6a9) | Approved to merge after a rebase (D-86, D-108). Later commits on the lane for the real camera (JPEG-only frames, `plane_ray`) came after that review |
+| 2026-12-09 | L9 WSL and QNX install helpers | `tools/qnx_check.sh`, `tools/setup_wsl.sh`, `tools/qnx_install_wsl.sh`, `tools/check_models.sh`, `Makefile` targets | — | Haiku | Opus | qnx-check merged deb0ca6; the rest on lane/L9 (2d29760) | Read-only checks and a hash-verified installer stage. The user still has to download the installer (D-95) |
+| 2026-12-09 | L13 security review | None: read-only. Findings are recorded as BUG-006 to BUG-023 | Opus | Sonnet | Opus | not applicable | 18 findings with owner lanes. An L6 commit cites SEC-29, so the report may hold more |
+| 2026-12-09 | L2 contact stages, flat grasp, via-point blending | `qnx/plan/collide.c`, `grasp.c`, `segments.c`, `traj.c`, `arm_capsules.gen.h`, tests | — | Sonnet | Opus | not merged (lane/L2 5ad36e0) | Waits for review nits and a rebase. Aimed at BUG-004; the demo move still fails in physics (BUG-026) |
+| 2026-12-09 | L18 cloud mirror (D-101, D-112) | `host/cloud/`, `cloud/`, `tests/cloud/` (lane/L18) | Opus | Sonnet | Opus (pending: phase gate) | not merged | In progress. No cloud resource created. The user approves resources first |
+| 2026-12-09 | L19 real-camera source (D-104) | `host/camera/`, `data/camera/`, `tests/py/test_camera_*.py` (lane/L19) | Opus | Sonnet | Opus (pending) | not merged | In progress. No live capture yet |
 
 Template:
 
