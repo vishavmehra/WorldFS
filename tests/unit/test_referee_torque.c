@@ -17,6 +17,7 @@
 
 #define NJ  WFS_ARM_NJOINTS
 #define H   1e-6      /* central-difference step, rad */
+#define G   (-WFS_ARM_GRAVITY[2])   /* gravity magnitude, m/s^2, from the arm model */
 
 /* Potential energy of the seven links and the hand, J. */
 static double potential(const double q[NJ]) {
@@ -25,10 +26,10 @@ static double potential(const double q[NJ]) {
     kin_compute_frames(q, f);
     for (int k = 0; k < NJ; k++) {
         math3d_apply_pose(&f[k + 1], WFS_ARM_LINK_COM[k], c);
-        v += WFS_ARM_LINK_MASS_KG[k] * WFS_GRAVITY_MPS2 * c[2];
+        v += WFS_ARM_LINK_MASS_KG[k] * G * c[2];
     }
     math3d_apply_pose(&f[NJ], WFS_ARM_HAND_COM, c);
-    return v + WFS_ARM_HAND_MASS_KG * WFS_GRAVITY_MPS2 * c[2];
+    return v + WFS_ARM_HAND_MASS_KG * G * c[2];
 }
 
 static double tool_z(const double q[NJ]) {
@@ -54,7 +55,7 @@ static double ref_limit(const double q[NJ], int *joint) {
     for (int i = 0; i < NJ; i++) {
         double tau = central(potential, q, i);
         double jz = fabs(central(tool_z, q, i));
-        double l = (WFS_ARM_TAU_MAX[i] - fabs(tau)) / (WFS_GRAVITY_MPS2 * jz);
+        double l = (WFS_ARM_TAU_MAX[i] - fabs(tau)) / (G * jz);
         if (l < lim) {
             lim = l;
             *joint = i;
@@ -128,7 +129,7 @@ static void test_the_torque_bound_binds(void) {
     CHECK(3.0 < l);                                       /* 3 kg: it does not           */
     /* The pieces of the bound, from the reference: TAU_MAX - |tau_arm| over g * |J_z|. */
     double room = WFS_ARM_TAU_MAX[1] - fabs(central(potential, q, 1));
-    CHECK_NEAR(l, room / (WFS_GRAVITY_MPS2 * fabs(central(tool_z, q, 1))), 1e-5 * l);
+    CHECK_NEAR(l, room / (G * fabs(central(tool_z, q, 1))), 1e-5 * l);
     /* With the cap on, the flat 3.0 kg wins here and no joint is named. */
     double cap = payload_limit_at_q(q, &j);
     CHECK_NEAR(cap, WFS_ARM_PAYLOAD_KG, 0.0);

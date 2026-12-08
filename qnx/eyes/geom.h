@@ -27,16 +27,7 @@
 #include "config.h"
 #include "shm.h"
 
-/* ---- Algorithm constants not in config.h -------------------------------------------------- */
-/* These are internal knobs of the algorithms, not operator tunables. Lane report lists them. */
-#define WFS_PLANE_REFINE_PASSES  3     /* CONFIG-REQUEST: move to config.h */
-#define WFS_FIT_RIM_BINS         72    /* CONFIG-REQUEST: move to config.h */
-#define WFS_FIT_YAW_STEP_DEG     1.0   /* CONFIG-REQUEST: move to config.h */
-#define WFS_PLANE_CELL_M         0.05  /* CONFIG-REQUEST: move to config.h */
-#define WFS_PLANE_FILL           0.8   /* CONFIG-REQUEST: move to config.h */
-#define WFS_PLANE_SCORE_PTS      16384 /* CONFIG-REQUEST: move to config.h */
-#define WFS_FIT_TOP_BAND_FRAC    0.25  /* CONFIG-REQUEST: move to config.h; top band of an object,
-                                        * as a fraction of WFS_PLANE_TOL_M, that sets its height */
+/* The algorithm constants (WFS_PLANE_*, WFS_FIT_*) are in config.h section 4. */
 
 #define WFS_GEOM_PI 3.14159265358979323846   /* c11 has no M_PI */
 

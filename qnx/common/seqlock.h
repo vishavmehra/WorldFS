@@ -27,6 +27,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "config.h"
 #include "shm.h"
 
 /* How many attempts a reader makes before it gives up and returns -1. An attempt that sees an
@@ -36,14 +37,10 @@
  * writer died mid-write (seq stuck odd) or was preempted inside its critical section: the
  * bound also stops a high-priority reader from spinning forever against a low-priority writer.
  * The caller decides what -1 means (retry later, report unhealthy). */
-#ifndef WFS_SEQLOCK_MAX_RETRIES
-#define WFS_SEQLOCK_MAX_RETRIES 100000  /* CONFIG-REQUEST: move to config.h */
-#endif
+/* WFS_SEQLOCK_MAX_RETRIES is in config.h (section 10). */
 
-/* After a wrong scene version a reader looks again only this often (technical-doc 3.4). */
-#ifndef WFS_SCENE_RETRY_MS
-#define WFS_SCENE_RETRY_MS 1000  /* CONFIG-REQUEST: move to config.h */
-#endif
+/* After a wrong scene version a reader looks again only every WFS_SCENE_RETRY_MS (config.h
+ * section 10; technical-doc 3.4). */
 
 /* Read results. 0 is success. */
 #define WFS_SEQLOCK_ETORN    (-1)   /* every attempt overlapped a write, or the writer is stuck */

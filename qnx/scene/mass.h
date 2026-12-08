@@ -12,16 +12,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "config.h"
 #include "shm.h"
 
-/* About 60 rows are planned (datasets.md 7.1); the array is sized with room to spare. */
-#define WFS_CLASS_TABLE_MAX         128     /* CONFIG-REQUEST: move to config.h */
-
-/* The conservative row for an unknown class, the "unknown" line of datasets.md 7.1. It is used
- * when the table has no row named "unknown" of its own. */
-#define WFS_MASS_UNKNOWN_DENSITY    1000.0  /* kg/m^3. CONFIG-REQUEST: move to config.h */
-#define WFS_MASS_UNKNOWN_FILL       0.50    /* CONFIG-REQUEST: move to config.h */
-#define WFS_MASS_UNKNOWN_FRAGILE    1       /* CONFIG-REQUEST: move to config.h */
+/* The class table size WFS_CLASS_TABLE_MAX and the row for an unknown class
+ * (WFS_MASS_UNKNOWN_*, used when the table has no row named "unknown" of its own) are in
+ * config.h section 6. */
 
 typedef struct {
     char    name[WFS_CLASS_LEN];   /* class name as written in the table */

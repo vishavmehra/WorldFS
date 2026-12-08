@@ -2,28 +2,16 @@
  *
  * The 11 words are fixed by decision D-72 and are user-facing (.color, by-color/<color>) and
  * the coprocessor stub key: black white grey red orange yellow green blue purple pink brown.
- * Every threshold below is an HSV cut and a CONFIG-REQUEST. Hue is in degrees, saturation and
+ * Every threshold is an HSV cut in config.h section 4. Hue is in degrees, saturation and
  * value in 0..1. Known limits of eleven words: light, low-saturation orange (tan, peach) reads
  * as orange, and dark red (maroon) reads as brown. */
 #ifndef WFS_COLOR_H
 #define WFS_COLOR_H
 
+#include "config.h"
 #include "geom.h"
 
-#define WFS_COLOR_BLACK_V      0.18   /* CONFIG-REQUEST: value below this is black              */
-#define WFS_COLOR_GREY_S       0.18   /* CONFIG-REQUEST: saturation below this is achromatic    */
-#define WFS_COLOR_WHITE_V      0.85   /* CONFIG-REQUEST: achromatic and at least this is white  */
-#define WFS_COLOR_PINK_V       0.70   /* CONFIG-REQUEST: pink needs at least this value         */
-#define WFS_COLOR_PINK_S       0.60   /* CONFIG-REQUEST: pale red or purple has less than this  */
-#define WFS_COLOR_BROWN_V      0.62   /* CONFIG-REQUEST: dark red/orange below this is brown    */
-#define WFS_COLOR_HUE_ORANGE_DEG  15.0   /* CONFIG-REQUEST: red ends, orange begins            */
-#define WFS_COLOR_HUE_YELLOW_DEG  45.0   /* CONFIG-REQUEST                                     */
-#define WFS_COLOR_HUE_GREEN_DEG   70.0   /* CONFIG-REQUEST                                     */
-#define WFS_COLOR_HUE_BLUE_DEG   165.0   /* CONFIG-REQUEST: cyan counts as blue                */
-#define WFS_COLOR_HUE_PURPLE_DEG 255.0   /* CONFIG-REQUEST                                     */
-#define WFS_COLOR_HUE_ROSE_DEG   315.0   /* CONFIG-REQUEST: bright rose and magenta-red: pink  */
-#define WFS_COLOR_HUE_RED_DEG    345.0   /* CONFIG-REQUEST: red begins (wraps through 0)       */
-#define WFS_COLOR_EDGE_DEPTH_M   0.015   /* CONFIG-REQUEST: neighbour depth jump = depth edge  */
+/* The HSV cuts (WFS_COLOR_*) are in config.h section 4. */
 
 /* One of the 11 words, always (a static string literal). */
 const char *color_name_rgb(const uint8_t rgb[3]);

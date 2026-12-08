@@ -10,11 +10,11 @@
 #ifndef WFS_TRAJ_H
 #define WFS_TRAJ_H
 
+#include "config.h"
 #include "shm.h"
 
-/* How long the arm stands still while the gripper opens or closes. A segment with no joint
- * motion but a different gripper opening lasts this long. Not measured on any gripper yet. */
-#define WFS_TRAJ_GRIP_DWELL_MS  400   /* CONFIG-REQUEST: move to config.h */
+/* A segment with no joint motion but a different gripper opening lasts WFS_TRAJ_GRIP_DWELL_MS
+ * (config.h section 7). */
 
 typedef struct {
     double q[WFS_ARM_NJOINTS];   /* joint angles at the waypoint, rad                       */
