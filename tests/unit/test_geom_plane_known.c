@@ -388,7 +388,7 @@ static void test_pick_support(void) {
     for (int i = 0; i < 100; i++) {
         c[i] = (wfs_pt_t){ 0.0f, 0.0f, 0.0f };
     }
-    for (int i = 0; i < 100; i++) {                       /* 4 cm tall, over (0.7, 0.7): the bench */
+    for (int i = 0; i < 100; i++) {                    /* 4 cm tall, over (0.7, 0.7): the bench */
         c[i] = (wfs_pt_t){ 0.7f + 0.01f * (float)(i % 5), 0.7f, 0.004f + 0.0004f * (float)i };
     }
     CHECK_EQ_INT(plane_pick_support(c, 100, pl, 3), 0);

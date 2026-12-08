@@ -404,7 +404,7 @@ static int known_supports(wfs_pt_t *pts, size_t *n, const wfs_place_t *places, u
     int nf = 0;
     for (uint32_t k = 0; k < n_places && nf < WFS_MAX_PLACES; k++) {
         if (make_fixture(&places[k], &fx[nf]) == 0) {
-            measure_fixture(pts, *n, step, &fx[nf]);        /* all before any removal: no order effect */
+            measure_fixture(pts, *n, step, &fx[nf]);   /* all before any removal: no order effect */
             nf++;
         }
     }
