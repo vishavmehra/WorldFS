@@ -56,13 +56,44 @@ double collide_clear_capsule_sphere(const wfs_capsule_t *c, const wfs_sphere_t *
 double collide_clear_sphere_box(const wfs_sphere_t *s, const wfs_obb_t *box);
 double collide_clear_capsule_box(const wfs_capsule_t *c, const wfs_obb_t *box);
 
-/* Checks every arm capsule against the n obstacle boxes. frames comes from
- * kin_compute_frames (this function does not call kin). Returns 0 when the smallest
- * clearance exceeds WFS_COLLISION_MARGIN_M, else -1. *min_dist_m (may be NULL) gets the
- * smallest clearance over all pairs; it is exact. The base capsule (frame 0) never moves,
- * so it is skipped: a base that touches an obstacle is a scene fault, not a path fault.
- * With n == 0 the result is 0 and *min_dist_m is set to a large value (1e9). */
+/* Results of collide_check_arm and collide_check_arm_held (0 means clear). */
+#define COLLIDE_BLOCKED  (-1)   /* an arm capsule or the held object is within the margin of an
+                                 * obstacle                                                    */
+#define COLLIDE_SELF     (-2)   /* two parts of the arm are within the margin of each other   */
+
+/* Checks the arm against itself. A pair of capsules is compared when WFS_ARM_SELF_CHECK says
+ * so (arm_capsules.gen.h): never neighbours in the chain, never pairs the model excludes, never
+ * pairs already inside the margin in the home pose. Returns 0 when every compared pair is more
+ * than WFS_COLLISION_MARGIN_M apart, else -1. *min_dist_m (may be NULL) gets the smallest
+ * clearance of the compared pairs. The base capsule takes part: the arm can fold into it. */
+int collide_check_self(const wfs_pose_t frames[WFS_KIN_NFRAMES], double *min_dist_m);
+
+/* Checks every arm capsule against the n obstacle boxes, then the arm against itself. frames
+ * comes from kin_compute_frames (this function does not call kin). Returns 0 when everything
+ * is more than WFS_COLLISION_MARGIN_M clear, COLLIDE_BLOCKED when an obstacle is within the
+ * margin, COLLIDE_SELF when only the arm itself is. *min_dist_m (may be NULL) gets the smallest
+ * clearance to an obstacle, exactly; it does not include the self pairs. The base capsule
+ * (frame 0) never moves, so against obstacles it is skipped: a base that touches an obstacle is
+ * a scene fault, not a path fault. With n == 0, *min_dist_m is a large value (1e9). */
 int collide_check_arm(const wfs_pose_t frames[WFS_KIN_NFRAMES], const wfs_obb_t *obstacles,
                       int n, double *min_dist_m);
+
+/* As collide_check_arm, plus one capsule for the object the gripper holds. held_tool is given
+ * in the tool frame (frames[WFS_KIN_NFRAMES - 1]) so it rides along with the hand; see
+ * collide_make_held_capsule. The held object is checked against the obstacles only: it is
+ * never compared with the fingers that hold it, nor with any other part of the arm, because
+ * it sits in the hand's own space. Its clearance counts in *min_dist_m. */
+int collide_check_arm_held(const wfs_pose_t frames[WFS_KIN_NFRAMES],
+                           const wfs_capsule_t *held_tool, const wfs_obb_t *obstacles, int n,
+                           double *min_dist_m);
+
+/* Builds the held-object capsule, in the tool frame, from the object (its size, and its pose in
+ * the bench frame) and the tool pose at the moment of the grasp, from which it is carried
+ * rigidly. The capsule encloses the object's whole bounding shape: a box along its longest
+ * axis, a cylinder along its own axis, a sphere as a point with a radius. Of the capsules that
+ * enclose it, the one of least volume out of 17 equal steps of cylinder length is taken.
+ * Returns 0, or -1 for a null pointer, an unknown shape or a non-positive size. */
+int collide_make_held_capsule(const wfs_object_t *obj, const wfs_pose_t *tool_at_grasp,
+                              wfs_capsule_t *out);
 
 #endif /* WFS_COLLIDE_H */

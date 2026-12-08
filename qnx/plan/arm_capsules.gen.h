@@ -5,6 +5,13 @@
  * body frame of kinematic frame `frame` (kin.h: frames[0] = base ... frames[7] = link 7;
  * the hand and fingers ride on frame 7, fingers fitted fully open). Units: metres.
  * Each capsule encloses every vertex of its collision geometry (checked by the generator).
+ *
+ * WFS_ARM_SELF_CHECK[i][j] = 1: capsules i and j are checked against each other for
+ * self-collision. Left out: neighbours in the chain (and anything on the same frame), pairs
+ * the model excludes from contact, and pairs within the collision margin (0.015 m) in the
+ * keyframe home, so that pose is always free. Left out for that last reason:
+ *   link5 - link7 (gap 0.0030 m)
+ *   link5 - hand (gap 0.0122 m)
  */
 #ifndef WFS_ARM_CAPSULES_GEN_H
 #define WFS_ARM_CAPSULES_GEN_H
@@ -30,6 +37,21 @@ static const wfs_arm_capsule_def_t WFS_ARM_CAPSULES[WFS_ARM_NCAPSULES] = {
     {7, {0.050848188, 0.050104612, 0.131325828}, {-0.054254299, -0.054094996, 0.128909586}, 0.048353680},   /* hand */
     {7, {0.040736113, 0.040765121, 0.168065800}, {0.036426581, 0.036182901, 0.206633963}, 0.018501472},   /* left_finger */
     {7, {-0.040736113, -0.040765121, 0.168065800}, {-0.036426581, -0.036182901, 0.206633963}, 0.018501472},   /* right_finger */
+};
+
+/* Row i, column j: 1 when capsule i is checked against capsule j (symmetric). */
+static const unsigned char WFS_ARM_SELF_CHECK[WFS_ARM_NCAPSULES][WFS_ARM_NCAPSULES] = {
+    {0,0,1,1,1,1,1,1,1,1,1},   /* link0 */
+    {0,0,0,1,1,1,1,1,1,1,1},   /* link1 */
+    {1,0,0,0,1,1,1,1,1,1,1},   /* link2 */
+    {1,1,0,0,0,1,1,1,1,1,1},   /* link3 */
+    {1,1,1,0,0,0,1,1,1,1,1},   /* link4 */
+    {1,1,1,1,0,0,0,0,0,1,1},   /* link5 */
+    {1,1,1,1,1,0,0,0,0,0,0},   /* link6 */
+    {1,1,1,1,1,0,0,0,0,0,0},   /* link7 */
+    {1,1,1,1,1,0,0,0,0,0,0},   /* hand */
+    {1,1,1,1,1,1,0,0,0,0,0},   /* left_finger */
+    {1,1,1,1,1,1,0,0,0,0,0},   /* right_finger */
 };
 
 #endif /* WFS_ARM_CAPSULES_GEN_H */

@@ -170,30 +170,46 @@ static void place_capsule(const wfs_pose_t *frame, const wfs_arm_capsule_def_t *
     out->r = def->r;
 }
 
-int collide_check_arm(const wfs_pose_t frames[WFS_KIN_NFRAMES], const wfs_obb_t *obstacles,
-                      int n, double *min_dist_m) {
-    double best = FAR_M;
-    for (int i = 0; i < WFS_ARM_NCAPSULES; i++) {
-        const wfs_arm_capsule_def_t *def = &WFS_ARM_CAPSULES[i];
-        if (def->frame == 0) {
+/* Smallest clearance of capsule `cap` to any obstacle, or `best` if nothing beats it. */
+static double min_clear_obstacles(const wfs_capsule_t *cap, const wfs_obb_t *obstacles, int n,
+                                  double best) {
+    double mid[3], half_len = 0.5 * math3d_dist_v3(cap->a, cap->b);
+    math3d_add_v3(cap->a, cap->b, mid);
+    math3d_scale_v3(mid, 0.5, mid);
+    for (int k = 0; k < n; k++) {
+        /* Exact pruning: a lower bound from bounding spheres. A pair that cannot beat the
+         * best so far cannot change the minimum. */
+        double lower = math3d_dist_v3(mid, obstacles[k].pose.p)
+                       - (half_len + cap->r) - math3d_norm_v3(obstacles[k].half);
+        if (lower >= best) {
             continue;
         }
-        wfs_capsule_t cap;
-        place_capsule(&frames[def->frame], def, &cap);
-        double mid[3], half_len = 0.5 * math3d_dist_v3(cap.a, cap.b);
-        math3d_add_v3(cap.a, cap.b, mid);
-        math3d_scale_v3(mid, 0.5, mid);
-        for (int k = 0; k < n; k++) {
-            /* Exact pruning: a lower bound from bounding spheres. A pair that cannot beat
-             * the best so far cannot change the minimum. */
-            double lower = math3d_dist_v3(mid, obstacles[k].pose.p)
-                           - (half_len + cap.r) - math3d_norm_v3(obstacles[k].half);
-            if (lower >= best) {
-                continue;
-            }
-            double clear = collide_clear_capsule_box(&cap, &obstacles[k]);
-            if (clear < best) {
-                best = clear;
+        double clear = collide_clear_capsule_box(cap, &obstacles[k]);
+        if (clear < best) {
+            best = clear;
+        }
+    }
+    return best;
+}
+
+static void place_all(const wfs_pose_t frames[WFS_KIN_NFRAMES],
+                      wfs_capsule_t caps[WFS_ARM_NCAPSULES]) {
+    for (int i = 0; i < WFS_ARM_NCAPSULES; i++) {
+        place_capsule(&frames[WFS_ARM_CAPSULES[i].frame], &WFS_ARM_CAPSULES[i], &caps[i]);
+    }
+}
+
+int collide_check_self(const wfs_pose_t frames[WFS_KIN_NFRAMES], double *min_dist_m) {
+    wfs_capsule_t caps[WFS_ARM_NCAPSULES];
+    place_all(frames, caps);
+    double best = FAR_M;
+    for (int i = 0; i < WFS_ARM_NCAPSULES; i++) {
+        for (int j = i + 1; j < WFS_ARM_NCAPSULES; j++) {
+            if (WFS_ARM_SELF_CHECK[i][j]) {
+                double clear = collide_clear_capsule_capsule(&caps[i], &caps[j]);
+                if (clear < best) {
+                    best = clear;
+                }
             }
         }
     }
@@ -201,4 +217,104 @@ int collide_check_arm(const wfs_pose_t frames[WFS_KIN_NFRAMES], const wfs_obb_t 
         *min_dist_m = best;
     }
     return best > WFS_COLLISION_MARGIN_M ? 0 : -1;
+}
+
+/* Shared body of collide_check_arm and collide_check_arm_held (held may be NULL). */
+static int check_all(const wfs_pose_t frames[WFS_KIN_NFRAMES], const wfs_capsule_t *held_tool,
+                     const wfs_obb_t *obstacles, int n, double *min_dist_m) {
+    wfs_capsule_t caps[WFS_ARM_NCAPSULES];
+    place_all(frames, caps);
+    double best = FAR_M;
+    for (int i = 0; i < WFS_ARM_NCAPSULES; i++) {
+        if (WFS_ARM_CAPSULES[i].frame != 0) {          /* the base never moves */
+            best = min_clear_obstacles(&caps[i], obstacles, n, best);
+        }
+    }
+    if (held_tool) {
+        wfs_capsule_t held;
+        const wfs_pose_t *tool = &frames[WFS_KIN_NFRAMES - 1];
+        math3d_apply_pose(tool, held_tool->a, held.a);
+        math3d_apply_pose(tool, held_tool->b, held.b);
+        held.r = held_tool->r;
+        best = min_clear_obstacles(&held, obstacles, n, best);
+    }
+    if (min_dist_m) {
+        *min_dist_m = best;
+    }
+    if (best <= WFS_COLLISION_MARGIN_M) {
+        return COLLIDE_BLOCKED;
+    }
+    return collide_check_self(frames, NULL) == 0 ? 0 : COLLIDE_SELF;
+}
+
+int collide_check_arm(const wfs_pose_t frames[WFS_KIN_NFRAMES], const wfs_obb_t *obstacles,
+                      int n, double *min_dist_m) {
+    return check_all(frames, NULL, obstacles, n, min_dist_m);
+}
+
+int collide_check_arm_held(const wfs_pose_t frames[WFS_KIN_NFRAMES],
+                           const wfs_capsule_t *held_tool, const wfs_obb_t *obstacles, int n,
+                           double *min_dist_m) {
+    return check_all(frames, held_tool, obstacles, n, min_dist_m);
+}
+
+/* How many equal steps of the capsule's cylinder length are tried when fitting a held object. */
+#define HELD_FIT_STEPS 16
+
+int collide_make_held_capsule(const wfs_object_t *obj, const wfs_pose_t *tool_at_grasp,
+                              wfs_capsule_t *out) {
+    if (!obj || !tool_at_grasp || !out || obj->shape > SHAPE_SPHERE) {
+        return -1;
+    }
+    for (int i = 0; i < 3; i++) {
+        if (!(obj->size[i] > 0.0)) {
+            return -1;
+        }
+    }
+    /* The capsule is a segment along one object axis (unit vector `axis`, half length `a`
+     * away from the centre) plus a radius. Cross-section radius `rho` is the distance of the
+     * object's farthest points from that axis. */
+    double axis[3] = {0.0, 0.0, 1.0}, a, rho;
+    if (obj->shape == SHAPE_BOX) {
+        int longest = 0;
+        for (int i = 1; i < 3; i++) {
+            if (obj->size[i] > obj->size[longest]) {
+                longest = i;
+            }
+        }
+        double h0 = 0.5 * obj->size[longest], hb, hc;
+        hb = 0.5 * obj->size[(longest + 1) % 3];
+        hc = 0.5 * obj->size[(longest + 2) % 3];
+        axis[2] = 0.0;
+        axis[longest] = 1.0;
+        a = h0;
+        rho = sqrt(hb * hb + hc * hc);
+    } else if (obj->shape == SHAPE_CYLINDER) {
+        a = 0.5 * obj->size[2];
+        rho = obj->size[0];
+    } else {
+        a = 0.0;
+        rho = obj->size[0];
+    }
+    /* A shorter segment needs a bigger radius, R(L)^2 = rho^2 + (a - L)^2, to still cover the
+     * ends. Take the step with the least volume. */
+    double best_l = 0.0, best_r = sqrt(rho * rho + a * a), best_v = -1.0;
+    for (int k = 0; k <= HELD_FIT_STEPS; k++) {
+        double L = a * k / HELD_FIT_STEPS, r = sqrt(rho * rho + (a - L) * (a - L));
+        double v = 2.0 * L * r * r + (4.0 / 3.0) * r * r * r;
+        if (best_v < 0.0 || v < best_v) {
+            best_v = v;
+            best_l = L;
+            best_r = r;
+        }
+    }
+    wfs_pose_t inv, in_tool;
+    math3d_invert_pose(tool_at_grasp, &inv);
+    math3d_compose_pose(&inv, &obj->pose, &in_tool);
+    double dir[3];
+    math3d_rotate_v3(in_tool.q, axis, dir);
+    math3d_axpy_v3(in_tool.p, -best_l, dir, out->a);
+    math3d_axpy_v3(in_tool.p, best_l, dir, out->b);
+    out->r = best_r;
+    return 0;
 }
