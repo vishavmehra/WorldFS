@@ -54,7 +54,7 @@ from prompts import DETECT_SYSTEM, DETECT_USER, RP1_SYSTEM, RP1_USER, RP3_SYSTEM
 from replay import LABEL_RE, ROOT, config_int, valid_command
 
 CLASS_TABLE = ROOT / "data" / "class_properties.csv"
-PROTO_H = ROOT / "qnx" / "eyes" / "coproc_proto.h"       # holds WFS_COPROC_MASS_MAX_KG
+CONFIG_H = ROOT / "qnx" / "common" / "config.h"             # holds WFS_COPROC_MASS_MAX_KG
 GEMINI_BASE = "https://generativelanguage.googleapis.com"
 ANTHROPIC_BASE = "https://api.anthropic.com"
 ANTHROPIC_VERSION = "2026-10-21"
@@ -91,7 +91,7 @@ MAX_SENTENCE = 300
 MAX_LISTING = 1 << 16
 # A mass goes on the wire as "%.3f", and the C reader refuses 0.000 (coproc_proto.c: mass > 0). So a
 # mass under half a gram is sent as "-", and so is one over the C side's own limit, which is read
-# from coproc_proto.h the way config_int reads config.h (SEC-21).
+# from qnx/common/config.h, like config_int (SEC-21).
 MASS_MIN_KG = 0.0005
 # A model's mass is believed only within this factor of the class-table prior, either way (SEC-22).
 MASS_PRIOR_FACTOR = 3.0
@@ -266,15 +266,15 @@ class ClassRow:
 
 
 def mass_max_kg(path=None):
-    """WFS_COPROC_MASS_MAX_KG, read from qnx/eyes/coproc_proto.h so Python never copies it."""
-    path = Path(path or PROTO_H)
+    """WFS_COPROC_MASS_MAX_KG, read from qnx/common/config.h so Python never copies it."""
+    path = Path(path or CONFIG_H)
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, ValueError):
         raise ConfigError(f"cannot read {path.name}") from None
     m = re.search(r"^#define\s+WFS_COPROC_MASS_MAX_KG\s+([0-9]+(?:\.[0-9]+)?)", text, re.M)
     if not m:
-        raise ConfigError("WFS_COPROC_MASS_MAX_KG not found in coproc_proto.h")
+        raise ConfigError("WFS_COPROC_MASS_MAX_KG not found in config.h")
     return float(m.group(1))
 
 

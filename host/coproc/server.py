@@ -404,7 +404,12 @@ def main(argv=None):
         if answers is None:
             return code
         detects = hosted.HostedDetect(answers.hosted, detects)
-    with Server((args.host, port), cache, args.mode, answers, detects) as srv:
+    try:
+        srv = Server((args.host, port), cache, args.mode, answers, detects)
+    except hosted.ConfigError as e:       # e.g. config.h unreadable: say so, no traceback
+        print(f"config error: {e}")
+        return 2
+    with srv:
         host, port = srv.server_address[:2]
         print(f"LISTENING {host}:{port} mode={args.mode}", flush=True)
         try:

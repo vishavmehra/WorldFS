@@ -311,9 +311,9 @@ def test_sec21_a_cache_entry_goes_through_the_same_guard():
     assert srv.label_reply(Cache(), 7, "box", "red", PNG, None, 50.0) == "OK 7 vial 0.90 1 -"
 
 
-def test_sec21_the_limit_is_read_from_the_c_header(tmp_path):
-    header = tmp_path / "coproc_proto.h"
-    header.write_text("/* x */\n#define WFS_COPROC_MASS_MAX_KG  12.5\n", encoding="utf-8")
+def test_sec21_the_limit_is_read_from_config_h(tmp_path):
+    header = tmp_path / "config.h"
+    header.write_text("/* x */\n#define WFS_COPROC_MASS_MAX_KG      12.5\n", encoding="utf-8")
     assert hosted.mass_max_kg(header) == 12.5
     header.write_text("#define SOMETHING_ELSE 3\n", encoding="utf-8")
     with pytest.raises(hosted.ConfigError):
@@ -322,11 +322,19 @@ def test_sec21_the_limit_is_read_from_the_c_header(tmp_path):
         hosted.mass_max_kg(tmp_path / "absent.h")      # no copy of the number to fall back on
 
 
-def test_sec21_the_default_is_the_real_header_and_there_is_no_fallback_constant():
-    assert hosted.PROTO_H == ROOT / "qnx" / "eyes" / "coproc_proto.h" and hosted.PROTO_H.is_file()
-    text = hosted.PROTO_H.read_text(encoding="utf-8")
-    assert f"#define WFS_COPROC_MASS_MAX_KG  {hosted.mass_max_kg():g}" in text
-    assert not hasattr(hosted, "MASS_MAX_FALLBACK_KG")
+def test_sec21_the_default_is_the_real_config_h_and_there_is_no_fallback_constant():
+    assert hosted.CONFIG_H == ROOT / "qnx" / "common" / "config.h" and hosted.CONFIG_H.is_file()
+    text = hosted.CONFIG_H.read_text(encoding="utf-8")
+    m = re.search(r"^#define\s+WFS_COPROC_MASS_MAX_KG\s+(\S+)", text, re.M)
+    assert m and hosted.mass_max_kg() == float(m.group(1)) > 0
+    assert not hasattr(hosted, "MASS_MAX_FALLBACK_KG") and not hasattr(hosted, "PROTO_H")
+
+
+def test_sec21_an_unreadable_config_h_is_a_config_error_not_a_traceback(monkeypatch, tmp_path,
+                                                                      capsys):
+    monkeypatch.setattr(hosted, "CONFIG_H", tmp_path / "config.h")
+    assert srv.main(["--port", "0"]) == 2
+    assert capsys.readouterr().out.strip() == "config error: cannot read config.h"
 
 
 # ---- l17_probe rows that found nothing: kept as guards ----------------------------------------
