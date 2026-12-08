@@ -113,7 +113,7 @@ static void req(uint32_t obj, uint32_t dst) {
     memset(&g_rq, 0, sizeof g_rq);
     g_rq.msg.object_id = obj;
     g_rq.msg.dst_id = dst;
-    g_rq.world.mode = REFEREE_MODE_ACT;
+    g_rq.world.act = 1;
 }
 
 static int run(void) {
@@ -138,28 +138,28 @@ static int go(uint32_t obj, uint32_t dst) {
 static void test_mode(void) {
     world();
     req(GEAR, TOTE);
-    g_rq.world.estop = 1;
+    g_rq.world.stopped = 1;
     snprintf(g_rq.world.estop_time, sizeof g_rq.world.estop_time, "14:03:22");
     CHECK_EQ_INT(run(), ECANCELED);
     REFUSED(ECANCELED, WFS_CHECK_MODE, 0,
             "The emergency stop was set at 14:03:22. Clear it to continue.\n");
     req(GEAR, TOTE);
-    g_rq.world.mode = REFEREE_MODE_OBSERVE;
+    g_rq.world.act = 0;
     CHECK_EQ_INT(run(), EROFS);
     REFUSED(EROFS, WFS_CHECK_MODE, 0, "The mode is observe. Nothing moves in observe mode.\n");
     req(GEAR, TOTE);                   /* a stop outranks observe */
-    g_rq.world.mode = REFEREE_MODE_OBSERVE;
-    g_rq.world.estop = 1;
+    g_rq.world.act = 0;
+    g_rq.world.stopped = 1;
     snprintf(g_rq.world.estop_time, sizeof g_rq.world.estop_time, "09:00:01");
     run();
     REFUSED(ECANCELED, WFS_CHECK_MODE, 0,
             "The emergency stop was set at 09:00:01. Clear it to continue.\n");
-    req(GEAR, TOTE);                   /* simulate is not observe */
-    g_rq.world.mode = REFEREE_MODE_SIMULATE;
+    req(GEAR, TOTE);                   /* any mode but observe sets act */
+    g_rq.world.act = 1;
     CHECK_EQ_INT(run(), 0);
     /* An unterminated stop time cannot run the sentence off the end. */
     req(GEAR, TOTE);
-    g_rq.world.estop = 1;
+    g_rq.world.stopped = 1;
     memset(g_rq.world.estop_time, 'x', sizeof g_rq.world.estop_time);
     run();
     CHECK_EQ_INT(g_v.err, ECANCELED);
@@ -221,6 +221,7 @@ static void test_availability(void) {
     world();
     O_gear->state = ST_HELD;
     req(GEAR, TOTE);
+    g_rq.world.busy = 1;
     g_rq.world.active_job_id = 7;
     run();
     REFUSED(EBUSY, WFS_CHECK_AVAILABILITY, 0, "gear is already being moved (job 7).\n");
@@ -230,6 +231,7 @@ static void test_availability(void) {
     world();
     add_box(EXTRA, BENCH, "plate", 0.10, 0.10, 0.02, 0.40, 0.0, 0.31, 0.1)->state = ST_MOVING;
     req(GEAR, EXTRA);
+    g_rq.world.busy = 1;
     g_rq.world.active_job_id = 3;
     run();
     REFUSED(EBUSY, WFS_CHECK_AVAILABILITY, 0, "plate is already being moved (job 3).\n");
@@ -429,7 +431,7 @@ static void test_stability(void) {
 static void test_order(void) {
     world();                           /* mode before existence */
     req(99, TOTE);
-    g_rq.world.mode = REFEREE_MODE_OBSERVE;
+    g_rq.world.act = 0;
     run();
     CHECK_EQ_INT(g_v.check_id, WFS_CHECK_MODE);
     world();                           /* existence before freshness */

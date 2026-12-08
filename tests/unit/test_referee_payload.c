@@ -97,7 +97,7 @@ static int go(uint32_t obj, uint32_t dst) {
     memset(&g_rq, 0, sizeof g_rq);
     g_rq.msg.object_id = obj;
     g_rq.msg.dst_id = dst;
-    g_rq.world.mode = REFEREE_MODE_ACT;
+    g_rq.world.act = 1;
     return referee_judge(&g_sc, &g_rq, NOW_NS, &g_rules, &g_grid, &g_v);
 }
 

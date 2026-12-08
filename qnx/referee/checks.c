@@ -162,10 +162,10 @@ static int chk_mode(judge_t *j, referee_verdict_t *v) {
     char t[sizeof w->estop_time];
     memcpy(t, w->estop_time, sizeof t);
     t[sizeof t - 1] = '\0';
-    if (w->estop) {
+    if (w->stopped) {
         return FAIL(v, WFS_CHECK_MODE, WFS_ERR_STOPPED, 0, why_format_stopped, t);
     }
-    if (w->mode == REFEREE_MODE_OBSERVE) {
+    if (!w->act) {
         refuse(v, WFS_CHECK_MODE, wfs_check_errno(WFS_CHECK_MODE), 0);
         why_format_observe(v->why, sizeof v->why);
         return v->err;
@@ -222,7 +222,7 @@ static int chk_busy(judge_t *j, referee_verdict_t *v) {
         }
         if (ob[i]->state == ST_HELD || ob[i]->state == ST_MOVING) {
             return FAIL(v, WFS_CHECK_AVAILABILITY, EBUSY, 0, why_format_busy_job,
-                        ob[i]->name, j->rq->world.active_job_id);
+                        ob[i]->name, j->rq->world.busy ? j->rq->world.active_job_id : 0u);
         }
         if (ob[i]->locked_by_pid != 0 && ob[i]->locked_by_pid != j->rq->caller_pid) {
             return FAIL(v, WFS_CHECK_AVAILABILITY, EBUSY, 0, why_format_locked,

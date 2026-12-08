@@ -26,15 +26,15 @@
 #include "rules.h"
 #include "shm.h"
 
-typedef enum { REFEREE_MODE_OBSERVE = 0, REFEREE_MODE_SIMULATE, REFEREE_MODE_ACT } referee_mode_e;
-
 /* What the referee must be told about the world that is not in the scene block. A zeroed
- * struct means "observe, not stopped": the safe reading (FS-3). */
+ * struct means "observe, not stopped": the safe reading (FS-3). The tree fills it from the
+ * request flags (WFS_REQ_F_ACT, _STOPPED, _HAND_PRESENT, _BUSY, still to come in ipc.h). */
 typedef struct {
-    uint32_t mode;            /* referee_mode_e                                       */
-    uint32_t estop;           /* the emergency stop is latched                        */
+    uint32_t act;             /* the world takes moves: mode simulate or act; 0 is observe */
+    uint32_t stopped;         /* the emergency stop is latched                        */
     uint32_t hand_present;    /* a hand is in the work area, for `zone ... when`      */
-    uint32_t active_job_id;   /* the one job now executing (FS-114), for the busy why */
+    uint32_t busy;            /* a job is executing now; active_job_id is valid       */
+    uint32_t active_job_id;   /* that job (FS-114), for the busy sentence             */
     char     estop_time[16];  /* "HH:MM:SS" when the stop was set                     */
 } referee_world_t;
 

@@ -101,7 +101,7 @@ static void req(uint32_t obj, uint32_t dst) {
     memset(&g_rq, 0, sizeof g_rq);
     g_rq.msg.object_id = obj;
     g_rq.msg.dst_id = dst;
-    g_rq.world.mode = REFEREE_MODE_ACT;
+    g_rq.world.act = 1;
 }
 
 static int run(void) {
@@ -194,9 +194,7 @@ static void test_onto_a_place_and_an_object(void) {
 static void test_modes_and_flags(void) {
     world();
     req(GEAR, TOTE);
-    g_rq.world.mode = REFEREE_MODE_SIMULATE;
-    CHECK_EQ_INT(run(), 0);
-    g_rq.world.mode = REFEREE_MODE_ACT;
+    g_rq.world.act = 1;                                /* simulate and act both set it */
     CHECK_EQ_INT(run(), 0);
     referee_verdict_t real = g_v;
     g_rq.msg.flags = WFS_REQ_F_DRY_RUN;                /* the dry run changes nothing here */
@@ -210,6 +208,14 @@ static void test_modes_and_flags(void) {
     rules("deny move name=nut\nzone bench closed when hand_present\n"
           "limit place on=bench load<=1\n");
     CHECK_EQ_INT(run(), 0);
+    /* `busy` says the job id is real: a held object with no running job names no id (job 0). */
+    O_gear->state = ST_HELD;
+    g_rq.world.active_job_id = 7;
+    CHECK_EQ_INT(run(), EBUSY);
+    CHECK_STR_EQ(g_v.why, "gear is already being moved (job 0).\n");
+    g_rq.world.busy = 1;
+    CHECK_EQ_INT(run(), EBUSY);
+    CHECK_STR_EQ(g_v.why, "gear is already being moved (job 7).\n");
 }
 
 /* ---- Speed ------------------------------------------------------------------------------- */
