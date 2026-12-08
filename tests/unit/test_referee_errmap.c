@@ -1,5 +1,5 @@
 // SOURCES:
-/* tests/unit/test_referee_errmap.c -- check ids, names and errno per check (spec 8.1).
+/* tests/unit/test_referee_errmap.c -- check ids, their order and names, the errno name table.
  * Compares symbolic names, never raw numbers: the host may lack some errno values. */
 #include "errmap.h"
 #include "ut.h"
@@ -29,22 +29,10 @@ static void test_order_and_names(void) {
     CHECK_STR_EQ(wfs_check_name((wfs_check_e)99), "none");
 }
 
-static void test_errno_per_check(void) {
-    static const struct { wfs_check_e c; const char *name; } want[] = {
-        {WFS_CHECK_MODE, "EROFS"},         {WFS_CHECK_EXISTENCE, "ENOENT"},
-        {WFS_CHECK_PERMISSION, "EACCES"},  {WFS_CHECK_FRESHNESS, "ESTALE"},
-        {WFS_CHECK_AVAILABILITY, "EBUSY"}, {WFS_CHECK_RULES, "EACCES"},
-        {WFS_CHECK_PAYLOAD, "EFBIG"},      {WFS_CHECK_GRASPABLE, "ERANGE"},
-        {WFS_CHECK_CLEAR, "ENOTEMPTY"},    {WFS_CHECK_CAPACITY, "ENOSPC"},
-        {WFS_CHECK_LOAD, "ENOSPC"},        {WFS_CHECK_FIT, "ENOSPC"},
-        {WFS_CHECK_STABILITY, "ENOSPC"},   {WFS_CHECK_REACH, "ERANGE"},
-        {WFS_CHECK_PATH, "EHOSTUNREACH"}};
-    for (size_t i = 0; i < sizeof want / sizeof want[0]; i++) {
-        CHECK_STR_EQ(wfs_errno_name(wfs_check_errno(want[i].c)), want[i].name);
-    }
-    CHECK_STR_EQ(wfs_errno_name(WFS_ERR_STOPPED), "ECANCELED");
-    CHECK_STR_EQ(wfs_errno_name(WFS_ERR_RULE_LIMIT), "ENOSPC");
+static void test_errno_edge_cases(void) {
+    /* The errno per check against filesystem-spec 8.1 is the contract test c_errno_map. */
     CHECK_EQ_INT(wfs_check_errno(WFS_CHECK_NONE), 0);
+    CHECK_EQ_INT(wfs_check_errno((wfs_check_e)99), 0);
     CHECK_STR_EQ(wfs_errno_name(0), "OK");
     CHECK_STR_EQ(wfs_errno_name(-12345), "EUNKNOWN");
 }
@@ -65,7 +53,7 @@ static void test_names_unique(void) {
 
 int main(void) {
     test_order_and_names();
-    test_errno_per_check();
+    test_errno_edge_cases();
     test_names_unique();
     return UT_DONE();
 }
