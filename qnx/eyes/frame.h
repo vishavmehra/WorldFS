@@ -11,6 +11,7 @@
 #define WFS_FRAME_H
 
 #include "geom.h"
+#include "../scene/tracker.h"      /* wfs_detection_t: the scene's detection, which this outputs */
 
 #define WFS_FRAME_MAX_DETS   WFS_MAX_OBJECTS         /* detections per frame: the scene's limit */
 /* WFS_FRAME_VOX_CAP, the voxel table size, is in config.h section 4. */
@@ -40,16 +41,17 @@ typedef struct {
     uint64_t         seed;          /* for the plane search */
 } wfs_frame_in_t;
 
+/* What a detection carries that the tracker's wfs_detection_t has no field for. info[i] of
+ * wfs_frame_out_t belongs to dets[i]. The colour mean itself is dets[i].color_rgb. */
 typedef struct {
     wfs_fit_t fit;                  /* shape, size, full-centre pose, npts, residual, support */
-    uint8_t   rgb[3];               /* mean colour; {0,0,0} when has_color is 0 */
-    uint8_t   has_color;
+    uint8_t   has_color;            /* 0: dets[i].color_rgb is {0,0,0} and means "unknown" */
     char      color[8];             /* one of the 11 words, or "" when has_color is 0 */
     uint32_t  ncolor_px;            /* pixels the mean was taken over */
     int32_t   bbox[4];              /* pixels of the cluster: x0, y0, x1, y1, inclusive */
     int32_t   crop[4];              /* x, y, w, h: bbox padded by WFS_COPROC_CROP_PAD_PX and
                                      * clipped to the frame; w = h = 0 when there is none */
-} wfs_detection_t;
+} frame_detection_t;
 
 typedef struct {
     uint32_t        npoints;        /* points after back-projection */
@@ -59,7 +61,9 @@ typedef struct {
     int32_t         nplanes;
     wfs_plane_t     planes[WFS_PLANE_MAX];
     int32_t         ndets;
-    wfs_detection_t dets[WFS_FRAME_MAX_DETS];
+    wfs_detection_t   dets[WFS_FRAME_MAX_DETS];   /* the tracker's type: centre = fit pose, size,
+                                                   * shape, colour mean; label "", confidence 0 */
+    frame_detection_t info[WFS_FRAME_MAX_DETS];   /* the rest, same index as dets */
 } wfs_frame_out_t;
 
 /* The one gate on a frame's size, called before any w * h or 3 * w is formed: OK only for
@@ -74,10 +78,10 @@ int frame_check_dims(int w, int h, int rgb_stride);
 int frame_find_objects(const wfs_frame_in_t *in, wfs_frame_scratch_t *scratch,
                        wfs_frame_out_t *out);
 
-/* The PNG crop of one detection, for the coprocessor, into out (size it with crop_png_size(
- * det->crop[2], det->crop[3])). rgb, w, h, rgb_stride are the frame's, as in wfs_frame_in_t.
- * Returns the byte count, or 0: no crop, no rgb, or out too small. */
-size_t frame_crop_png(const wfs_detection_t *det, const uint8_t *rgb, int w, int h,
+/* The PNG crop of one detection (its info entry), for the coprocessor, into out (size it with
+ * crop_png_size(info->crop[2], info->crop[3])). rgb, w, h, rgb_stride are the frame's, as in
+ * wfs_frame_in_t. Returns the byte count, or 0: no crop, no rgb, or out too small. */
+size_t frame_crop_png(const frame_detection_t *info, const uint8_t *rgb, int w, int h,
                       int rgb_stride, uint8_t *out, size_t out_sz);
 
 /* The arm as capsules in the bench frame for joint angles q: the table of

@@ -104,10 +104,11 @@ static void test_rgb_variants(void) {
     CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out2), WFS_FRAME_OK);
     CHECK_EQ_INT(g_out2.ndets, 8);
     for (int i = 0; i < g_out2.ndets; i++) {
-        const wfs_detection_t *a = &g_out.dets[i], *b = &g_out2.dets[i];
+        const frame_detection_t *a = &g_out.info[i], *b = &g_out2.info[i];
+        const uint8_t *brgb = g_out2.dets[i].color_rgb;
         CHECK_EQ_INT(b->has_color, 0);
         CHECK_EQ_INT(b->color[0], 0);                   /* content.md has no word: left empty */
-        CHECK(b->rgb[0] == 0 && b->rgb[1] == 0 && b->rgb[2] == 0);
+        CHECK(brgb[0] == 0 && brgb[1] == 0 && brgb[2] == 0);
         CHECK(a->has_color && a->color[0] != '\0');
         CHECK(memcmp(a->fit.size, b->fit.size, sizeof a->fit.size) == 0);
         CHECK(memcmp(a->fit.pose.p, b->fit.pose.p, sizeof a->fit.pose.p) == 0);
@@ -125,17 +126,20 @@ static void test_rgb_variants(void) {
     CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out2), WFS_FRAME_OK);
     CHECK_EQ_INT(g_out2.ndets, 8);
     for (int i = 0; i < 8; i++) {
-        CHECK_STR_EQ(g_out2.dets[i].color, g_out.dets[i].color);
-        CHECK(memcmp(g_out2.dets[i].rgb, g_out.dets[i].rgb, 3) == 0);
+        CHECK_STR_EQ(g_out2.info[i].color, g_out.info[i].color);
+        CHECK(memcmp(g_out2.dets[i].color_rgb, g_out.dets[i].color_rgb, 3) == 0);
     }
     in.rgb = g_rgb;
     in.rgb_stride = 0;                                  /* and a plain rerun is bit-identical */
     CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out2), WFS_FRAME_OK);
     CHECK_EQ_INT(g_out2.ndets, g_out.ndets);
     for (int i = 0; i < g_out.ndets; i++) {
-        CHECK(memcmp(&g_out.dets[i].fit.pose, &g_out2.dets[i].fit.pose, sizeof(wfs_pose_t)) == 0);
-        CHECK(memcmp(g_out.dets[i].fit.size, g_out2.dets[i].fit.size, 24) == 0);
-        CHECK(memcmp(g_out.dets[i].rgb, g_out2.dets[i].rgb, 3) == 0);
+        CHECK(memcmp(&g_out.info[i].fit.pose, &g_out2.info[i].fit.pose, sizeof(wfs_pose_t)) == 0);
+        CHECK(memcmp(g_out.info[i].fit.size, g_out2.info[i].fit.size, 24) == 0);
+        CHECK(memcmp(g_out.dets[i].color_rgb, g_out2.dets[i].color_rgb, 3) == 0);
+        CHECK(memcmp(g_out.dets[i].centre, g_out2.dets[i].centre, 24) == 0);
+        CHECK(memcmp(g_out.dets[i].size, g_out2.dets[i].size, 24) == 0);
+        CHECK_EQ_INT(g_out.dets[i].shape, g_out2.dets[i].shape);
     }
 }
 
@@ -154,7 +158,7 @@ static void test_touching(void) {
         CHECK_EQ_INT(g_out.ndets, gap_mm == 0 ? 2 : 3);
         int pair = 0;
         for (int i = 0; i < g_out.ndets; i++) {
-            const wfs_detection_t *d = &g_out.dets[i];
+            const frame_detection_t *d = &g_out.info[i];
             if (d->fit.pose.p[1] < 0.0) {              /* the pair is at y = -0.05 */
                 pair++;
                 if (gap_mm == 0) {
@@ -181,7 +185,7 @@ static void test_frame_edge(void) {
         if (g_out.ndets != 1) {
             continue;
         }
-        const wfs_detection_t *d = &g_out.dets[0];
+        const frame_detection_t *d = &g_out.info[0];
         CHECK(d->crop[0] >= 0 && d->crop[1] >= 0 && d->crop[0] + d->crop[2] <= W &&
               d->crop[1] + d->crop[3] <= H);
         if (side > 0) {                                 /* y > 0 is the left of the picture */
@@ -278,7 +282,7 @@ static void test_absurd_dims(void) {
     CHECK_EQ_INT(frame_check_dims(W, H, INT_MIN), WFS_FRAME_ERR_ARGS);
     CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out), WFS_FRAME_OK);
 
-    wfs_detection_t det;
+    frame_detection_t det;
     memset(&det, 0, sizeof det);
     det.crop[2] = 10;
     det.crop[3] = 10;
