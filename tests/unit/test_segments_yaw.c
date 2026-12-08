@@ -1,7 +1,9 @@
 // SOURCES: qnx/plan/segments.c qnx/plan/grasp.c qnx/plan/kin.c qnx/plan/ik.c qnx/plan/collide.c qnx/plan/path.c qnx/plan/rrt.c qnx/plan/traj.c qnx/common/matn.c qnx/common/math3d.c
-/* Two things about the end of a pick-and-place: the place yaw of a rotationally symmetric object
- * is free (segments.h WFS_SEG_PLACE_YAWS), and the gripper is commanded WFS_SEG_GRIP_SQUEEZE_M
- * past the object so a missed grasp shows.
+/* Four things about the planner's search: the place yaw of a rotationally symmetric object is
+ * free (segments.h WFS_SEG_PLACE_YAWS), the gripper is commanded WFS_SEG_GRIP_SQUEEZE_M past the
+ * object so a missed grasp shows, a pose the first IK answer reaches with the arm folded into
+ * itself is reached another way (WFS_SEG_IK_SEEDS), and the RRT runs one request may spend are
+ * bounded (WFS_SEG_RRT_RUNS).
  *
  * The scene: a pick pad and a place pad on the bench, each between two walls that are as far
  * apart as the hand is long across, so the hand fits only with its closing axis along the
@@ -288,6 +290,101 @@ static void test_squeeze(void) {
     }
 }
 
+/* ---- IK seeds ------------------------------------------------------------------------------ */
+
+/* A gear from the upper shelf into a tote right in front of the arm, at (0.30, 0): the tool
+ * goes down to 0.02 over the tote floor, close to the base. The IK answer nearest the arm's
+ * starting posture folds it into itself there (self clearance under the margin); a clear one
+ * exists, at a different seed. This is the dry run's gear.2 -> orders/1043. Obstacle 0 is the
+ * shelf, 1 the tote's floor, then the four walls (0.34 across outside, 0.12 high). */
+static void build_near_tote(scene_t *sc) {
+    memset(sc, 0, sizeof *sc);
+    add_box(sc, 0.62, 0.0, 0.05, 0.05, 0.31, 0.05);
+    add_box(sc, 0.30, 0.0, 0.005, 0.17, 0.17, 0.005);
+    add_box(sc, 0.30 + 0.165, 0.0, 0.065, 0.005, 0.17, 0.055);
+    add_box(sc, 0.30 - 0.165, 0.0, 0.065, 0.005, 0.17, 0.055);
+    add_box(sc, 0.30, 0.165, 0.065, 0.16, 0.005, 0.055);
+    add_box(sc, 0.30, -0.165, 0.065, 0.16, 0.005, 0.055);
+    wfs_object_t *o = &sc->obj;
+    o->id = 7;
+    o->shape = SHAPE_CYLINDER;
+    math3d_set_v3(o->size, 0.03, 0.03, 0.02);
+    math3d_set_v3(o->pose.p, 0.62, -0.075, 0.1105);
+    o->pose.q[0] = 1.0;
+    wfs_move_req_t *rq = &sc->rq;
+    rq->req_id = 1;
+    rq->dest_id = 3;
+    rq->obj = o;
+    math3d_set_v3(rq->dest.p, 0.30, 0.0, 0.0205);
+    rq->dest.q[0] = 1.0;
+    rq->obstacles = sc->obs;
+    rq->n_obstacles = sc->n;
+    rq->pick_support = 0;
+    rq->place_support = 1;
+    rq->speed_frac = 1.0;
+    rq->now_ms = fake_ms;
+    rq->clock_ctx = &sc->clock;
+    static const double HOME[7] = {0, 0, 0, -1.57079, 0, 1.57079, -0.7853};
+    const double ex[3] = {1, 0, 0};
+    wfs_pose_t hover = {{0.62, -0.075, 0.40}, {1, 0, 0, 0}};
+    math3d_make_quat(ex, PI, hover.q);
+    ik_solve_pose(&hover, HOME, rq->q_start, NULL);
+}
+
+static void test_another_ik_seed_clears_the_arm(void) {
+    scene_t sc;
+    build_near_tote(&sc);
+    wfs_move_plan_t pl;
+    int n = segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl);
+    CHECK(n > 1000);
+    if (n > 0) {
+        /* the object is the gear: reuse the audit with this scene's obstacles */
+        wfs_obb_t others[16];
+        int m = 0, bad = 0;
+        for (int i = 2; i < sc.n; i++) {
+            others[m++] = sc.obs[i];
+        }
+        wfs_capsule_t held;
+        CHECK_EQ_INT(collide_make_held_capsule(&sc.obj, &pl.tool_pick, &held), 0);
+        for (int k = 0; k < n; k += 5) {
+            wfs_pose_t f[WFS_KIN_NFRAMES];
+            kin_compute_frames(g_out[k].q, f);
+            int carrying = k >= pl.idx_grasped && k < pl.idx_released;
+            bad += collide_check_arm_held(f, carrying ? &held : NULL, others, m, NULL) != 0;
+            bad += collide_check_self(f, NULL) != 0;
+        }
+        CHECK_EQ_INT(bad, 0);
+    }
+}
+
+/* ---- the RRT bound -------------------------------------------------------------------------- */
+
+typedef struct { double t; int reads; } jump_clock_t;
+
+static double jump_ms(void *ctx) {              /* every read is a second later: each RRT times out */
+    jump_clock_t *c = ctx;
+    c->reads++;
+    c->t += 1000.0;
+    return c->t;
+}
+
+/* A column between the pads forces the carry through the RRT, and a clock that jumps makes
+ * every RRT give up. A request then ends in NO_PATH, after at most WFS_SEG_RRT_RUNS runs of
+ * two clock reads (start and budget check), however many grasps and place yaws there are. */
+static void test_rrt_runs_are_bounded(void) {
+    scene_t sc;
+    build_scene(&sc, SHAPE_CYLINDER, 0.05, 0);
+    add_box(&sc, 0.50, 0.0, 0.30, 0.04, 0.04, 0.30);
+    sc.rq.n_obstacles = sc.n;
+    jump_clock_t jc = {0.0, 0};
+    sc.rq.now_ms = jump_ms;
+    sc.rq.clock_ctx = &jc;
+    int n = segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, NULL);
+    CHECK_EQ_INT(n, WFS_SEG_ERR_NO_PATH);
+    CHECK(jc.reads >= 2);
+    CHECK(jc.reads <= 2 * WFS_SEG_RRT_RUNS);
+}
+
 int main(void) {
     test_symmetric_objects_turn_in_the_hand();
     test_place_yaw_follows_its_index();
@@ -295,5 +392,7 @@ int main(void) {
     test_box_keeps_the_tie();
     test_deterministic_and_bounded();
     test_squeeze();
+    test_another_ik_seed_clears_the_arm();
+    test_rrt_runs_are_bounded();
     return UT_DONE();
 }

@@ -50,6 +50,19 @@
  * Pick yaws (WFS_GRASP_CANDIDATES) x place yaws is the bound on the grasps tried. */
 #define WFS_SEG_PLACE_YAWS     6      /* CONFIG-REQUEST: move to config.h */
 
+/* IK seeds tried for the stage of a pick or a place that may end anywhere (the approach, the
+ * place approach): the natural seed, then fixed pseudo-random configurations. The IK stays near
+ * its seed and a 7-joint arm reaches a pose in many ways, some of which fold the arm into
+ * itself or into a tote wall; the straight stages after it are checked for each seed. Bounds
+ * the grasps tried at WFS_GRASP_CANDIDATES x this on the pick side, and at this x
+ * WFS_SEG_PLACE_YAWS on the place side, per grasp that passed. */
+#define WFS_SEG_IK_SEEDS       24     /* CONFIG-REQUEST: move to config.h */
+
+/* RRT runs (the way to the approach, the carry) one request may spend, over all its grasps and
+ * place yaws. Each can use the whole WFS_RRT_BUDGET_MS, so this bounds the planning time of a
+ * request the straight stages let through but the RRT cannot solve. CONFIG-REQUEST. */
+#define WFS_SEG_RRT_RUNS       6      /* CONFIG-REQUEST: move to config.h */
+
 /* Result codes (all negative). */
 #define WFS_SEG_ERR_ARGS     (-1)   /* a null pointer, a bad count, a bad speed fraction     */
 #define WFS_SEG_ERR_GRASP    (-2)   /* the object has no grasp the gripper can make          */
