@@ -10,8 +10,10 @@ One request per line, one reply per line, ASCII, newline-terminated:
          "Request: <sentence>")
   anything else                                     ->  ERR <reason>   (the connection stays open)
 
-Modes: replay answers from data/cache/ (default). local and hosted need a model or a key that
-this build does not have: they print a message and exit 2. Binds loopback only; reads no secret.
+Modes: replay answers from data/cache/ (default). hosted asks the hosted models (hosted.py) and
+falls back to the replay cache, then to the "unknown" reply, when a call fails; it reads its keys
+from the environment (a .env file is loaded for it) and never prints them. local needs a model this
+build does not have: it prints a message and exits 2. Binds loopback only.
 
 prompts.md 7 does not define a reply for a bad request. ERR <reason> is this server's choice
 (unknown request, malformed request, line too long, payload too large); document it there.
@@ -26,6 +28,7 @@ from pathlib import Path
 
 from prompts import PROMPT_VERSIONS
 from replay import ROOT, Cache, CacheError
+import hosted
 
 MAX_LINE = 1024              # bytes in a request line, newline included
 MAX_PAYLOAD = 1 << 20        # bytes after a LABEL or ASK line
@@ -76,16 +79,25 @@ def sentence_of(payload):
     return re.sub(r"^request:\s*", "", lines[-1], flags=re.I)
 
 
-def label_reply(cache, ident, shape, color, png):
-    e = cache.label(png, shape, color)
+def listing_of(payload):
+    """The tree listing of an ASK payload: everything above the last non-empty line."""
+    lines = payload.decode("ascii", "replace").splitlines()
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return "\n".join(lines[:-1]).strip()
+
+
+def label_reply(cache, ident, shape, color, png, extra=None):
+    """extra: keyword arguments only a hosted source takes (the measured sizes)."""
+    e = cache.label(png, shape, color, **(extra or {}))
     if e is None:
         return f"NONE {ident}"
     mass = "-" if e["mass_kg"] is None else f"{e['mass_kg']:.3f}"
     return f"OK {ident} {e['label']} {e['conf']:.2f} {1 if e['fragile'] else 0} {mass}"
 
 
-def ask_reply(cache, sentence):
-    e = cache.ask(sentence)
+def ask_reply(cache, sentence, extra=None):
+    e = cache.ask(sentence, **(extra or {}))
     if e is None:
         return "CANNOT no cached answer for this request"
     if "cannot" in e:
@@ -125,7 +137,7 @@ class Handler(socketserver.StreamRequestHandler):
             parts = raw.decode("ascii").split()
         except UnicodeDecodeError:
             parts = None
-        cache = self.server.cache
+        cache = self.server.answers
         verb = parts[0] if parts else None
         if verb == "LABEL":
             return self.do_label(cache, parts)
@@ -148,7 +160,8 @@ class Handler(socketserver.StreamRequestHandler):
         png = self.payload(n)
         if png is None:
             return False
-        self.send(label_reply(cache, ident, shape, color, png))
+        extra = {"sizes": parts[3:6]} if self.server.live else None
+        self.send(label_reply(cache, ident, shape, color, png, extra))
         return True
 
     def do_ask(self, cache, parts):
@@ -159,7 +172,9 @@ class Handler(socketserver.StreamRequestHandler):
         body = self.payload(n)
         if body is None:
             return False
-        self.send(ask_reply(cache, sentence_of(body)))
+        extra = ({"user": parts[1], "groups": parts[2], "listing": listing_of(body)}
+                 if self.server.live else None)
+        self.send(ask_reply(cache, sentence_of(body), extra))
         return True
 
 
@@ -167,9 +182,13 @@ class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, addr, cache, mode):
+    def __init__(self, addr, cache, mode, answers=None):
+        """answers: what the reply builders ask. The replay cache itself, or in hosted mode a
+        hosted.HostedAnswers that falls back to that cache."""
         super().__init__(addr, Handler)
         self.cache = cache
+        self.answers = answers or cache
+        self.live = answers is not None
         self.mode = mode
 
 
@@ -187,27 +206,59 @@ def is_loopback(host):
         return False
 
 
+def hosted_answers(cache):
+    """(HostedAnswers, 0), or (None, exit code) after printing why hosted mode cannot start."""
+    try:
+        cfg = hosted.Config.from_env()
+        problems = cfg.problems()
+        if all(problems.values()):
+            print("NOT AVAILABLE tonight: hosted needs a model or a key")   # nothing is set up
+        else:
+            classes = hosted.load_classes()
+    except hosted.ConfigError as e:
+        print(f"config error: {e}")
+        return None, 2
+    for line in cfg.key_lines():
+        sys.stderr.write(f"hosted: {line}\n")
+    for provider, why in problems.items():
+        if why:
+            sys.stderr.write(f"hosted: {provider}: {why}\n")
+    if all(problems.values()):
+        return None, 2
+    return hosted.HostedAnswers(hosted.Hosted(cfg, classes), cache), 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="WorldFS coprocessor (line protocol)")
     ap.add_argument("--mode", choices=("replay", "local", "hosted"),
                     default=os.environ.get("WFS_COPROC_MODE", "replay"))
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=int(os.environ.get("WFS_COPROC_PORT", "47004")))
+    ap.add_argument("--port", type=int, default=None)
     ap.add_argument("--cache-dir", type=Path, default=None)
     args = ap.parse_args(argv)
 
-    if args.mode != "replay":
-        print(f"NOT AVAILABLE tonight: {args.mode} needs a model or a key")
+    if args.mode == "local":
+        print("NOT AVAILABLE tonight: local needs a model or a key")
         return 2
     if not is_loopback(args.host):
         print(f"refused: {args.host} is not a loopback address (loopback only)")
         return 2
+    if args.mode == "hosted":
+        hosted.load_dotenv(ROOT / ".env")   # only here: replay stays independent of a .env file
+    port = args.port
+    if port is None:
+        port = int(os.environ.get("WFS_COPROC_PORT", "47004"))
     try:
         cache = Cache(args.cache_dir or default_cache_dir())
     except (CacheError, OSError) as e:
         print(f"cache error: {e}")
         return 1
-    with Server((args.host, args.port), cache, args.mode) as srv:
+    answers = None
+    if args.mode == "hosted":
+        answers, code = hosted_answers(cache)
+        if answers is None:
+            return code
+    with Server((args.host, port), cache, args.mode, answers) as srv:
         host, port = srv.server_address[:2]
         print(f"LISTENING {host}:{port} mode={args.mode}", flush=True)
         try:

@@ -121,3 +121,12 @@ class FakeClock:
 
     def __call__(self):
         return self.t
+
+
+@pytest.fixture
+def env(monkeypatch):
+    """An empty, private os.environ for tests that run main(): nothing leaks in or out."""
+    fake = {}
+    monkeypatch.setattr("os.environ", fake)
+    monkeypatch.setattr("shutil.which", lambda name: None)     # no `ant` on the path
+    return fake
