@@ -112,7 +112,8 @@ static int find_clusters(const wfs_frame_in_t *in, wfs_frame_scratch_t *s, wfs_f
         out->n_arm_removed = (uint32_t)(n - kept);
         n = kept;
     }
-    out->nplanes = plane_find_supports(s->pts, &n, in->seed, out->planes, WFS_PLANE_MAX);
+    out->nplanes = plane_find_supports_known(s->pts, &n, in->places, in->n_places, in->seed,
+                                             out->planes, WFS_PLANE_CAP);
     wfs_cluster_ws_t ws = { s->vox, s->queue, WFS_FRAME_VOX_CAP, 0 };
     const int nc = cluster_find_objects(s->pts, n, out->planes, out->nplanes, &ws, s->obj, cl,
                                         WFS_FRAME_MAX_DETS);

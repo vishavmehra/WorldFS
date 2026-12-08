@@ -44,7 +44,7 @@ int main(void) {
         g_in[n++] = (wfs_pt_t){ 0.1f + 0.001f * (float)i, 0.1f, 0.001f };
     }
     CHECK(n > SMALL_CAP && n < PTS_CAP);
-    const wfs_plane_t pl = { { 0.0, 0.0, 1.0 }, 0.0, 0 };
+    const wfs_plane_t pl = { { 0.0, 0.0, 1.0 }, 0.0, 0, 0, { 0, 0 }, { 0, 0 } };
     wfs_cluster_ws_t wa = { g_vox_a, g_q_a, BIG_CAP, 0 };
     wfs_cluster_ws_t wb = { g_vox_b, g_q_b, SMALL_CAP, 0 };
     wfs_cluster_t ca[8], cb[8];

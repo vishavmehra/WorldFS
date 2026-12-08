@@ -55,24 +55,6 @@ static void from_local(frame_t *f, const double l[3], double w[3]) {
     math3d_add_v3(w, f->o, w);
 }
 
-/* The plane the cluster stands on: the one its lowest point is closest above. */
-static int pick_support(const wfs_pt_t *pts, uint32_t n, const wfs_plane_t *planes, int np) {
-    int best = -1;
-    double best_min = 1e30;
-    for (int k = 0; k < np; k++) {
-        double lo = 1e30;
-        for (uint32_t i = 0; i < n; i++) {
-            double h = plane_get_height(&planes[k], &pts[i]);
-            lo = h < lo ? h : lo;
-        }
-        if (lo >= -2.0 * WFS_PLANE_TOL_M && lo < best_min) {
-            best_min = lo;
-            best = k;
-        }
-    }
-    return best;
-}
-
 /* ---- Top face ----------------------------------------------------------------------------- */
 
 /* The top band is [hmax - WFS_PLANE_TOL_M, hmax]: the flat top and a few wall points under its
@@ -444,7 +426,7 @@ int fit_cluster_shape(const wfs_pt_t *pts, uint32_t n, const wfs_plane_t *planes
         n < WFS_CLUSTER_MIN_PTS) {
         return -1;
     }
-    int support = pick_support(pts, n, planes, nplanes);
+    int support = plane_pick_support(pts, n, planes, nplanes);
     if (support < 0) {
         return -1;
     }
@@ -464,10 +446,9 @@ int fit_cluster_shape(const wfs_pt_t *pts, uint32_t n, const wfs_plane_t *planes
     out->npts = n;
     out->support = support;
     /* Under depth noise every shape's residual sits on the same floor (the top face's heights),
-     * and a cylinder no longer beats the box by the bias. The outline does not: a round top
-     * leaves a circle much closer than a rectangle, by more than the noise. It may only overturn
-     * a box verdict that is not clear: a box that fits WFS_FIT_BOX_CLEAR times better than the
-     * round shapes stays a box, whatever a sparsely sampled outline says. */
+     * so a cylinder no longer beats the box by the bias. The outline still tells round from
+     * square, by more than the noise, but may only overturn a box verdict that is not clear: a
+     * box WFS_FIT_BOX_CLEAR times better than the round shapes stays a box. */
     const int outline_round = isfinite(round_res) && isfinite(s.rim_rect) &&
                               s.rim_circ + WFS_FIT_NOISE_K * s.noise < s.rim_rect;
     const int box_clear = out->res_box_m * WFS_FIT_BOX_CLEAR <= round_res;

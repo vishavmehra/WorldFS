@@ -38,6 +38,9 @@ typedef struct {
     wfs_intrinsics_t k;
     wfs_pose_t       cam_to_bench;
     const double    *arm_q;         /* WFS_ARM_NJOINTS joint angles in rad, or NULL: no arm mask */
+    const wfs_place_t *places;      /* the site's place table (wfs_scene_t.places), or NULL: the
+                                     * supports are only discovered; plane_find_supports_known */
+    uint32_t         n_places;
     uint64_t         seed;          /* for the plane search */
 } wfs_frame_in_t;
 
@@ -59,7 +62,7 @@ typedef struct {
     uint32_t        n_clusters;     /* clusters that passed the size filters */
     uint32_t        n_unfit;        /* clusters no shape could be fitted to (not in dets) */
     int32_t         nplanes;
-    wfs_plane_t     planes[WFS_PLANE_MAX];
+    wfs_plane_t     planes[WFS_PLANE_CAP];      /* the known places', then the discovered */
     int32_t         ndets;
     wfs_detection_t   dets[WFS_FRAME_MAX_DETS];   /* the tracker's type: centre = fit pose, size,
                                                    * shape, colour mean; label "", confidence 0 */

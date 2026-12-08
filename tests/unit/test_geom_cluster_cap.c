@@ -44,7 +44,7 @@ static void run(int nspeck, int nreal, int cap) {
         add_box(&n, 0.10 * (i % 8), 0.10 * (i / 8), 0.05, 0.05, 0.0025);
     }
     CHECK(n < PTS_CAP);
-    const wfs_plane_t pl = { { 0.0, 0.0, 1.0 }, 0.0, 0 };
+    const wfs_plane_t pl = { { 0.0, 0.0, 1.0 }, 0.0, 0, 0, { 0, 0 }, { 0, 0 } };
     wfs_cluster_ws_t ws = { g_vox, g_q, VOX_CAP, 0 };
     wfs_cluster_t cl[16];
     const int want = nreal < cap ? nreal : cap;

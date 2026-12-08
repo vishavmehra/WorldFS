@@ -1,4 +1,4 @@
-// SOURCES: qnx/eyes/fit.c qnx/eyes/backproject.c tests/synth/synth.c
+// SOURCES: qnx/eyes/fit.c qnx/eyes/plane.c qnx/eyes/backproject.c tests/synth/synth.c
 /* tests/unit/test_geom_fit_noise.c -- box or cylinder under depth noise (technical-doc 5.4).
  *
  * The same clouds as test_geom_fit.c (one primitive on z = 0, a camera 0.8 to 1.2 m away looking
@@ -27,7 +27,7 @@ static uint16_t g_depth[W * H];
 static wfs_pt_t g_all[W * H];
 static wfs_pt_t g_obj[W * H];
 static const wfs_intrinsics_t K = { 525.0, 525.0, 319.5, 239.5 };
-static const wfs_plane_t FLOOR = { { 0.0, 0.0, 1.0 }, 0.0, 0 };
+static const wfs_plane_t FLOOR = { { 0.0, 0.0, 1.0 }, 0.0, 0, 0, { 0, 0 }, { 0, 0 } };
 
 static size_t cloud(const synth_prim_t *o, double az, double elev_deg, double dist, double sigma,
                     uint64_t seed) {
