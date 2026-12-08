@@ -12,8 +12,10 @@ It only reads: no route writes to the tree, talks to the arm driver, or sends to
 """
 import argparse
 import json
+import math
 import os
 import re
+import socket
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -34,8 +36,12 @@ PAGE = {"/": ("index.html", "text/html; charset=utf-8"),
         "/common.js": ("common.js", "text/javascript; charset=utf-8"),
         "/app.js": ("app.js", "text/javascript; charset=utf-8"),
         "/style.css": ("style.css", "text/css; charset=utf-8")}
+# The two fonts the page vendors (SIL OFL 1.1, licences beside them). A fixed list, never a path
+# taken from the request.
+for _f in ("archivo-var", "jetbrains-mono-400", "jetbrains-mono-500", "jetbrains-mono-700"):
+    PAGE["/fonts/%s.woff2" % _f] = ("fonts/%s.woff2" % _f, "font/woff2")
 HOSTS = ("127.0.0.1", "localhost", "[::1]")
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
@@ -93,27 +99,45 @@ class RefusalBanner:
 class Dashboard:
     """Turns whatever the source returns into the one JSON object the page polls."""
 
-    def __init__(self, world=None, fake=False, frames=None, stale_s=None):
+    def __init__(self, world=None, fake=False, frames=None, stale_s=None, measured="QEMU",
+                 camera="simulated"):
         self.fake = fake
         self.source = WorldSource(world) if world else None
         self.frames = frames
         self.stale_s = stale_s if stale_s is not None else stale_limit_s()
         self.banner = RefusalBanner()
+        self.measured = measured if measured in ("QEMU", "host") else "QEMU"
+        self.camera = camera if camera in ("simulated", "desk") else "simulated"
         self.t0 = time.monotonic()
 
     def _t(self, t):
         return time.monotonic() - self.t0 if t is None else t
 
     def state(self, t=None):
+        """Never raises: a source or parser fault becomes 'not connected, here is why'. The page
+        keeps polling and the connection stays up (SEC-08)."""
         t = self._t(t)
-        raw = dash_fake.scenario(t) if self.fake else (self.source.read() if self.source else None)
+        try:
+            return self._state(t)
+        except Exception as e:                       # noqa: BLE001 - the whole point is to not die
+            out = self._blank(t, False)
+            out["note"] = "parse error: " + type(e).__name__
+            return out
+
+    def _blank(self, t, connected):
         clock = dash_fake.clock(t % dash_fake.PERIOD) if self.fake else time.strftime("%H:%M:%S")
-        out = {"fake": self.fake, "connected": raw is not None, "clock": clock,
-               "mode": None, "stop": None, "scene_age_s": None, "stale": False,
-               "stale_limit_s": self.stale_s, "scene_objects": None, "arm": None, "loop": None,
-               "queue": None, "tree": [], "last_event": None, "event": None, "banner": None,
-               "processes": [{"name": n, "state": "unknown"} for n in PROCS],
-               "frame": self._frame_info(t, raw is not None)}
+        return {"fake": self.fake, "connected": connected, "clock": clock,
+                "mode": None, "stop": None, "scene_age_s": None, "stale": False,
+                "stale_limit_s": self.stale_s, "scene_objects": None, "arm": None, "loop": None,
+                "queue": None, "tree": [], "last_event": None, "event": None, "banner": None,
+                "log": [], "note": None,
+                "measured": None if self.fake else self.measured,
+                "processes": [{"name": n, "state": "unknown"} for n in PROCS],
+                "frame": self._frame_info(t, connected)}
+
+    def _state(self, t):
+        raw = dash_fake.scenario(t) if self.fake else (self.source.read() if self.source else None)
+        out = self._blank(t, raw is not None)
         if raw is None:
             return out
         st = parse_status(raw["status"])
@@ -132,6 +156,9 @@ class Dashboard:
             queue=st["queue"], tree=raw["tree"] or [],
             last_event=st["last"]["line"] if st["last"] else None,
             event=events[-1]["line"] if events else None,
+            log=[{"time": e["time"][:8], "kind": e["kind"],
+                  "text": clean((e["subject"] + " " + e["detail"]).strip(), 120)}
+                 for e in events[-8:]],
             processes=[{"name": n, "state": st["procs"].get(n, "unknown")} for n in PROCS])
         # The script knows when its refusal happens; a real tree has to be watched for one.
         out["banner"] = raw.get("banner") if self.fake else self.banner.update(
@@ -141,9 +168,10 @@ class Dashboard:
     def _frame_info(self, t, connected):
         if self.fake:                    # no rendered frames installed = no camera stream
             live = connected and dash_fake.has_stream()
-            return {"available": live, "age_s": 0.0 if live else None}
+            return {"available": live, "age_s": 0.0 if live else None, "source": "simulated"}
         jpeg, age = self.frames.latest() if self.frames else (None, None)
-        return {"available": jpeg is not None, "age_s": None if age is None else round(age, 2)}
+        return {"available": jpeg is not None, "age_s": None if age is None else round(age, 2),
+                "source": self.camera}
 
     def frame(self, t=None):
         if self.fake:
@@ -168,6 +196,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")   # no other site may embed it
         self.send_header("Content-Security-Policy", CSP)
         self.end_headers()
         if not head:
@@ -181,6 +210,8 @@ class Handler(BaseHTTPRequestHandler):
         dash = self.server.dashboard
         try:
             t = float(parse_qs(url.query)["t"][0]) if dash.fake else None
+            if t is not None and not math.isfinite(t):      # ?t=nan and ?t=inf mean "no ?t"
+                t = None
         except (KeyError, ValueError):
             t = None
         if url.path in PAGE:
@@ -202,11 +233,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, jpeg, "image/jpeg", head)
         self._send(404, "not found\n", "text/plain; charset=utf-8", head)
 
+    def _guarded(self, head):
+        try:
+            self._route(head)
+        except (BrokenPipeError, ConnectionError, TimeoutError):
+            pass                                      # the browser went away; nothing to answer
+        except Exception:                             # noqa: BLE001 - one bad request, not a crash
+            try:
+                self._send(500, "error\n", "text/plain; charset=utf-8", head)
+            except OSError:
+                pass
+
     def do_GET(self):
-        self._route(False)
+        self._guarded(False)
 
     def do_HEAD(self):
-        self._route(True)
+        self._guarded(True)
 
     def _no(self):
         self._send(405, "read only\n", "text/plain; charset=utf-8")
@@ -214,10 +256,24 @@ class Handler(BaseHTTPRequestHandler):
     do_POST = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _no
 
 
-def make_server(world=None, fake=False, frames=None, port=0, stale_s=None):
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+class Server(ThreadingHTTPServer):
+    """On Windows SO_REUSEADDR lets a second process bind a port that is already in use, so a
+    look-alike could take over 8765. Windows gets an exclusive bind instead (SEC-10); elsewhere
+    the default (reuse a port in TIME_WAIT only) is the safe one."""
+    allow_reuse_address = os.name != "nt"
+    request_queue_size = 16
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def make_server(world=None, fake=False, frames=None, port=0, stale_s=None, measured="QEMU",
+                camera="simulated"):
+    srv = Server(("127.0.0.1", port), Handler)
     srv.daemon_threads = True
-    srv.dashboard = Dashboard(world, fake, frames, stale_s)
+    srv.dashboard = Dashboard(world, fake, frames, stale_s, measured, camera)
     return srv
 
 
@@ -229,6 +285,10 @@ def main(argv=None):
     ap.add_argument("--frames", metavar="HOST:PORT", help="plant frame link, for the camera image")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--stale-s", type=float, help="scene age shown as stale (default: config.h)")
+    ap.add_argument("--measured", choices=("QEMU", "host"), default="QEMU",
+                    help="where the timing numbers were measured, as the page labels them")
+    ap.add_argument("--camera", choices=("simulated", "desk"), default="simulated",
+                    help="what the frames are: the plant's render, or a real camera at /world/desk")
     a = ap.parse_args(argv)
     link = None
     if a.frames:
@@ -237,7 +297,7 @@ def main(argv=None):
         link.start()
     if not (a.world or a.fake):
         print("no --world and no --fake: the page will say 'no connection'", file=sys.stderr)
-    srv = make_server(a.world, a.fake, link, a.port, a.stale_s)
+    srv = make_server(a.world, a.fake, link, a.port, a.stale_s, a.measured, a.camera)
     print("dashboard on http://127.0.0.1:%d/%s"
           % (srv.server_port, "  (FAKE DATA)" if a.fake else ""))
     try:

@@ -15,12 +15,14 @@ import os
 PERIOD = 40.0
 FRAME_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake")
 HOLD_S = 4.0
+EMPTY_FROM = 38.0                    # 38 s to the end of the loop: a world with no objects
 BASE = 10 * 3600 + 40 * 60          # clock starts at 10:40:00
 
 EVENTS = (                          # (second, text after the time stamp)
     (1.0, "appear bench/apple"),
     (4.0, "state shelf/gear moving"),
     (12.0, "moved shelf/gear -> orders/1042"),
+    (15.0, "refused mv bench/motor -> shelf/top EFBIG"),
     (20.0, "stop set by lead"),
     (24.0, "clear by lead"),
     (32.0, "proc wfs-eyes restarted"),
@@ -47,6 +49,8 @@ def late_us(t):
 
 
 def _tree(t):
+    if t >= EMPTY_FROM:                  # the empty-world state: connected, nothing seen yet
+        return []
     gear_in_tote = 12.0 <= t < 36.0
     rows = [("bench", "place", None), ("bench/apple", "object", "180 g"),
             ("bench/motor", "object", "3.1 kg"), ("inbox", "place", None),
@@ -101,7 +105,7 @@ def scenario(t):
         "safety=healthy scene=healthy eyes=%s ask=absent\n"
     ) % ("STOPPED" if stopped else "clear", arm, late_us(t), n_obj, "2.4" if stale else "0.07",
          0 if stale else 15, _last(t), eyes)
-    shown = [e for e in EVENTS if e[0] <= t][-6:]
+    shown = [] if t >= EMPTY_FROM else [e for e in EVENTS if e[0] <= t][-6:]
     why = ("motor is about 3.1 kg (estimated, treated as 4.7 kg). The arm's limit is 3.0 kg.\n"
            if t >= 15.0 else "")
     timing = ("period_us 1000\nsamples 600000\nmedian_us 18\np99_us 44\nmax_us %d\noverruns 0\n"
