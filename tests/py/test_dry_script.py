@@ -55,3 +55,14 @@ def test_demo_move_survives_start_pose_noise(seed):
     assert r["stage"] == "physics", f"seed {seed}: stopped at {r['stage']}: {r['fail']}"
     ph = r["physics"]
     assert r["success"], f"seed {seed}: {ph['checks']}, final {ph['final_xyz']}"
+
+
+def test_first_free_instance_is_in_natural_order():
+    """pack.sh's pick: gear.2 before gear.10 (plain sorted() would say gear.10), the bare class
+    first, and nothing that is only a prefix or another class."""
+    pick = dry_script.first_free
+    assert pick(["gear.10", "gear.2", "gear.3"], "gear") == "gear.2"
+    assert pick(["gear.3", "gear.10", "gear.2", "gear"], "gear") == "gear"
+    assert pick(["gear.10", "gear.9", "gear.11"], "gear") == "gear.9"
+    assert pick(["gear-box", "gear.x", "gearbox.2", "gear.2.1", "bracket"], "gear") is None
+    assert pick([], "gear") is None

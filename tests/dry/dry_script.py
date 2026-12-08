@@ -61,19 +61,27 @@ DEMO = [
     Step("8b", "8 restarted", "mv /world/orders/1043/gear.2 /world/orders/1044/", "mv", "alex",
          "*/gear.2", "orders/1044", "ok", 0.05, "the same move once eyes is back"),
 ]
-# pack.sh (to be written) packs the first free instance of the class: the first name, in sorted
-# order, of the form <class> or <class>.<n> that is still on a shelf (Opus ruling, 2026-12-09).
+# pack.sh packs the first free instance of the class: the first name, in natural order (<class>,
+# <class>.2, <class>.3, ... <class>.10), of the form <class> or <class>.<n> that is still on a
+# shelf (Opus ruling, 2026-12-09; natural order, so gear.2 comes before gear.10).
 # scene 7 types `wfs ask "pack order 1043"`: the three commands of pack.sh for order 1043 (5.1-5.3).
+
+
+def first_free(names, cls):
+    """pack.sh's pick among the names of the objects still on a shelf: <class> or <class>.<n>,
+    the bare name first, then by the number n as a number (gear.2 before gear.10). None if
+    there is none."""
+    form = re.compile(re.escape(cls) + r"(?:\.(\d+))?")
+    hits = [(int(m.group(1) or 0), n) for n in names if (m := form.fullmatch(n))]
+    return min(hits)[1] if hits else None
 
 
 def resolve(world, step):
     """The object the shell would find for step.src: its name, or None (ENOENT). "class:<c>" is
     pack.sh's choice, described above."""
     if step.src.startswith("class:"):
-        form = re.compile(re.escape(step.src[6:]) + r"(\.\d+)?")
-        free = sorted(n for n in world.object_def
-                      if form.fullmatch(n) and world.place_of(n).startswith("shelf/"))
-        return free[0] if free else None
+        return first_free([n for n in world.object_def if world.place_of(n).startswith("shelf/")],
+                          step.src[6:])
     hits = [n for n in world.object_def
             if fnmatch.fnmatchcase(f"{world.place_of(n)}/{n}", step.src)]
     return hits[0] if hits else None
