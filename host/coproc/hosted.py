@@ -61,7 +61,13 @@ DEFAULT_LLM_MODEL = "claude-opus-5-5"
 # Models the skill says to send "fallbacks" for; on the others the parameter may be rejected.
 FALLBACK_MODELS = {"claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5",
                    "claude-sonnet-5-5"}
-CLAUDE_MAX_TOKENS = 16000          # thinking counts toward it; non-streaming, so not higher
+# ---- tunables (the numbers this file owns; none of them are in qnx/common/config.h) ------------
+# Why 16000: claude-opus-5-5 always opens a reply with a thinking block, and thinking counts toward
+# max_tokens. Opus's live call with max_tokens 120 came back as stop_reason "max_tokens" holding
+# only an empty thinking block and no text at all. 16000 is the most a non-streaming call may ask.
+# claude_text() reads text only from "text" blocks and treats any stop_reason but "end_turn" as no
+# answer, so a cut-off reply can never become an empty command list.
+CLAUDE_MAX_TOKENS = 16000
 GEMINI_MAX_TOKENS = 8192           # same: reasoning tokens count toward the output cap
 GEMINI_REFUSAL = {"SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII",
                   "IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT"}

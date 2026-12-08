@@ -304,6 +304,37 @@ def test_claude_other_stop_reasons_are_invalid(net, stop):
     assert e.value.kind == "invalid"
 
 
+THINKING = {"type": "thinking", "thinking": "", "signature": "sig"}
+
+
+def test_claude_text_comes_from_the_text_blocks_never_from_content_zero(net):
+    net.push({"stop_reason": "end_turn", "content": [
+        THINKING, {"type": "text", "text": "ls /world/orders/1043"},
+        {"type": "text", "text": "\nls /world/shelf"}]})
+    assert ask(model()) == {"cmds": ["ls /world/orders/1043", "ls /world/shelf"]}
+
+
+def test_claude_thinking_only_reply_cut_by_max_tokens_is_no_answer_not_an_empty_list(net):
+    net.push({"stop_reason": "max_tokens", "content": [THINKING]})      # what Opus saw live
+    with pytest.raises(hosted.ModelError) as e:
+        ask(model())
+    assert e.value.kind == "invalid"
+    net.push({"stop_reason": "end_turn", "content": [THINKING]})        # finished, but no text
+    with pytest.raises(hosted.ModelError) as e:
+        ask(model())
+    assert e.value.kind == "invalid"
+    net.push({"stop_reason": "end_turn", "content": [THINKING, {"type": "text", "text": " \n"}]})
+    with pytest.raises(hosted.ModelError):                              # blank text: not [] either
+        ask(model())
+
+
+def test_claude_refusal_after_a_thinking_block_is_still_a_refusal(net):
+    net.push({"stop_reason": "refusal", "content": [THINKING]})
+    with pytest.raises(hosted.ModelError) as e:
+        ask(model())
+    assert e.value.kind == "refusal"
+
+
 def test_gemini_blocks_and_odd_finishes(net):
     cases = [({"promptFeedback": {"blockReason": "SAFETY"}}, "refusal"),
              ({"candidates": [{"finishReason": "PROHIBITED_CONTENT"}]}, "refusal"),
