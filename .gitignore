@@ -29,3 +29,5 @@ scratch/
 .idea/
 *.swp
 Thumbs.db
+# third-party arm model, fetched by a script (docs/assets.md 4.1); large meshes stay out of git
+host/plant/models/

@@ -1,0 +1,59 @@
+#!/bin/sh
+# WorldFS pre-commit guard, lane variant. See docs/constraints.md 11.1 and docs/decisions.md.
+# Identical to tools/pre-commit except check 1: a protected path that matches a pattern in
+# the worktree-scoped git config key wfs.allowProtected (space-separated globs) is reported
+# but does not fail the commit. Opus sets that key only in a lane worktree whose brief
+# authorises those exact files (overnight build of 2026-12-08); main never has it.
+# Checks 2 to 5 are unchanged.
+fail=0
+staged=$(git diff --cached --name-only)
+allow=$(git config --get wfs.allowProtected)
+
+allowed() {
+  set -f
+  for a in $allow; do
+    case "$1" in $a) set +f; return 0 ;; esac
+  done
+  set +f
+  return 1
+}
+
+protected() {
+  if allowed "$1"; then
+    echo "PROTECTED (allowed in this lane; Opus review pending): $1"
+  else
+    echo "PROTECTED: $1 changed"; fail=1
+  fi
+}
+
+# 1. Protected files
+for f in qnx/ctrl/loop.c qnx/ctrl/law.c qnx/armdrv/main.c qnx/armdrv/limits.c \
+         qnx/tree/connect.c qnx/tree/queue.c qnx/tree/perm.c \
+         qnx/common/ipc.h qnx/common/shm.h qnx/common/prio.h qnx/common/config.h \
+         qnx/security/worldfs.secpol qnx/eyes/sanitize.c docs/constraints.md; do
+  echo "$staged" | grep -qx "$f" && protected "$f"
+done
+for f in $(echo "$staged" | grep '^qnx/safety/'); do protected "$f"; done
+echo "$staged" | grep -q '^tests/contracts/' && echo "NOTE: contract tests changed (add only)"
+
+# 2. Forbidden calls in real-time code
+for f in qnx/ctrl/loop.c qnx/safety/monitor.c qnx/armdrv/limits.c; do
+  [ -f "$f" ] && grep -nE '\b(malloc|calloc|realloc|free|printf|fprintf|pthread_mutex_lock|fopen)\b' "$f" \
+    && { echo "RT-FORBIDDEN call in $f"; fail=1; }
+done
+
+# 3. Linux-only calls in qnx/
+git diff --cached -U0 -- qnx/ | grep -nE '^\+.*\b(epoll_|inotify_|timerfd_|signalfd|eventfd|io_uring)' \
+  && { echo "LINUX-ONLY call added under qnx/"; fail=1; }
+
+# 4. Secrets
+git diff --cached -U0 | grep -nE '^\+.*(nvapi-|AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9]{20,}|API_KEY *= *[^$ ]{12,})' \
+  && { echo "POSSIBLE SECRET in diff"; fail=1; }
+
+# 5. Large files
+for f in $staged; do
+  [ -f "$f" ] && [ "$(wc -c < "$f")" -gt 1048576 ] && { echo "LARGE FILE: $f"; fail=1; }
+done
+
+[ $fail -eq 1 ] && { echo; echo "Guard tripped. If intended and reviewed: git commit --no-verify"; exit 1; }
+exit 0

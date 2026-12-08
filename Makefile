@@ -1,0 +1,110 @@
+# Makefile -- WorldFS top level.
+#
+# Part 1 (host): unit and contract tests with the host C compiler. Works on Windows (MSYS2
+#   gcc, run as mingw32-make) and on Linux. Use this one every day.
+# Part 2 (QNX): builds with qcc. UNVERIFIED until QNX SDP 8.0 is installed: the target name,
+#   the library list and the image tools are all guesses marked VERIFY below.
+# Paths here are relative on purpose: the repository path may contain a space.
+
+.DEFAULT_GOAL := all
+
+# ============================ Part 1: host ============================
+
+ifeq ($(OS),Windows_NT)
+EXE     := .exe
+VENV_PY := .venv/Scripts/python.exe
+else
+EXE     :=
+VENV_PY := .venv/bin/python
+endif
+
+HOST_CC      ?= gcc
+HOST_CFLAGS  := -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common -Itests/unit
+HOST_LDLIBS  := -lm -pthread
+BUILD_HOST   := build/host
+PYTHON       ?= $(VENV_PY)
+
+# Every tests/unit/test_*.c and tests/contracts/c_*.c is one program.
+# A test names the qnx sources it links in one line:   // SOURCES: qnx/plan/kin.c qnx/x/y.c
+TEST_SRCS := $(wildcard tests/unit/test_*.c) $(wildcard tests/contracts/c_*.c)
+TEST_BINS := $(foreach s,$(TEST_SRCS),$(BUILD_HOST)/$(basename $(notdir $(s)))$(EXE))
+HEADERS   := $(wildcard qnx/*/*.h qnx/*/*/*.h)
+
+sources_of = $(shell sed -n 's|^// SOURCES:||p' $(1) | tr -d '\r')
+find_test  = $(firstword $(wildcard tests/unit/$(1).c tests/contracts/$(1).c))
+
+.SECONDEXPANSION:
+$(BUILD_HOST)/%$(EXE): $$(call find_test,$$*) $$(call sources_of,$$(call find_test,$$*)) \
+                       tests/unit/ut.h $(HEADERS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_CFLAGS) -o $@ $(filter %.c,$^) $(HOST_LDLIBS)
+
+# Build and run every host test, then the shell contract tests and the include check.
+# One summary line; non-zero exit if anything failed.
+host-test: $(TEST_BINS)
+	@p=0; f=0; \
+	for t in $(TEST_BINS); do \
+	    if ./$$t; then p=$$((p+1)); else f=$$((f+1)); echo "FAILED: $$t"; fi; \
+	done; \
+	for t in $(wildcard tests/contracts/c_*.sh); do \
+	    if sh $$t; then p=$$((p+1)); else f=$$((f+1)); echo "FAILED: $$t"; fi; \
+	done; \
+	if sh tools/check_includes.sh; then p=$$((p+1)); \
+	else f=$$((f+1)); echo "FAILED: tools/check_includes.sh"; fi; \
+	echo "host-test: $$p passed, $$f failed"; \
+	[ $$f -eq 0 ]
+
+# CLAUDE.md calls it test-host.
+test-host: host-test
+
+py-test:
+	@if [ ! -f "$(PYTHON)" ] && ! command -v "$(PYTHON)" >/dev/null 2>&1; then \
+	    echo "py-test: NOT RUN: $(PYTHON) missing (lane L7 creates .venv)"; exit 1; \
+	fi; \
+	"$(PYTHON)" -m pytest -q tests/py
+
+clean:
+	rm -rf build
+
+# ============================ Part 2: QNX (UNVERIFIED) ============================
+
+QCC      ?= qcc
+# VERIFY IN QNX 8.0: target name (x86_64 for QEMU; aarch64le for a Raspberry Pi 5)
+QTARGET  ?= gcc_ntox86_64
+CFLAGS   := -V$(QTARGET) -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common
+# VERIFY IN QNX 8.0: the resource-manager and message libraries to add beyond libm
+LDLIBS   := -lm
+
+PROCS := tree referee plan ctrl armdrv safety scene eyes ask
+BINS  := $(addprefix build/wfs-,$(PROCS)) build/wfs
+
+all: $(BINS)
+
+# One rule per process: its own folder plus qnx/common.
+define PROC_RULE
+build/wfs-$(1): $$(wildcard qnx/$(1)/*.c) $$(wildcard qnx/common/*.c) $$(wildcard qnx/*/*.h)
+	@mkdir -p build
+	$$(QCC) $$(CFLAGS) -o $$@ $$(filter %.c,$$^) $$(LDLIBS)
+endef
+$(foreach p,$(PROCS),$(eval $(call PROC_RULE,$(p))))
+
+# The helper script is copied as is.
+build/wfs: $(wildcard qnx/tools/wfs)
+	@mkdir -p build
+	cp qnx/tools/wfs $@
+
+image: all
+	tools/mkimage.sh
+
+demo: image
+	tools/run_demo.sh
+
+test: all
+	sh tools/check_includes.sh
+	sh tools/run_tests.sh
+
+versions:
+	@mkdir -p results
+	tools/versions.sh | tee results/versions.txt
+
+.PHONY: all image demo test versions host-test test-host py-test clean

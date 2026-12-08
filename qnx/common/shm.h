@@ -1,0 +1,129 @@
+/* qnx/common/shm.h -- shared-memory layouts: the scene block and the trajectory buffer.
+ *
+ * PROTECTED (docs/constraints.md section 1). Bump WFS_SCENE_VERSION on any layout change of
+ * the scene types, and WFS_TRAJ_VERSION on any layout change of the trajectory types.
+ *
+ * Layout rule (checklist C3/C4): the same bytes on x86_64 and aarch64le. So enums are stored as
+ * uint32_t, padding is written out as _padN fields, and every size is pinned by _Static_assert.
+ * Seqlock helpers live in seqlock.h, not here. No functions in this file.
+ */
+#ifndef WFS_SHM_H
+#define WFS_SHM_H
+
+#include <stdint.h>
+
+#include "config.h"
+
+/* ---- Scene block (technical-doc 3.1 to 3.3) --------------------------------------------- */
+
+#define WFS_SCENE_VERSION   1
+#define WFS_MAX_OBJECTS     64
+#define WFS_MAX_PLACES      32
+#define WFS_NAME_LEN        48
+#define WFS_CLASS_LEN       32
+
+// VERIFY IN QNX 8.0: shm_open() name rules and read-only mapping by non-owner processes.
+#define WFS_SCENE_SHM_NAME  "/wfs_scene"
+
+typedef enum { SHAPE_BOX, SHAPE_CYLINDER, SHAPE_SPHERE } wfs_shape_e;
+typedef enum { ST_RESTING, ST_HELD, ST_MOVING, ST_OCCLUDED, ST_LOST } wfs_state_e;
+typedef enum { MASS_PRIOR, MASS_VLM, MASS_MEASURED } wfs_mass_src_e;
+
+typedef struct {
+    double p[3];          /* position, metres, base frame            */
+    double q[4];          /* orientation quaternion (w, x, y, z)     */
+} wfs_pose_t;
+
+typedef struct {
+    uint32_t  id;             /* permanent; also the inode number   */
+    uint32_t  parent_id;      /* place or object that supports it   */
+    char      name[WFS_NAME_LEN];
+    char      cls[WFS_CLASS_LEN];
+    uint32_t  shape;          /* wfs_shape_e                        */
+    uint32_t  _pad0;
+    double    size[3];        /* box: w,d,h. cyl: r,r,h. sphere: r,r,r */
+    wfs_pose_t pose;
+    double    pos_var;        /* position variance, m^2             */
+    double    mass_kg;
+    uint32_t  mass_src;       /* wfs_mass_src_e                     */
+    float     confidence;     /* label confidence, 0..1             */
+    uint8_t   color_rgb[3];
+    uint8_t   fragile;
+    uint8_t   container;
+    uint8_t   _pad1[3];
+    uint32_t  state;          /* wfs_state_e                        */
+    uint32_t  uid, gid, mode; /* POSIX ownership and mode           */
+    uint64_t  t_first_ns;     /* first seen                         */
+    uint64_t  t_seen_ns;      /* last confirmed by the camera       */
+    uint64_t  t_moved_ns;     /* last moved more than 1 cm          */
+    uint32_t  locked_by_pid;  /* 0 if not reserved                  */
+    uint32_t  _pad2;
+} wfs_object_t;
+
+typedef struct {
+    uint32_t  id;
+    uint32_t  parent_id;       /* 0 for top-level places            */
+    char      name[WFS_NAME_LEN];
+    wfs_pose_t pose;           /* centre of the top surface         */
+    double    extent[2];       /* surface width and depth, metres   */
+    double    load_limit_kg;   /* 0 = unlimited                     */
+    double    opening[3];      /* containers: opening w, d, depth   */
+    uint8_t   is_container;
+    uint8_t   is_zone;
+    uint8_t   _pad0[2];
+    uint32_t  uid, gid, mode;
+    uint64_t  t_changed_ns;
+} wfs_place_t;
+
+typedef struct {
+    uint32_t  version;         /* WFS_SCENE_VERSION                 */
+    volatile uint32_t seq;     /* odd while the writer is writing   */
+    uint64_t  t_frame_ns;      /* time of the frame this reflects   */
+    uint32_t  n_objects, n_places;
+    wfs_object_t objects[WFS_MAX_OBJECTS];
+    wfs_place_t  places[WFS_MAX_PLACES];
+} wfs_scene_t;
+
+/* ---- Trajectory buffer (technical-doc 4.3: trajectories pass by handle) ------------------ */
+
+#define WFS_TRAJ_VERSION      1
+
+// VERIFY IN QNX 8.0: shm_open() name rules and read-only mapping by non-owner processes.
+#define WFS_TRAJ_SHM_NAME     "/wfs_traj"
+
+#define WFS_TRAJ_MAX_SAMPLES  20000   /* 20 s at 1 kHz; array size */
+#define WFS_TRAJ_SLOTS        2
+
+typedef struct {
+    double q[WFS_ARM_NJOINTS];      /* rad                           */
+    double qd[WFS_ARM_NJOINTS];     /* rad/s                         */
+    double qdd[WFS_ARM_NJOINTS];    /* rad/s^2                       */
+    double grip_m;                  /* gripper opening target, m     */
+} wfs_traj_sample_t;
+
+typedef struct {
+    uint32_t handle;
+    uint32_t n_samples;
+    uint32_t object_id;
+    uint32_t _pad0;
+    double   duration_s;
+    wfs_traj_sample_t s[WFS_TRAJ_MAX_SAMPLES];
+} wfs_traj_slot_t;
+
+typedef struct {
+    uint32_t version;               /* WFS_TRAJ_VERSION              */
+    volatile uint32_t seq;
+    wfs_traj_slot_t slot[WFS_TRAJ_SLOTS];
+} wfs_traj_buf_t;
+
+/* ---- Size pins: the layout must be identical on every target ----------------------------- */
+
+_Static_assert(sizeof(wfs_pose_t) == 56, "wfs_pose_t size");
+_Static_assert(sizeof(wfs_object_t) == 256, "wfs_object_t size");
+_Static_assert(sizeof(wfs_place_t) == 184, "wfs_place_t size");
+_Static_assert(sizeof(wfs_scene_t) == 22296, "wfs_scene_t size");
+_Static_assert(sizeof(wfs_traj_sample_t) == 176, "wfs_traj_sample_t size");
+_Static_assert(sizeof(wfs_traj_slot_t) == 3520024, "wfs_traj_slot_t size");
+_Static_assert(sizeof(wfs_traj_buf_t) == 7040056, "wfs_traj_buf_t size");
+
+#endif /* WFS_SHM_H */
