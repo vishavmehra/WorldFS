@@ -68,6 +68,16 @@ int why_format_locked(char *buf, size_t len, const char *obj, unsigned pid) {
     return OUT("%s is reserved by process %u.\n", obj, pid);
 }
 
+int why_format_missing(char *buf, size_t len, const char *kind, unsigned id) {
+    /* PLACEHOLDER sentence, see why.h. */
+    return OUT("No %s with id %u is in the scene.\n", kind, id);
+}
+
+int why_format_fragile_support(char *buf, size_t len, const char *place) {
+    /* PLACEHOLDER sentence, see why.h. */
+    return OUT("%s is fragile. Nothing can be stacked on it.\n", place);
+}
+
 int why_format_too_heavy(char *buf, size_t len, const char *obj, double mass_kg, int estimated,
                          double treated_kg, double limit_kg) {
     /* "about" belongs to estimated values only (content.md 4.1); a measured mass is exact. */

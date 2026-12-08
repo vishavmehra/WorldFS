@@ -154,8 +154,10 @@ static void test_limits_of_the_format(void) {
     CHECK_EQ_INT(rules_parse(NULL, 5, &g_tab, &e), -1);
 
     /* Too many words in one rule text: the collapsed text must fit WFS_RULE_TEXT_LEN. */
-    CHECK_EQ_INT(parse("deny move name=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa on name=bbbbbbbbbbbbbb"
-                       "bbbbbbbbbbbbbbbbbbbbbbbbb unless group=cccccccccccccccccccccccc\n", &e), -1);
+    CHECK_EQ_INT(parse("deny move name=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "
+                       "on name=bbbbbbbbbbbbbb"
+                       "bbbbbbbbbbbbbbbbbbbbbbbbb unless group="
+                       "cccccccccccccccccccccccc\n", &e), -1);
     CHECK_EQ_INT(e.code, RULES_ERR_TOO_LONG);
 }
 

@@ -219,7 +219,7 @@ static void test_footprints(void) {
 }
 
 static void test_frames(void) {
-    /* A surface at (0.5, 0.2, 0.4) turned 90 degrees about Z. Its local +X points along world +Y. */
+    /* A surface at (0.5, 0.2, 0.4) turned 90 degrees about Z: its local +X is the world +Y. */
     wfs_pose_t s;
     double axis[3] = {0, 0, 1};
     s.p[0] = 0.5; s.p[1] = 0.2; s.p[2] = 0.4;
@@ -252,7 +252,7 @@ static void test_frames(void) {
     CHECK_NEAR(r.hx, 0.05, 1e-9);
     CHECK_NEAR(r.hy, 0.04, 1e-9);
     memset(o.pose.q, 0, sizeof o.pose.q);
-    o.pose.q[0] = 1.0;                                    /* world yaw 0: 90 degrees off the surface */
+    o.pose.q[0] = 1.0;                                    /* world yaw 0: 90 degrees off it */
     placement_rect_of(&o, &s, &r);
     CHECK_NEAR(r.hx, 0.04, 1e-9);
     CHECK_NEAR(r.hy, 0.05, 1e-9);

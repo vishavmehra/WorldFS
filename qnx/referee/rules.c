@@ -422,8 +422,11 @@ static int unless_holds(const wfs_rule_t *r, const wfs_rules_caller_t *w) {
     uint32_t n = (w->ngroups < WFS_IPC_MAX_GROUPS) ? w->ngroups : WFS_IPC_MAX_GROUPS;
     for (uint32_t i = 0; i <= n; i++) {
         uint32_t g = (i == 0) ? w->gid : w->groups[i - 1];
-        if (r->unless_is_num ? (g == r->unless_num)
-                             : (w->gid_is_named != NULL && w->gid_is_named(w->ctx, g, r->unless_val))) {
+        if (r->unless_is_num) {
+            if (g == r->unless_num) {
+                return 1;
+            }
+        } else if (w->gid_is_named != NULL && w->gid_is_named(w->ctx, g, r->unless_val)) {
             return 1;
         }
     }

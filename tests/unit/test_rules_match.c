@@ -16,7 +16,8 @@ static const char DEMO[] =
 
 static int named(void *ctx, uint32_t gid, const char *name) {
     (void)ctx;
-    return (gid == 50 && strcmp(name, "supervisor") == 0) || (gid == 20 && strcmp(name, "stock") == 0);
+    return (gid == 50 && strcmp(name, "supervisor") == 0) ||
+           (gid == 20 && strcmp(name, "stock") == 0);
 }
 
 static wfs_rules_caller_t who(uint32_t uid, uint32_t gid, uint32_t g0) {
