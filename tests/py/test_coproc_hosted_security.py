@@ -63,3 +63,145 @@ def test_a_cache_label_with_a_trailing_newline_is_refused(tmp_path):
     write_cache(tmp_path, {}, {"cylinder grey": entry})
     with pytest.raises(replay.CacheError):
         replay.Cache(tmp_path)
+
+
+# ---- the server: SEC-10 and SEC-11 ------------------------------------------------------------
+
+def make_server():
+    return srv.Server(("127.0.0.1", 0), replay.Cache(ROOT / "data" / "cache"), "replay")
+
+
+@pytest.fixture
+def live():
+    server = make_server()
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield server
+    server.shutdown()
+    server.server_close()
+    thread.join(5)
+
+
+class Conn:
+    def __init__(self, server):
+        self.sock = socket.create_connection(("127.0.0.1", server.server_address[1]), timeout=5)
+        self.f = self.sock.makefile("rb")
+
+    def line(self):
+        return self.f.readline()
+
+    def call(self, data):
+        self.sock.sendall(data)
+        return self.f.readline()
+
+    def close(self):
+        self.f.close()
+        self.sock.close()
+
+
+def test_a_second_server_cannot_bind_a_port_that_is_in_use():
+    first = make_server()
+    try:
+        with pytest.raises(OSError):
+            srv.Server(first.server_address, replay.Cache(ROOT / "data" / "cache"), "replay")
+    finally:
+        first.server_close()
+
+
+@pytest.mark.skipif(not hasattr(socket, "SO_EXCLUSIVEADDRUSE"), reason="a Windows socket option")
+def test_on_windows_a_reuseaddr_socket_cannot_share_the_port():
+    first = make_server()
+    other = socket.socket()
+    try:
+        assert srv.Server.allow_reuse_address is False
+        other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        with pytest.raises(OSError):
+            other.bind(first.server_address)
+    finally:
+        other.close()
+        first.server_close()
+
+
+def test_connections_past_the_cap_are_told_busy_and_a_slot_comes_back(live):
+    held = [Conn(live) for _ in range(srv.MAX_CONNS)]
+    try:
+        for c in held:                                  # every one is accepted and being served
+            assert c.call(b"PING\n").startswith(b"PONG replay")
+        extra = Conn(live)
+        assert extra.line() == b"ERR busy\n" and extra.line() == b""      # told, then closed
+        extra.close()
+    finally:
+        for c in held:
+            c.close()
+    for _ in range(60):                                 # the held threads end; a slot is free
+        c = Conn(live)
+        reply = c.call(b"PING\n")
+        c.close()
+        if reply.startswith(b"PONG"):
+            break
+        time.sleep(0.05)
+    assert reply.startswith(b"PONG replay")
+
+
+def test_a_trickled_request_is_cut_off_at_the_deadline(live, monkeypatch):
+    monkeypatch.setattr(srv, "REQUEST_S", 0.6)
+    c = Conn(live)
+    c.sock.sendall(b"LABEL 1 box 1 1 1 grey 100\n")     # promises 100 bytes, sends one per 0.15 s
+    c.sock.settimeout(0.15)
+    start, reply = time.monotonic(), b""
+    while time.monotonic() - start < 5 and not reply:
+        try:
+            c.sock.sendall(b"x")
+            reply = c.sock.recv(100)
+        except socket.timeout:
+            pass
+        except OSError:
+            break
+    assert reply == b"ERR request too slow\n" and time.monotonic() - start < 3
+    c.sock.settimeout(2)
+    assert c.sock.recv(100) == b""                       # and the thread let go of the socket
+    c.sock.close()
+
+
+def test_a_trickled_request_line_is_cut_off_too(live, monkeypatch):
+    monkeypatch.setattr(srv, "REQUEST_S", 0.5)
+    c = Conn(live)
+    c.sock.settimeout(0.15)
+    start, reply = time.monotonic(), b""
+    while time.monotonic() - start < 5 and not reply:   # never sends the newline
+        try:
+            c.sock.sendall(b"P")
+            reply = c.sock.recv(100)
+        except socket.timeout:
+            pass
+        except OSError:
+            break
+    assert reply == b"ERR request too slow\n" and time.monotonic() - start < 3
+    c.sock.close()
+
+
+def test_a_slow_but_in_time_request_and_idle_gaps_between_requests_are_fine(live, monkeypatch):
+    monkeypatch.setattr(srv, "REQUEST_S", 1.5)
+    c = Conn(live)
+    c.sock.sendall(b"PI")
+    time.sleep(0.3)
+    assert c.call(b"NG\n").startswith(b"PONG")           # one request, in two pieces
+    time.sleep(1.8)                                      # idle for longer than REQUEST_S
+    assert c.call(b"PING\nPING\n").startswith(b"PONG")   # two requests in one segment
+    assert c.line().startswith(b"PONG")
+    c.close()
+
+
+def test_a_silent_connection_is_closed_quietly_after_the_idle_limit(live, monkeypatch):
+    monkeypatch.setattr(srv, "IDLE_S", 0.3)
+    c = Conn(live)
+    assert c.line() == b""                               # no error text: nothing was asked
+    c.close()
+
+
+def test_a_payload_larger_than_one_read_still_arrives_whole(live):
+    png = bytes(range(256)) * 300                        # 76800 bytes, over the 64 KiB read size
+    head = f"LABEL 7 cylinder 0.06 0.06 0.02 grey {len(png)}\n".encode()
+    c = Conn(live)
+    assert c.call(head + png) == b"OK 7 gear 0.91 0 0.310\n"
+    c.close()

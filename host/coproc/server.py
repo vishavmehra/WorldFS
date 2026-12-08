@@ -22,8 +22,11 @@ import argparse
 import ipaddress
 import os
 import re
+import socket
 import socketserver
 import sys
+import threading
+import time
 from pathlib import Path
 
 from prompts import PROMPT_VERSIONS
@@ -32,7 +35,10 @@ import hosted
 
 MAX_LINE = 1024              # bytes in a request line, newline included
 MAX_PAYLOAD = 1 << 20        # bytes after a LABEL or ASK line
-IDLE_S = 120                 # a silent connection is closed
+IDLE_S = 120                 # a connection that sends nothing between requests is closed
+REQUEST_S = 30               # SEC-11: a whole request (line and payload) must arrive in this
+WRITE_S = 10                 # a reply the peer will not take in this long drops the connection
+MAX_CONNS = 16               # SEC-11: connections served at once; more get "ERR busy"
 SHAPES = {"box", "cylinder", "sphere", "other"}
 INT_RE = re.compile(r"^[0-9]{1,9}\Z")
 COLOR_RE = re.compile(r"^[A-Za-z0-9_,#.-]{1,24}\Z")
@@ -105,8 +111,61 @@ def ask_reply(cache, sentence, extra=None):
     return "\n".join([f"CMDS {len(e['cmds'])}"] + e["cmds"])
 
 
+class Reader:
+    """Reads a socket with an idle limit between requests and ONE deadline for each request. A
+    file object restarts its timeout on every byte, so a trickle of bytes could hold a thread for
+    ever (SEC-11); here the clock starts at a request's first byte and is not restarted."""
+
+    def __init__(self, sock):
+        self.sock, self.buf, self.deadline = sock, bytearray(), None
+
+    def start(self):
+        """Begins a request. Bytes already received start its clock now."""
+        self.deadline = time.monotonic() + REQUEST_S if self.buf else None
+
+    def _fill(self):
+        limit = IDLE_S
+        if self.deadline is not None:
+            limit = min(limit, self.deadline - time.monotonic())
+            if limit <= 0:
+                raise TimeoutError("request too slow")
+        self.sock.settimeout(limit)
+        chunk = self.sock.recv(65536)
+        if not chunk:
+            return False
+        if self.deadline is None:
+            self.deadline = time.monotonic() + REQUEST_S
+        self.buf += chunk
+        return True
+
+    def _take(self, n):
+        data = bytes(self.buf[:n])
+        del self.buf[:n]
+        return data
+
+    def readline(self, limit):
+        """At most limit bytes, up to and including a newline; b"" at end of stream."""
+        while True:
+            i = self.buf.find(b"\n", 0, limit)
+            if i >= 0:
+                return self._take(i + 1)
+            if len(self.buf) >= limit or not self._fill():
+                return self._take(limit)
+
+    def read(self, n):
+        """Exactly n bytes, or fewer if the peer closed first."""
+        while len(self.buf) < n and self._fill():
+            pass
+        return self._take(n)
+
+
 class Handler(socketserver.StreamRequestHandler):
+    def setup(self):
+        super().setup()
+        self.rd = Reader(self.request)
+
     def send(self, text):
+        self.request.settimeout(WRITE_S)
         self.wfile.write((text + "\n").encode("ascii"))
 
     def payload(self, n):
@@ -114,20 +173,26 @@ class Handler(socketserver.StreamRequestHandler):
         if n > MAX_PAYLOAD:
             self.send("ERR payload too large")
             return None
-        data = self.rfile.read(n)
+        data = self.rd.read(n)
         return data if len(data) == n else None
 
     def handle(self):
-        self.request.settimeout(IDLE_S)
         try:
             while self.one_request():
                 pass
+        except TimeoutError:
+            if self.rd.deadline is not None:     # a request had begun: say why it is dropped
+                try:
+                    self.send("ERR request too slow")
+                except OSError:
+                    pass
         except OSError:
-            pass   # reset or timeout: just drop this connection
+            pass   # reset: just drop this connection
 
     def one_request(self):
         """Serves one request. Returns False when the connection should close."""
-        raw = self.rfile.readline(MAX_LINE + 1)
+        self.rd.start()
+        raw = self.rd.readline(MAX_LINE + 1)
         if not raw:
             return False
         if len(raw) > MAX_LINE:
@@ -179,17 +244,44 @@ class Handler(socketserver.StreamRequestHandler):
 
 
 class Server(socketserver.ThreadingTCPServer):
-    allow_reuse_address = True
+    # SEC-10: on Windows SO_REUSEADDR lets a second process bind a port that is already
+    # listening, and take its connections. There it is off and SO_EXCLUSIVEADDRUSE is on. On
+    # other systems SO_REUSEADDR only skips TIME_WAIT, which a quick restart needs.
+    allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
     daemon_threads = True
 
     def __init__(self, addr, cache, mode, answers=None):
         """answers: what the reply builders ask. The replay cache itself, or in hosted mode a
         hosted.HostedAnswers that falls back to that cache."""
+        self.slots = threading.BoundedSemaphore(MAX_CONNS)
         super().__init__(addr, Handler)
         self.cache = cache
         self.answers = answers or cache
         self.live = answers is not None
         self.mode = mode
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+    def process_request(self, request, client_address):
+        """SEC-11: a connection past MAX_CONNS is told so and closed, without a thread."""
+        if not self.slots.acquire(blocking=False):
+            try:
+                request.settimeout(1)
+                request.sendall(b"ERR busy\n")
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
 
 def default_cache_dir():
