@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "listing_file": "record_demo_listing.txt",
+  "objects": [],
+  "asks": [
+    {"sentence": "pack order 1043"},
+    {"sentence": "pack order 1044"},
+    {"sentence": "move the solvent to order 1043"},
+    {"sentence": "put the apple in the bin"},
+    {"sentence": "list the shelf"},
+    {"sentence": "what is in order 1043"},
+    {"sentence": "show me the gear"},
+    {"sentence": "plan moving the gear to order 1043"},
+    {"sentence": "delete the apple"}
+  ]
+}
