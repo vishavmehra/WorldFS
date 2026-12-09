@@ -232,12 +232,7 @@ usage: wfs <command> [args]
   status                 one-screen summary
   ls [place]             list objects with state and position
   mv <object> <place>    move an object; waits until the camera confirms
-  dry <src> <dst>        check a move without doing it (plan is the same)
-  undo                   move the last object back, from its .history
-  inventory              write the inventory CSV
-  report                 write the report CSV
-  rm <object>            discard one object (a move to bin)
-  ask <text>             ask the language agent (needs wfs-ask)
+  plan <object> <place>  check a move without doing it
   why                    reason for the last refusal
   watch                  follow events
   mode [observe|simulate|act]
