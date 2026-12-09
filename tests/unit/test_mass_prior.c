@@ -1,6 +1,7 @@
 // SOURCES: qnx/scene/mass.c
 /* tests/unit/test_mass_prior.c -- class table parsing and the mass prior. Expected masses are
  * worked out by hand from the table values, not by calling the code under test. */
+#include <stdio.h>
 #include <string.h>
 
 #include "../../qnx/scene/mass.h"
@@ -22,6 +23,7 @@ static wfs_class_table_t g_t;
 static void test_parse_sample(void) {
     CHECK_EQ_INT(mass_parse_table(&g_t, TABLE, sizeof TABLE - 1), 7);
     CHECK_EQ_INT(g_t.n_bad, 0);
+    CHECK_EQ_INT(g_t.first_bad_line, 0);
     wfs_class_row_t r;
     CHECK_EQ_INT(mass_lookup_class(&g_t, "gear", &r), 1);
     CHECK_STR_EQ(r.name, "gear");
@@ -64,9 +66,10 @@ static void test_unknown_class(void) {
     double box[3] = { 0.04, 0.04, 0.03 };
     CHECK_NEAR(mass_prior_kg(&r, SHAPE_BOX, box), 4.8e-5 * 1000.0 * 0.50, 1e-12);
 
-    /* A table without an "unknown" row, and no table at all, fall back to the built-in row. */
-    static const char NO_UNKNOWN[] = "class,density_kg_m3,fill_factor\ngear,7800,0.45\n";
-    CHECK_EQ_INT(mass_parse_table(&g_t, NO_UNKNOWN, sizeof NO_UNKNOWN - 1), 1);
+    /* No table at all, and a refused one (left empty), fall back to the built-in row. */
+    static const char NO_UNKNOWN[] =
+        "class,density_kg_m3,fill_factor,fragile\ngear,7800,0.45,0\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, NO_UNKNOWN, sizeof NO_UNKNOWN - 1), -1);
     CHECK_EQ_INT(mass_lookup_class(&g_t, "widget", &r), 0);
     CHECK_NEAR(r.density_kg_m3, WFS_MASS_UNKNOWN_DENSITY, 0.0);
     CHECK_NEAR(r.fill_factor, WFS_MASS_UNKNOWN_FILL, 0.0);
@@ -74,54 +77,151 @@ static void test_unknown_class(void) {
     CHECK_EQ_INT(mass_lookup_class(NULL, "gear", &r), 0);
     CHECK_STR_EQ(r.name, "unknown");
     /* The optional columns default when absent. */
-    mass_lookup_class(&g_t, "gear", &r);
+    static const char OPTIONAL[] =
+        "class,density_kg_m3,fill_factor,fragile\ngear,7800,0.45,0\nunknown,1000,0.5,1\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, OPTIONAL, sizeof OPTIONAL - 1), 2);
+    CHECK_EQ_INT(mass_lookup_class(&g_t, "gear", &r), 1);
     CHECK_EQ_INT(r.graspable, 1);
+    CHECK_EQ_INT(r.container, 0);
+    CHECK_EQ_INT(r.stack_on, 0);
     CHECK_EQ_INT(r.fragile, 0);
 }
 
 static void test_text_variants(void) {
-    static const char CRLF[] = "class,density_kg_m3,fill_factor\r\n# a comment\r\n\r\n"
-                               "gear,7800,0.45\r\nvial , 2500 , 0.2\r\nlast,1000,1";   /* no \n */
-    CHECK_EQ_INT(mass_parse_table(&g_t, CRLF, sizeof CRLF - 1), 3);
+    static const char CRLF[] = "class,density_kg_m3,fill_factor,fragile\r\n# a comment\r\n\r\n"
+                               "gear,7800,0.45,0\r\nvial , 2500 , 0.2, 1\r\n"
+                               "unknown,1000,0.5,1\r\nlast,1000,1,0";   /* no \n */
+    CHECK_EQ_INT(mass_parse_table(&g_t, CRLF, sizeof CRLF - 1), 4);
     wfs_class_row_t r;
     CHECK_EQ_INT(mass_lookup_class(&g_t, "vial", &r), 1);
     CHECK_NEAR(r.density_kg_m3, 2500.0, 0.0);
+    CHECK_EQ_INT(r.fragile, 1);
     CHECK_EQ_INT(mass_lookup_class(&g_t, "last", &r), 1);
 
-    static const char BOM[] = "\xEF\xBB\xBF" "class,density_kg_m3,fill_factor\ngear,7800,0.45\n";
-    CHECK_EQ_INT(mass_parse_table(&g_t, BOM, sizeof BOM - 1), 1);
+    static const char BOM[] = "\xEF\xBB\xBF"
+                              "class,density_kg_m3,fill_factor,fragile\n"
+                              "gear,7800,0.45,0\nunknown,1000,0.5,1\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, BOM, sizeof BOM - 1), 2);
 
     /* Columns are found by name, so their order does not matter. */
     static const char SHUFFLED[] = "fill_factor,notes,class,fragile,density_kg_m3\n"
-                                   "0.45,steel,gear,1,7800\n";
-    CHECK_EQ_INT(mass_parse_table(&g_t, SHUFFLED, sizeof SHUFFLED - 1), 1);
+                                   "0.45,steel,gear,1,7800\n"
+                                   "0.5,default,unknown,1,1000\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, SHUFFLED, sizeof SHUFFLED - 1), 2);
     CHECK_EQ_INT(mass_lookup_class(&g_t, "gear", &r), 1);
     CHECK_NEAR(r.density_kg_m3, 7800.0, 0.0);
     CHECK_NEAR(r.fill_factor, 0.45, 0.0);
     CHECK_EQ_INT(r.fragile, 1);
 }
 
-static void test_bad_input(void) {
+/* SEC-66: a table is whole or refused. A bad line used to be skipped and counted, and its class
+ * then fell back to the unknown row without a word: "gear,78OO,..." gave gear a mass 10.9 times
+ * too low. Now the load returns -1, the table is empty, and first_bad_line says where. */
+static const char HEAD[] = "class,density_kg_m3,fill_factor,fragile\n";
+
+/* HEAD, a good row, `bad` (line 3), then the unknown row. */
+static void expect_refused_at_line_3(const char *bad, size_t bad_len, const char *why) {
+    static char text[512];
+    size_t n = 0;
+    memcpy(text, HEAD, sizeof HEAD - 1);
+    n += sizeof HEAD - 1;
+    n += (size_t)snprintf(text + n, sizeof text - n, "good,1000,0.5,0\n");
+    memcpy(text + n, bad, bad_len);
+    n += bad_len;
+    n += (size_t)snprintf(text + n, sizeof text - n, "unknown,1000,0.5,1\n");
+    int rc = mass_parse_table(&g_t, text, n);
+    if (rc != -1 || g_t.n_bad != 1 || g_t.first_bad_line != 3 || g_t.n_rows != 0) {
+        fprintf(stderr, "case: %s\n", why);
+    }
+    CHECK_EQ_INT(rc, -1);
+    CHECK_EQ_INT(g_t.n_bad, 1);
+    CHECK_EQ_INT(g_t.first_bad_line, 3);
+    CHECK_EQ_INT(g_t.n_rows, 0);
+    wfs_class_row_t r;                              /* the good row is not served either */
+    CHECK_EQ_INT(mass_lookup_class(&g_t, "good", &r), 0);
+}
+
+#define REFUSED(line, why) expect_refused_at_line_3(line, sizeof line - 1, why)
+
+static void test_a_bad_line_refuses_the_table(void) {
+    REFUSED("short,1000\n", "too few fields");
+    REFUSED("words,heavy,0.5,0\n", "density is not a number");
+    REFUSED("gear,78OO,0.7,0\n", "density 78OO: a letter O for a zero (L13 M2)");
+    REFUSED("negative,-5,0.5,0\n", "negative density");
+    REFUSED("zero,0,0.5,0\n", "zero density");
+    REFUSED("nofill,1000,0,0\n", "zero fill");
+    REFUSED("overfull,1000,1.5,0\n", "fill over 1");
+    REFUSED("nan,nan,0.5,0\n", "density nan");
+    REFUSED("inf,1000,inf,0\n", "fill inf");
+    REFUSED("good,2000,0.5,0\n", "duplicate: no longer first-wins, it is a fault");
+    REFUSED("Gear,2000,0.5,0\n", "a class is lower case: [a-z0-9]+(-[a-z0-9]+)*");
+    REFUSED("a b,2000,0.5,0\n", "a space inside the name");
+    REFUSED("-x,2000,0.5,0\n", "a leading hyphen");
+    REFUSED("x-,2000,0.5,0\n", "a trailing hyphen");
+    REFUSED("a--b,2000,0.5,0\n", "a doubled hyphen");
+    REFUSED("a_b,2000,0.5,0\n", "an underscore");
+    REFUSED("a.b,2000,0.5,0\n", "a dot");
+    REFUSED("../x,2000,0.5,0\n", "a path");
+    REFUSED(",1000,0.5,0\n", "no name");
+    REFUSED("vial,2500,0.24,true\n", "fragile is not a number (L13 M5a)");
+    REFUSED("name\twith tab,1000,0.5,0\n", "a control byte in the class name");
+    REFUSED("nul\0zz,1000,0.5,0\n", "a NUL in the class name");
+    REFUSED("\xc3\xa9t\xc3\xa9,1000,0.5,0\n", "a byte of 0x80 or above in the class name");
+    REFUSED("unknown\0zz,1,1,0\n", "L13 M9: a NUL makes the name read as unknown");
+    REFUSED("averyveryverylongclassnamethatcannotfit,1000,0.5,0\n", "name too long");
+}
+
+static void test_several_bad_lines(void) {
     static const char BAD[] =
-        "class,density_kg_m3,fill_factor\n"
-        "good,1000,0.5\n"
-        "short,1000\n"                 /* too few fields */
-        "words,heavy,0.5\n"            /* not a number */
-        "negative,-5,0.5\n"
-        "nofill,1000,0\n"
-        "overfull,1000,1.5\n"
-        "good,2000,0.5\n"              /* duplicate: first wins */
-        ",1000,0.5\n"                  /* no name */
-        "ok2,800,1.0\n";
-    CHECK_EQ_INT(mass_parse_table(&g_t, BAD, sizeof BAD - 1), 2);
-    CHECK_EQ_INT(g_t.n_bad, 7);
-    wfs_class_row_t r;
-    mass_lookup_class(&g_t, "good", &r);
-    CHECK_NEAR(r.density_kg_m3, 1000.0, 0.0);
+        "# a comment\n"                    /* 1 */
+        "\n"                               /* 2 */
+        "class,density_kg_m3,fill_factor,fragile\n"   /* 3 */
+        "good,1000,0.5,0\n"                /* 4 */
+        "# another\n"                      /* 5 */
+        "short,1000\n"                     /* 6: first fault */
+        "words,heavy,0.5,0\n"              /* 7 */
+        "good,2000,0.5,0\n"                /* 8 */
+        "unknown,1000,0.5,1\n"             /* 9 */
+        ",1000,0.5,0\n"                    /* 10 */
+        "ok2,800,1.0,0\n";                 /* 11 */
+    CHECK_EQ_INT(mass_parse_table(&g_t, BAD, sizeof BAD - 1), -1);
+    CHECK_EQ_INT(g_t.n_bad, 4);
+    CHECK_EQ_INT(g_t.first_bad_line, 6);               /* comments and blank lines count */
+    CHECK_EQ_INT(g_t.n_rows, 0);
+}
+
+static void test_a_table_without_rows_or_unknown_is_refused(void) {
+    static const char HEADER_ONLY[] = "class,density_kg_m3,fill_factor,fragile\r\n";   /* L13 M7 */
+    CHECK_EQ_INT(mass_parse_table(&g_t, HEADER_ONLY, sizeof HEADER_ONLY - 1), -1);
+    CHECK_EQ_INT(g_t.n_rows, 0);
+    CHECK_EQ_INT(g_t.first_bad_line, 0);               /* not a line's fault */
+    CHECK_EQ_INT(g_t.n_bad, 0);
+
+    /* CR line ends only: one long line; the header is not recognised or there are no rows. */
+    static const char CR_ONLY[] = "class,density_kg_m3,fill_factor,fragile\r"
+                                  "vial,2500,0.24,1\runknown,1000,0.5,1\r";           /* L13 M8 */
+    CHECK_EQ_INT(mass_parse_table(&g_t, CR_ONLY, sizeof CR_ONLY - 1), -1);
+    CHECK_EQ_INT(g_t.n_rows, 0);
+
+    static const char NO_UNKNOWN[] = "class,density_kg_m3,fill_factor,fragile\ngear,7800,0.7,0\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, NO_UNKNOWN, sizeof NO_UNKNOWN - 1), -1);
+    CHECK_EQ_INT(g_t.n_rows, 0);
+    CHECK_EQ_INT(g_t.n_bad, 0);
+    CHECK_EQ_INT(g_t.first_bad_line, 0);
+
+    static const char ONLY_UNKNOWN[] = "class,density_kg_m3,fill_factor,fragile\nunknown,1,1,1\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, ONLY_UNKNOWN, sizeof ONLY_UNKNOWN - 1), 1);
 
     static const char NO_COL[] = "class,density_kg_m3\ngear,7800\n";
     CHECK_EQ_INT(mass_parse_table(&g_t, NO_COL, sizeof NO_COL - 1), -1);
+    CHECK_EQ_INT(g_t.first_bad_line, 1);               /* the header is line 1 */
+    static const char NO_COL_LATE[] = "# x\n\nclass,fill_factor\ngear,0.5\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, NO_COL_LATE, sizeof NO_COL_LATE - 1), -1);
+    CHECK_EQ_INT(g_t.first_bad_line, 3);
     CHECK_EQ_INT(mass_parse_table(&g_t, "", 0), -1);                 /* no header */
+    CHECK_EQ_INT(g_t.first_bad_line, 0);
+    static const char COMMENT_ONLY[] = "\n\n# only a comment\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, COMMENT_ONLY, sizeof COMMENT_ONLY - 1), -1);
 
     double neg[3] = { -0.1, 0.1, 0.1 };
     CHECK_NEAR(mass_volume_m3(SHAPE_BOX, neg), 0.0, 0.0);
@@ -129,13 +229,46 @@ static void test_bad_input(void) {
 }
 
 static void test_table_full(void) {
-    static char big[WFS_CLASS_TABLE_MAX * 24 + 400];
-    size_t n = (size_t)snprintf(big, sizeof big, "class,density_kg_m3,fill_factor\n");
-    for (int i = 0; i < WFS_CLASS_TABLE_MAX + 5; i++) {
-        n += (size_t)snprintf(big + n, sizeof big - n, "c%d,1000,0.5\n", i);
+    static char big[WFS_CLASS_TABLE_MAX * 32 + 400];
+    size_t n = (size_t)snprintf(big, sizeof big, "class,density_kg_m3,fill_factor,fragile\n"
+                                                 "unknown,1000,0.5,1\n");
+    /* Exactly full: the unknown row and WFS_CLASS_TABLE_MAX - 1 others. */
+    for (int i = 0; i < WFS_CLASS_TABLE_MAX - 1; i++) {
+        n += (size_t)snprintf(big + n, sizeof big - n, "c%d,1000,0.5,0\n", i);
     }
     CHECK_EQ_INT(mass_parse_table(&g_t, big, n), WFS_CLASS_TABLE_MAX);
+    CHECK_EQ_INT(g_t.n_bad, 0);
+    /* Five more do not fit: the table is refused, not cut. */
+    for (int i = 0; i < 5; i++) {
+        n += (size_t)snprintf(big + n, sizeof big - n, "x%d,1000,0.5,0\n", i);
+    }
+    CHECK_EQ_INT(mass_parse_table(&g_t, big, n), -1);
     CHECK_EQ_INT(g_t.n_bad, 5);
+    CHECK_EQ_INT(g_t.first_bad_line, 2 + WFS_CLASS_TABLE_MAX);   /* header + unknown + 127 + 1 */
+    CHECK_EQ_INT(g_t.n_rows, 0);
+}
+
+/* data/class_properties.csv is what the scene process loads. It must load cleanly: the tests run
+ * from the repository root. */
+static void test_the_demo_table_loads(void) {
+    static char text[16384];
+    FILE *f = fopen("data/class_properties.csv", "rb");
+    CHECK(f != NULL);
+    if (f == NULL) {
+        return;
+    }
+    size_t n = fread(text, 1, sizeof text, f);
+    fclose(f);
+    CHECK(n > 0 && n < sizeof text);
+    int rc = mass_parse_table(&g_t, text, n);
+    CHECK(rc >= 1);
+    CHECK_EQ_INT(g_t.n_bad, 0);
+    CHECK_EQ_INT(g_t.first_bad_line, 0);
+    wfs_class_row_t r;
+    static const char *const demo[] = { "gear", "vial", "solvent", "tote", "oil-bottle", "unknown" };
+    for (size_t i = 0; i < sizeof demo / sizeof demo[0]; i++) {
+        CHECK_EQ_INT(mass_lookup_class(&g_t, demo[i], &r), 1);
+    }
 }
 
 int main(void) {
@@ -143,7 +276,10 @@ int main(void) {
     test_prior_values();
     test_unknown_class();
     test_text_variants();
-    test_bad_input();
+    test_a_bad_line_refuses_the_table();
+    test_several_bad_lines();
+    test_a_table_without_rows_or_unknown_is_refused();
     test_table_full();
+    test_the_demo_table_loads();
     return UT_DONE();
 }

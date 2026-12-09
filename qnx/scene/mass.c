@@ -42,14 +42,17 @@ static int field_is(field_t f, const char *word) {
     return 1;
 }
 
-/* Splits one line on commas into at most MAX_FIELDS fields. Returns the field count. */
+/* Splits one line on commas. Stores the first MAX_FIELDS fields in out and returns how many
+ * fields the line has in all, so a caller can tell a line that was cut from one that was not. */
 static int split_line(const char *line, size_t n, field_t out[MAX_FIELDS]) {
     int k = 0;
     size_t start = 0;
-    for (size_t i = 0; i <= n && k < MAX_FIELDS; i++) {
+    for (size_t i = 0; i <= n; i++) {
         if (i == n || line[i] == ',') {
-            out[k].p = line + start;
-            out[k].n = i - start;
+            if (k < MAX_FIELDS) {
+                out[k].p = line + start;
+                out[k].n = i - start;
+            }
             k++;
             start = i + 1;
         }
@@ -116,6 +119,23 @@ static const wfs_class_row_t *find_row(const wfs_class_table_t *t, const char *n
     return NULL;
 }
 
+/* A class is what sanitize_label makes of a model's label: [a-z0-9]+(-[a-z0-9]+)*, at most
+ * WFS_LABEL_MAX characters. A row named anything else could never be found by a lookup, and a
+ * NUL inside a name would end it early ("unknown\0zz" would read as "unknown"). */
+static int class_name_ok(field_t name) {
+    if (name.n == 0 || name.n > WFS_LABEL_MAX) {
+        return 0;
+    }
+    for (size_t i = 0; i < name.n; i++) {
+        char c = name.p[i];
+        int alnum = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+        if (!alnum && !(c == '-' && i > 0 && i + 1 < name.n && name.p[i + 1] != '-')) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /* One data line into a row. Returns 0 if the line is usable. */
 static int read_row(const columns_t *c, field_t *f, int nf, wfs_class_row_t *r) {
     int need = c->cls > c->density ? c->cls : c->density;
@@ -124,7 +144,7 @@ static int read_row(const columns_t *c, field_t *f, int nf, wfs_class_row_t *r) 
         return -1;
     }
     field_t name = trim(f[c->cls]);
-    if (name.n == 0 || name.n >= WFS_CLASS_LEN) {
+    if (!class_name_ok(name)) {
         return -1;
     }
     memset(r, 0, sizeof *r);
@@ -148,19 +168,33 @@ static int read_row(const columns_t *c, field_t *f, int nf, wfs_class_row_t *r) 
     return 0;
 }
 
-static void add_row(wfs_class_table_t *t, const columns_t *c, field_t *f, int nf) {
+/* 0 if the line became a row; -1 if it is malformed, a duplicate or the table is full. */
+static int add_row(wfs_class_table_t *t, const columns_t *c, field_t *f, int nf) {
     wfs_class_row_t r;
     if (read_row(c, f, nf, &r) != 0 || find_row(t, r.name) != NULL ||
         t->n_rows >= WFS_CLASS_TABLE_MAX) {
-        t->n_bad++;   /* malformed, duplicate (the first row wins) or table full */
-        return;
+        return -1;
     }
     t->rows[t->n_rows++] = r;
+    return 0;
+}
+
+/* The verdict once every line is read. A table with a bad line, with no row, or with no
+ * "unknown" row is refused whole and left empty: loading the good rows and skipping the bad one
+ * would give that class the unknown row's density without a word. */
+static int finish_table(wfs_class_table_t *t, int have_header) {
+    if (!have_header || t->n_bad > 0 || t->n_rows == 0 || find_row(t, "unknown") == NULL) {
+        memset(t->rows, 0, sizeof t->rows);
+        t->n_rows = 0;
+        return -1;
+    }
+    return (int)t->n_rows;
 }
 
 int mass_parse_table(wfs_class_table_t *t, const char *text, size_t len) {
     columns_t cols;
     int have_header = 0;
+    uint32_t line_no = 0;   /* 1-based, blank and comment lines counted: what an editor shows */
     memset(t, 0, sizeof *t);
     if (len >= 3 && memcmp(text, "\xEF\xBB\xBF", 3) == 0) {   /* editors on Windows add a BOM */
         text += 3;
@@ -173,21 +207,25 @@ int mass_parse_table(wfs_class_table_t *t, const char *text, size_t len) {
         }
         field_t line = trim((field_t){ text + pos, end - pos });
         pos = end + 1;
+        line_no++;
         if (line.n == 0 || line.p[0] == '#') {
             continue;
         }
         field_t f[MAX_FIELDS];
         int nf = split_line(line.p, line.n, f);
+        nf = nf < MAX_FIELDS ? nf : MAX_FIELDS;
         if (!have_header) {
             if (read_header(f, nf, &cols) != 0) {
-                return -1;
+                t->first_bad_line = line_no;
+                return finish_table(t, 0);
             }
             have_header = 1;
-        } else {
-            add_row(t, &cols, f, nf);
+        } else if (add_row(t, &cols, f, nf) != 0) {
+            t->n_bad++;
+            t->first_bad_line = t->first_bad_line != 0 ? t->first_bad_line : line_no;
         }
     }
-    return have_header ? (int)t->n_rows : -1;
+    return finish_table(t, have_header);
 }
 
 int mass_lookup_class(const wfs_class_table_t *t, const char *cls, wfs_class_row_t *out) {

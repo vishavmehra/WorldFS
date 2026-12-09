@@ -29,15 +29,27 @@ typedef struct {
 typedef struct {
     wfs_class_row_t rows[WFS_CLASS_TABLE_MAX];
     uint32_t        n_rows;
-    uint32_t        n_bad;         /* data lines skipped: malformed, duplicate or table full */
+    uint32_t        n_bad;         /* data lines refused: malformed, duplicate or table full */
+    uint32_t        first_bad_line; /* 1-based line of the first fault (header included); 0 if the
+                                       fault is not on one line, or there is none */
 } wfs_class_table_t;
 
 /* Parses CSV text (len bytes, need not be NUL-terminated) into t, replacing its contents. The
  * first line is the header; columns are found by name: class, density_kg_m3 and fill_factor are
  * required; fragile, container, graspable and stack_on are optional (default 0, 0, 1, 0); other
- * columns, such as notes, are ignored. Blank lines and lines starting with '#' are skipped.
- * A bad data line is skipped and counted in n_bad. Returns the number of rows loaded, or -1 if
- * the header lacks a required column. */
+ * columns, such as notes, are ignored. Blank lines and lines starting with '#' are skipped, and
+ * so is nothing else: a data line that is not usable is a fault, not something to skip.
+ *
+ * Returns the number of rows loaded (at least 1, and one of them is "unknown"), or -1 if
+ *   - the header lacks a required column, or
+ *   - any data line is bad (malformed; a class name that is not [a-z0-9]+(-[a-z0-9]+)* of at
+ *     most WFS_LABEL_MAX characters, the shape sanitize_label gives; a duplicate; or past
+ *     WFS_CLASS_TABLE_MAX rows), or
+ *   - there is no data row at all, or no row named "unknown".
+ * After -1 the table holds no rows (n_rows 0): a lookup then gives the built-in unknown row, never
+ * a half-loaded table in which one class silently falls back to it. n_bad counts the bad data
+ * lines and first_bad_line says where the first one is, so the caller can print "line N" and
+ * refuse to start. The caller MUST treat -1 as fatal (fail closed). */
 int mass_parse_table(wfs_class_table_t *t, const char *text, size_t len);
 
 /* Finds the row for class `cls` (ASCII case-insensitive), else the table's "unknown" row, else

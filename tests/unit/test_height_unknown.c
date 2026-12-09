@@ -290,11 +290,12 @@ static void test_a_guessed_container_holds_nothing(void) {
     static const char CLASSES[] =
         "class,density_kg_m3,fill_factor,fragile,container,graspable,stack_on\n"
         "gear,7800,0.45,0,0,1,1\n"
-        "tote,950,0.08,0,1,1,0\n";
+        "tote,950,0.08,0,1,1,0\n"
+        "unknown,1000,0.50,1,0,1,0\n";
     static wfs_class_table_t classes;
     static wfs_scene_t scene;
     wfs_scene_params_t p;
-    CHECK_EQ_INT(mass_parse_table(&classes, CLASSES, sizeof CLASSES - 1), 2);
+    CHECK_EQ_INT(mass_parse_table(&classes, CLASSES, sizeof CLASSES - 1), 3);
     memset(&p, 0, sizeof p);
 
     for (int measured = 0; measured < 2; measured++) {
