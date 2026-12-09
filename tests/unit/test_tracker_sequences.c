@@ -1,4 +1,4 @@
-// SOURCES: qnx/scene/tracker.c
+// SOURCES: qnx/scene/tracker.c qnx/eyes/sanitize.c
 /* tests/unit/test_tracker_sequences.c -- scripted sequences through the tracker (master prompt
  * exit tests for lane L4). Each sequence checks the state names and that the id never changes. */
 #include <math.h>

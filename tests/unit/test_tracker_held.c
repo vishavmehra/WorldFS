@@ -1,4 +1,4 @@
-// SOURCES: qnx/scene/tracker.c qnx/scene/verify.c qnx/scene/scene_model.c qnx/scene/relations.c qnx/scene/mass.c
+// SOURCES: qnx/scene/tracker.c qnx/scene/verify.c qnx/scene/scene_model.c qnx/scene/relations.c qnx/scene/mass.c qnx/eyes/sanitize.c
 /* tests/unit/test_tracker_held.c -- carrying an object and verifying the move, through the
  * tracker, the scene model and the verification predicate. Sequences of the lane brief:
  *   (a) grasp, carry (hidden or moving with the tool), release in the tote: same id and name;

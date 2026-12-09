@@ -1,4 +1,4 @@
-// SOURCES: qnx/scene/scene_model.c qnx/scene/tracker.c qnx/scene/relations.c qnx/scene/mass.c
+// SOURCES: qnx/scene/scene_model.c qnx/scene/tracker.c qnx/scene/relations.c qnx/scene/mass.c qnx/eyes/sanitize.c
 /* tests/unit/test_scene_model.c -- tracks, places and names become one scene snapshot, which then
  * goes through the sequence lock the way the scene process will publish it. */
 #include <string.h>
@@ -148,7 +148,7 @@ int main(void) {
     const wfs_object_t *blob = obj_by_id(&g_scene, FIRST_ID + 1);
     CHECK(blob != NULL);
     if (blob != NULL) {
-        CHECK_STR_EQ(blob->name, "obj101");        /* PLACEHOLDER name: not in the table */
+        CHECK_STR_EQ(blob->name, "unknown.101");   /* FS-11: not in the table yet, N is the id */
         CHECK_STR_EQ(blob->cls, "");
         CHECK_EQ_INT(blob->uid, 7);
         CHECK_EQ_INT(blob->gid, 8);

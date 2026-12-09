@@ -4,6 +4,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "../eyes/sanitize.h"
 #include "config.h"
 #include "math3d.h"
 
@@ -13,14 +14,16 @@ static double elapsed_s(uint64_t now, uint64_t then) {
     return now > then ? (double)(now - then) / NS_PER_S : 0.0;   /* a clock step back is 0 s */
 }
 
-/* Bounded copy that always terminates; the source may come from an untrusted coprocessor. */
-static void copy_label(char *dst, const char *src) {
-    size_t i = 0;
-    while (i + 1 < WFS_CLASS_LEN && src[i] != '\0') {
-        dst[i] = src[i];
-        i++;
+/* The class text of a detection, made safe the way a name is (sanitize_label): "Solvent",
+ * "SOLVENT", "solvent " and "solvent" + ESC all become "solvent", so a rule on class=solvent
+ * holds. The source may come from an untrusted coprocessor. Returns the length; 0 means nothing
+ * usable, and dst is "" (the tracker reads that as "no label"). */
+static size_t sanitize_class(char dst[WFS_CLASS_LEN], const char src[WFS_CLASS_LEN]) {
+    size_t n = 0;
+    while (n < WFS_CLASS_LEN && src[n] != '\0') {
+        n++;
     }
-    dst[i] = '\0';
+    return sanitize_label(src, n, dst, WFS_CLASS_LEN);
 }
 
 static int det_valid(const wfs_detection_t *d) {
@@ -174,8 +177,10 @@ static void apply_detection(wfs_tracker_t *tr, wfs_track_t *t, const wfs_detecti
     memcpy(t->color_rgb, d->color_rgb, sizeof t->color_rgb);
     t->shape = d->shape;
     t->height_unknown = d->height_unknown;
-    if (d->label[0] != '\0' && (t->cls[0] == '\0' || d->confidence >= t->confidence)) {
-        copy_label(t->cls, d->label);
+    char cls[WFS_CLASS_LEN] = {0};   /* all of it is copied: no stack bytes after the NUL */
+    if (sanitize_class(cls, d->label) > 0
+        && (t->cls[0] == '\0' || d->confidence >= t->confidence)) {
+        memcpy(t->cls, cls, sizeof t->cls);
         t->confidence = d->confidence;
     }
     t->t_seen_ns = t_ns;
@@ -277,8 +282,7 @@ static void spawn_track(wfs_tracker_t *tr, int slot, const wfs_detection_t *d, u
     memcpy(t->size, d->size, sizeof t->size);
     t->height_unknown = d->height_unknown;
     memcpy(t->color_rgb, d->color_rgb, sizeof t->color_rgb);
-    copy_label(t->cls, d->label);
-    t->confidence = d->label[0] != '\0' ? d->confidence : 0.0f;
+    t->confidence = sanitize_class(t->cls, d->label) > 0 ? d->confidence : 0.0f;
     t->t_first_ns = t->t_seen_ns = t->t_moved_ns = t_ns;
     confirm_if_ready(tr, t);   /* WFS_TRACK_CONFIRM_HITS of 1 confirms at once */
 }

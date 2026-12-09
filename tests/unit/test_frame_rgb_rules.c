@@ -305,9 +305,9 @@ static void test_caps_and_order(void) {
     memset(l.label, 'Q', sizeof l.label);                     /* no terminator at all */
     memset(out, 0xCD, sizeof out);
     CHECK_EQ_INT(frame_rgb_detect(&rec, 0.0, &BIG_DESK, &l, 1, out, 1, &st), 1);
-    CHECK_EQ_INT(strlen(out[0].label), WFS_CLASS_LEN - 1);
-    CHECK(out[0].label[0] == 'q' && out[0].label[WFS_CLASS_LEN - 2] == 'q');
-    CHECK_EQ_INT(out[0].label[WFS_CLASS_LEN - 1], 0);
+    CHECK_EQ_INT(strlen(out[0].label), WFS_LABEL_MAX);
+    CHECK(out[0].label[0] == 'q' && out[0].label[WFS_LABEL_MAX - 1] == 'q');
+    CHECK_EQ_INT(out[0].label[WFS_LABEL_MAX], 0);
     static const char *const raw[] = {"../../etc/x", "Gear", "A_b..C", "../..", "---", "%s%n",
                                       "caf\xc3\xa9", "-x-", "vial2", ""};
     static const char *const cls[] = {"etc-x", "gear", "a-b-c", "", "", "s-n", "caf", "x",

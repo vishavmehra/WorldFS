@@ -25,10 +25,11 @@ const wfs_name_entry_t *names_find(const wfs_name_table_t *t, uint32_t id) {
 
 /* A hostile or damaged entry never gets in: same rules for a line and for names_set. The name
  * pattern (FS-6) already refuses empty, "." and ".." and any name that starts with '.' (FS-10);
- * the names the tree keeps for itself at the top level (FS-5) are refused here. */
+ * the names the tree keeps for itself at the top level (FS-5) are refused here. A class is a
+ * sanitised label, at most WFS_LABEL_MAX characters, though cls has room for a few more. */
 static int entry_ok(const wfs_name_entry_t *e) {
     return e->id != 0 && sanitize_name_ok(e->name, WFS_NAME_LEN - 1)
-           && !sanitize_is_reserved(e->name) && sanitize_name_ok(e->cls, WFS_CLASS_LEN - 1)
+           && !sanitize_is_reserved(e->name) && sanitize_name_ok(e->cls, WFS_LABEL_MAX)
            && e->mode <= 07777u && e->user_named <= 1;
 }
 

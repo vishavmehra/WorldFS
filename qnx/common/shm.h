@@ -16,11 +16,15 @@
 
 /* ---- Scene block (technical-doc 3.1 to 3.3) --------------------------------------------- */
 
-#define WFS_SCENE_VERSION   2   /* 2: wfs_object_t.height_unknown (was _pad1[0]) */
+#define WFS_SCENE_VERSION   3   /* 3: WFS_CLASS_LEN 32 -> 36 (cls and shape grew, _pad0 gone);
+                                 * 2: wfs_object_t.height_unknown (was _pad1[0]) */
 #define WFS_MAX_OBJECTS     64
 #define WFS_MAX_PLACES      32
 #define WFS_NAME_LEN        48
-#define WFS_CLASS_LEN       32
+/* A class is a sanitised label (sanitize_label, at most WFS_LABEL_MAX characters), so it must fit
+ * with its NUL without being cut: a rule on class=<name> compares the whole string. */
+#define WFS_CLASS_LEN       36
+_Static_assert(WFS_CLASS_LEN > WFS_LABEL_MAX, "a class holds the longest label plus its NUL");
 
 // VERIFY IN QNX 8.0: shm_open() name rules and read-only mapping by non-owner processes.
 #define WFS_SCENE_SHM_NAME  "/wfs_scene"
@@ -55,7 +59,6 @@ typedef struct {
     char      name[WFS_NAME_LEN];
     char      cls[WFS_CLASS_LEN];
     uint32_t  shape;          /* wfs_shape_e                        */
-    uint32_t  _pad0;
     double    size[3];        /* box: w,d,h. cyl: r,r,h. sphere: r,r,r */
     wfs_pose_t pose;
     double    pos_var;        /* position variance, m^2             */
