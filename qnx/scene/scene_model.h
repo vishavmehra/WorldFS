@@ -16,6 +16,7 @@
 #ifndef WFS_SCENE_MODEL_H
 #define WFS_SCENE_MODEL_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "shm.h"
@@ -35,8 +36,20 @@ typedef struct {
     uint32_t default_uid, default_gid, default_mode;   /* for an object with no name entry */
 } wfs_scene_params_t;
 
+/* Start-up check of the place list, before anything is served (SEC-84). Every name must match
+ * the FS-6 pattern, must not be one the tree keeps for itself (by-class, by-color, lost+found,
+ * .wfs; FS-5), and must be unique among the places with the same parent_id. There are at most
+ * WFS_MAX_PLACES places: a longer list is refused, not cut.
+ * Returns 0, or -1 with a one-line reason in err (err may be NULL): which place, by index and id,
+ * and what is wrong. The caller prints it and refuses to start (fail closed). A name that is not
+ * valid is never echoed, so a hostile file cannot put its own bytes into a log. */
+int scene_model_check_places(const wfs_place_t *places, uint32_t n_places, char *err,
+                             size_t err_sz);
+
 /* Builds the snapshot into *out (fully overwritten, seq = 0, version = WFS_SCENE_VERSION).
- *   places    copied as they are, at most WFS_MAX_PLACES.
+ *   places    copied as they are, if scene_model_check_places() accepts them; otherwise none is
+ *             published (n_places = 0, so nothing has a place and every move is refused) and the
+ *             result is -1. A start-up that checked the list first never sees that.
  *   names     may be NULL. An object without an entry (or with an empty name) is named
  *             unknown.N (FS-11), N being its id; if that name is taken by a table entry or by an
  *             earlier placeholder, N counts up until it is free. It gets the default uid, gid
@@ -44,10 +57,11 @@ typedef struct {
  *             zero, never the bytes after the NUL.
  *   classes   may be NULL: every class then uses the built-in unknown-class row. The mass is the
  *             table prior (MASS_PRIOR) unless tracker_set_mass() gave the track a better one;
- *             fragile and container come from the class row. */
-void scene_model_build(wfs_scene_t *out, const wfs_tracker_t *tr,
-                       const wfs_place_t *places, uint32_t n_places,
-                       const wfs_scene_name_t *names, uint32_t n_names,
-                       const wfs_class_table_t *classes, const wfs_scene_params_t *params);
+ *             fragile and container come from the class row.
+ * Returns 0, or -1 if the place list was refused. *out is complete either way. */
+int scene_model_build(wfs_scene_t *out, const wfs_tracker_t *tr,
+                      const wfs_place_t *places, uint32_t n_places,
+                      const wfs_scene_name_t *names, uint32_t n_names,
+                      const wfs_class_table_t *classes, const wfs_scene_params_t *params);
 
 #endif /* WFS_SCENE_MODEL_H */
