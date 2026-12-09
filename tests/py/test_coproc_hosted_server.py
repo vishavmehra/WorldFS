@@ -92,7 +92,7 @@ def test_ask_comes_from_the_model_with_the_listing(cli, net):
         "CMDS 2", "mv /world/shelf/upper/gear /world/orders/1043/", "ls /world/orders/1043"]
     content = net.seen[0].body["messages"][0]["content"]
     assert "You are user alex (groups: mover)." in content
-    assert f"Listing:\n{LISTING}\n\nRequest: Pack the gear\n" in content
+    assert f"Listing:\nLISTING-BEGIN\n{LISTING}\nLISTING-END\n\nRequest: Pack the gear\n" in content
     assert content.count("Request:") == 1
 
 
