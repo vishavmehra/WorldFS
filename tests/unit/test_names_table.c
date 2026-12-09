@@ -198,7 +198,7 @@ static void test_wide_fields_round_trip(void) {
     static wfs_name_table_t a, b;
     char text[WFS_NAMES_FILE_MAX];
     char longname[WFS_NAME_LEN];
-    char longclass[WFS_CLASS_LEN];
+    char longclass[WFS_LABEL_MAX + 1];   /* the longest class: sanitize_label gives 32 at most */
 
     memset(longname, 'n', sizeof longname - 1);
     longname[sizeof longname - 1] = '\0';
