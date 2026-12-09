@@ -504,6 +504,7 @@ Expected behaviour. Each is to be confirmed on QNX 8.0 and recorded in `handover
 | OP-10 | content.md 4.2 "No grasp" gives `EHOSTUNREACH`; section 8.1 mapped it only to "no collision-free path". **Closed:** `EHOSTUNREACH` covers both planning failures, and the `why` tells them apart (D-118, FS-125) | One errno for both; the sentence differs | — |
 | OP-11 | `.pose` also carries a z value, which is the same unknown centre when `height_unknown` is 1. **Closed:** wherever the tree shows the centre z, `.pose` included, it shows `unknown`; the orientation fields are unchanged (D-117 extension, FS-124) | `z=unknown` in `.pose` | — |
 | OP-12 | D-119 makes the referee refuse a fragile object heavier than `WFS_FRAGILE_MASS_MAX_KG` (0.5 kg). Neither section 8.1 nor content.md 4.2 had a row for it. **Closed:** `EFBIG`, with a `why` that gives the mass and the cap in grams (D-122, FS-126; content.md 4.2 has the sentence). L5 implements it | Same errno as "Over payload"; the two are told apart by the `why` | — |
+| OP-13 | Eyes detections are not clamped to `WFS_SAFE_WORKSPACE_MIN` and `WFS_SAFE_WORKSPACE_MAX`. L13 found 43 of 62,766 fuzzed detections outside the box (0.07%). A `git grep` on main finds the bound only in `qnx/common/config.h` and the docs, so no code owns it | Proposed owner: the tracker (L4) drops or flags a detection outside the box. **Needs a ruling** | — |
 
 ---
 
