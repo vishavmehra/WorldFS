@@ -8,7 +8,7 @@
     "created": "2026-12-08",
     "command": "hand-written; make cache-agent replaces it with recorded answers",
     "commit": "n/a",
-    "note": "Keys are the request sentence, lower-cased. Paths follow docs/demo.md 1.2. pack order 1043 follows data/orders.csv in docs/datasets.md 7.5. pack order 1044 names gear.3, the only gear left on the shelf at Scene 7 (D-121). Every path follows the listing contract of host/coproc/golden.py: a source is a listed object, a destination a listed place, an ls or cat argument a listed entry."
+    "note": "Keys are the request sentence, lower-cased. Paths follow docs/demo.md 1.2. pack order 1043 follows data/orders.csv in docs/datasets.md 7.5. pack order 1044 names gear.3, the only gear left on the shelf at Scene 7 (D-121), and puts the vial before the oil-bottle: set down after the 100 mm bottle, the vial has no room for the hand beside it (tests/unit/test_segments_pack.c). Every path follows the listing contract of host/coproc/golden.py: a source is a listed object, a destination a listed place, an ls or cat argument a listed entry."
   },
   "entries": {
     "pack order 1043": {
@@ -21,8 +21,8 @@
     "pack order 1044": {
       "cmds": [
         "mv /world/shelf/upper/gear.3 /world/orders/1044/",
-        "mv /world/shelf/lower/oil-bottle /world/orders/1044/",
-        "mv /world/shelf/lower/vial /world/orders/1044/"
+        "mv /world/shelf/lower/vial /world/orders/1044/",
+        "mv /world/shelf/lower/oil-bottle /world/orders/1044/"
       ]
     },
     "move the solvent to order 1043": {

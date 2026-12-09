@@ -28,7 +28,7 @@ static void axis_of(const wfs_pose_t *p, int k, double out[3]) {
 
 /* The tool of kin.c is the grasp convention: z down at home, and the same tool frame at every
  * configuration is the hand frame (link 7 turned by a fixed rotation, shifted along link 7's
- * z by 0.219258 m), with y along the line from the right fingertip to the left. */
+ * z by 0.2099 m), with y along the line from the right fingertip to the left. */
 static void test_tool_frame_is_the_hand_frame(void) {
     wfs_pose_t f[WFS_KIN_NFRAMES], tool;
     kin_compute_frames(HOME, f);
@@ -54,8 +54,8 @@ static void test_tool_frame_is_the_hand_frame(void) {
         axis_of(&tool, 2, zt);
         axis_of(&tool, 1, yt);
         CHECK_NEAR(math3d_dist_v3(z7, zt), 0.0, 1e-9);              /* z out of the gripper */
-        math3d_axpy_v3(f[7].p, 0.219258, z7, expect);
-        CHECK_NEAR(math3d_dist_v3(expect, tool.p), 0.0, 1e-6);       /* 0.219258 m from link 7 */
+        math3d_axpy_v3(f[7].p, 0.2099, z7, expect);
+        CHECK_NEAR(math3d_dist_v3(expect, tool.p), 0.0, 1e-6);       /* 0.2099 m from link 7 */
         /* y from right fingertip to left fingertip, both fitted on frame 7 */
         double lc[3], rc[3];
         for (int i = 0; i < 3; i++) {

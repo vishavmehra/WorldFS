@@ -45,6 +45,7 @@ BODIES = [("link%d" % i, i) for i in range(8)] + [
     ("hand", 7), ("left_finger", 7), ("right_finger", 7)]
 NAMES = ["link%d" % i for i in range(8)] + ["hand", "left_finger", "right_finger"]
 FINGER_OPEN_M = 0.04
+assert NAMES[-3:] == ["hand", "left_finger", "right_finger"]   # the generated indices rely on it
 
 
 def body_vertices_world(model, data, body_id):
@@ -243,6 +244,10 @@ def main():
         "#define WFS_ARM_CAPSULES_GEN_H",
         "",
         "#define WFS_ARM_NCAPSULES %d" % len(rows),
+        "/* Capsules from FIRST_HAND on are the hand and the fingers; from FIRST_FINGER on, the",
+        " * fingers only (contact stages: collide.h). */",
+        "#define WFS_ARM_FIRST_HAND_CAPSULE   %d" % NAMES.index("hand"),
+        "#define WFS_ARM_FIRST_FINGER_CAPSULE %d" % NAMES.index("left_finger"),
         "",
         "typedef struct {",
         "    int    frame;      /* index into the frames[] array of kin_compute_frames */",
