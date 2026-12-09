@@ -5,7 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_FIELDS   16     /* columns looked at per line; the rest (notes) is ignored */
 #define FIELD_BUF    48     /* longest numeric field we parse */
 
 typedef struct { const char *p; size_t n; } field_t;
@@ -42,14 +41,15 @@ static int field_is(field_t f, const char *word) {
     return 1;
 }
 
-/* Splits one line on commas. Stores the first MAX_FIELDS fields in out and returns how many
- * fields the line has in all, so a caller can tell a line that was cut from one that was not. */
-static int split_line(const char *line, size_t n, field_t out[MAX_FIELDS]) {
+/* Splits one line on commas. Stores the first WFS_MASS_HEADER_MAX_FIELDS fields in out and
+ * returns how many fields the line has in all, so a caller can tell a line that was cut from one
+ * that was not. Columns past the limit (notes) are not read. */
+static int split_line(const char *line, size_t n, field_t out[WFS_MASS_HEADER_MAX_FIELDS]) {
     int k = 0;
     size_t start = 0;
     for (size_t i = 0; i <= n; i++) {
         if (i == n || line[i] == ',') {
-            if (k < MAX_FIELDS) {
+            if (k < WFS_MASS_HEADER_MAX_FIELDS) {
                 out[k].p = line + start;
                 out[k].n = i - start;
             }
@@ -251,13 +251,13 @@ int mass_parse_table(wfs_class_table_t *t, const char *text, size_t len) {
         if (line.n == 0 || line.p[0] == '#') {
             continue;
         }
-        field_t f[MAX_FIELDS];
+        field_t f[WFS_MASS_HEADER_MAX_FIELDS];
         int nf_all = split_line(line.p, line.n, f);
-        int nf = nf_all < MAX_FIELDS ? nf_all : MAX_FIELDS;
+        int nf = nf_all < WFS_MASS_HEADER_MAX_FIELDS ? nf_all : WFS_MASS_HEADER_MAX_FIELDS;
         if (!have_header) {
-            /* A header wider than MAX_FIELDS would have columns this reader never sees: a
-             * fragile column at 17 looked absent. Refuse it instead of reading half of it. */
-            if (nf_all > MAX_FIELDS || read_header(f, nf, &cols) != 0) {
+            /* A header wider than WFS_MASS_HEADER_MAX_FIELDS has columns this reader never
+             * sees: a fragile column at 17 looked absent. Refuse it, not half-read it. */
+            if (nf_all > WFS_MASS_HEADER_MAX_FIELDS || read_header(f, nf, &cols) != 0) {
                 t->first_bad_line = line_no;
                 return finish_table(t, 0);
             }

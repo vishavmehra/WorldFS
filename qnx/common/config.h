@@ -168,6 +168,17 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_TRACK_OCCL_MAX_S        120.0
 #define WFS_TRACK_Q_POS             1e-6
 #define WFS_TRACK_R_POS             4e-6
+#define WFS_TRACK_PIN_GATE_M        0.05     /* after tracker_detach(), a detection within this
+                                              * distance of the pinned pose has its matching cost
+                                              * multiplied by WFS_TRACK_PIN_PRIORITY, so the
+                                              * released object wins a close contest with another
+                                              * track of its class. At most WFS_TRACK_GATE_M: the
+                                              * normal gate still applies. A little over twice
+                                              * WFS_VERIFY_TOL_M, room to settle after release */
+#define WFS_TRACK_PIN_PRIORITY      0.5      /* cost multiplier inside the pin gate: the released
+                                              * object beats a rival up to twice as far from the
+                                              * detection, never one already sitting on it (a
+                                              * settled neighbour has cost near zero) */
 #define WFS_MOVE_THRESH_M           0.01
 #define WFS_STILL_S                 0.5
 #define WFS_ON_TOL_M                0.008
