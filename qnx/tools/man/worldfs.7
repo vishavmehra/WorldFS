@@ -40,7 +40,7 @@ The reason for the last refusal is kept in
 .IR /world/.wfs/why ,
 one sentence, for the caller only.
 .PP
-To check a move without doing it, write the command to
+To check a move without doing it, write the command (`mv <src> <dst>` or `rm <path>`) to
 .IR /world/.wfs/plan ,
 then read the same file for the result.
 .SH WHAT YOU CANNOT DO, AND WHY
@@ -116,7 +116,7 @@ Read 1 when stopped, 0 when not. Write 1 to stop.
 The caller's own last refusal, one sentence.
 .TP
 .I /world/.wfs/plan
-The caller's own last dry-run result.
+The caller's own last dry-run result. The command line is `mv <src> <dst>` or `rm <path>`.
 .TP
 .I /world/.wfs/rules
 The active rules text.
@@ -179,7 +179,7 @@ ls \-lS /world/shelf
 Would it work? Ask without moving anything.
 .PP
 .nf
-echo "shelf/gear orders/1042" > /world/.wfs/plan && cat /world/.wfs/plan
+echo "mv shelf/gear orders/1042" > /world/.wfs/plan && cat /world/.wfs/plan
 .fi
 .SH LIMITATIONS
 Separate rigid objects only.
