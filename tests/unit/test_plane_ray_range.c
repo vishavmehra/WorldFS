@@ -51,6 +51,18 @@ static void test_huge_height(void) {
     CHECK(memcmp(&f, &zero, sizeof f) == 0);
     pose = down_at(DBL_MAX);
     CHECK_EQ_INT(plane_box_footprint(&k, &pose, &BOX, 0.0, &f), PLANE_E_ARG);
+    /* The width alone overflowing, every hit finite: a 17 px focal length makes the two bottom
+     * corners 37.6 camera heights apart, 2.6e308 at 7e306 m, while each hit is 1.3e308 away.
+     * (Higher up, the hits overflow first and the answer is the same.) */
+    const wfs_intrinsics_t wide = {17, 17, 320, 240};
+    const plane_box_t level = {0, 100, 639, 240};
+    pose = down_at(7e306);
+    memset(&f, 0xAA, sizeof f);
+    CHECK_EQ_INT(plane_box_footprint(&wide, &pose, &level, 0.0, &f), PLANE_E_ARG);
+    CHECK(memcmp(&f, &zero, sizeof f) == 0);
+    pose = down_at(4e306);                         /* 1.5e308 apart: still a width */
+    CHECK_EQ_INT(plane_box_footprint(&wide, &pose, &level, 0.0, &f), PLANE_OK);
+    CHECK(isfinite(f.width_m) && f.width_m > 1e308);
     /* Whatever the height, an OK answer has a finite width: a sweep across the exponent range.
      * 1e308 is still fine (the corners are 1.12e308 apart); the cases above are past it. */
     int n_ok = 0;
