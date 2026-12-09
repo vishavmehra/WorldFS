@@ -1804,6 +1804,36 @@ Consequences:
 
 ---
 
+## D-136 — M1 drag-and-drop is cut (coordinator ruling, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling, 2026-12-09)
+Area:      docs, scope
+Context:   M1 (drag an object's folder onto a tote's folder in a file manager) is listed P0 in features.md and used in demo scene 6. It is first in the cut order (features.md section 12; roadmap.md 2.3).
+Options:   A. Build M1. B. Cut M1; scene 6 uses a terminal file manager or a short Python script (chosen).
+Decision:  M1 is cut from this build. features.md and roadmap.md mark it as cut.
+Why:       Budget. P0 and the demo come first (D-129). M1 is P0, so this is a P0 cut. D-129 covers P1 scope only.
+Consequences:
+ - Scene 6 is less visual (roadmap.md 2.3).
+ - U-03 (technical-doc.md, the unknowns table) is not needed for the build.
+ - demo.md 218 still lists M1 as proved by the demo. Not edited in this batch.
+Revisit if: P0 and the demo are finished with time to spare.
+
+---
+
+## D-137 — The DS-08 local detector is cut (coordinator ruling, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling, 2026-12-09)
+Area:      docs, host/coproc
+Context:   DS-08 is the local detector: the fallback in datasets.md 5.3 with a weights download step (datasets.md step 9). The coprocessor modes are replay, local and hosted (CLAUDE.md section 3). DS-08 is not an ID in features.md or roadmap.md, so the cut is recorded here only.
+Options:   A. Build the local detector as a fallback. B. Cut it; the local mode is not built for this build (chosen).
+Decision:  DS-08 is cut. The local detector is not built.
+Why:       Budget. P0 and the demo come first (D-129).
+Consequences:
+ - datasets.md 5.3, its fallback row (line 213) and step 9 (line 422) still describe the local detector. Not edited in this batch.
+ - features.md and roadmap.md have no DS-08 row, so no status change there.
+
+---
+
 # 8. Worked example: recording a decision well
 
 **Situation.** On 2026-12-09 the first loop test shows torque control oscillating in the simulator, and position control working at once.
