@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/decisions.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active. Latest entry D-122, 2026-12-09 |
+| Status | Active. Latest entry D-123, 2026-12-09 |
 | Owner / authority | The user makes decisions. Agents record them |
 | Edit policy | **Append only.** Never rewrite a past decision. To change one, add a new entry that supersedes it |
 | Related | `design-doc.md`, `technical-doc.md`, `architecture.md`, `constraints.md`, `roadmap.md` |
@@ -825,7 +825,7 @@ Revisit if: The user rules differently on any line.
 
 ## D-67 — Overhead camera with a fixed convention
 Date:      2026-12-08
-Status:    accepted
+Status:    accepted (the fovy of 45 degrees is superseded by D-123: 55 degrees)
 Area:      perception
 Context:   Lane's choice (L7 report). The plant needs one camera model for the perception lanes.
 Options:   Not recorded in the brief.
@@ -833,6 +833,7 @@ Decision:  Overhead at (0.32, 0, 1.1) m with fovy 45 degrees. Image up is world 
 Why:       A fixed overhead view matches the scene layout, and a stated convention avoids a mirrored image (see D-56).
 Consequences: Depth beyond the range is zero, so callers must treat zero as no data.
 Revisit if: A real camera mount differs from this pose.
+Extension (2026-12-09, D-123): the field of view is 55 degrees, not 45. Everything else in this entry stands. The intrinsics come from the frame header, not from a constant.
 
 ## D-68 — Scene set has 50 scenes of 4 to 12 objects
 Date:      2026-12-08
@@ -1588,6 +1589,21 @@ Consequences:
  - Handover next action 15 is updated: the errno and the sentence are known. Nothing was run; no code was read to see whether the check exists.
 Revisit if: a program needs to tell the two `EFBIG` causes apart without reading text.
 Extension (2026-12-09, coordinator ruling after 7b94fe1 was approved): (1) `{limit_g}` is confirmed: the sentence takes the cap from the config, in grams. (2) The fragile-mass check comes immediately after the payload-limit check, both `EFBIG` (the payload family); FS-110 now says so. This replaces the consequence above that left the place of the check unruled. `docs/constraints.md` 3.1 step 4 still reads `payload -> graspable -> clear to lift`; that file is not edited by the records lane, so it needs the line `payload -> fragile mass -> graspable -> clear to lift` from whoever owns it, and `docs/checklist.md` B8 compares `checks.c` against it.
+
+## D-123 — The overhead camera's fovy is 55 degrees, not 45
+Date:      2026-12-09
+Status:    accepted (coordinator ruling)
+Area:      perception, plant
+Context:   D-67 set the overhead camera at (0.32, 0, 1.1) m with a fovy of 45 degrees. Lane L7 measured in renders that at 45 the shelf row and the bench corners fall outside the frame.
+Options:   Not recorded in the ruling.
+Decision:  The fovy is 55 degrees. This extends D-67; the position, the axes, the principal point, the depth range and the frames in D-67 are unchanged. The intrinsics come from the frame header, not from a constant.
+Why:       The whole scene must be in view (L7, measured in renders).
+Consequences:
+ - `data/demo_scene.xml` on main still reads `fovy="45"` (checked with `git grep` on main). It is not a document and is not edited here; L7 owns the change.
+ - A consumer must read `fx`, `fy`, `cx`, `cy` from the frame header and must not hard-code them. `host/plant/camera.py` derives `fy` from the model's `fovy` (read on main), so the header follows the scene file once that file changes.
+ - D-67 carries a status mark and an Extension that point here.
+ - Nothing was run; the render measurement is L7's and was not repeated.
+Revisit if: the camera's pose changes, or an object that must be seen is still out of frame.
 
 ---
 

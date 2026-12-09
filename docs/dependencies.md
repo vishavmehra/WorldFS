@@ -93,6 +93,8 @@ This file lists everything WorldFS depends on, why, under what licence, and what
 | Sockets | Bridge to the plant; coprocessor client | `<sys/socket.h>`, `<netinet/in.h>` |
 | Process management | Supervision and restart | `<spawn.h>`, `<sys/wait.h>`, `<sys/procmgr.h>` |
 | Scheduling | Priorities | `<sched.h>` |
+| Device control | The command codes of the arm driver's `devctl` | `<devctl.h>` (already on the include allowlist, 788a68e) |
+| Polling | `eyes` sockwait: waiting on a socket with a timeout (L8 draft) | `<sys/poll.h>`: POSIX `poll()`. Approved by the coordinator; L9 adds it to the allowlist |
 | Tracing (if used) | Kernel event trace | `<sys/trace.h>` |
 | Security policy tools (if used) | Restricting attach and connect | Build-time tools in the SDP |
 

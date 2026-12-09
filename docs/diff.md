@@ -1145,6 +1145,60 @@ Section 6 (summary by day) gives the build story.
 
 **Bugs.** BUG-032, BUG-033, BUG-034 · **Decisions.** none
 
+## 2026-12-09 05:32 IST — Merge d4600df: merge: lane L4 coproc sizes refuse a non-finite doubled radius (SEC-46)
+
+| Field | Value |
+| --- | --- |
+| Commit | d4600df (merge to main) |
+| Files | 3 files, +47 −6 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** `coproc_sizes_from_shape` fails when a doubled radius is not finite; `tests/unit/test_coproc_proto.c` gains the case. Why: SEC-46.
+
+## 2026-12-09 05:32 IST — Revert 5b1ec08: revert: lane L12 merge bfc9b10
+
+| Field | Value |
+| --- | --- |
+| Commit | 5b1ec08 (a revert commit on main; no history rewritten) |
+| Files | 5 files, 351 lines removed: everything bfc9b10 added under `tests/unit` |
+| Tests | not recorded. The commit message says main must stay green |
+
+**What and why.** The merge bfc9b10 (chain test 6 and four held RED chain tests) is undone. The RED tests (ghosts, demo, noise_shape) came in under chain test 6, and `chain_referee` fails to link without `rules_match.c`. The RED tests wait for L3's fixes; L12 re-lands them with the link fix by reverting this revert. The entry for bfc9b10 above stays as history. Why: main must stay green.
+
+## 2026-12-09 05:38 IST — Records: SEC-58 to SEC-60 text, D-123, dependencies 2.1 rows, the L12 revert (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), four coordinator items on top of 0f38d36 |
+| Models | Opus: approved 0f38d36 and gave the items · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | the commit holding this entry, on lane/L10 after 0f38d36 |
+| Tests | not run: documentation only. No code, no `tests/contracts` file, no `docs/constraints.md`, no `CLAUDE.md`, nothing under `data/` was touched |
+
+**Goal.** Fill in the SEC-58 to SEC-60 text and the BUG-033 struct, record the fovy ruling, add two header rows to the SDK list, and record the revert of L12's merge.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `docs/bugs.md` | edit | SEC-58 under BUG-032; SEC-59 and SEC-60 under BUG-034 (replacing the placeholders); BUG-033 names `wfs_plane_t` and bytes 36 to 39; every Found line says the findings come from host builds and none ran on QNX | Coordinator |
+| `docs/decisions.md` | edit | D-123 appended (fovy 55; intrinsics from the frame header); D-67 status mark and Extension; header says latest entry D-123 | Ruling |
+| `docs/dependencies.md` | edit | 2.1 gains a `<devctl.h>` row and a `<sys/poll.h>` row | Coordinator |
+| `docs/handover.md`, `docs/models.md`, `MORNING.md`, `docs/diff.md` | edit | The L12 revert and the L4 merge recorded; L12 row; main d4600df; D-123; merge entries for d4600df and 5b1ec08. MORNING.md stays at 80 lines | Standing instruction |
+
+**Filesystem-spec ids changed in this batch.** none
+
+**Protected files touched.** none
+
+**Verified.** `git grep` on main shows `data/demo_scene.xml` still has `fovy="45"`, and `host/plant/camera.py` derives `fy` from the model's `fovy`. The functions and files named for SEC-58 to SEC-62 exist on main (`point_key`, `find_rim`, `plane_find_supports`, `plane_box_footprint`, `plane_pixel_ray`); `wfs_plane_t` is `{ double n[3]; double d; uint32_t inliers; }` in `qnx/eyes/geom.h:44`. The revert and the L4 merge came from `git log` and `git diff --shortstat`.
+
+**Not verified.** Nothing was run. The line numbers for SEC-58, the 1e155 m and 3e-162 figures and the 0.915 ray length are the coordinator's, not reproduced. The padding offsets agree with my reading of the struct layout; no layout was printed. That main is green after the revert was not checked.
+
+**Left open.** `data/demo_scene.xml` still says fovy 45 (L7). The `<sys/poll.h>` allowlist entry is L9's. The RED chain tests wait for L3's fixes. OP-13 needs a ruling. The approval in `docs/constraints.md` 3.1 is the user's. OP-1 (P1), OP-7, OP-8.
+
+**Docs updated.** the files above · **Docs that now need updating.** `docs/constraints.md` 3.1 (not by this lane)
+
+**Bugs.** BUG-032 to BUG-034 completed · **Decisions.** D-123; D-67 extended
+
 ---
 
 # 6. Summary by day

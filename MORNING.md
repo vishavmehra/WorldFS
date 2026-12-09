@@ -1,6 +1,6 @@
 # MORNING: WorldFS overnight build, 2026-12-08 to 09
 
-Status: 2026-12-09 05:27 IST. Main bfc9b10 or later. Lanes L1 to L19 running. Cloud mirror, real-camera segment and UI gate are in progress. Opus completes this file at the end.
+Status: 2026-12-09 05:38 IST. Main d4600df or later. Lanes L1 to L19 running. Cloud mirror, real-camera segment and UI gate are in progress. Opus completes this file at the end.
 
 ## VERIFIED tonight
 - py-test is green: 324 passed, 6 skipped, after the L14, L11 and L19 merges, measured on host (reported by the coordinator; no file for it in `results/host/` yet). It was red from 4d46d80 (BUG-024); the fix is 2d0dc52.
@@ -22,7 +22,7 @@ Status: 2026-12-09 05:27 IST. Main bfc9b10 or later. Lanes L1 to L19 running. Cl
 - QNX build and QEMU run: no SDP 8.0 yet (user step). No cloud resource exists yet: L18 waits for Opus to approve its resource list.
 
 ## DECISIONS made on your behalf
-D-32 to D-122, see docs/decisions.md. New today: cloud mirror (D-101, no bucket D-112), Gemini direct (D-102), keys by reference (D-103), real camera (D-104), operator-only .class (D-105), UI gate (D-106), rules fail closed (D-110), rehearsed demo script (D-114), spec and content.md reconciled (D-115), scenes 5 and 7 agree (D-121), `EFBIG` for a heavy fragile part (D-122).
+D-32 to D-123, see docs/decisions.md. New today: cloud mirror (D-101, no bucket D-112), Gemini direct (D-102), keys by reference (D-103), real camera (D-104), operator-only .class (D-105), UI gate (D-106), rules fail closed (D-110), rehearsed demo script (D-114), spec and content.md reconciled (D-115), scenes 5 and 7 agree (D-121), `EFBIG` for a heavy fragile part (D-122).
 
 ## User to-do
 - (1) Sign in at the QNX download page and get the Linux QNX Software Center installer (into Windows Downloads).
@@ -63,7 +63,7 @@ D-32 to D-122, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 | L8 | Protected glue: ctrl, armdrv, safety, tree | draft, never merged |
 | L9 | Tools, hooks (SEC-23 to 28), clean-clone check, WSL and QNX install helpers | merged through e9a6c05 |
 | L10 | Records | merged through 3d611af (d9e6302); later work on the lane |
-| L11, L12, L13 | Filesystem scripts (c4b5db0, NOT RUN), chain tests 1 to 6 (bfc9b10), security review | L11, L12 running; L13 reported |
+| L11, L12, L13 | Filesystem scripts (c4b5db0, NOT RUN), chain tests 1 to 5 (ae5e7f9; test 6 merge reverted, 5b1ec08), security review | L11, L12 running; L13 reported |
 | L14, L15, L16 | JPEG decoder and camera frames (37947d4); dashboard remake (first judge pass failed); dry move in physics (fails today) | L14, L15, L16 running |
 | L17, L18, L19 | Hosted coprocessor (merged 5905d34); cloud mirror (merged a697d3e, nothing deployed); real camera, host side (merged 3f7fe51, hardening e46b50c) | L17, L18, L19 running |
 
