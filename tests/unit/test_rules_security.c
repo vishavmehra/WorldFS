@@ -1,4 +1,4 @@
-// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/eyes/sanitize.c
+// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/referee/rules_form.c
 /* tests/unit/test_rules_security.c -- the five findings of the L13 security review of rules.c
  * (SEC-01, 02, 04, 05, 06), one test per finding. Each asserts that the rule now FIRES, or the
  * parse is now REFUSED, for the input that used to slip through.

@@ -2,9 +2,9 @@
 #include <ctype.h>
 #include <string.h>
 
-#include "../eyes/sanitize.h"
 #include "config.h"
 #include "rules.h"
+#include "rules_form.h"
 
 /* ---- Matching ---------------------------------------------------------------------------- */
 
@@ -45,11 +45,10 @@ static int is_space(char c) {
 /* SEC-78: the class text as the label a rule is written in. Lower-cases it and ignores white
  * space around it, so "Solvent", "SOLVENT" and "solvent " are the label "solvent". Writes the
  * label to out (WFS_LABEL_MAX + 1 bytes) and returns its length. Returns 0 when the text cannot be
- * made a label exactly as sanitize_label() writes one (a-z, 0-9, single inner hyphens, 1 to
- * WFS_LABEL_MAX characters): "sol vent", "solvent-", 33 characters, no end. The caller then fails
- * closed. Reads at most WFS_LABEL_MAX + 1 bytes, so a field with no NUL is not read on. */
+ * made a label, in the form sanitize_label() writes (rules_label_ok): "sol vent", "solvent-", 33
+ * characters, no end. The caller then fails closed. Reads at most WFS_LABEL_MAX + 1 bytes, so a
+ * field with no NUL is not read on. */
 static size_t class_as_label(const char *cls, char *out) {
-    char again[WFS_LABEL_MAX + 1];
     size_t len = 0, b = 0, e, n;
 
     while (len <= WFS_LABEL_MAX && cls[len] != '\0') {
@@ -71,10 +70,7 @@ static size_t class_as_label(const char *cls, char *out) {
         out[i] = (ch >= 'A' && ch <= 'Z') ? (char)(ch - 'A' + 'a') : ch;
     }
     out[n] = '\0';
-    if (n == 0 || sanitize_label(out, n, again, sizeof again) != n || memcmp(again, out, n) != 0) {
-        return 0;
-    }
-    return n;
+    return (n > 0 && rules_label_ok(out)) ? n : 0;
 }
 
 static int cond_match(const wfs_rule_cond_t *c, const wfs_rules_thing_t *x) {

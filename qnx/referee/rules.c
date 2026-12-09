@@ -9,11 +9,13 @@
 #include <string.h>
 
 #include "config.h"
+#include "rules_form.h"
 
 _Static_assert(WFS_RULE_TEXT_LEN > WFS_RULE_LINE_MAX, "a rule text must hold any accepted line");
 
 /* ---- Parsing helpers --------------------------------------------------------------------- */
 
+/* The characters a value may hold at all; the form it must take for its key is rules_form.c. */
 static int val_ok(const char *v) {
     size_t n = strlen(v);
     if (n == 0 || n >= WFS_RULE_VAL_LEN) {
@@ -23,39 +25,6 @@ static int val_ok(const char *v) {
         unsigned char c = (unsigned char)v[i];
         if (!(isalnum(c) || c == '-' || c == '_' || c == '.' || c == '/' || c == ':')) {
             return 0;
-        }
-    }
-    return 1;
-}
-
-/* SEC-04: a value written in a form that parses but can never match is refused at load, so a
- * typo is an error with a line number and not a rule that silently does nothing. Lower case only;
- * no trailing '/', no "//", no "." or ".." component. A path (zone, on=) may start with one '/'
- * but not with the /world prefix; class= and name= hold no '/'. v is 1..47 characters (val_ok). */
-static int form_ok(const char *v, int is_path) {
-    size_t n = strlen(v);
-    for (size_t i = 0; i < n; i++) {
-        if (v[i] >= 'A' && v[i] <= 'Z') {
-            return 0;
-        }
-    }
-    if (n == 0 || v[n - 1] == '/' || strstr(v, "//") != NULL) {
-        return 0;
-    }
-    if (!is_path) {
-        return strchr(v, '/') == NULL && strcmp(v, ".") != 0 && strcmp(v, "..") != 0;
-    }
-    const char *c = (v[0] == '/') ? v + 1 : v;
-    for (int first = 1; *c != '\0'; first = 0) {
-        const char *e = strchr(c, '/');
-        size_t cl = (e != NULL) ? (size_t)(e - c) : strlen(c);
-        if ((cl == 1 && c[0] == '.') || (cl == 2 && c[0] == '.' && c[1] == '.') ||
-            (first && cl == 5 && memcmp(c, "world", 5) == 0)) {
-            return 0;
-        }
-        c += cl;
-        if (*c == '/') {
-            c++;
         }
     }
     return 1;
@@ -149,7 +118,7 @@ static int parse_cond(const char *tok, wfs_rule_cond_t *c, int allow_on, int *co
         *code = RULES_ERR_COND;
         return -1;
     }
-    if (!form_ok(v, c->key == RULE_KEY_ON)) {
+    if (!rules_form_ok(c->key, v)) {
         *code = RULES_ERR_FORM;
         return -1;
     }
@@ -292,7 +261,7 @@ static int parse_zone(char **t, int n, wfs_rule_t *r, int *code) {
         *code = RULES_ERR_COND;
         return -1;
     }
-    if (!form_ok(t[1], 1)) {
+    if (!rules_form_ok(RULE_KEY_ON, t[1])) {
         *code = RULES_ERR_FORM;
         return -1;
     }

@@ -1,4 +1,4 @@
-// SOURCES: qnx/referee/rules.c
+// SOURCES: qnx/referee/rules.c qnx/referee/rules_form.c
 /* tests/unit/test_rules_parse.c -- site rules parser: the demo file of design-doc 11.3,
  * comments, blank lines, CRLF, and malformed lines that must report their line number. */
 #include <stdio.h>

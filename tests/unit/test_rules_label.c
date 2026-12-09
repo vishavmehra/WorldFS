@@ -1,4 +1,4 @@
-// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/eyes/sanitize.c
+// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/referee/rules_form.c
 /* tests/unit/test_rules_label.c -- SEC-78: the class text that reaches the rules matcher is not
  * trusted. "Solvent", "SOLVENT" and "solvent " used to skip a deny rule written for class=solvent.
  * Now the class is compared as a label: case and white space around it are set aside, so those
