@@ -17,8 +17,6 @@
 #include "../../qnx/plan/ik.h"
 #include "math3d.h"
 
-static const double park_q[WFS_ARM_NJOINTS] = WFS_SEG_PARK_Q;
-
 static wfs_seg_scratch_t g_scratch;
 static wfs_traj_sample_t g_out[WFS_TRAJ_MAX_SAMPLES];
 
@@ -75,7 +73,7 @@ static void build_scene(scene_t *sc, double height, double sink) {
     rq->speed_frac = 1.0;
     rq->now_ms = fake_ms;
     rq->clock_ctx = &sc->clock;
-    memcpy(rq->q_start, park_q, sizeof park_q);
+    memcpy(rq->q_start, WFS_ARM_PARK_Q, sizeof WFS_ARM_PARK_Q);
 }
 
 static void test_flag_reads_zero_without_it(void) {
@@ -160,23 +158,17 @@ static void test_no_grasp_when_the_pinch_height_does_not_clear_the_surface(void)
 
 static void test_a_move_never_grasps_from_the_bound(void) {
     scene_t sc;
-    /* standing on the shelf: the pinch clears it (by 1.6 um with the placeholder clearance, so
-     * a different clearance may change this). The pick half is then planned from the pinch.
-     * The place half does not plan today: the object is planned as a box as tall as its bound,
-     * and the retreat of WFS_RETREAT_M ends inside it, so the way home is BLOCKED; a retreat
-     * above the bound needs several straight stages (a single one of 0.32 m swings the arm).
-     * The check below holds for both outcomes. */
+    /* standing on the shelf: the pinch is WFS_OBJ_MIN_M / 2 = 10 mm over the surface, the
+     * fingertips need 13.5 mm there (9.4 mm below the tool point, 3 mm clearance, the IK's
+     * room), so there is no grasp. Before the tool point moved from the fingertip to the pad
+     * centre the pinch cleared the surface by 1.6 um, and the pick half was planned. */
     build_scene(&sc, WFS_OBJ_MAX_M, 0.0);
     sc.obj.height_unknown = 1;
     wfs_move_plan_t pl;
     int n = segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl);
     printf("unknown height, standing on the shelf: %s (%d, stage %d)\n",
            n > 0 ? "planned" : "no plan", n, pl.fail_step);
-    if (n > 0) {
-        CHECK_NEAR(pl.tool_pick.p[2], SHELF_TOP + 0.5 * WFS_OBJ_MIN_M, 1e-9);
-    } else {
-        CHECK(pl.fail_step >= WFS_SEG_STEP_PLACE_IK);   /* the pick half got through */
-    }
+    CHECK_EQ_INT(n, WFS_SEG_ERR_GRASP);
     /* sunk 4 mm into the surface: the pinch cannot clear it, so there is no grasp at all */
     build_scene(&sc, WFS_OBJ_MAX_M, 0.004);
     sc.obj.height_unknown = 1;

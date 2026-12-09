@@ -55,7 +55,6 @@ static int is_packed(int i) {
 
 /* Object `src` of the scene moves to `dest` in the tote; the ones packed so far stand there. */
 static void build_req(req_t *r, int src, const wfs_pose_t *dest) {
-    static const double PARK[7] = WFS_SEG_PARK_Q;
     const bs_object_t *b = &BS_OBJECTS[src];
     memset(r, 0, sizeof *r);
     make_object(&r->obj, (uint32_t)(100 + src), b, b->x, b->y, 0.0);
@@ -88,7 +87,7 @@ static void build_req(req_t *r, int src, const wfs_pose_t *dest) {
     rq->speed_frac = 1.0;
     rq->now_ms = fake_ms;
     rq->clock_ctx = &r->clock;
-    memcpy(rq->q_start, PARK, sizeof PARK);
+    memcpy(rq->q_start, WFS_ARM_PARK_Q, sizeof WFS_ARM_PARK_Q);
 }
 
 /* Where the referee puts object `src` in the tote: placement.c on the tote floor with the packed

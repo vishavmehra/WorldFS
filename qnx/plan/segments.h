@@ -69,21 +69,6 @@
  * request the straight stages let through but the RRT cannot solve. CONFIG-REQUEST. */
 #define WFS_SEG_RRT_RUNS       6      /* CONFIG-REQUEST: move to config.h */
 
-/* The arm's rest pose between moves: every move ends here, and the arm is expected to start
- * from it. Joint angles, rad. CONFIG-REQUEST to lane L1: config.h as WFS_ARM_PARK_Q.
- * Where it comes from: lane L12 (tests/unit/chain_common.h, CH_PARK) solved the IK for the tool
- * at (0, -0.30, 0.30) pointing down, { -0.563, -1.224, -0.851, -2.753, -0.788, 1.650, -0.067 },
- * and checked with the real capsules that none of the 15 objects of the demo scene is hidden from
- * the camera there (at the old HOME_Q, 12 of 15 were). Those numbers do not pass this planner's
- * own self-collision rule: link 1 and link 5 are 0.0016 m apart, the margin is 0.015
- * (WFS_COLLISION_MARGIN_M), so no plan could start or end there. Hill-climbing from them, with
- * every joint kept within 0.1 rad, the tool within 2 cm of that point and 3 degrees of straight
- * down, gives the pose below: the same arm shape, with 0.019 m between those two links. Its
- * camera visibility has NOT been checked: lane L12 has the tool for that. The tool is at
- * (0.000, -0.309, 0.318), 1.7 degrees off vertical. tests/unit/test_segments_park.c holds the
- * facts (joint range, self and scene clearance, where the tool is). */
-#define WFS_SEG_PARK_Q { -0.566, -1.124, -0.823, -2.673, -0.688, 1.646, 0.028 }
-
 /* Every obstacle is checked this much bigger than it is. The collision checks run at joint-space
  * samples WFS_PATH_CHECK_RAD apart, and a trajectory is sampled at 1 kHz, so between two checked
  * samples the arm can come a hair inside WFS_COLLISION_MARGIN_M (the bench audits planned moves

@@ -37,8 +37,7 @@ static void pose_up(const wfs_pose_t *t, double dz, wfs_pose_t *o) {
     o->p[2] += dz;
 }
 
-/* The rest pose every move ends at (segments.h). */
-static const double PARK_Q[WFS_ARM_NJOINTS] = WFS_SEG_PARK_Q;
+/* The rest pose every move ends at is WFS_ARM_PARK_Q (config.h). */
 
 /* Internal: the IK solver itself failed, after its own restarts. Another seed will not help. */
 #define SEG_UNREACHABLE  (-100)
@@ -267,7 +266,7 @@ static int try_place(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, seg_stages_
     seg_object_box(rq->obj, &at_place, &at->placed);
     world_home(&w, rq, s, &at->placed);
     int from = n;
-    if ((n = wp_add_rrt(rq, s, &w, st->q_ret, PARK_Q, WFS_ARM_GRIP_MAX_M, n,
+    if ((n = wp_add_rrt(rq, s, &w, st->q_ret, WFS_ARM_PARK_Q, WFS_ARM_GRIP_MAX_M, n,
                          &at->rrt_runs)) < 0) {
         return n;
     }

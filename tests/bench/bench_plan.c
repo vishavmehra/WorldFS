@@ -147,11 +147,10 @@ static void make_request(request_t *r, int k) {
 
     /* the arm: at PARK (six in ten: that is where it rests between moves), else over the
      * object, over a spot of the bench, or over a tote */
-    static const double PARK[7] = WFS_SEG_PARK_Q;
     r->start_kind = rnd(0, 1) < 0.6 ? 3 : (int)rnd(0, 3);
     int ok = 0;
     if (r->start_kind == 3) {
-        memcpy(rq->q_start, PARK, sizeof PARK);
+        memcpy(rq->q_start, WFS_ARM_PARK_Q, sizeof WFS_ARM_PARK_Q);
         return;
     }
     if (r->start_kind == 1) {

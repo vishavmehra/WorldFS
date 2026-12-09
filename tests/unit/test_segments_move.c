@@ -18,8 +18,6 @@
 #define PI 3.14159265358979323846
 #define SLACK 1e-9
 
-static const double park_q[WFS_ARM_NJOINTS] = WFS_SEG_PARK_Q;
-
 static wfs_seg_scratch_t g_scratch;
 static wfs_traj_sample_t g_out[WFS_TRAJ_MAX_SAMPLES];
 
@@ -206,7 +204,7 @@ static void test_gear_shelf_to_tote(void) {
     CHECK_NEAR(t.p[0], pl.tool_place.p[0], WFS_IK_POS_TOL_M);
     CHECK_NEAR(t.p[1], pl.tool_place.p[1], WFS_IK_POS_TOL_M);
     for (int j = 0; j < WFS_ARM_NJOINTS; j++) {
-        CHECK_NEAR(g_out[n - 1].q[j], park_q[j], 1e-9);
+        CHECK_NEAR(g_out[n - 1].q[j], WFS_ARM_PARK_Q[j], 1e-9);
         CHECK_NEAR(g_out[n - 1].qd[j], 0.0, 0.0);
     }
     printf("gear move: %d samples (%.2f s), %d waypoints, carry %d, grasp %d\n", n,

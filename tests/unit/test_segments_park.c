@@ -1,5 +1,5 @@
 // SOURCES: qnx/plan/segments.c qnx/plan/grasp.c qnx/plan/kin.c qnx/plan/ik.c qnx/plan/collide.c qnx/plan/path.c qnx/plan/rrt.c qnx/plan/traj.c qnx/common/matn.c qnx/common/math3d.c
-/* The rest pose between moves (WFS_SEG_PARK_Q): it is inside the joint limits, the arm is clear
+/* The rest pose between moves (WFS_ARM_PARK_Q): it is inside the joint limits, the arm is clear
  * of itself and of the demo layout there, the tool is where the camera wants it (near
  * (0, -0.30, 0.30), pointing down), and every plan starts and ends on it, at rest. A PARK that
  * something stands in fails the move at the way home, with that stage named. The layout is
@@ -19,8 +19,6 @@
 #include "math3d.h"
 
 #define PI 3.14159265358979323846
-
-static const double park_q[WFS_ARM_NJOINTS] = WFS_SEG_PARK_Q;
 
 static wfs_seg_scratch_t g_scratch;
 static wfs_traj_sample_t g_out[WFS_TRAJ_MAX_SAMPLES];
@@ -88,14 +86,14 @@ static void build_demo(scene_t *sc) {
     rq->speed_frac = 1.0;
     rq->now_ms = fake_ms;
     rq->clock_ctx = &sc->clock;
-    memcpy(rq->q_start, park_q, sizeof park_q);
+    memcpy(rq->q_start, WFS_ARM_PARK_Q, sizeof WFS_ARM_PARK_Q);
 }
 
 static void test_park_is_inside_the_joint_limits(void) {
     for (int j = 0; j < WFS_ARM_NJOINTS; j++) {
         /* a margin, so the safety monitor's limit check has room at the rest pose */
-        CHECK(park_q[j] > WFS_ARM_Q_MIN[j] + 0.05);
-        CHECK(park_q[j] < WFS_ARM_Q_MAX[j] - 0.05);
+        CHECK(WFS_ARM_PARK_Q[j] > WFS_ARM_Q_MIN[j] + 0.05);
+        CHECK(WFS_ARM_PARK_Q[j] < WFS_ARM_Q_MAX[j] - 0.05);
     }
 }
 
@@ -103,7 +101,7 @@ static void test_park_is_a_clear_start(void) {
     scene_t sc;
     build_demo(&sc);
     wfs_pose_t f[WFS_KIN_NFRAMES];
-    kin_compute_frames(park_q, f);
+    kin_compute_frames(WFS_ARM_PARK_Q, f);
     double self_min = 0.0, obs_min = 0.0;
     CHECK_EQ_INT(collide_check_self(f, &self_min), 0);
     CHECK(self_min > WFS_COLLISION_MARGIN_M);
@@ -112,7 +110,7 @@ static void test_park_is_a_clear_start(void) {
     /* the planner's own test of a pose: the same answer */
     seg_world_t w;
     world_set(&w, &sc.rq, &g_scratch, -1, NULL);
-    CHECK_EQ_INT(seg_is_free(park_q, &w), 1);
+    CHECK_EQ_INT(seg_is_free(WFS_ARM_PARK_Q, &w), 1);
     printf("PARK: self clearance %.4f m, nearest obstacle %.4f m (margin %.3f)\n", self_min,
            obs_min, (double)WFS_COLLISION_MARGIN_M);
 }
@@ -120,7 +118,7 @@ static void test_park_is_a_clear_start(void) {
 /* L12 asked for the tool at (0, -0.30, 0.30), pointing down, so the camera sees the bench. */
 static void test_park_tool_is_where_the_camera_wants_it(void) {
     wfs_pose_t t;
-    kin_compute_tool(park_q, &t);
+    kin_compute_tool(WFS_ARM_PARK_Q, &t);
     const double want[3] = {0.0, -0.30, 0.30};
     CHECK(math3d_dist_v3(t.p, want) <= 0.03);
     /* a rotation about the vertical is free: only the tool's z axis has to point down */
@@ -141,9 +139,9 @@ static void test_plan_starts_and_ends_at_park(void) {
     }
     CHECK_EQ_INT(pl.fail_step, -1);
     for (int j = 0; j < WFS_ARM_NJOINTS; j++) {
-        CHECK_NEAR(g_out[0].q[j], park_q[j], 0.0);
+        CHECK_NEAR(g_out[0].q[j], WFS_ARM_PARK_Q[j], 0.0);
         CHECK_NEAR(g_out[0].qd[j], 0.0, 0.0);
-        CHECK_NEAR(g_out[n - 1].q[j], park_q[j], 1e-9);
+        CHECK_NEAR(g_out[n - 1].q[j], WFS_ARM_PARK_Q[j], 1e-9);
         CHECK_NEAR(g_out[n - 1].qd[j], 0.0, 0.0);
     }
     CHECK(pl.idx_home > pl.idx_released && pl.idx_home < n - 100);
