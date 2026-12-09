@@ -367,7 +367,10 @@ def _copy_cache(tmp_path, mutate_labels=None, mutate_agent=None):
 
 
 @pytest.mark.parametrize("name, mutate", [
-    ("version", lambda d: d["_meta"].update(prompt_version=2)),
+    ("version from the future", lambda d: d["_meta"].update(prompt_version=2)),
+    ("version zero", lambda d: d["_meta"].update(prompt_version=0)),
+    ("version as text", lambda d: d["_meta"].update(prompt_version="1")),
+    ("no meta", lambda d: d.update(_meta=None)),
     ("format", lambda d: d.update(v=2)),
     ("stub flag", lambda d: d.pop("stub")),
     ("label slash", lambda d: d["entries"].update({"box red": {

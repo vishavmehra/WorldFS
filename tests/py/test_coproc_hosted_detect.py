@@ -558,28 +558,19 @@ needs_eval = pytest.mark.skipif(not (EVAL / "detect.json").is_file(),
                                 reason="data/camera/eval lands with lane L19's merge")
 
 
-def eval_folder(tmp_path):
-    """EVAL itself, or, when its detect.json was recorded with another prompt version, a copy with
-    the version brought up to date: replaying recorded answers does not depend on the prompt text.
-    The stale file itself must be refused, never half used (docs/prompts.md R-7)."""
-    doc = json.loads((EVAL / "detect.json").read_text(encoding="utf-8"))
-    if doc["_meta"]["prompt_version"] == detect.DETECT_VERSION:
-        return EVAL, doc
-    with pytest.raises(CacheError):
-        detect.DetectCache(EVAL)
-    doc["_meta"]["prompt_version"] = detect.DETECT_VERSION
-    (tmp_path / "detect.json").write_text(json.dumps(doc), encoding="utf-8")
-    return tmp_path, doc
+def eval_folder():
+    """EVAL and its parsed detect.json. Replay reads it whatever prompt version it was recorded
+    with (docs/prompts.md R-7), so a v1 recording is replayed as it is."""
+    return EVAL, json.loads((EVAL / "detect.json").read_text(encoding="utf-8"))
 
 
 @needs_eval
-def test_a_folder_of_recorded_answers_replays_offline_by_the_sha256_of_each_frame(tmp_path,
-                                                                                  monkeypatch):
+def test_a_folder_of_recorded_answers_replays_offline_by_the_sha256_of_each_frame(monkeypatch):
     def refuse(*_a, **_k):
         raise AssertionError("replay must not build a hosted client or make a call")
     monkeypatch.setattr(hosted, "Hosted", refuse)
     monkeypatch.setattr(hosted, "post_json", refuse)         # and block_network is on for urllib
-    folder, doc = eval_folder(tmp_path)
+    folder, doc = eval_folder()
     frames = sorted(EVAL.glob("frame_*.jpg"))
     entries = doc["entries"]
     assert len(frames) == len(entries) == 20
@@ -650,9 +641,53 @@ def test_detect_dir_names_the_folder_whose_detect_json_answers(tmp_path, monkeyp
     assert "cache error: detect.json" in capsys.readouterr().out
 
 
-def test_a_detect_json_of_the_old_prompt_version_is_refused_not_half_used(tmp_path):
+def test_a_recording_made_with_an_older_prompt_replays_and_says_so_once_on_stderr(
+        tmp_path, serve, capsys):
+    """Replay is a lookup of recorded answers: a v1 detect.json (made before the looks were added to
+    the prompt) gives the same objects through the v2 code, and the only difference is one stderr
+    line. docs/prompts.md R-7."""
     key = hashlib.sha256(JPEG).hexdigest()
-    write_detect(tmp_path, {key: {"w": W, "h": H, "dets": [GEAR]}},
-                 _meta={"prompt_version": detect.DETECT_VERSION - 1})
-    with pytest.raises(CacheError, match="prompt_version"):
+    ents = {key: {"w": W, "h": H, "dets": [GEAR]}}
+    write_detect(tmp_path, ents, _meta={"prompt_version": 1})
+    assert detect.DetectCache(tmp_path).detect(JPEG, W, H) == [GEAR]
+    assert capsys.readouterr().err == (
+        f"replay: recording made with prompt v1, current prompts v{detect.DETECT_VERSION}\n")
+    old = serve("replay").detect(lines=2)
+    assert capsys.readouterr().err.count("replay: recording made with prompt v1") == 1
+    assert old == ["DETS 42 1\n", "DET 42 0 gear 0.90 128 48 384 240\n"]
+    write_detect(tmp_path, ents)                              # the same answers, current version
+    new = serve("replay").detect(lines=2)
+    assert capsys.readouterr().err == ""
+    assert old == new
+
+
+@pytest.mark.parametrize("version", [99, detect.DETECT_VERSION + 1])
+def test_a_recording_from_a_newer_prompt_is_refused_with_a_clear_message(tmp_path, version,
+                                                                         monkeypatch, capsys):
+    write_detect(tmp_path, {}, _meta={"prompt_version": version})
+    want = (rf"detect\.json: recorded with prompt v{version}, which is newer than this code's "
+            rf"v{detect.DETECT_VERSION}")
+    with pytest.raises(CacheError, match=want):
         detect.DetectCache(tmp_path)
+    monkeypatch.delenv("WFS_COPROC_MODE", raising=False)
+    cache_dir = ROOT / "data" / "cache"
+    assert srv.main(["--cache-dir", str(cache_dir), "--detect-dir", str(tmp_path),
+                     "--port", "0"]) == 1
+    assert f"cache error: detect.json: recorded with prompt v{version}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("version", [0, -1, "1", True, 1.0, 1.5, None, [1]])
+def test_a_prompt_version_that_is_not_a_whole_number_from_1_is_refused(tmp_path, version):
+    write_detect(tmp_path, {}, _meta={"prompt_version": version})
+    with pytest.raises(CacheError, match='"prompt_version" must be a whole number from 1'):
+        detect.DetectCache(tmp_path)
+
+
+def test_check_recording_version_is_silent_when_equal_and_one_line_when_older(capsys):
+    from replay import check_recording_version
+    check_recording_version("x.json", 2, 2)
+    assert capsys.readouterr().err == ""
+    check_recording_version("x.json", 1, 3)
+    assert capsys.readouterr().err == "replay: recording made with prompt v1, current prompts v3\n"
+    with pytest.raises(CacheError, match="newer"):
+        check_recording_version("x.json", 4, 3)

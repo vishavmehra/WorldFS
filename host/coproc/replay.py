@@ -17,6 +17,7 @@ Lookup keys:
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 
 from prompts import PROMPT_VERSIONS
@@ -63,6 +64,22 @@ def valid_command(line):
     return False
 
 
+def check_recording_version(name, got, current):
+    """Replay is a lookup of recorded answers, and the file layout has not changed between prompt
+    versions, so a recording made with an older prompt is read, with one line on stderr. Refused:
+    a version that is not a whole number from 1 up, and one newer than this code (its layout may
+    be one this code cannot parse)."""
+    if not isinstance(got, int) or isinstance(got, bool) or got < 1:
+        raise CacheError(f'{name}: "prompt_version" must be a whole number from 1, '
+                         f"not {repr(got)[:40]}")
+    if got > current:
+        raise CacheError(f"{name}: recorded with prompt v{got}, which is newer than this code's "
+                         f"v{current}: update the code or record again")
+    if got < current:
+        print(f"replay: recording made with prompt v{got}, current prompts v{current}",
+              file=sys.stderr)
+
+
 def _load(path, kind):
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
@@ -73,10 +90,9 @@ def _load(path, kind):
     if not isinstance(doc.get("stub"), bool):
         raise CacheError(f'{path.name}: "stub" must be true or false')
     meta = doc.get("_meta")
-    if not isinstance(meta, dict) or meta.get("prompt_version") != PROMPT_VERSIONS[kind]:
-        raise CacheError(f"{path.name}: prompt version differs from prompts.py "
-                         f"(code {PROMPT_VERSIONS[kind]}, file "
-                         f"{meta.get('prompt_version') if isinstance(meta, dict) else None})")
+    if not isinstance(meta, dict):
+        raise CacheError(f'{path.name}: "_meta" must be an object with "prompt_version"')
+    check_recording_version(path.name, meta.get("prompt_version"), PROMPT_VERSIONS[kind])
     if not isinstance(doc.get("entries"), dict):
         raise CacheError(f'{path.name}: "entries" must be an object')
     return doc["entries"]
