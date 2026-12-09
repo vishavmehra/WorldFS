@@ -225,7 +225,8 @@ static void test_loader_refuses(void) {
     hw_cal_set_t c;
     char why[96];
     CHECK_EQ_INT(hw_cal_load(&c, NULL, 0, why, sizeof why), HW_E_CAL);
-    CHECK_EQ_INT(hw_cal_load(&c, "", 0, why, sizeof why), HW_E_CAL);   /* nothing loaded, no defaults */
+    /* nothing loaded, no defaults */
+    CHECK_EQ_INT(hw_cal_load(&c, "", 0, why, sizeof why), HW_E_CAL);
     CHECK_EQ_INT(hw_cal_load(&c, FULL, strlen(FULL), NULL, 0), HW_OK); /* why is optional */
     CHECK(hw_err_name(HW_E_RANGE)[0] != '\0');
     CHECK_STR_EQ(hw_err_name(HW_OK), "ok");
