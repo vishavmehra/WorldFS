@@ -49,11 +49,19 @@ static double rd_f64(const uint8_t *p) {
     return f;
 }
 
+/* A focal length a camera of this size can have; NaN fails both tests (SEC-92). */
+static int focal_ok(float f) {
+    return f >= WFS_FRAME_FOCAL_MIN_PX && f <= WFS_FRAME_FOCAL_MAX_PX;
+}
+
 int framerec_parse_header(const uint8_t *buf, size_t len, framerec_t *out) {
-    if (buf == NULL || out == NULL) {
+    if (out == NULL) {
         return FRAMEREC_E_ARG;
     }
     memset(out, 0, sizeof *out);
+    if (buf == NULL) {
+        return FRAMEREC_E_ARG;
+    }
     if (len < FRAMEREC_HDR_BYTES) {
         return FRAMEREC_E_SHORT;
     }
@@ -94,8 +102,7 @@ int framerec_parse_header(const uint8_t *buf, size_t len, framerec_t *out) {
         rc = FRAMEREC_E_COLOR_LEN;
     } else if (h->depth_len != (has_depth ? (uint32_t)h->width * h->height * 2u : 0u)) {
         rc = FRAMEREC_E_DEPTH_LEN;
-    } else if (!(h->fx > 0.0f) || !(h->fy > 0.0f) || !isfinite(h->fx) || !isfinite(h->fy) ||
-               !isfinite(h->cx) || !isfinite(h->cy)) {
+    } else if (!focal_ok(h->fx) || !focal_ok(h->fy) || !isfinite(h->cx) || !isfinite(h->cy)) {
         rc = FRAMEREC_E_FLOAT;
     } else {
         for (int i = 0; i < 3; i++) {
@@ -122,7 +129,8 @@ int framerec_parse_header(const uint8_t *buf, size_t len, framerec_t *out) {
         }
     }
     if (rc != FRAMEREC_OK) {
-        return rc;
+        memset(out, 0, sizeof *out);       /* a refusal hands back nothing: no decoded fields */
+        return rc;                         /* a caller might read (SEC-87) */
     }
     /* Both lengths are bounded above, so none of these sums can overflow. */
     out->jpeg_off = FRAMEREC_HDR_BYTES;
@@ -139,11 +147,10 @@ int framerec_parse(const uint8_t *buf, size_t len, framerec_t *out) {
     if (rc != FRAMEREC_OK) {
         return rc;
     }
-    if (len < out->total_len) {
-        return FRAMEREC_E_SHORT;
-    }
-    if (len > out->total_len) {
-        return FRAMEREC_E_TRAILING;
+    if (len != out->total_len) {
+        const int e = len < out->total_len ? FRAMEREC_E_SHORT : FRAMEREC_E_TRAILING;
+        memset(out, 0, sizeof *out);       /* the header was fine, the record is not (SEC-87) */
+        return e;
     }
     return FRAMEREC_OK;
 }

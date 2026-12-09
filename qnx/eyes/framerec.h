@@ -33,11 +33,16 @@
 /* A timestamp is nanoseconds since the plant started, kept in a signed 64-bit value downstream. */
 #define FRAMEREC_T_NS_MAX   ((uint64_t)INT64_MAX)
 
-/* How far from 1 the norm of cam_to_bench.q may be (SEC-62). A quaternion written with six
- * decimals is off by about 1e-6. Used as a rotation, a quaternion of norm 1 + e scales every
- * length by about (1 + e)^2, so 1e-3 is 0.2%: 2 mm at a camera 0.9 m up. Anything further is a
- * corrupt or hand-edited pose, not a rounding error. */
-#define WFS_FRAMEREC_Q_NORM_TOL  1e-3   /* CONFIG-REQUEST: move to config.h */
+/* The largest record this reader can accept: the header, a JPEG as big as the raw RGB image
+ * (FRAMEREC_MAX_JPEG_BYTES) and a raw 16-bit depth image. 1536104 bytes at 640 x 480. A caller
+ * that buffers a whole record needs no more than this (SEC-90). Derived from the camera size,
+ * not a tunable. */
+#define FRAMEREC_MAX_RECORD_BYTES \
+    ((size_t)FRAMEREC_HDR_BYTES + (size_t)FRAMEREC_MAX_JPEG_BYTES + \
+     (size_t)WFS_CAM_W * (size_t)WFS_CAM_H * 2u)
+
+/* The quaternion norm tolerance is WFS_FRAMEREC_Q_NORM_TOL (SEC-62) and the focal bounds are
+ * WFS_FRAME_FOCAL_MIN_PX and WFS_FRAME_FOCAL_MAX_PX (SEC-92): all in config.h. */
 
 #define FRAMEREC_OK           0
 #define FRAMEREC_E_ARG       (-1)   /* NULL pointer                                           */
@@ -49,8 +54,9 @@
 #define FRAMEREC_E_TIME      (-7)   /* timestamp above FRAMEREC_T_NS_MAX                      */
 #define FRAMEREC_E_COLOR_LEN (-8)   /* zero, or above FRAMEREC_MAX_JPEG_BYTES                 */
 #define FRAMEREC_E_DEPTH_LEN (-9)   /* not width * height * 2 (with depth) or not 0 (without)  */
-#define FRAMEREC_E_FLOAT     (-10)  /* intrinsics or pose not finite, a focal length <= 0, or
-                                     * a camera quaternion whose norm is not 1 within tolerance */
+#define FRAMEREC_E_FLOAT     (-10)  /* intrinsics or pose not finite, a focal length outside
+                                     * WFS_FRAME_FOCAL_MIN_PX..MAX_PX, or a camera quaternion
+                                     * whose norm is not 1 within tolerance */
 #define FRAMEREC_E_TRAILING  (-11)  /* more bytes than the record holds                       */
 
 typedef struct {
@@ -66,11 +72,13 @@ typedef struct {
 /* Validates the header in the first FRAMEREC_HDR_BYTES bytes of buf (len may be larger) and
  * fills out, including the offsets, the lengths and total_len. Does not look at the sections:
  * a reader that has only the header calls this to learn that total_len bytes make the record.
- * Returns FRAMEREC_OK or a negative code; out is zeroed first. */
+ * Returns FRAMEREC_OK or a negative code. On any negative code *out is all zero, the whole
+ * struct: a refusal hands back no decoded field (SEC-87). */
 int framerec_parse_header(const uint8_t *buf, size_t len, framerec_t *out);
 
 /* The same, for a complete record: len must equal total_len exactly (FRAMEREC_E_SHORT when
- * the buffer is too short, FRAMEREC_E_TRAILING when it is too long). */
+ * the buffer is too short, FRAMEREC_E_TRAILING when it is too long). A refusal leaves *out
+ * all zero, as above. */
 int framerec_parse(const uint8_t *buf, size_t len, framerec_t *out);
 
 #endif /* WFS_FRAMEREC_H */
