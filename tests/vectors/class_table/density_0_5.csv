@@ -1,0 +1,5 @@
+# expect: refuse
+# why: density is 1 to 30000 kg/m3, inclusive: 0.5 is below
+class,density_kg_m3,fill_factor,fragile
+gear,0.5,0.7,0
+unknown,1000,0.5,1

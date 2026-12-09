@@ -1,0 +1,5 @@
+# expect: refuse
+# why: a header of more than 16 fields is refused (mass.c looks at 16)
+class,density_kg_m3,fill_factor,fragile,c5,c6,c7,c8,c9,c10,c11,c12,c13,c14,c15,c16,c17
+vial,2500,0.24,1
+unknown,1000,0.5,1
