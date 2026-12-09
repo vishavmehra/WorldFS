@@ -303,9 +303,12 @@ def mass_max_kg(path=None):
 
 _PLAIN_NUMBER = re.compile(r"[0-9]+(?:\.[0-9]+)?\Z")
 _FLAG_COLUMNS = ("container", "graspable", "stack_on")     # optional; fragile is required
-# SEC-68: a class name in the table: lower-case letters and digits, single hyphens between groups.
-# (LABEL_RE, which a model's label must match, has no digits; no class needs one today.)
-_CLASS_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
+# What qnx/scene/mass.c holds a table to. None of these is in config.h yet, so they are here.
+# PLACEHOLDER CONFIG-REQUEST: move to config.h, and let mass.c and this file read one number.
+TABLE_MAX_HEADER_FIELDS = 16      # mass.c MAX_FIELDS: it looks at no more columns than this
+TABLE_DENSITY_MIN_KG_M3 = 1.0     # inclusive
+TABLE_DENSITY_MAX_KG_M3 = 30000.0
+TABLE_FILL_MIN = 0.01             # inclusive; the largest fill is 1
 
 
 def _cell(text):
@@ -341,10 +344,12 @@ def _flag(text):
 def load_classes(path=None):
     """{class name: ClassRow} from data/class_properties.csv. The names are the only labels a
     model may give; the rows are what its fragile flag and mass are checked against.
-    SEC-68, with tests/vectors/class_table: a flag is 0 or 1, a number is a plain decimal, a class
-    in two rows is an error, a class name is [a-z0-9]+(-[a-z0-9]+)*, and the fragile column is
-    required. Each is refused, never guessed, and a leading byte order mark is skipped, so this
-    reader and qnx/scene/mass.c cannot read one file two ways."""
+    SEC-68, with tests/vectors/class_table: a flag is 0 or 1, a number is a plain decimal, density
+    is 1 to 30000 and fill 0.01 to 1 (inclusive), a class in two rows is an error, a class name
+    is [a-z0-9]+(-[a-z0-9]+)* of at most WFS_LABEL_MAX characters, columns are found by their
+    exact header name in any order (at most 16 header fields, none twice), and the fragile column
+    is required. Each is refused, the whole table, never guessed or skipped; a leading byte order
+    mark is skipped. So this reader and qnx/scene/mass.c cannot read one file two ways."""
     path = Path(path or CLASS_TABLE)
     try:
         with open(path, newline="", encoding="utf-8-sig") as f:      # -sig: skip a leading BOM
@@ -352,20 +357,24 @@ def load_classes(path=None):
             rows = list(csv.reader(_table_lines(f), quoting=csv.QUOTE_NONE))
     except (OSError, ValueError, csv.Error) as e:
         raise ConfigError(f"cannot read {path.name}: {type(e).__name__}") from None
-    if not rows or _cell(rows[0][0]) != "class":
-        raise ConfigError(f"{path.name}: header must start with class")
+    if not rows:
+        raise ConfigError(f"{path.name}: no header")
     head = [_cell(h) for h in rows[0]]
-    need = ("density_kg_m3", "fill_factor", "fragile")
+    need = ("class", "density_kg_m3", "fill_factor", "fragile")
+    if len(head) > TABLE_MAX_HEADER_FIELDS or len(set(head)) != len(head):
+        raise ConfigError(f"{path.name}: the header has more than {TABLE_MAX_HEADER_FIELDS} fields "
+                          f"or a name twice")
     if any(h not in head for h in need):
         raise ConfigError(f"{path.name}: columns {', '.join(need)} are required")
     col = {h: head.index(h) for h in need}
     flags = [head.index(h) for h in _FLAG_COLUMNS if h in head]
+    name_max = config_int("WFS_LABEL_MAX")
     classes = {}
     for r in rows[1:]:
-        name = _cell(r[0]) if r else ""
-        if not _CLASS_NAME.match(name):
+        name = _cell(r[col["class"]]) if col["class"] < len(r) else ""
+        if len(name) > name_max or not LABEL_RE.match(name):
             raise ConfigError(f"{path.name}: a class name is lower case letters, digits and "
-                              f"single hyphens")
+                              f"single hyphens, at most {name_max} characters")
         if name in classes:
             raise ConfigError(f"{path.name}: {name} is in more than one row")
         try:
@@ -376,7 +385,8 @@ def load_classes(path=None):
                     _flag(r[i])
         except (ValueError, IndexError):
             raise ConfigError(f"{path.name}: bad row for {name}") from None
-        if not (math.isfinite(row.density) and row.density > 0 and 0 < row.fill <= 1):
+        if not (TABLE_DENSITY_MIN_KG_M3 <= row.density <= TABLE_DENSITY_MAX_KG_M3
+                and TABLE_FILL_MIN <= row.fill <= 1):
             raise ConfigError(f"{path.name}: bad row for {name}")
         classes[name] = row
     if "unknown" not in classes:

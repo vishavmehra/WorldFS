@@ -1,0 +1,8 @@
+# expect: accept
+# why: the four edges of the two ranges are inside them
+class,density_kg_m3,fill_factor,fragile
+gear,1,0.7,0
+bracket,30000,0.7,0
+tote,950,0.01,0
+apple,800,1,0
+unknown,1000,0.5,1

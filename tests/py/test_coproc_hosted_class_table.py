@@ -124,3 +124,80 @@ def test_a_comma_inside_quotes_still_splits_the_field_as_the_c_reader_splits_it(
     p.write_text('class,density_kg_m3,fill_factor,fragile,notes\ngear,7800,0.7,0,"a,b"\n'
                  "unknown,1000,0.5,1,x\n", encoding="utf-8")
     assert hosted.load_classes(p)["gear"].density == 7800.0     # the quote lives in the notes field
+
+
+# ---- the same ranges, header and name rules as qnx/scene/mass.c -----------------------------------
+
+def table(tmp_path, header, *rows):
+    p = tmp_path / "t.csv"
+    p.write_text("\n".join([header, *rows, ""]), encoding="utf-8")
+    return p
+
+
+HEAD4 = "class,density_kg_m3,fill_factor,fragile"
+
+
+@pytest.mark.parametrize("density, fill, ok", [
+    ("1", "1", True), ("30000", "0.01", True), ("0.99", "0.5", False), ("1", "0.5", True),
+    ("30000.5", "0.5", False), ("30001", "0.5", False), ("0", "0.5", False),
+    ("7800", "0.0099", False), ("7800", "0.01", True), ("7800", "1", True), ("7800", "1.0001", False),
+    ("7800", "0", False)])
+def test_density_is_1_to_30000_and_fill_is_0_01_to_1_inclusive(tmp_path, density, fill, ok):
+    p = table(tmp_path, HEAD4, f"gear,{density},{fill},0", "unknown,1000,0.5,1")
+    if ok:
+        assert hosted.load_classes(p)["gear"].density == float(density)
+    else:
+        with pytest.raises(hosted.ConfigError):
+            hosted.load_classes(p)
+
+
+def test_columns_are_found_by_name_in_any_order(tmp_path):
+    p = table(tmp_path, "notes,fragile,container,fill_factor,class,density_kg_m3",
+              "x,1,0,0.24,vial,2500", "y,1,0,0.5,unknown,1000")
+    assert hosted.load_classes(p)["vial"] == hosted.ClassRow(2500.0, 0.24, True)
+
+
+@pytest.mark.parametrize("header", [
+    "class,density_kg_m3,fill_factor,Fragile", "Class,density_kg_m3,fill_factor,fragile",
+    "class,density,fill_factor,fragile", "class,density_kg_m3,fill_factor", "density_kg_m3,fill_factor,fragile",
+    "class,density_kg_m3,fill_factor,fragile,fragile",           # a name twice: which column?
+    "class,density_kg_m3,fill_factor,fragile," + ",".join(f"c{i}" for i in range(5, 18))])
+def test_a_header_with_a_missing_misspelt_or_repeated_name_or_over_16_fields_is_refused(
+        tmp_path, header):
+    p = table(tmp_path, header, "vial,2500,0.24,1,1", "unknown,1000,0.5,1,1")
+    with pytest.raises(hosted.ConfigError):
+        hosted.load_classes(p)
+
+
+def test_a_header_of_exactly_16_fields_is_read(tmp_path):
+    header = HEAD4 + "," + ",".join(f"c{i}" for i in range(5, 17))
+    assert header.count(",") == 15
+    p = table(tmp_path, header, "vial,2500,0.24,1", "unknown,1000,0.5,1")
+    assert set(hosted.load_classes(p)) == {"vial", "unknown"}
+
+
+@pytest.mark.parametrize("n, ok", [(1, True), (31, True), (32, True), (33, False), (64, False)])
+def test_a_class_name_is_at_most_wfs_label_max_characters(tmp_path, n, ok):
+    assert hosted.config_int("WFS_LABEL_MAX") == 32
+    p = table(tmp_path, HEAD4, f"{'a' * n},7800,0.7,0", "unknown,1000,0.5,1")
+    if ok:
+        assert "a" * n in hosted.load_classes(p)
+    else:
+        with pytest.raises(hosted.ConfigError):
+            hosted.load_classes(p)
+
+
+def test_one_bad_class_name_refuses_the_whole_table_wherever_the_row_is(tmp_path):
+    good = ["vial,2500,0.24,1", "gear,7800,0.7,0", "unknown,1000,0.5,1"]
+    for at in range(len(good) + 1):
+        rows = good[:at] + ["Bad Name,1000,0.5,0"] + good[at:]
+        with pytest.raises(hosted.ConfigError):
+            hosted.load_classes(table(tmp_path, HEAD4, *rows))
+
+
+def test_the_label_grammar_has_digits_like_the_c_grammar():
+    import replay
+    for ok in ("gear", "m3", "2x4", "ball-bearing", "m3-bolt", "a" * 32):
+        assert replay.LABEL_RE.match(ok), ok
+    for bad in ("", "-a", "a-", "a--b", "A", "a_b", "a b", "a\n", "\u00e9"):
+        assert not replay.LABEL_RE.match(bad), bad

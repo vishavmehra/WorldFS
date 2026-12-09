@@ -27,7 +27,7 @@ from prompts import PROMPT_VERSIONS
 ROOT = Path(__file__).resolve().parents[2]
 CACHE_FORMAT = 1
 
-LABEL_RE = re.compile(r"^[a-z]+(-[a-z]+)*\Z")
+LABEL_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*\Z")     # the C label grammar: digits too
 MAX_CMD_CHARS = 256          # SEC-76: one command line, in a model's reply and in a cache file
 MAX_REASON_CHARS = 100       # SEC-76: one CANNOT reason, likewise
 # SEC-72: the only lines of a tree listing that count (and that a model is shown): /world paths.

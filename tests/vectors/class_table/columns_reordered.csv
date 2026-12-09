@@ -1,0 +1,5 @@
+# expect: accept
+# why: columns are found by header name, in any order, and class need not come first
+fragile,notes,fill_factor,class,density_kg_m3
+0,steel,0.7,gear,7800
+1,x,0.5,unknown,1000

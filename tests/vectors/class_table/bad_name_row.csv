@@ -1,0 +1,6 @@
+# expect: refuse
+# why: one bad class name refuses the whole table; the row is not skipped
+class,density_kg_m3,fill_factor,fragile
+vial,2500,0.24,1
+bad name,7800,0.7,0
+unknown,1000,0.5,1
