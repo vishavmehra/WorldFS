@@ -329,6 +329,7 @@ Stage names, in order, never changed: `checking`, `planning`, `moving`, `verifyi
 | Missing argument | `usage: wfs mv <object> <place>` |
 | Stop set | `stopped. Nothing will move until: wfs clear` |
 | Stop cleared | `cleared.` |
+| Ask helper missing | `wfs: ask: wfs-ask is not installed on this system` (exit 1) |
 | Mode shown | `mode: act` |
 | Mode set | `mode: simulate (was act)` |
 

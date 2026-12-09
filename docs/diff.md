@@ -1249,6 +1249,16 @@ Section 6 (summary by day) gives the build story.
 
 **What and why.** The records commit 4147b4a, recorded in the entry above at 05:38 IST, reaches main here. It holds the SEC-58 to SEC-60 text, the `wfs_plane_t` padding item (BUG-033), D-123, and the dependency rows. Why: the lane's records pass.
 
+## 2026-12-09 — e317074: build: wfs ask hands a sentence to wfs-ask (L10)
+
+| Field | Value |
+| --- | --- |
+| Commit | e317074 (lane L11, approved with a nit) |
+| Files | `wfs` helper and its help |
+| Tests | not recorded in this entry |
+
+**What and why.** `wfs ask` execs `wfs-ask` with the sentence as one argument. If `wfs-ask` is not installed, it prints `wfs: ask: wfs-ask is not installed on this system` and exits 1. That sentence is in content.md section 8 and is a PLACEHOLDER until the user-facing wording is confirmed. Why: scene 7 types `wfs ask "pack order 1044"`.
+
 ---
 
 # 6. Summary by day
