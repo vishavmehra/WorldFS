@@ -465,11 +465,13 @@ def run_local(d, argv, sut):
 
 
 def run_wsl(d, wsl, sut):
-    work = "/tmp/wfstools-" + sut.split()[0]        # one per shell: the runs go side by side
-    script = ('rm -rf "$3" && cp -r "$1" "$3" && cd "$3" && '
-              'B="$3" SUT="$2" DOTNAME=1 $2 "$3/driver.sh"; rc=$?; '
-              'rm -rf "$1/out" && cp -r "$3/out" "$1/out"; exit $rc')
-    return subprocess.run([wsl, "-d", WSL_DISTRO, "--exec", "sh", "-c", script, "sh", wsl_path(d), sut, work],
+    # A private directory from mktemp -d inside WSL for every run, removed by this run alone: lanes
+    # share one WSL, and a fixed /tmp name let one run delete another's kit mid-run.
+    script = ('work=$(mktemp -d /tmp/wfstools-XXXXXX) || exit 1; trap \'rm -rf "$work"\' EXIT; '
+              'cp -r "$1/." "$work" && cd "$work" && '
+              'B="$work" SUT="$2" DOTNAME=1 $2 "$work/driver.sh"; rc=$?; '
+              'rm -rf "$1/out" && cp -r "$work/out" "$1/out"; exit $rc')
+    return subprocess.run([wsl, "-d", WSL_DISTRO, "--exec", "sh", "-c", script, "sh", wsl_path(d), sut],
                           capture_output=True, text=True, timeout=1500)
 
 
