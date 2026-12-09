@@ -89,7 +89,7 @@ static int park_is_free(const double q[WFS_ARM_NJOINTS], void *ctx) {
 
 /* The box that holds a resting object, in the frame of the obstacles. Sizes follow shm.h: a box
  * is w, d, h; a cylinder r, r, h; a sphere r, r, r. */
-static wfs_obb_t object_box(const wfs_object_t *o, const wfs_pose_t *pose) {
+wfs_obb_t handoff_object_box(const wfs_object_t *o, const wfs_pose_t *pose) {
     wfs_obb_t b;
     b.pose = *pose;
     if (o->shape == SHAPE_BOX) {
@@ -104,10 +104,9 @@ static wfs_obb_t object_box(const wfs_object_t *o, const wfs_pose_t *pose) {
     return b;
 }
 
-/* From q_from to q_to: a path round everything in obstacles[0..n-1] plus the object, then the
- * 1 kHz samples. Uses the scratch pools; the object box goes after the obstacles in obs[] (the
- * caller left room for it). Returns the sample count or HANDOFF_ERR_PARK. */
-static int plan_park(const handoff_req_t *rq, wfs_seg_scratch_t *s, wfs_obb_t *obs, int n,
+/* From q_from to q_to: a path round everything in obstacles[0..n-1], then the 1 kHz samples. Uses
+ * the scratch pools. Returns the sample count or HANDOFF_ERR_PARK. */
+static int plan_park(const handoff_leg_t *leg, wfs_seg_scratch_t *s, const wfs_obb_t *obs, int n,
                      const double q_from[WFS_ARM_NJOINTS], const double q_to[WFS_ARM_NJOINTS],
                      wfs_traj_sample_t *out, int capacity) {
     park_world_t w = { obs, n };
@@ -115,9 +114,9 @@ static int plan_park(const handoff_req_t *rq, wfs_seg_scratch_t *s, wfs_obb_t *o
     memset(&ctx, 0, sizeof ctx);
     ctx.is_free = park_is_free;
     ctx.free_ctx = &w;
-    ctx.now_ms = rq->now_ms;
-    ctx.clock_ctx = rq->clock_ctx;
-    ctx.seed = segments_seed(rq->req_id, rq->obj->id, rq->relay_id ^ 0x5041524Bu);  /* "PARK" */
+    ctx.now_ms = leg->now_ms;
+    ctx.clock_ctx = leg->clock_ctx;
+    ctx.seed = segments_seed(leg->req_id, leg->obj->id, leg->dest_id ^ 0x5041524Bu);  /* "PARK" */
     ctx.pool_start = s->pool_a;
     ctx.pool_goal = s->pool_b;
     int np = rrt_plan(&ctx, q_from, q_to, s->path, WFS_RRT_MAX_PATH);
@@ -128,8 +127,25 @@ static int plan_park(const handoff_req_t *rq, wfs_seg_scratch_t *s, wfs_obb_t *o
         memcpy(s->wp[i].q, s->path[i], sizeof s->wp[i].q);
         s->wp[i].grip_m = WFS_ARM_GRIP_MAX_M;               /* the gripper stays open */
     }
-    int n_s = traj_build(s->wp, np, rq->speed_frac, out, capacity);
+    int n_s = traj_build(s->wp, np, leg->speed_frac, out, capacity);
     return n_s < 1 ? HANDOFF_ERR_PARK : n_s;
+}
+
+int handoff_plan_home(const handoff_leg_t *leg, handoff_work_t *work, wfs_seg_scratch_t *scratch,
+                      const double q_from[WFS_ARM_NJOINTS], const double q_to[WFS_ARM_NJOINTS],
+                      wfs_traj_sample_t *out, int capacity) {
+    if (!leg_ok(leg, work) || leg->n_obstacles >= WFS_SEG_MAX_OBSTACLES || scratch == NULL ||
+        q_from == NULL || q_to == NULL || out == NULL) {
+        return HANDOFF_ERR_ARGS;
+    }
+    for (int i = 0; i < leg->n_obstacles; i++) {
+        handoff_pose_to_local(&leg->base, &leg->obstacles[i].pose, &work->local[i].pose);
+        memcpy(work->local[i].half, leg->obstacles[i].half, sizeof work->local[i].half);
+    }
+    wfs_pose_t rest;
+    handoff_pose_to_local(&leg->base, &leg->dest, &rest);
+    work->local[leg->n_obstacles] = handoff_object_box(leg->obj, &rest);
+    return plan_park(leg, scratch, work->local, leg->n_obstacles + 1, q_from, q_to, out, capacity);
 }
 
 /* ---- Two arms ---------------------------------------------------------------------------- */
@@ -178,14 +194,10 @@ int handoff_plan_move(const handoff_req_t *rq, handoff_work_t *work, wfs_seg_scr
     }
     plan->n_a = n;
 
-    /* 2. arm A home. work->local still holds the obstacles in A's frame; the object now rests
-     * at the hand-off place and goes in as one more box. */
+    /* 2. arm A home; the object now rests at the hand-off place and is one more box */
     plan->fail_leg = 2;
-    wfs_pose_t relay_a;
-    handoff_pose_to_local(&rq->arm_a.base, &rq->relay, &relay_a);
-    work->local[rq->n_obstacles] = object_box(rq->obj, &relay_a);
-    n = plan_park(rq, scratch, work->local, rq->n_obstacles + 1,
-                  out->a[plan->n_a - 1].q, rq->arm_a.q_start, out->park, out->cap_park);
+    n = handoff_plan_home(&a, work, scratch, out->a[plan->n_a - 1].q, rq->arm_a.q_start, out->park,
+                          out->cap_park);
     if (n < 0) {
         return n;
     }

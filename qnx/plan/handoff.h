@@ -74,11 +74,23 @@ typedef struct {
 int handoff_plan_leg(const handoff_leg_t *leg, handoff_work_t *work, wfs_seg_scratch_t *scratch,
                      wfs_traj_sample_t *out, int capacity, wfs_move_plan_t *plan);
 
+/* The box of a resting object, in whatever frame `pose` is in. Sizes follow shm.h: a box is
+ * w, d, h; a cylinder r, r, h; a sphere r, r, r. */
+wfs_obb_t handoff_object_box(const wfs_object_t *o, const wfs_pose_t *pose);
+
+/* The way home after a leg: the arm goes from q_from to q_to (joints, the arm's own) round every
+ * obstacle of the leg and the object resting at leg->dest, with the gripper open. The leg is the
+ * one just planned (the seed is made from its ids); n_obstacles must leave one free slot in
+ * work->local. Returns the sample count or a negative code (HANDOFF_ERR_PARK when no path). */
+int handoff_plan_home(const handoff_leg_t *leg, handoff_work_t *work, wfs_seg_scratch_t *scratch,
+                      const double q_from[WFS_ARM_NJOINTS], const double q_to[WFS_ARM_NJOINTS],
+                      wfs_traj_sample_t *out, int capacity);
+
 /* ---- Two arms ---------------------------------------------------------------------------- */
 
 typedef struct {
     uint32_t            req_id;
-    uint32_t            relay_id;      /* the hand-off place, for the seed of arm A's leg    */
+    uint32_t            relay_id;     /* the hand-off place, for the seed of arm A's leg    */
     uint32_t            dest_id;       /* the destination place, for the seed of arm B's leg  */
     const wfs_object_t *obj;           /* where it is now, world frame                        */
     wfs_pose_t          relay;         /* where its centre rests on the hand-off place, world */
