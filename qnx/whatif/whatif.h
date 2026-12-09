@@ -59,6 +59,9 @@ void whatif_set_init(wfs_whatif_set_t *s);
 wfs_whatif_t *whatif_set_get(wfs_whatif_set_t *s, uint32_t uid);
 void whatif_set_release(wfs_whatif_set_t *s, uint32_t uid);
 
+/* 1 if id is a place, or a container object: somewhere an object can be moved into. */
+int whatif_can_hold(const wfs_scene_t *sc, uint32_t id);
+
 /* ---- The view ------------------------------------------------------------------------------- */
 
 /* Writes the scene as the overlay sees it into *out (fully overwritten; seq = 0): base with every

@@ -21,8 +21,7 @@ static const wfs_object_t *cobj_by_id(const wfs_scene_t *sc, uint32_t id) {
     return obj_by_id((wfs_scene_t *)sc, id);
 }
 
-/* A place, or a container object, can hold objects. */
-static int holds_objects(const wfs_scene_t *sc, uint32_t id) {
+int whatif_can_hold(const wfs_scene_t *sc, uint32_t id) {
     uint32_t np = sc->n_places < WFS_MAX_PLACES ? sc->n_places : WFS_MAX_PLACES;
     for (uint32_t i = 0; i < np; i++) {
         if (sc->places[i].id == id) {
@@ -110,7 +109,7 @@ int whatif_view(const wfs_whatif_t *w, const wfs_scene_t *base, wfs_scene_t *out
     for (uint32_t i = 0; i < n; i++) {
         const wfs_whatif_edit_t *e = &w->edit[i];
         wfs_object_t *o = obj_by_id(out, e->object_id);
-        if (o == NULL || (e->parent_id != 0 && !holds_objects(out, e->parent_id))) {
+        if (o == NULL || (e->parent_id != 0 && !whatif_can_hold(out, e->parent_id))) {
             skipped++;
             continue;
         }
@@ -143,7 +142,7 @@ int whatif_prune(wfs_whatif_t *w, const wfs_scene_t *base) {
     for (uint32_t i = 0; i < w->n_edits; ) {
         wfs_whatif_edit_t *e = &w->edit[i];
         const wfs_object_t *o = cobj_by_id(base, e->object_id);
-        if (o == NULL || (e->parent_id != 0 && !holds_objects(base, e->parent_id))) {
+        if (o == NULL || (e->parent_id != 0 && !whatif_can_hold(base, e->parent_id))) {
             remove_edit(w, i);
             dropped++;
             continue;
