@@ -82,8 +82,8 @@ static uint8_t *write_zlib(const uint8_t *src, int stride, int cw, int ch, uint8
 
 size_t crop_encode_png(const uint8_t *rgb, int w, int h, int stride, int x0, int y0,
                        int cw, int ch, uint8_t *out, size_t out_sz) {
-    if (rgb == NULL || out == NULL || w <= 0 || h <= 0 || stride < 3 * w || cw <= 0 ||
-        ch <= 0 || x0 < 0 || y0 < 0 || cw > w - x0 || ch > h - y0) {
+    if (rgb == NULL || out == NULL || w <= 0 || h <= 0 || (int64_t)stride < 3 * (int64_t)w ||
+        cw <= 0 || ch <= 0 || x0 < 0 || y0 < 0 || cw > w - x0 || ch > h - y0) {
         return 0;
     }
     const size_t need = crop_png_size(cw, ch);

@@ -33,7 +33,7 @@ static synth_scene_t       g_scene;
 static const double ARM_Q[WFS_ARM_NJOINTS] = { 0.9, 0.2, 0.0, -1.9, 0.0, 2.0, 0.785 };
 
 static double g_worst_mm, g_sum_mm;
-static int    g_objects, g_by_shape[3];
+static int    g_objects, g_by_shape[3], g_scenes, g_dets;
 
 static wfs_frame_in_t input_of(const synth_scene_t *s, const double *arm_q, uint64_t seed) {
     wfs_frame_in_t in;
@@ -88,13 +88,17 @@ static void check_planes(const synth_scene_t *s, const wfs_frame_out_t *o) {
 
 /* One detection against one object: shape, centre, size (the gates of test_geom_scenes), then
  * colour, pixel box, crop and PNG. */
-static void check_object(const synth_scene_t *s, int oi, const wfs_detection_t *d,
-                         const wfs_frame_in_t *in, uint64_t seed) {
+static void check_object(const synth_scene_t *s, int oi, const wfs_detection_t *t,
+                         const frame_detection_t *d, const wfs_frame_in_t *in, uint64_t seed) {
     const synth_prim_t *o = &s->prims[s->obj0 + oi];
     const double dd[3] = { d->fit.pose.p[0] - o->c[0], d->fit.pose.p[1] - o->c[1],
                            d->fit.pose.p[2] - o->c[2] };
     const double err = math3d_norm_v3(dd);
     CHECK_EQ_INT(d->fit.shape, o->shape);
+    CHECK_EQ_INT(t->shape, o->shape);                  /* the tracker's copy is the fit's */
+    CHECK(memcmp(t->centre, d->fit.pose.p, sizeof t->centre) == 0);
+    CHECK(memcmp(t->size, d->fit.size, sizeof t->size) == 0);
+    CHECK_EQ_INT(t->label[0], 0);
     CHECK(err < 0.005);
     g_worst_mm = fmax(g_worst_mm, err * 1e3);
     g_sum_mm += err * 1e3;
@@ -116,7 +120,7 @@ static void check_object(const synth_scene_t *s, int oi, const wfs_detection_t *
     CHECK_EQ_INT(d->has_color, 1);
     CHECK_STR_EQ(d->color, SYNTH_WORDS[(seed + (uint64_t)oi) % 11]);
     for (int c = 0; c < 3; c++) {
-        CHECK(abs(d->rgb[c] - want[c]) <= 8);
+        CHECK(abs(t->color_rgb[c] - want[c]) <= 8);
     }
     CHECK(d->ncolor_px > 30);
     /* pixel box: inside the truth box and within 4 px of it (the base, 4 mm up, is a plane) */
@@ -155,9 +159,9 @@ static void check_scene(const synth_scene_t *s, const wfs_frame_in_t *in, const 
         int best = -1;
         double best_err = 1e30;
         for (int k = 0; k < o->ndets; k++) {
-            const double dd[3] = { o->dets[k].fit.pose.p[0] - p->c[0],
-                                   o->dets[k].fit.pose.p[1] - p->c[1],
-                                   o->dets[k].fit.pose.p[2] - p->c[2] };
+            const double dd[3] = { o->dets[k].centre[0] - p->c[0],
+                                   o->dets[k].centre[1] - p->c[1],
+                                   o->dets[k].centre[2] - p->c[2] };
             if (!used[k] && math3d_norm_v3(dd) < best_err) {
                 best_err = math3d_norm_v3(dd);
                 best = k;
@@ -166,7 +170,7 @@ static void check_scene(const synth_scene_t *s, const wfs_frame_in_t *in, const 
         CHECK(best >= 0);
         if (best >= 0) {
             used[best] = 1;
-            check_object(s, i, &o->dets[best], in, seed);
+            check_object(s, i, &o->dets[best], &o->info[best], in, seed);
         }
     }
 }
@@ -191,6 +195,8 @@ static void run_scene(uint64_t seed, int nobj, int levels, const double *arm_q, 
     render(&g_scene);
     const wfs_frame_in_t in = input_of(&g_scene, arm_q, seed);
     CHECK_EQ_INT(frame_find_objects(&in, &g_scr, &g_out), WFS_FRAME_OK);
+    g_scenes++;
+    g_dets += (int)g_out.ndets;
     check_scene(&g_scene, &in, &g_out, seed);
     if (arm_q != NULL) {
         const int arm_px = count_ids_from(g_scene.obj0 + g_scene.nobj + 1);
@@ -230,8 +236,9 @@ int main(void) {
         run_scene(seed, 6, 2, ARM_Q, 0);
     }
     CHECK(g_by_shape[0] > 5 && g_by_shape[1] > 5 && g_by_shape[2] > 5);
-    printf("test_eyes_frame_scenes: %d objects (%d box, %d cylinder, %d sphere), centre error "
-           "mean %.2f mm, worst %.2f mm\n", g_objects, g_by_shape[0], g_by_shape[1],
-           g_by_shape[2], g_objects ? g_sum_mm / g_objects : 0.0, g_worst_mm);
+    printf("test_eyes_frame_scenes: %d scenes, %d detections for %d objects (%d box, %d cylinder, "
+           "%d sphere), centre error mean %.3f mm, worst %.3f mm\n", g_scenes, g_dets,
+           g_objects, g_by_shape[0], g_by_shape[1], g_by_shape[2],
+           g_objects ? g_sum_mm / g_objects : 0.0, g_worst_mm);
     return UT_DONE();
 }

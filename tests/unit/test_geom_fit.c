@@ -1,4 +1,4 @@
-// SOURCES: qnx/eyes/fit.c qnx/eyes/backproject.c tests/synth/synth.c
+// SOURCES: qnx/eyes/fit.c qnx/eyes/plane.c qnx/eyes/backproject.c tests/synth/synth.c
 /* tests/unit/test_geom_fit.c -- box, cylinder and sphere fits (technical-doc 5.4).
  *
  * Clouds come from the synthetic renderer: one primitive on the plane z = 0, seen from a
@@ -20,7 +20,7 @@ static uint16_t g_depth[W * H];
 static wfs_pt_t g_all[W * H];
 static wfs_pt_t g_obj[W * H];
 static const wfs_intrinsics_t K = { 525.0, 525.0, 319.5, 239.5 };
-static const wfs_plane_t FLOOR = { { 0.0, 0.0, 1.0 }, 0.0, 0 };
+static const wfs_plane_t FLOOR = { { 0.0, 0.0, 1.0 }, 0.0, 0, 0, { 0, 0 }, { 0, 0 } };
 
 /* Renders prim from dist metres away, elev degrees down, azimuth az radians; returns the
  * number of object points left in g_obj. */
@@ -148,7 +148,7 @@ static void test_tilted_support(void) {
     const double ay[3] = { 0.0, 1.0, 0.0 };
     double qt[4];
     math3d_make_quat(ay, 6.0 * DEG, qt);
-    wfs_plane_t pl = { { 0.0, 0.0, 1.0 }, 0.0, 0 };
+    wfs_plane_t pl = { { 0.0, 0.0, 1.0 }, 0.0, 0, 0, { 0, 0 }, { 0, 0 } };
     math3d_rotate_v3(qt, FLOOR.n, pl.n);
     synth_prim_t o = make_prim(SHAPE_BOX, 0.10, 0.06, 0.08, 0.5);
     size_t n = cloud(&o, 0.0, 50.0, 1.0);
@@ -175,8 +175,10 @@ static void test_tilted_support(void) {
 }
 
 static void test_support_choice(void) {
-    wfs_plane_t shelf_first[2] = { { { 0, 0, 1 }, 0.30, 0 }, { { 0, 0, 1 }, 0.0, 0 } };
-    wfs_plane_t floor_first[2] = { { { 0, 0, 1 }, 0.0, 0 }, { { 0, 0, 1 }, 0.30, 0 } };
+    wfs_plane_t shelf_first[2] = { { { 0, 0, 1 }, 0.30, 0, 0, { 0, 0 }, { 0, 0 } },
+                                   { { 0, 0, 1 }, 0.0, 0, 0, { 0, 0 }, { 0, 0 } } };
+    wfs_plane_t floor_first[2] = { { { 0, 0, 1 }, 0.0, 0, 0, { 0, 0 }, { 0, 0 } },
+                                   { { 0, 0, 1 }, 0.30, 0, 0, { 0, 0 }, { 0, 0 } } };
     synth_prim_t o = make_prim(SHAPE_CYLINDER, 0.03, 0.03, 0.06, 0.0);
     size_t n = cloud(&o, 0.0, 50.0, 1.0);
     wfs_fit_t f;
@@ -228,7 +230,7 @@ static void test_failures(void) {
     CHECK_EQ_INT(fit_cluster_shape(g_obj, (uint32_t)n, NULL, 1, &f), -1);
     CHECK_EQ_INT(fit_cluster_shape(g_obj, (uint32_t)n, &FLOOR, 1, NULL), -1);
     /* A support plane above the whole cluster is not one it can stand on. */
-    wfs_plane_t high = { { 0.0, 0.0, 1.0 }, 0.5, 0 };
+    wfs_plane_t high = { { 0.0, 0.0, 1.0 }, 0.5, 0, 0, { 0, 0 }, { 0, 0 } };
     CHECK_EQ_INT(fit_cluster_shape(g_obj, (uint32_t)n, &high, 1, &f), -1);
 }
 

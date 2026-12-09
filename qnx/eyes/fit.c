@@ -20,7 +20,7 @@ typedef struct {                    /* the outline of the top face: farthest poi
     int    n;
 } rim_t;
 
-typedef struct { double hmax, H, cx, cy; uint32_t nt; } top_t;
+typedef struct { double hmax, H, cx, cy, sigma; uint32_t nt; } top_t;
 
 typedef struct { double c[2], yaw, cs, sn, w, d, h; } box_t;
 typedef struct { double c[2], r, h; } cyl_t;
@@ -55,25 +55,49 @@ static void from_local(frame_t *f, const double l[3], double w[3]) {
     math3d_add_v3(w, f->o, w);
 }
 
-/* The plane the cluster stands on: the one its lowest point is closest above. */
-static int pick_support(const wfs_pt_t *pts, uint32_t n, const wfs_plane_t *planes, int np) {
-    int best = -1;
-    double best_min = 1e30;
-    for (int k = 0; k < np; k++) {
-        double lo = 1e30;
-        for (uint32_t i = 0; i < n; i++) {
-            double h = plane_get_height(&planes[k], &pts[i]);
-            lo = h < lo ? h : lo;
-        }
-        if (lo >= -2.0 * WFS_PLANE_TOL_M && lo < best_min) {
-            best_min = lo;
-            best = k;
-        }
+/* ---- Top face ----------------------------------------------------------------------------- */
+
+/* The top band is [hmax - WFS_PLANE_TOL_M, hmax]: the flat top and a few wall points under its
+ * edge. Height and noise come from histograms of 0.1 mm bins over it, so the wall points do not
+ * count: *H is the median height (under depth noise the unbiased height, where a mean over the
+ * highest points would sit a millimetre or more too high), and the return value is the noise,
+ * 1.4826 times the median absolute deviation from it (under 0.1 mm for a clean top). */
+#define HBINS 40
+static uint32_t hist_median(const uint32_t *hist, uint32_t total) {
+    uint32_t b = 0, run = 0;
+    while (b < HBINS - 1 && run + hist[b] < (total + 1) / 2) {
+        run += hist[b++];
     }
-    return best;
+    return b;
 }
 
-/* ---- Top face ----------------------------------------------------------------------------- */
+/* Bin of v in [0, nb): clamped in double, then cast; NaN and negatives go to bin 0 (SEC-58). */
+static int bin_of(double v, int nb) {
+    return !(v > 0.0) ? 0 : (v >= (double)nb ? nb - 1 : (int)v);
+}
+
+static double band_height_noise(const wfs_pt_t *pts, uint32_t n, const frame_t *f, double hmax,
+                                double *height) {
+    uint32_t hist[HBINS] = { 0 }, dev[HBINS] = { 0 }, total = 0;
+    const double bw = WFS_PLANE_TOL_M / HBINS;
+    double l[3];
+    for (uint32_t i = 0; i < n; i++) {
+        to_local(f, &pts[i], l);
+        if (l[2] >= hmax - WFS_PLANE_TOL_M) {
+            hist[bin_of((hmax - l[2]) / bw, HBINS)]++;
+            total++;
+        }
+    }
+    const uint32_t mb = hist_median(hist, total);
+    *height = hmax - (mb + 0.5) * bw;                 /* bin b counts down from the top */
+    for (uint32_t i = 0; i < n; i++) {
+        to_local(f, &pts[i], l);
+        if (l[2] >= hmax - WFS_PLANE_TOL_M) {
+            dev[bin_of(fabs(l[2] - *height) / bw, HBINS)]++;
+        }
+    }
+    return 1.4826 * (hist_median(dev, total) + 0.5) * bw;
+}
 
 static void find_top(const wfs_pt_t *pts, uint32_t n, const frame_t *f, top_t *t) {
     double l[3];
@@ -82,21 +106,15 @@ static void find_top(const wfs_pt_t *pts, uint32_t n, const frame_t *f, top_t *t
         to_local(f, &pts[i], l);
         t->hmax = l[2] > t->hmax ? l[2] : t->hmax;
     }
-    double sh = 0, sx = 0, sy = 0;
-    uint32_t nh = 0;
+    double sx = 0, sy = 0;
     t->nt = 0;
     for (uint32_t i = 0; i < n; i++) {
         to_local(f, &pts[i], l);
         if (l[2] >= t->hmax - WFS_PLANE_TOL_M) {
             t->nt++; sx += l[0]; sy += l[1];
         }
-        /* Height from the top few tenths only: the band also holds wall points up to
-         * WFS_PLANE_TOL_M below the top edge, which would pull a plain mean down. */
-        if (l[2] >= t->hmax - WFS_FIT_TOP_BAND_FRAC * WFS_PLANE_TOL_M) {
-            nh++; sh += l[2];
-        }
     }
-    t->H = sh / nh;
+    t->sigma = band_height_noise(pts, n, f, t->hmax, &t->H);
     t->cx = sx / t->nt;
     t->cy = sy / t->nt;
 }
@@ -114,8 +132,8 @@ static void find_rim(const wfs_pt_t *pts, uint32_t n, const frame_t *f, const to
             continue;
         }
         double dx = l[0] - t->cx, dy = l[1] - t->cy;
-        int b = (int)((atan2(dy, dx) + WFS_GEOM_PI) / (2.0 * WFS_GEOM_PI) * WFS_FIT_RIM_BINS);
-        b = b < 0 ? 0 : (b >= WFS_FIT_RIM_BINS ? WFS_FIT_RIM_BINS - 1 : b);
+        const int b = bin_of((atan2(dy, dx) + WFS_GEOM_PI) / (2.0 * WFS_GEOM_PI) * WFS_FIT_RIM_BINS,
+                             WFS_FIT_RIM_BINS);
         if (dx * dx + dy * dy > r2[b]) {
             r2[b] = dx * dx + dy * dy; bx[b] = l[0]; by[b] = l[1];
         }
@@ -216,7 +234,10 @@ static double dist_box(const box_t *b, const double l[3]) {
 static int fit_cylinder(const wfs_pt_t *pts, uint32_t n, const frame_t *f, const top_t *t,
                         const rim_t *rim, cyl_t *c) {
     double A[4][5], x[4];
-    for (int use_wall = 1; use_wall >= 0; use_wall--) {
+    /* The visible wall is half a circle at best, and depth noise moves a circle fitted to half
+     * an arc by millimetres; a complete outline holds the circle in place. */
+    const int outline_first = t->sigma > WFS_FIT_NOISY_M && rim->n >= WFS_FIT_RIM_FULL;
+    for (int use_wall = outline_first ? 0 : 1; use_wall >= 0; use_wall--) {
         uint32_t used = 0;
         for (int r = 0; r < 4; r++) {
             for (int q = 0; q < 5; q++) {
@@ -317,7 +338,56 @@ static int plausible(double size) {
 typedef struct {
     box_t box; cyl_t cyl; sph_t sph;
     int   have_box, have_cyl, have_sph;       /* the fit exists and is a plausible object */
+    double noise, rim_circ, rim_rect;         /* see wfs_fit_t */
 } shapes_t;
+
+/* Residual of the top face's outline to a circle (Kasa, on points centred on their mean) and to
+ * the box's rectangle: RMS distance, metres. A round top leaves the circle a fraction of a
+ * millimetre and the rectangle millimetres; a rectangular top does the reverse. Depth noise
+ * moves the heights, not the outline, so these two keep their gap when the residuals over all
+ * the points (mostly top-face points, equal for both shapes) lose it. INFINITY if no fit. */
+static double rim_circle_rms(const rim_t *rim) {
+    double mx = 0.0, my = 0.0, A[4][5] = { { 0 } }, x[4];
+    for (int i = 0; i < rim->n; i++) {
+        mx += rim->x[i] / rim->n; my += rim->y[i] / rim->n;
+    }
+    for (int i = 0; i < rim->n; i++) {
+        double px = rim->x[i] - mx, py = rim->y[i] - my;
+        double row[3] = { 2.0 * px, 2.0 * py, 1.0 }, rhs = px * px + py * py;
+        for (int r = 0; r < 3; r++) {
+            for (int q = 0; q < 3; q++) {
+                A[r][q] += row[r] * row[q];
+            }
+            A[r][3] += row[r] * rhs;
+        }
+    }
+    double r2;
+    if (geom_solve_lin(3, A, x) != 0 || !((r2 = x[2] + x[0] * x[0] + x[1] * x[1]) > 0.0)) {
+        return INFINITY;
+    }
+    double ss = 0.0;
+    for (int i = 0; i < rim->n; i++) {
+        double e = hypot(rim->x[i] - mx - x[0], rim->y[i] - my - x[1]) - sqrt(r2);
+        ss += e * e;
+    }
+    return sqrt(ss / rim->n);
+}
+
+static double rim_rect_rms(const rim_t *rim) {
+    const double th = min_area_yaw(rim), cs = cos(th), sn = sin(th);
+    double u0 = 1e30, u1 = -1e30, v0 = 1e30, v1 = -1e30, ss = 0.0;
+    for (int i = 0; i < rim->n; i++) {
+        double u = rim->x[i] * cs + rim->y[i] * sn, v = -rim->x[i] * sn + rim->y[i] * cs;
+        u0 = u < u0 ? u : u0; u1 = u > u1 ? u : u1;
+        v0 = v < v0 ? v : v0; v1 = v > v1 ? v : v1;
+    }
+    for (int i = 0; i < rim->n; i++) {                 /* distance in to the nearest edge */
+        double u = rim->x[i] * cs + rim->y[i] * sn, v = -rim->x[i] * sn + rim->y[i] * cs;
+        double e = fmin(fmin(u - u0, u1 - u), fmin(v - v0, v1 - v));
+        ss += e * e;
+    }
+    return sqrt(ss / rim->n);
+}
 
 static void fit_all(const wfs_pt_t *pts, uint32_t n, const frame_t *f, shapes_t *s) {
     top_t top;
@@ -329,6 +399,12 @@ static void fit_all(const wfs_pt_t *pts, uint32_t n, const frame_t *f, shapes_t 
     s->have_cyl = top.nt >= 8 && fit_cylinder(pts, n, f, &top, &rim, &s->cyl) == 0 &&
                   plausible(2.0 * s->cyl.r) && plausible(s->cyl.h);
     s->have_sph = fit_sphere(pts, n, f, &s->sph) == 0 && plausible(2.0 * s->sph.r);
+    s->noise = top.sigma;
+    s->rim_circ = s->rim_rect = INFINITY;
+    if (rim.n >= WFS_FIT_RIM_MIN) {
+        s->rim_circ = rim_circle_rms(&rim);
+        s->rim_rect = rim_rect_rms(&rim);
+    }
 }
 
 /* Mean point-to-surface distance of each shape; INFINITY for one that does not exist. */
@@ -353,16 +429,18 @@ int fit_cluster_shape(const wfs_pt_t *pts, uint32_t n, const wfs_plane_t *planes
         n < WFS_CLUSTER_MIN_PTS) {
         return -1;
     }
-    int support = pick_support(pts, n, planes, nplanes);
+    int support = plane_pick_support(pts, n, planes, nplanes);
     if (support < 0) {
         return -1;
     }
     frame_t f;
-    shapes_t s = { { { 0.0, 0.0 }, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }, { { 0.0, 0.0 }, 0.0, 0.0 },
-                   { { 0.0, 0.0, 0.0 }, 0.0 }, 0, 0, 0 };
+    shapes_t s = { .have_box = 0 };
     frame_init(&f, &planes[support]);
     fit_all(pts, n, &f, &s);
     score_all(pts, n, &f, &s, out);
+    out->noise_m = s.noise;
+    out->rim_circ_m = s.rim_circ;
+    out->rim_rect_m = s.rim_rect;
     int round_is_sphere = out->res_sph_m < out->res_cyl_m;
     double round_res = round_is_sphere ? out->res_sph_m : out->res_cyl_m;
     if (!isfinite(out->res_box_m) && !isfinite(round_res)) {
@@ -370,8 +448,15 @@ int fit_cluster_shape(const wfs_pt_t *pts, uint32_t n, const wfs_plane_t *planes
     }
     out->npts = n;
     out->support = support;
+    /* Under depth noise every shape's residual sits on the same floor (the top face's heights),
+     * so a cylinder no longer beats the box by the bias. The outline still tells round from
+     * square, by more than the noise, but may only overturn a box verdict that is not clear: a
+     * box WFS_FIT_BOX_CLEAR times better than the round shapes stays a box. */
+    const int outline_round = isfinite(round_res) && isfinite(s.rim_rect) &&
+                              s.rim_circ + WFS_FIT_NOISE_K * s.noise < s.rim_rect;
+    const int box_clear = out->res_box_m * WFS_FIT_BOX_CLEAR <= round_res;
     double c[3], yaw = 0.0;
-    if (out->res_box_m <= WFS_FIT_BOX_BIAS * round_res) {   /* a rounder shape must beat it */
+    if (out->res_box_m <= WFS_FIT_BOX_BIAS * round_res && (box_clear || !outline_round)) {
         out->shape = SHAPE_BOX;
         out->residual_m = out->res_box_m;
         out->size[0] = s.box.w; out->size[1] = s.box.d; out->size[2] = s.box.h;

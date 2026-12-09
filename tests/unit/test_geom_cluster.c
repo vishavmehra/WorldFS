@@ -19,7 +19,7 @@ static wfs_cluster_ws_t ws(void) {
 }
 
 static wfs_plane_t floor_plane(double z) {
-    wfs_plane_t p = { { 0.0, 0.0, 1.0 }, z, 0 };
+    wfs_plane_t p = { { 0.0, 0.0, 1.0 }, z, 0, 0, { 0, 0 }, { 0, 0 } };
     return p;
 }
 

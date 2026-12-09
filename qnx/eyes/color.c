@@ -83,7 +83,7 @@ int color_mean_rgb(const uint8_t *rgb, int w, int h, int stride, const uint16_t 
     }
     out_rgb[0] = out_rgb[1] = out_rgb[2] = 0;
     if (rgb == NULL || depth_mm == NULL || k == NULL || cam_to_bench == NULL ||
-        (pts == NULL && npts > 0) || w < 3 || h < 3 || stride < 3 * w ||
+        (pts == NULL && npts > 0) || w < 3 || h < 3 || (int64_t)stride < 3 * (int64_t)w ||
         !(k->fx > 0.0) || !(k->fy > 0.0)) {
         return 0;
     }
