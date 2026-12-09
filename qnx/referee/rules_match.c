@@ -201,6 +201,9 @@ void rules_match(const wfs_rules_t *t, const wfs_rules_caller_t *who,
         case RULE_KEEP:
             if (cond_match(&r->subject, obj) != M_NO) {
                 eff->upright = 1;
+                if (eff->upright_line == 0) {
+                    eff->upright_line = r->line;
+                }
             }
             break;
         default:

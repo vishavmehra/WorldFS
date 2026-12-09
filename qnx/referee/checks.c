@@ -11,6 +11,7 @@
 #include "math3d.h"
 #include "payload.h"
 #include "stability.h"
+#include "upright.h"
 #include "why.h"
 
 #define EPS       1e-9
@@ -246,6 +247,11 @@ static int chk_rules(judge_t *j, referee_verdict_t *v) {
         }
         return FAIL(v, WFS_CHECK_RULES, wfs_check_errno(WFS_CHECK_RULES), j->eff.deny_line,
                     why_format_rule, j->eff.deny_line, r ? r->text : "");
+    }
+    if (j->eff.upright_line != 0 && !upright_ok(j->obj->pose.q, WFS_LOADED_TILT_MAX_RAD)) {
+        const wfs_rule_t *r = rules_find_line(j->rules, j->eff.upright_line);
+        return FAIL(v, WFS_CHECK_RULES, wfs_check_errno(WFS_CHECK_RULES), j->eff.upright_line,
+                    why_format_rule, j->eff.upright_line, r ? r->text : "");
     }
     return 0;
 }

@@ -1,5 +1,5 @@
 // SOURCES: qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c
-// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/referee/rules_form.c
+// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/referee/rules_form.c qnx/referee/upright.c
 // SOURCES: qnx/referee/payload.c qnx/plan/kin.c qnx/plan/ik.c
 // SOURCES: qnx/common/math3d.c qnx/common/matn.c
 /* tests/unit/test_referee_uncertain.c -- SEC-01 and SEC-06 through referee_judge(): the refusal a

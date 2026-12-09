@@ -28,6 +28,11 @@
  * the word the wrong way can only refuse more, never less. limit takes `place` only: its
  * on=<path> is the destination.
  *
+ * keep <subject> upright: the referee refuses to move a matching object that is tilted more
+ * than WFS_LOADED_TILT_MAX_RAD now (upright.h), with the rule's line in the why, and always
+ * rests it upright (placement turns about z only). It does not and cannot check the carry: that
+ * is the planner's, which grasps top-down, and no message carries the rule to it.
+ *
  *   class=<c>  Fails closed (SEC-01). When the label confidence is below WFS_LABEL_CONF_MIN, or
  *              is NaN, or the class is unknown, the thing could be anything, so the condition
  *              counts as matched; the effect says so (deny_uncertain) and the why says the
@@ -189,6 +194,7 @@ typedef struct {
     double   speed_frac;               /* 1.0 when no slow rule matched                */
     int      slow_uncertain;           /* the slowest rule matched an uncertain label  */
     int      upright;                  /* a matching keep rule asks for upright        */
+    uint32_t upright_line;             /* the first such rule; 0 = none                */
 } wfs_rules_effect_t;
 
 /* t may be NULL (no rules). obj or dst may be NULL: that thing has no path and no class, so every
