@@ -7,7 +7,7 @@
  * ("2 of 3 done"), so the person knows what is already true. It never asks the model for another
  * way round, and never runs the commands after the failed one.
  *
- * No OS call: the runner is passed in, so the host test drives it with a fake.
+ * No OS call: the runner is passed in, so the host test drives it with a scripted runner.
  */
 #ifndef WFS_ASK_RUNLIST_H
 #define WFS_ASK_RUNLIST_H

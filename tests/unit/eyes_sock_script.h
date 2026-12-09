@@ -1,4 +1,4 @@
-/* tests/unit/eyes_sock_fake.h -- a scripted socket and a controllable clock for the wfs-eyes and
+/* tests/unit/eyes_sock_script.h -- a scripted socket and a controllable clock for the wfs-eyes and
  * wfs-ask tests (host only).
  *
  * The pure files of wfs-eyes reach the network only through qnx/eyes/sockio.h. On the target
@@ -7,31 +7,31 @@
  * that moves by step_ns on every call. qnx/eyes/sockline.c is linked as it is (it is pure).
  * Nothing here can block: a read past the end of the script fails at once, the same result the
  * real recv_all gives at the deadline. */
-#ifndef WFS_TEST_EYES_SOCK_FAKE_H
-#define WFS_TEST_EYES_SOCK_FAKE_H
+#ifndef WFS_TEST_EYES_SOCK_SCRIPT_H
+#define WFS_TEST_EYES_SOCK_SCRIPT_H
 
 #include <stdint.h>
 #include <string.h>
 
 #include "../../qnx/eyes/sockio.h"
 
-#define FAKE_OUT_MAX  (1u << 19)
+#define SCRIPT_OUT_MAX  (1u << 19)
 
 typedef struct {
     const uint8_t *in;              /* what the peer sends */
     size_t         in_len, in_pos;
-    uint8_t        out[FAKE_OUT_MAX];   /* what was sent to the peer */
+    uint8_t        out[SCRIPT_OUT_MAX];   /* what was sent to the peer */
     size_t         out_len;
     int            connect_fd;      /* eyes_tcp_connect returns this; -1 refuses */
     int            connects, closes, last_closed;
     int            send_fails;      /* 1: every send fails */
     uint64_t       now_ns, step_ns;
     uint64_t       connect_deadline_ns, last_deadline_ns;
-} fake_net_t;
+} script_net_t;
 
-static fake_net_t g_net;
+static script_net_t g_net;
 
-static inline void fake_net_reset(void) {
+static inline void script_net_reset(void) {
     memset(&g_net, 0, sizeof g_net);
     g_net.connect_fd = 7;
     g_net.now_ns = 1000000000ULL;
@@ -39,7 +39,7 @@ static inline void fake_net_reset(void) {
 }
 
 /* The next bytes the peer sends. The script is not copied: it must outlive the call. */
-static inline void fake_net_script(const void *bytes, size_t n) {
+static inline void script_net_script(const void *bytes, size_t n) {
     g_net.in = bytes;
     g_net.in_len = n;
     g_net.in_pos = 0;
@@ -86,4 +86,4 @@ int eyes_tcp_recv_all(int fd, void *p, size_t n, uint64_t deadline_ns) {
     return 0;
 }
 
-#endif /* WFS_TEST_EYES_SOCK_FAKE_H */
+#endif /* WFS_TEST_EYES_SOCK_SCRIPT_H */

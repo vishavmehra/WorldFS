@@ -1,24 +1,24 @@
 // SOURCES: qnx/eyes/coproc_client.c qnx/eyes/detect.c qnx/eyes/coproc_detect.c qnx/eyes/coproc_common.c qnx/eyes/coproc_label.c qnx/eyes/sockline.c
 /* tests/unit/test_eyes_coproc_io.c -- the two exchanges wfs-eyes has with the coprocessor, over
- * the scripted socket of eyes_sock_fake.h: LABEL's round trip (coproc_client.c) and DETECT
+ * the scripted socket of eyes_sock_script.h: LABEL's round trip (coproc_client.c) and DETECT
  * (detect.c). The reply is text from another machine: a short, over-long, mismatched or
  * half-sent reply must end the exchange with -1 or NONE and never hand back a half-filled box. */
 #include <stdint.h>
 #include <string.h>
 
-#include "eyes_sock_fake.h"
+#include "eyes_sock_script.h"
 #include "../../qnx/eyes/eyes.h"
 #include "ut.h"
 
 #define ID 123u
 
 static void script_str(const char *s) {
-    fake_net_script(s, strlen(s));
+    script_net_script(s, strlen(s));
 }
 
 static void test_roundtrip(void) {
     char reply[64];
-    fake_net_reset();
+    script_net_reset();
     script_str("OK 5 gear 0.9 0 -\nrest");
     uint64_t t0 = g_net.now_ns;
     int n = eyes_coproc_roundtrip(7, "LABEL 5\nPNG", 11, reply, sizeof reply - 1);
@@ -34,7 +34,7 @@ static void test_roundtrip(void) {
     CHECK_EQ_INT(eyes_coproc_roundtrip(7, "x", 1, reply, 8), -1);
     script_str("no newline before the end");
     CHECK_EQ_INT(eyes_coproc_roundtrip(7, "x", 1, reply, 60), -1);
-    fake_net_script(NULL, 0);
+    script_net_script(NULL, 0);
     CHECK_EQ_INT(eyes_coproc_roundtrip(7, "x", 1, reply, 60), -1);   /* silent peer: the deadline */
     script_str("OK\n");
     g_net.send_fails = 1;
@@ -43,7 +43,7 @@ static void test_roundtrip(void) {
 }
 
 static void test_connect(void) {
-    fake_net_reset();
+    script_net_reset();
     uint64_t t0 = g_net.now_ns;
     CHECK_EQ_INT(eyes_coproc_connect("10.0.2.2", 47004), 7);
     CHECK_EQ_INT((long long)(g_net.connect_deadline_ns - t0),
@@ -68,7 +68,7 @@ static void frame_reset(void) {
 
 static void test_detect_answer(void) {
     int n = -1;
-    fake_net_reset();
+    script_net_reset();
     frame_reset();
     script_str("DETS 123 2\n"
                "DET 123 0 gear 0.91 120 80 220 190\n"
@@ -92,7 +92,7 @@ static void test_detect_answer(void) {
 
 static void test_detect_none_and_failures(void) {
     int n = -1;
-    fake_net_reset();
+    script_net_reset();
     frame_reset();
     script_str("NONE 123\n");
     CHECK_EQ_INT(eyes_coproc_detect(7, ID, &g_frame, g_dets, WFS_COPROC_DET_MAX, &n), EYES_DETECT_NONE);
@@ -102,7 +102,7 @@ static void test_detect_none_and_failures(void) {
     CHECK_EQ_INT(eyes_coproc_detect(7, ID, &g_frame, g_dets, WFS_COPROC_DET_MAX, &n), EYES_DETECT_FAIL);
     script_str("DETS 124 0\n");                              /* another request's answer */
     CHECK_EQ_INT(eyes_coproc_detect(7, ID, &g_frame, g_dets, WFS_COPROC_DET_MAX, &n), EYES_DETECT_FAIL);
-    fake_net_script(NULL, 0);                                /* nothing comes before the deadline */
+    script_net_script(NULL, 0);                                /* nothing comes before the deadline */
     CHECK_EQ_INT(eyes_coproc_detect(7, ID, &g_frame, g_dets, WFS_COPROC_DET_MAX, &n), EYES_DETECT_FAIL);
     script_str("DETS 123 3\nDET 123 0 gear 0.91 120 80 220 190\n");   /* two lines missing */
     CHECK_EQ_INT(eyes_coproc_detect(7, ID, &g_frame, g_dets, WFS_COPROC_DET_MAX, &n), EYES_DETECT_FAIL);
@@ -112,7 +112,7 @@ static void test_detect_none_and_failures(void) {
 
 static void test_detect_one_bad_line_drops_all(void) {
     int n = -1;
-    fake_net_reset();
+    script_net_reset();
     frame_reset();
     script_str("DETS 123 2\n"
                "DET 123 0 gear 0.91 120 80 220 190\n"
@@ -129,13 +129,13 @@ static void test_detect_one_bad_line_drops_all(void) {
     char big[WFS_COPROC_REPLY_MAX + 40];
     memset(big, 'a', sizeof big);
     big[sizeof big - 1] = '\n';
-    fake_net_script(big, sizeof big);
+    script_net_script(big, sizeof big);
     CHECK_EQ_INT(eyes_coproc_detect(7, ID, &g_frame, g_dets, WFS_COPROC_DET_MAX, &n), EYES_DETECT_FAIL);
 }
 
 static void test_detect_unsendable(void) {
     int n = -1;
-    fake_net_reset();
+    script_net_reset();
     frame_reset();
     g_frame.jpeg = NULL;
     script_str("NONE 123\n");

@@ -3,12 +3,12 @@
  * The sentence is typed by a person and the reply comes from a language model on another machine:
  * neither may put a second line, a control byte or a name the server would not accept into what
  * goes over the wire, and a reply that is short, long, slow or cut must end with -1, never with a
- * half-read command list. The socket is the scripted fake of eyes_sock_fake.h. */
+ * half-read command list. The socket is the scripted stand-in of eyes_sock_script.h. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
-#include "eyes_sock_fake.h"
+#include "eyes_sock_script.h"
 #include "../../qnx/ask/request.h"
 #include "ut.h"
 
@@ -151,8 +151,8 @@ static void test_build_request(void) {
 static char g_buf[WFS_ASK_REPLY_MAX];
 
 static int read_script(const char *text) {
-    fake_net_reset();
-    fake_net_script(text, strlen(text));
+    script_net_reset();
+    script_net_script(text, strlen(text));
     return ask_read_reply(7, 5000000000ULL, g_buf, sizeof g_buf);
 }
 
@@ -185,13 +185,13 @@ static void test_read_reply(void) {
     memset(big, 'a', sizeof big);
     memcpy(big, "CANNOT ", 7);
     big[sizeof big - 1] = '\n';
-    fake_net_reset();
-    fake_net_script(big, sizeof big);
+    script_net_reset();
+    script_net_script(big, sizeof big);
     CHECK_EQ_INT(ask_read_reply(7, 5000000000ULL, g_buf, sizeof g_buf), -1);
 
     char small[WFS_ASK_LINE_MAX];                                       /* a buffer that is too small */
-    fake_net_reset();
-    fake_net_script("CMDS 1\nls /a/\n", 14);
+    script_net_reset();
+    script_net_script("CMDS 1\nls /a/\n", 14);
     CHECK_EQ_INT(ask_read_reply(7, 5000000000ULL, small, sizeof small), -1);
 }
 

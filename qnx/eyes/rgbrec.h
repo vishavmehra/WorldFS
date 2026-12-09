@@ -30,7 +30,7 @@
 #define WFS_EYES_DESK_Z_M  0.0
 
 /* CONFIG-REQUEST: calibration, the part of the desk objects may stand on, bench frame, metres.
- * PLACEHOLDER: the demo desk of tests/unit/test_eyes_rgb_chain.c, not a measurement. A box whose
+ * PLACEHOLDER: the example desk of tests/unit/test_eyes_rgb_chain.c, not a measurement. A box whose
  * contact point is outside it is dropped by frame_rgb_detect. */
 #define WFS_EYES_DESK_X0_M   0.20
 #define WFS_EYES_DESK_Y0_M  (-0.30)

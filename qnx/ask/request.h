@@ -2,7 +2,7 @@
  *
  * Everything here is text work and checks, no OS call. main.c does the file system (listing the
  * tree, stat, spawning the commands) and the socket; the socket calls this file makes are the
- * seam of ../eyes/sockio.h, so the host test drives them with a scripted fake.
+ * seam of ../eyes/sockio.h, so the host test drives them with a scripted stand-in.
  *
  * Wire (host/coproc/server.py, prompts.md 7): "ASK <user> <groups> <n>\n", then n bytes: the
  * listing, a blank line, "Request: <sentence>\n". Reply: "CMDS <k>\n" and k command lines, or

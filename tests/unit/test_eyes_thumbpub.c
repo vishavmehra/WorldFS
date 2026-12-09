@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "eyes_sock_fake.h"
+#include "eyes_sock_script.h"
 #include "../../qnx/eyes/jpeg.h"
 #include "../../qnx/eyes/thumb_shm.h"
 #include "../../qnx/eyes/thumbpub.h"
@@ -59,7 +59,7 @@ static void add_det(int i, double x, double y) {
 }
 
 static void reset(void) {
-    fake_net_reset();
+    script_net_reset();
     memset(&g_ctx, 0, sizeof g_ctx);
     memset(&g_scene, 0, sizeof g_scene);
     g_scene.version = WFS_SCENE_VERSION;
