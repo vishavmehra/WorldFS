@@ -112,12 +112,17 @@ class Arm:
         for fb in self.fingers:
             assert m.body_parentid[fb] == self.hand
         self.tip_z_finger = self.finger_tip_z()
-        # Tool point in the hand frame: midway between the two fingertip points. Each fingertip
-        # point lies on its finger's own z axis; the fingers face each other (the right one is
-        # turned 180 degrees about z), so the midpoint is on the hand z axis whatever the opening.
+        self.pad_z_finger = self.finger_pad_z()
+        # Tool point in the hand frame: midway between the two finger pad centres. Each pad centre
+        # lies on its finger's own z axis; the fingers face each other (the right one is turned
+        # 180 degrees about z), so the midpoint is on the hand z axis whatever the opening. The
+        # pad centre, not the fingertip: the pads are what holds an object, and the mesh of the
+        # finger reaches past them (0.0539 against 0.053 for the pads' upper edge, 0.0445 for
+        # their middle), so with the fingertip as the tool point an object was held a pad's half
+        # height (8.5 mm and the rest) lower than the planner thought.
         tips = []
         for fb in self.fingers:
-            p = m.body_pos[fb] + quat_mat(m.body_quat[fb]) @ np.array([0, 0, self.tip_z_finger])
+            p = m.body_pos[fb] + quat_mat(m.body_quat[fb]) @ np.array([0, 0, self.pad_z_finger])
             tips.append(p)
         mid = 0.5 * (tips[0] + tips[1])
         assert abs(mid[0]) < 1e-12 and abs(mid[1]) < 1e-12, "fingertip midpoint is off the axis"
@@ -150,6 +155,30 @@ class Arm:
             zs.append(best)
         assert abs(zs[0] - zs[1]) < 1e-9, "the two fingers differ in length"
         return zs[0]
+
+    def finger_pad_z(self):
+        """Middle, in the finger's own z, of the finger's contact pads: the boxes of its collision
+        geometry, which are the fingertip pads of the model (the mesh is the finger's body).
+        Both fingers are the same shape, so the left finger gives the answer; the right one is
+        asserted to agree."""
+        m = self.m
+        mids = []
+        for fb in self.fingers:
+            lo, hi = np.inf, -np.inf
+            for g in range(m.ngeom):
+                if (m.geom_bodyid[g] != fb or not (m.geom_contype[g] or m.geom_conaffinity[g])
+                        or m.geom_type[g] != mujoco.mjtGeom.mjGEOM_BOX):
+                    continue
+                R = quat_mat(m.geom_quat[g])
+                s = m.geom_size[g]
+                pts = np.array([[sx * s[0], sy * s[1], sz * s[2]]
+                                for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)])
+                z = (m.geom_pos[g] + pts @ R.T)[:, 2]
+                lo, hi = min(lo, float(z.min())), max(hi, float(z.max()))
+            assert hi > lo, "finger %d has no contact pad box" % fb
+            mids.append(0.5 * (lo + hi))
+        assert abs(mids[0] - mids[1]) < 1e-9, "the two fingers' pads differ"
+        return mids[0]
 
     # ---- parameters for arm_model.gen.h ----------------------------------------------------
 
@@ -220,7 +249,7 @@ class Arm:
         d.qpos[NJ:NJ + 2] = grip            # both fingers open by the same amount
         mujoco.mj_kinematics(m, d)
         rows = [np.concatenate([d.xpos[b], d.xquat[b]]) for b in self.bodies]
-        tips = [d.xpos[fb] + d.xmat[fb].reshape(3, 3) @ np.array([0, 0, self.tip_z_finger])
+        tips = [d.xpos[fb] + d.xmat[fb].reshape(3, 3) @ np.array([0, 0, self.pad_z_finger])
                 for fb in self.fingers]
         rows.append(np.concatenate([0.5 * (tips[0] + tips[1]), d.xquat[self.hand]]))
         return rows
@@ -296,12 +325,19 @@ static const double WFS_ARM_JOINT_AXIS[7][3] = {fmt_mat(arm.joint_axis())};
 
 /* Tool point in the link 7 frame. How it is derived: the hand body sits at the model's hand
  * offset from link 7; each finger is a body whose own z axis points out of the gripper; the
- * fingertip is the largest z, in the finger frame, over every vertex of the finger's mesh and
- * boxes that take part in contact ({f(arm.tip_z_finger)} m); the tool point is the midpoint of
- * the two fingertips, which lies on the hand z axis for any opening. Orientation is the hand
- * frame: z out of the gripper along the approach direction, y along the jaw opening. */
+ * pad centre is the middle, in the finger frame, of the z range of the boxes of the finger's
+ * collision geometry, the fingertip pads ({f(arm.pad_z_finger)} m; the finger's mesh reaches
+ * to {f(arm.tip_z_finger)} m, the fingertip); the tool point is the midpoint of the two pad
+ * centres, which lies on the hand z axis for any opening. Orientation is the hand frame: z out
+ * of the gripper along the approach direction, y along the jaw opening. */
 {arr1('static const double WFS_ARM_TOOL_POS[3]', tool_p)}
 {arr1('static const double WFS_ARM_TOOL_QUAT[4]', tool_q)}
+
+/* How far the fingertip, the lowest point of the finger's mesh, is past the tool point along the
+ * tool z axis (the pad centre): {f(arm.tip_z_finger - arm.pad_z_finger)} m. The planner keeps
+ * this far from a surface it must not touch (grasp height, contact stages); the capsules of
+ * the fingers (arm_capsules.gen.h) reach further and are only for the clearance margin. */
+static const double WFS_ARM_FINGERTIP_BELOW_TOOL_M = {f(arm.tip_z_finger - arm.pad_z_finger)};
 
 /* Mass, kg, of link i+1 alone (the hand is separate, below). */
 {arr1('static const double WFS_ARM_LINK_MASS_KG[7]', arm.link_mass())}
@@ -451,8 +487,8 @@ def main():
     write(root / "tests/unit/kin_cases.gen.h", gen_cases_header(arm, d))
     write(root / "tests/unit/kin_gravity.gen.h", gen_gravity_header(arm))
     tp, _ = arm.tool_in_link7()
-    print("tool point in link 7 frame: %s  (fingertip z in finger frame %.6f)" % (tp,
-                                                                                 arm.tip_z_finger))
+    print("tool point in link 7 frame: %s  (pad centre z in finger frame %.6f, fingertip %.6f)"
+          % (tp, arm.pad_z_finger, arm.tip_z_finger))
     return 0
 
 

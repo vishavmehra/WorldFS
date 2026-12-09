@@ -3,10 +3,32 @@
 
 #include "grasp.h"
 #include "math3d.h"
+#include "arm_capsules.gen.h"
+#include "arm_model.gen.h"
 
 #define PI        3.14159265358979323846
 /* Margins closer than this are a tie (1 nm: rounding, not a tolerance on the grasp). */
 #define TIE_M     1.0e-9
+/* How far the lowest point of the fingers is below the tool point when tool z points down: the
+ * fingertip of the model, which is where the finger's mesh ends, not the capsule round it. */
+static double finger_below_tool_m(void) {
+    return WFS_ARM_FINGERTIP_BELOW_TOOL_M;
+}
+
+/* The farthest a fingertip is from the tool point: a turn of the tool about its own point moves
+ * the tip by at most this times the angle. The tip is the capsule end lower down the tool z
+ * axis (larger z on link 7); the radius covers the round end. */
+static double finger_lever_m(void) {
+    double lever = 0.0;
+    for (int i = WFS_ARM_FIRST_FINGER_CAPSULE; i < WFS_ARM_NCAPSULES; i++) {
+        const wfs_arm_capsule_def_t *c = &WFS_ARM_CAPSULES[i];
+        const double *tip = c->a[2] > c->b[2] ? c->a : c->b;
+        double d[3] = {tip[0] - WFS_ARM_TOOL_POS[0], tip[1] - WFS_ARM_TOOL_POS[1],
+                       tip[2] - WFS_ARM_TOOL_POS[2]};
+        lever = fmax(lever, math3d_norm_v3(d) + c->r);
+    }
+    return lever;
+}
 
 /* Length of a cylinder (axis a, radius r, height h) along the unit vector u:
  * h |a.u| for the body plus 2 r sin(angle) for the round ends. */
@@ -62,6 +84,11 @@ static int better(const wfs_grasp_t *a, const wfs_grasp_t *b, double wrist) {
 
 int grasp_list_candidates(const wfs_object_t *o, double wrist_yaw_rad,
                           wfs_grasp_t out[WFS_GRASP_CANDIDATES]) {
+    return grasp_list_candidates_on(o, wrist_yaw_rad, -HUGE_VAL, out);
+}
+
+int grasp_list_candidates_on(const wfs_object_t *o, double wrist_yaw_rad, double support_top_z,
+                             wfs_grasp_t out[WFS_GRASP_CANDIDATES]) {
     if (!o || !out || o->shape > SHAPE_SPHERE) {
         return -1;
     }
@@ -78,8 +105,26 @@ int grasp_list_candidates(const wfs_object_t *o, double wrist_yaw_rad,
 
     const double up[3] = {0, 0, 1};
     double height = extent_along(o, R, up);
-    double depth = WFS_GRASP_DEPTH_FRAC * height;
-    double tool_z = o->pose.p[2] + 0.5 * height - depth;
+    double top = o->pose.p[2] + 0.5 * height;
+    const int unknown = grasp_height_unknown(o);
+    double tool_z = top - WFS_GRASP_DEPTH_FRAC * height;
+    if (unknown) {                       /* size[2] is a bound: pinch just above the bottom */
+        tool_z = o->pose.p[2] - 0.5 * o->size[2] + 0.5 * WFS_OBJ_MIN_M;
+    }
+    if (isfinite(support_top_z)) {
+        /* Low enough to hold the object, not so low that the fingertips touch the surface it
+         * stands on. The tool is only reached to the IK tolerance, so that much more room. */
+        double slack = WFS_IK_POS_TOL_M + finger_lever_m() * WFS_IK_ROT_TOL_RAD;
+        double least = support_top_z + finger_below_tool_m() + WFS_GRASP_FINGER_CLEAR_M + slack;
+        if (unknown && tool_z < least) {
+            return 0;                    /* the pinch height does not clear the surface: no grasp */
+        }
+        tool_z = fmax(tool_z, least);
+    }
+    double depth = unknown ? 0.5 * WFS_OBJ_MIN_M : top - tool_z;
+    if (depth < WFS_GRASP_MIN_DEPTH_M) {
+        return 0;                                       /* too flat to hold */
+    }
 
     double yaws[WFS_GRASP_CANDIDATES];
     int n_yaw;
@@ -114,4 +159,18 @@ int grasp_list_candidates(const wfs_object_t *o, double wrist_yaw_rad,
         out[i] = g;
     }
     return n;
+}
+
+int grasp_raise(const wfs_object_t *o, const wfs_grasp_t *g, wfs_grasp_t *out) {
+    if (!o || !g || !out || o->shape == SHAPE_SPHERE || grasp_height_unknown(o)) {
+        return 0;
+    }
+    double lift = fmin(WFS_GRASP_RAISE_M, g->depth_m - 2.0 * WFS_GRASP_MIN_DEPTH_M);
+    if (!(lift >= 0.003)) {
+        return 0;
+    }
+    *out = *g;
+    out->tool.p[2] += lift;
+    out->depth_m -= lift;
+    return 1;
 }

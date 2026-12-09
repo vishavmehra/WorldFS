@@ -99,7 +99,7 @@ Build from the top as time allows. This is also the reverse of the cut order.
 | 5 | N10 (restart), R3 (trace), R1 (policy), R4 (boot image) | QNX-specific technology prize |
 | 6 | C2 (`wfs` helper), C6 (dashboard) | The video needs them |
 | 7 | N8 (modes), A4 (dry run), N9 (queue), N11 (driver limits) | Completeness |
-| 8 | M1 (drag), M4 (agent) | Delight; replaceable by fallbacks |
+| 8 | M1 (drag; cut, D-136), M4 (agent) | Delight; replaceable by fallbacks |
 | 9 | A1, A2 (live streams, events) | Depth |
 | 10 | Rest of N2, A3 (rules), A6, A7 | Depth |
 | 11 | A8, A9, A10, C3, C7, C8 | Polish |
@@ -112,7 +112,7 @@ Cut from the top when a day's exit test fails. Recorded in `features.md` section
 
 | # | Cut | Keep instead | Cost to the demo |
 | --- | --- | --- | --- |
-| 1 | M1 graphical drag | Terminal file manager or a Python script | Scene 6 is less visual |
+| 1 | M1 graphical drag (cut, D-136) | Terminal file manager or a Python script | Scene 6 is less visual |
 | 2 | M4 agent | Nothing | Scene 7 becomes a second user and an inventory query |
 | 3 | N10 automatic restart | Manual restart on camera; staleness | Scene 8 slightly weaker |
 | 4 | B13 live naming | Replay recordings | None visible |

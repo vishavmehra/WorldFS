@@ -66,6 +66,19 @@ host-test:
 # CLAUDE.md calls it test-host.
 test-host: host-test
 
+# Planner benchmark (lane L2; host only, NOT part of host-test): 600 seeded pick-and-place
+# requests in the demo layout. The report is also written to results/host/bench_plan.txt.
+$(BUILD_HOST)/bench_plan$(EXE): tests/bench/bench_plan.c tests/bench/bench_scene.gen.h \
+        tests/bench/bench_world.h \
+        $(call sources_of,tests/bench/bench_plan.c) tests/unit/ut.h $(HEADERS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_CFLAGS) -o $@ $(filter %.c,$^) $(HOST_LDLIBS)
+
+.PHONY: bench-plan
+bench-plan: $(BUILD_HOST)/bench_plan$(EXE)
+	@mkdir -p results/host
+	@./$< > results/host/bench_plan.txt; rc=$$?; cat results/host/bench_plan.txt; exit $$rc
+
 py-test:
 	@if [ ! -f "$(PYTHON)" ] && ! command -v "$(PYTHON)" >/dev/null 2>&1; then \
 	    echo "py-test: NOT RUN: $(PYTHON) missing (lane L7 creates .venv)"; exit 1; \
