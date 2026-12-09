@@ -48,14 +48,20 @@ int names_set(wfs_name_table_t *t, const wfs_name_entry_t *e) {
     if (t == NULL || e == NULL || !entry_ok(e)) {
         return NAMES_E_PARSE;
     }
+    for (i = 0; i < t->n; i++) {
+        if (t->e[i].id == e->id) {
+            break;
+        }
+    }
+    if (i < t->n && t->e[i].user_named && !e->user_named) {
+        return NAMES_E_USERNAMED;              /* a model never overwrites what a person chose */
+    }
     if (name_taken(t, e->name, e->id)) {
         return NAMES_E_DUP;
     }
-    for (i = 0; i < t->n; i++) {
-        if (t->e[i].id == e->id) {
-            t->e[i] = *e;
-            return NAMES_OK;
-        }
+    if (i < t->n) {
+        t->e[i] = *e;
+        return NAMES_OK;
     }
     if (t->n == WFS_NAMES_MAX) {
         for (i = 0; i < t->n && t->e[i].user_named; i++) {

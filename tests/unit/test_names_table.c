@@ -354,6 +354,38 @@ static void test_duplicate_names(void) {
     CHECK_EQ_INT(names_parse(&u, EXAMPLE, sizeof EXAMPLE - 1, NULL), 3);
 }
 
+/* SEC-79 (FS-9): the person's rename wins. A model's entry never replaces a user-named one, and
+ * not even to change the owner or the mode; a person may rename again. */
+static void test_user_rename_wins(void) {
+    static wfs_name_table_t t;
+    wfs_name_entry_t model = entry(1, "gear", "gear", 0664, 0);
+    wfs_name_entry_t person = entry(1, "my-gear", "gear", 0600, 1);
+    wfs_name_entry_t again = entry(1, "my-gear", "gear", 0664, 0);   /* a model agrees: no */
+    wfs_name_entry_t other = entry(2, "sprocket", "gear", 0664, 0);
+    const wfs_name_entry_t *f;
+
+    names_init(&t);
+    CHECK_EQ_INT(names_set(&t, &model), 0);
+    CHECK_EQ_INT(names_set(&t, &person), 0);                   /* a person renames it */
+    CHECK_EQ_INT(names_set(&t, &other), 0);
+    model.name[0] = 'x';                                       /* "xear": a different model label */
+    CHECK_EQ_INT(names_set(&t, &model), NAMES_E_USERNAMED);
+    CHECK_EQ_INT(names_set(&t, &again), NAMES_E_USERNAMED);
+    f = names_find(&t, 1);
+    CHECK(f != NULL && f->user_named == 1 && f->mode == 0600);
+    CHECK_STR_EQ(f != NULL ? f->name : "(none)", "my-gear");
+    CHECK_EQ_INT(t.n, 2);
+    person = entry(1, "our-gear", "gear", 0600, 1);            /* the person renames again */
+    CHECK_EQ_INT(names_set(&t, &person), 0);
+    CHECK_STR_EQ(names_find(&t, 1)->name, "our-gear");
+    other = entry(2, "sprocket-2", "gear", 0664, 1);           /* a person renames a model's name */
+    CHECK_EQ_INT(names_set(&t, &other), 0);
+    CHECK_EQ_INT(names_find(&t, 2)->user_named, 1);
+    other = entry(2, "sprocket-3", "gear", 0664, 0);           /* and now it is theirs too */
+    CHECK_EQ_INT(names_set(&t, &other), NAMES_E_USERNAMED);
+    CHECK_STR_EQ(names_find(&t, 2)->name, "sprocket-2");
+}
+
 /* SEC-13: names_make_name is the one door to a new name. It always gives a name that names_set
  * accepts, whatever the label is. */
 static void test_make_name(void) {
@@ -405,6 +437,7 @@ static void test_make_name(void) {
 int main(void) {
     test_reserved_names();
     test_duplicate_names();
+    test_user_rename_wins();
     test_make_name();
     test_parse_example();
     test_format_is_the_example();
