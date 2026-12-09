@@ -107,6 +107,18 @@ int links_drop_dir(wfs_links_t *lk, uint32_t dir_id) {
     return n;
 }
 
+int links_prune(wfs_links_t *lk, const wfs_scene_t *sc) {
+    int dropped = 0;
+
+    for (int i = 0; lk != NULL && sc != NULL && i < WFS_LINKS_MAX; i++) {
+        if (lk->e[i].dir_id != 0 && place_by_id(sc, lk->e[i].dir_id) == NULL) {
+            memset(&lk->e[i], 0, sizeof lk->e[i]);
+            dropped++;
+        }
+    }
+    return dropped;
+}
+
 int links_name_taken(const wfs_scene_t *sc, const wfs_links_t *lk, uint32_t dir_id,
                      const char *name) {
     if (sc == NULL || name == NULL) {
