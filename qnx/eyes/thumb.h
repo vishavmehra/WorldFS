@@ -14,15 +14,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* The quality ladder. CONFIG-REQUEST: move to config.h, section 8 "Tree and queue". The first
- * try is at WFS_THUMB_Q_START; each try that does not fit lowers the quality by WFS_THUMB_Q_STEP
- * down to WFS_THUMB_Q_MIN, and there are at most WFS_THUMB_TRIES tries. With 75, 15, 10 and 6
- * the qualities are 75, 60, 45, 30, 15, 10. A try that does not fit stops as soon as the buffer
- * is full, so the tries a big picture needs cost little. */
-#define WFS_THUMB_Q_START   75   /* CONFIG-REQUEST: first JPEG quality of a thumbnail (1..100)  */
-#define WFS_THUMB_Q_STEP    15   /* CONFIG-REQUEST: quality lost by each try that did not fit   */
-#define WFS_THUMB_Q_MIN     10   /* CONFIG-REQUEST: lowest quality ever tried                   */
-#define WFS_THUMB_TRIES     6    /* CONFIG-REQUEST: most encodes of one thumbnail               */
+#include "config.h"
+
+/* The quality ladder is WFS_THUMB_Q_START, WFS_THUMB_Q_STEP, WFS_THUMB_Q_MIN and WFS_THUMB_TRIES
+ * (config.h, section 8): the first try is at Q_START; each try that does not fit lowers the
+ * quality by Q_STEP down to Q_MIN, and there are at most TRIES tries. A try that does not fit
+ * stops as soon as the buffer is full, so the tries a big picture needs cost little. */
 
 /* Bytes of work buffer for a thumbnail of at most max_px x max_px pixels. */
 #define THUMB_WORK_BYTES(max_px) ((size_t)(max_px) * (size_t)(max_px) * 3u)

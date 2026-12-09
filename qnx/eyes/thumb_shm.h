@@ -7,14 +7,10 @@
  * and keeps the copy only if seq was even before and unchanged after. A reader never blocks the
  * writer, and a slow reader of one object never delays a write for another.
  *
- * SHM-REQUEST: the two structs, the version and the name below are to move to shm.h, next to
- * the trajectory buffer (Opus edits that file, lane L24 does not). Until then they live here and
- * the size pins below are the contract. Moving them is a cut and paste: nothing else here names
- * the file they are in.
- *
- * Layout rules of shm.h: fixed-width fields, no hidden padding, every size pinned. The block
- * starts with its version; a reader that finds another version or another slot count must not
- * touch the slots (CLAUDE.md 4.5). */
+ * The layout (wfs_thumb_slot_t, wfs_thumb_block_t, WFS_THUMB_VERSION, WFS_THUMB_SHM_NAME) and its
+ * size pins are in shm.h, with the scene and the trajectory buffer. The block starts with its
+ * version; a reader that finds another version or another slot count must not touch the slots
+ * (CLAUDE.md 4.5). */
 #ifndef WFS_THUMB_SHM_H
 #define WFS_THUMB_SHM_H
 
@@ -26,34 +22,6 @@
 #include "seqlock.h"
 #include "shm.h"
 #include "../scene/tracker.h"   /* wfs_detection_t, for the id source */
-
-/* ---- SHM-REQUEST: move to shm.h ------------------------------------------------------- */
-
-#define WFS_THUMB_VERSION   1
-// VERIFY IN QNX 8.0: shm_open() name rules and read-only mapping by non-owner processes.
-#define WFS_THUMB_SHM_NAME  "/wfs_thumb"
-
-typedef struct {
-    volatile uint32_t seq;      /* odd while the writer is writing this slot                  */
-    uint32_t  object_id;        /* wfs_object_t.id the picture belongs to; 0 = slot unused    */
-    uint32_t  len;              /* bytes of jpeg in use: 1..WFS_THUMB_MAX_BYTES, 0 = unused   */
-    uint32_t  generation;       /* +1 on every write to this slot; a reader that sees the same
-                                 * object_id and generation again has the same picture        */
-    uint64_t  t_ns;             /* time stamp of the frame it was cut from (as t_seen_ns)     */
-    uint8_t   jpeg[WFS_THUMB_MAX_BYTES];
-} wfs_thumb_slot_t;
-
-typedef struct {
-    uint32_t  version;          /* WFS_THUMB_VERSION                                          */
-    uint32_t  n_slots;          /* WFS_MAX_OBJECTS: one slot per object the scene can hold    */
-    wfs_thumb_slot_t slot[WFS_MAX_OBJECTS];
-} wfs_thumb_block_t;
-
-_Static_assert(sizeof(wfs_thumb_slot_t) == 24 + WFS_THUMB_MAX_BYTES, "wfs_thumb_slot_t size");
-_Static_assert(offsetof(wfs_thumb_slot_t, jpeg) == 24, "wfs_thumb_slot_t jpeg offset");
-_Static_assert(offsetof(wfs_thumb_block_t, slot) == 8, "wfs_thumb_block_t slot offset");
-_Static_assert(sizeof(wfs_thumb_block_t) == 8 + WFS_MAX_OBJECTS * (24 + WFS_THUMB_MAX_BYTES),
-               "wfs_thumb_block_t size");
 
 /* ---- Results --------------------------------------------------------------------------- */
 
