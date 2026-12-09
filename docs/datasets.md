@@ -91,7 +91,7 @@ WorldFS needs four kinds of outside material: 3D objects for the simulated scene
 | --- | --- |
 | What | Franka Panda: 7 joints, two-finger gripper |
 | Where | MuJoCo Menagerie, `github.com/google-deepmind/mujoco_menagerie`, folder `franka_emika_panda` |
-| Licence | BSD-3-Clause for that model, per the Menagerie table. Each model in Menagerie has its own licence file; read it |
+| Licence | Apache-2.0. The LICENSE file of the pinned Menagerie commit, vendored at `assets/LICENSES/franka_emika_panda-LICENSE`, is the Apache-2.0 text. An earlier note said BSD-3-Clause; that was wrong (D-128). Each Menagerie model has its own licence file; read it |
 | Why this arm | Seven joints give one spare degree of freedom for avoiding obstacles; it is the most widely used research arm, so its model is well tuned |
 | How to get it | `git clone` the Menagerie repository on the host; copy only the Panda folder and its licence into `host/plant/models/` |
 | Alternative | UR5e (6 joints) from the same collection if the Panda model gives trouble |
@@ -160,7 +160,7 @@ The demo is a kitting bench. The stock items are best made by us, because they a
 
 | Item | How to make | Size | Mass |
 | --- | --- | --- | --- |
-| Gear | Cylinder primitive with a texture, or a Blender mesh | 6 cm across, 1.5 cm thick | 140 g |
+| Gear | Cylinder primitive with a texture, or a Blender mesh | 6 cm across, 1.5 cm thick | 310 g (the scene and assets.md) |
 | Bracket | Box primitive, or an L-shaped mesh | 7 × 4 × 3 cm | 90 g |
 | Sensor box | Box primitive | 6 × 6 × 4 cm | 120 g |
 | Oil bottle | Cylinder, plain | 4 cm across, 10 cm tall | 180 g |
