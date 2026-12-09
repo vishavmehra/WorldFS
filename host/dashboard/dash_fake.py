@@ -4,23 +4,32 @@ scenario(t) returns what WorldSource.read() would return at second t of a loopin
 script, as the same text the real tree serves, so the real parsers run on it. The loop
 visits every state the page designs for (ui-design 3.5) so the page can be checked without
 QNX, a plant or a camera. The page labels all of it FAKE DATA.
+
+Camera frames: the fake stream cycles whatever frame_*.jpg files sit in fake/. With fewer than
+two there is no stream (one file is only the neutral grid card), and the page shows its own
+'no camera link' state rather than a drawing.
 """
+import glob
 import os
 
 PERIOD = 40.0
 FRAME_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake")
-N_FRAMES = 14
 HOLD_S = 4.0
+EMPTY_FROM = 38.0                    # 38 s to the end of the loop: a world with no objects
 BASE = 10 * 3600 + 40 * 60          # clock starts at 10:40:00
 
 EVENTS = (                          # (second, text after the time stamp)
     (1.0, "appear bench/apple"),
     (4.0, "state shelf/gear moving"),
     (12.0, "moved shelf/gear -> orders/1042"),
+    (15.0, "refused mv bench/motor -> shelf/top EFBIG"),
     (20.0, "stop set by lead"),
     (24.0, "clear by lead"),
-    (32.0, "proc wfs-eyes restarted"),
+    (30.0, "proc wfs-eyes dead"),
+    (32.0, "proc wfs-eyes restarting"),
+    (34.0, "proc wfs-eyes healthy"),
 )
+LONG_NAME = "precision-ground-ball-bearing-608zz-set"      # ?long=1: a vision label that will not fit
 
 
 def clock(sec):
@@ -28,16 +37,41 @@ def clock(sec):
     return "%02d:%02d:%02d" % (s // 3600, s // 60 % 60, s % 60)
 
 
-def frame_index(t):
+def frame_files():
+    return sorted(glob.glob(os.path.join(FRAME_DIR, "frame_*.jpg")))
+
+
+def has_stream():
+    """True when there are rendered frames to cycle, not just the neutral card."""
+    return len(frame_files()) >= 2
+
+
+P99_US, P999_US = 44, 52                         # invented, and never above the worst so far
+
+
+def window_us(k):
+    """Invented worst lateness inside poll window k (500 ms): a small repeatable wobble. Always above
+    the invented p99, because 500 samples at 1 kHz hold about five that are."""
+    return 46 + (k * 7 + k // 4) % 13
+
+
+def since_start(up):
+    """(samples, worst_us, window_us) as the loop would report them `up` seconds after it started.
+    The worst is a running maximum, so it never falls, and the sample count grows with every poll."""
+    k = int(up * 2)
+    worst = max(window_us(i) for i in range(min(k, 64) + 1))      # the wobble repeats: 64 windows hold its peak
+    return 500 * (k + 1), worst, window_us(k)
+
+
+def move_s(t):
+    """Seconds the scripted move has been running (it starts at the 'state ... moving' event), or None."""
     t %= PERIOD
-    if t < 4.0 or t >= 36.0:
-        return 0
-    if t < 12.0:
-        return 1 + int((t - 4.0) / 8.0 * 10.999)
-    return N_FRAMES - 1
+    return round(t - 4.0, 2) if 4.0 <= t < 12.0 else None
 
 
 def _tree(t):
+    if t >= EMPTY_FROM:                  # the empty-world state: connected, nothing seen yet
+        return []
     gear_in_tote = 12.0 <= t < 36.0
     rows = [("bench", "place", None), ("bench/apple", "object", "180 g"),
             ("bench/motor", "object", "3.1 kg"), ("inbox", "place", None),
@@ -62,15 +96,42 @@ def _tree(t):
 
 
 def _last(t):
+    if t >= EMPTY_FROM:                  # an empty world has made no moves
+        return "none"
     if 15.0 <= t < 36.0:
         return "%s refused   mv bench/motor -> shelf/top   EFBIG" % clock(15.0)
     if 12.0 <= t < 15.0:
-        return "%s ok   mv shelf/gear -> orders/1042   8.2 s   by vishav" % clock(12.0)
+        return "%s ok   mv shelf/gear -> orders/1042   8.2 s   by operator" % clock(12.0)
     return "10:39:02 ok   mv bench/apple -> inbox   5.4 s   by lead"
 
 
-def scenario(t):
-    """Raw source data at second t, or None while the script plays 'disconnected'."""
+def _long(x):
+    """The same data with the gear renamed to something far too long, to see how the page copes."""
+    if isinstance(x, str):
+        return x.replace("gear", LONG_NAME)
+    if isinstance(x, list):
+        return [_long(v) for v in x]
+    if isinstance(x, dict):
+        return {k: _long(v) for k, v in x.items()}
+    return x
+
+
+def lost_s(t):
+    """Seconds the scripted link has been down at second t, or None while it is up."""
+    t %= PERIOD
+    return t - 36.0 if 36.0 <= t < 38.0 else None
+
+
+def scenario(t, long=False, up=None):
+    """Raw source data at second t, or None while the script plays 'disconnected'.
+    With long=True one object has a name of 39 characters. `up` is how long the pretend loop has been
+    running: it feeds the since-start numbers, so the script itself still repeats every PERIOD while
+    the timing keeps counting. Without it the timing repeats with the script (a pure function of t)."""
+    raw = _scenario(t, t % PERIOD if up is None else up)
+    return _long(raw) if long and raw else raw
+
+
+def _scenario(t, up):
     t %= PERIOD
     if 36.0 <= t < 38.0:
         return None
@@ -82,21 +143,23 @@ def scenario(t):
     n_obj = sum(1 for r in tree if r["kind"] == "object")
     arm = ("moving shelf/gear -> orders/1042" if moving else
            "holding position" if stopped else "idle at home")
+    samples, worst, window = since_start(up)
     status = (
         "WorldFS 0.1.0   mode: act   stop: %s\n"
-        "arm     %-27s loop 1000 Hz  worst late 41 us  overruns 0\n"
+        "arm     %-27s loop 1000 Hz  worst late %d us  overruns 0\n"
         "scene   %d objects, %s s old       camera %d fps\n"
         "queue   0 waiting\n"
         "last    %s\n"
         "tree=healthy referee=healthy plan=healthy ctrl=healthy armdrv=healthy\n"
         "safety=healthy scene=healthy eyes=%s ask=absent\n"
-    ) % ("STOPPED" if stopped else "clear", arm, n_obj, "2.4" if stale else "0.07",
+    ) % ("STOPPED" if stopped else "clear", arm, worst, n_obj, "2.4" if stale else "0.07",
          0 if stale else 15, _last(t), eyes)
-    shown = [e for e in EVENTS if e[0] <= t][-6:]
+    shown = [] if t >= EMPTY_FROM else [e for e in EVENTS if e[0] <= t][-6:]
     why = ("motor is about 3.1 kg (estimated, treated as 4.7 kg). The arm's limit is 3.0 kg.\n"
            if t >= 15.0 else "")
-    raw = {"status": status, "timing": "period_us 1000\nsamples 600000\nmedian_us 18\n"
-           "p99_us 44\nmax_us 41\noverruns 0\n", "why": why, "tree": tree,
+    timing = ("period_us 1000\nsamples %d\nmedian_us 18\np99_us %d\np999_us %d\nmax_us %d\n"
+              "window_max_us %d\noverruns 0\n" % (samples, P99_US, min(P999_US, worst), worst, window))
+    raw = {"status": status, "timing": timing, "why": why, "tree": tree,
            "events": ["%s %s" % (clock(s), txt) for s, txt in shown], "clock": clock(t)}
     if 15.0 <= t < 15.0 + HOLD_S:            # the real source finds this by watching for a change
         raw["banner"] = {"kind": "refused", "text": why.strip(), "age_s": t - 15.0,
@@ -104,6 +167,12 @@ def scenario(t):
     return raw
 
 
+def frame_index(t, n):
+    """Which of n frames to show at second t: all of them, in order, once per loop."""
+    return int(t % PERIOD / PERIOD * n) % n
+
+
 def frame_bytes(t):
-    with open(os.path.join(FRAME_DIR, "frame_%02d.jpg" % frame_index(t)), "rb") as f:
+    files = frame_files()
+    with open(files[frame_index(t, len(files))], "rb") as f:
         return f.read()

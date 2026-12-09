@@ -1,103 +1,506 @@
-/* WorldFS dashboard. Tokens and sizes from ui-design.md section 4. One monospace family, no
-   web fonts: the page must work with no network. Colour never carries a meaning alone; every
-   light, state and banner also has a word. */
+/* WorldFS dashboard and timing strip. Identity: a filesystem you can watch. Warm graphite ground,
+   bone-paper text, ruled columns with hairlines instead of cards, the literal command in monospace,
+   paths as the names of things, state words in a condensed grotesque, the reason for a refusal on a
+   paper label. Nine colour tokens and nothing else: every other tone is mixed from them. Six type
+   sizes (--f1 to --f6) and no others. Fonts are vendored (fonts/, SIL OFL 1.1) and loaded by common.js;
+   this file has no external reference. Colour never carries a meaning alone: every light, state and
+   banner also has a word or a shape. Motion only where it explains a change: an object travelling
+   between places, a row appearing or leaving, a number that just changed, a new event arriving. */
 :root {
-  --bg: #0E1116; --panel: #161B22; --line: #2A313C; --text: #E6EDF3; --muted: #8B949E;
-  --accent: #4CC2FF; --ok: #3FB950; --warn: #D29922; --stop: #F85149;
-  --font: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  --gap: 8px; --pad: 16px; --radius: 6px;
+  --bg: #121310; --panel: #1A1B17; --line: #383A31; --text: #EDE9DC; --muted: #A8A596;
+  --accent: #5CCBE0; --ok: #8AD17A; --warn: #E9B23B; --stop: #FF7F6E;
+  --sans: "Archivo", "Arial Narrow", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --moving: rgb(92 203 224 / 0.12);            /* the accent at 12%: the row or tile in motion */
+  --held: rgb(255 127 110 / 0.16);             /* the stop colour at 16% */
+  --amber: rgb(233 178 59 / 0.12);             /* the warning colour at 12% */
+  /* the type scale: 14 15.75 18.4 28 42 77 px at 1280 wide, 16 18 21 32 48 88 px at 1920. Six steps and no
+     others; no text is under 14 px at 1280 or under 16 px at 1920 (the root is 14 px at 1280, 16 px at 1920) */
+  --f1: 1rem; --f2: 1.125rem; --f3: 1.3125rem; --f4: 2rem; --f5: 3rem; --f6: 5.5rem;
+  --r: 3px;
+  --inset: 2rem;                               /* the one left edge of the stage */
+  --tx: 0.625rem;                              /* a tile's side padding */
 }
+html { font-size: clamp(14px, calc(0.5vw + 6.4px), 18px); }    /* 16 px at 1920, 14 px at 1280 */
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
-body { font: 16px/1.4 var(--font); min-height: 100vh; display: grid;
-       grid-template-rows: auto 1fr auto; gap: var(--gap); padding: var(--gap); }
-h1, h2, p, ul { margin: 0; padding: 0; }
-ul { list-style: none; }
-h2 { font-size: 13px; font-weight: normal; color: var(--muted); margin-bottom: var(--gap); }
+body { font: 500 var(--f2)/1.5 var(--mono); font-variant-numeric: tabular-nums; min-height: 100vh;
+       -webkit-font-smoothing: antialiased; scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+b { font-weight: 700; }
+::selection { background: var(--accent); color: var(--bg); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-header { position: relative; display: flex; flex-wrap: wrap; align-items: baseline;
-         gap: var(--gap) calc(var(--gap) * 3); padding: var(--gap) var(--pad);
-         background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
-h1 { font-size: 22px; font-weight: bold; }
-#status { display: flex; flex-wrap: wrap; gap: var(--gap) calc(var(--gap) * 3); font-size: 22px;
-          flex: 1; }
-#clock { margin-left: auto; font-size: 22px; color: var(--muted); }
-#conn, #scene.stale { color: var(--warn); }
-#stop.stopped { color: var(--stop); font-weight: bold; }
-#fake { font-weight: bold; color: var(--stop); border: 2px solid var(--stop);
-        border-radius: var(--radius); padding: 0 var(--gap); }
+/* "this data is invented": one solid badge in the header, and one outlined marker beside each
+   panel heading. Neither is a state colour. */
+.fk, #fake { display: none; font: 700 var(--f1)/1.25 var(--mono); letter-spacing: 0.08em; white-space: nowrap;
+             border-radius: 2px; padding: 0 0.375rem; vertical-align: middle; }
+.fk { color: var(--muted); border: 1px solid var(--muted); }
+#fake { background: var(--text); color: var(--bg); }
+body.fake .fk, body.fake #fake { display: inline-block; }
+body.fake.down .fk { visibility: hidden; }         /* keeps its room, so nothing next to it moves */
 
-#banner { position: absolute; left: 0; right: 0; top: 100%; z-index: 2; margin-top: var(--gap);
-          padding: var(--gap) var(--pad); background: var(--panel); color: var(--text);
-          border: 1px solid var(--stop); border-radius: var(--radius); visibility: hidden;
-          opacity: 0; transform: translateY(-100%);
-          transition: opacity 300ms, visibility 0s 300ms; }
-#banner.show { visibility: visible; opacity: 1; transform: none;
-               transition: transform 150ms, opacity 150ms, visibility 0s; }
-#banner-kind { color: var(--stop); }
+h2 { display: flex; align-items: center; gap: 0.625rem; font: 500 var(--f1)/1.25 var(--mono);
+     letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.5rem; }
+h2 .fk { margin-left: auto; }
 
-main { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: var(--gap); min-height: 0; }
-#view, #treepanel, #procs { background: var(--panel); border: 1px solid var(--line);
-                            border-radius: var(--radius); padding: var(--pad); }
-#view { display: flex; flex-direction: column; gap: var(--gap); min-height: 0;
-        align-items: center; justify-content: center; }
-#cam { display: block; width: 100%; min-height: 0; flex: 1; object-fit: contain; }
-#cam[hidden], #nocam[hidden] { display: none; }
-#nocam, #arm { color: var(--muted); font-size: 13px; }
-#arm { align-self: flex-start; }
-aside { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
-#treepanel { flex: 1; min-height: 160px; overflow: auto; }
+/* ============================ the dashboard ================================================ */
+body.dash { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
+header { grid-row: 1; } #alert { grid-row: 2; } main { grid-row: 3; }
 
-#tree ul { margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--line); }
-#tree li { position: relative; }
-#tree ul > li::before { content: ""; position: absolute; left: -12px; top: 12px; width: 8px;
-                        border-top: 1px solid var(--line); }
-.row { display: flex; gap: var(--gap); }
-.row .mass { margin-left: auto; color: var(--muted); }
-.row .state { color: var(--muted); font-size: 13px; align-self: center; }
-li.place > .row .name { font-weight: bold; }
-li.moving > .row .name, li.moving > .row .state { color: var(--accent); }
-li.moving > .row .state { font-weight: bold; }
-li.enter { animation: fade-in 150ms; }
-@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+/* fixed tracks: the brand, the plate and MODE / SCENE / QUEUE never move, whatever the state says */
+header { display: grid; grid-template-columns: 10rem 19rem minmax(0, 1fr) auto; align-items: center; gap: 2rem;
+         padding: 0.75rem var(--inset); border-bottom: 1px solid var(--line); min-height: 6.5rem; }
+.brand h1 { font: 800 var(--f4)/1 var(--sans); font-stretch: 88%; letter-spacing: -0.01em; }
+.path { font: 500 var(--f1)/1.25 var(--mono); color: var(--muted); }
 
-#lights { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--pad) var(--gap); }
-#lights li { display: grid; grid-template-columns: 12px 1fr; align-items: center;
-             column-gap: var(--gap); }
-.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); }
-.word { grid-column: 2; color: var(--muted); font-size: 13px; }
-li[data-state="healthy"] .dot { background: var(--ok); border-color: var(--ok); }
-li[data-state="healthy"] .word { color: var(--ok); }
-li[data-state="restarting"] .dot, li[data-state="starting"] .dot, li[data-state="degraded"] .dot {
-  background: var(--warn); border-color: var(--warn); }
-li[data-state="restarting"] .word, li[data-state="starting"] .word,
-li[data-state="degraded"] .word { color: var(--warn); }
-li[data-state="dead"] .dot { background: var(--stop); border-color: var(--stop);
-                             border-radius: 2px; }
-li[data-state="dead"] .word { color: var(--stop); font-weight: bold; }
-#loop { margin-top: var(--gap); color: var(--muted); font-size: 13px; }
+/* the safety plate: the one thing that must never be missed, in either state */
+#safety { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto;
+          column-gap: 0.875rem; align-items: center; padding: 0.375rem 1.25rem 0.375rem 1rem;
+          border: 2px solid var(--line); border-radius: var(--r); width: 19rem; }
+#safety .mark { grid-row: 1 / 3; width: 1.25rem; height: 1.25rem; border-radius: 50%; border: 2px solid var(--muted); }
+#safety .word { font: 800 var(--f5)/1 var(--sans); font-stretch: 72%; letter-spacing: 0.03em; }
+#safety .sub { font: 500 var(--f1)/1.25 var(--mono); letter-spacing: 0.04em; white-space: nowrap; text-transform: uppercase; color: var(--muted); }
+#safety[data-state="armed"] { border-color: var(--ok); }
+#safety[data-state="armed"] .mark { background: var(--ok); border-color: var(--ok); }
+#safety[data-state="armed"] .word { color: var(--ok); }
+#safety[data-state="stopped"] { background: var(--stop); border-color: var(--stop); color: var(--bg); }
+#safety[data-state="stopped"] .mark { border-radius: 2px; background: var(--bg); border-color: var(--bg); }
+#safety[data-state="stopped"] .sub { color: var(--bg); }
+#safety[data-state="unknown"] { border-style: dashed; }
+#safety[data-state="unknown"] .word { color: var(--muted); }
+#safety[data-state="unknown"] .sub { text-transform: none; letter-spacing: 0; }
 
-footer { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-         padding: var(--gap) var(--pad); min-height: 40px; }
-#fakenote { color: var(--stop); font-size: 13px; }
-#fakenote[hidden], #fake[hidden], #conn[hidden] { display: none; }
+#facts { display: flex; justify-content: flex-start; }      /* the third track of the header: a fixed offset */
+#facts div { padding: 0 1.5rem; border-left: 1px solid var(--line); }
+#facts div:first-child { border-left: 0; padding-left: 0; }
+dt { font: 500 var(--f1)/1.25 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+#facts dd { font: 500 var(--f3)/1.5 var(--mono); white-space: nowrap; }
+body.stale #scene { color: var(--warn); }
+/* the same height whether it holds the FAKE chip and two caption lines or one: the header never changes height when the
+   source or the link does */
+#id { display: grid; justify-items: end; align-content: end; gap: 0.125rem;
+      min-height: calc(var(--f1) * 3.75 + var(--f2) * 1.5 + 0.25rem); }
+#caption { font: 500 var(--f1)/1.25 var(--mono); text-align: right; white-space: pre-line; }
+#clock { font: 500 var(--f2)/1.5 var(--mono); color: var(--muted); }
 
-/* States (ui-design 3.5). Stale and stopped change the picture and the tree, not just a word. */
-body.stopped #view { border: 2px solid var(--stop); }
+/* the notice row: always there, always the same height, so nothing below it moves. Quiet when all is well
+   (how many processes are up); a full-width band when a process is down or the scene is stale */
+#alert { display: flex; align-items: center; gap: 0.5rem 2rem; padding: 0 var(--inset); height: 2.25rem; overflow: hidden;
+         font: 500 var(--f1)/1.25 var(--mono); color: var(--muted); border-bottom: 1px solid var(--line);
+         border-top: 3px solid transparent; white-space: nowrap; }
+#alert p { display: flex; align-items: baseline; gap: 0.75rem; min-width: 0; }
+#alert b { letter-spacing: 0.14em; }
+#stale { margin-left: auto; }
+#stale b { font-family: var(--sans); font-stretch: 72%; font-weight: 800; }
+#alert[data-level="dead"] { background: var(--stop); color: var(--bg); font: 700 var(--f3)/1.25 var(--mono); border-top-color: var(--stop); }
+#alert[data-level="warn"] { background: var(--amber); color: var(--warn); font: 700 var(--f3)/1.25 var(--mono); border-top-color: var(--warn); }
+body.down #alert > * { visibility: hidden; }
+
+main { display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) 27rem;
+       grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "stage rail" "timing rail"; }
+#stage { grid-area: stage; } #timing { grid-area: timing; } #rail { grid-area: rail; }
+#stage, #timing, #rail { min-height: 0; min-width: 0; }
+
+/* ---- the stage: the move ribbon above, the world below ----------------------------------- */
+#stage { display: flex; flex-direction: column; position: relative; overflow: hidden; }
+/* four rows, every one reserved in every state (the command and the tail keep their room when empty), so the
+   board below never moves when the state changes. Only the empty world (one quiet line) and a lost link
+   (no ribbon) are different on purpose: there is no board to keep still. */
+#ribbon { position: relative; padding: 1rem var(--inset) 1.25rem; border-bottom: 1px solid var(--line);
+          display: grid; gap: 0.25rem; align-content: start; }
+#ribbon .top { display: flex; align-items: center; gap: 0.75rem; min-height: 2.5rem; }
+#r-label { font: 800 var(--f4)/1.25 var(--sans); font-stretch: 72%; letter-spacing: 0.06em; text-transform: uppercase;
+           color: var(--muted); }
+#r-timer { margin-left: auto; font: 700 var(--f4)/1.25 var(--mono); text-transform: none; letter-spacing: 0; }
+#r-age { font: 500 var(--f3)/1.25 var(--mono); color: var(--muted); }
+/* two lines of the long-name size or one of the hero size: the row is as high as the larger of the two */
+#ribbon .what { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25rem 2.25rem;
+                min-height: max(calc(var(--f6) * 1.15), calc(var(--f5) * 2.3)); }
+/* line-height 1.15 and not 1: the clamp clips at the line box, and a descender (the g in gear) is below it */
+#r-obj { font: 800 var(--f6)/1.15 var(--sans); font-stretch: 66%; max-width: 100%; overflow-wrap: anywhere;
+         display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#r-obj[data-len="long"] { font-size: var(--f5); line-height: 1.15; }
+#ribbon[data-aged="1"] #r-obj { opacity: 0.6; }
+#r-route { display: inline-flex; align-items: center; gap: 1rem; font: 500 var(--f4)/1.25 var(--mono); min-width: 0; }
+#r-from { color: var(--muted); }
+#r-to { overflow-wrap: anywhere; }
+.arrow { display: inline-block; position: relative; width: 4.5rem; height: 3px; background: currentColor; color: var(--muted); flex: none; }
+.arrow::after { content: ""; position: absolute; right: -2px; top: -7px; border-left: 12px solid currentColor;
+                border-top: 8.5px solid transparent; border-bottom: 8.5px solid transparent; }
+/* a refusal: the arrow is broken and ends in a bar, so it reads "did not get there" with no colour */
+#ribbon[data-kind="refused"] .arrow { background: linear-gradient(90deg, currentColor 0 52%, transparent 52% 66%, currentColor 66%);
+                                      color: var(--stop); }
+#ribbon[data-kind="refused"] .arrow::after { border: 0; width: 5px; height: 1.625rem; top: calc(-0.8125rem + 1.5px); right: 0;
+                                             background: currentColor; }
+#r-cmd { display: flex; gap: 0.75rem; margin-top: 0.375rem; font: 500 var(--f4)/1.3 var(--mono); overflow-wrap: anywhere;
+         min-height: calc(var(--f4) * 1.3); }
+#r-cmd[data-len="long"] { font-size: var(--f3); }               /* a long command keeps to one line, a size down */
+#r-cmd[hidden] { display: flex !important; visibility: hidden; }  /* keeps the ribbon the same height */
+#r-cmd .ps { font-style: normal; color: var(--muted); flex: none; }
+/* the tail: the reason for a refusal (a paper label that stays until the next command), or a quiet line of
+   detail. Two lines of the label are always reserved: the longest sentence in content.md wraps at 1280 */
+#r-tail { min-height: calc(0.75rem + 1.5rem + var(--f3) * 2.8); }
+#r-meta { font: 500 var(--f2)/1.5 var(--mono); color: var(--muted); }
+#r-metarow { margin-top: 0.25rem; }
+#ribbon[data-kind="move"] #r-label, #ribbon[data-kind="move"] #r-obj { color: var(--accent); }
+#ribbon[data-kind="move"] .arrow { color: var(--accent); }
+#ribbon[data-kind="done"] #r-label, #ribbon[data-kind="done"] #r-obj { color: var(--ok); }
+#ribbon[data-kind="done"] .arrow { color: var(--ok); }
+#ribbon[data-kind="move"] #r-to { color: var(--text); }
+#ribbon[data-kind="refused"] #r-label, #ribbon[data-kind="refused"] #r-obj,
+#ribbon[data-kind="stopped"] #r-label { color: var(--stop); }
+#ribbon[data-kind="stopped"] #r-obj { font-size: var(--f5); line-height: 1.15; }
+#ribbon[data-kind="stopped"] #r-meta { color: var(--text); }
+#ribbon[data-kind="stale"] #r-label, #ribbon[data-kind="stale"] #r-obj { color: var(--warn); }
+#ribbon[data-kind="stopped"] { background: var(--held); }
+#ribbon.swap .what { animation: rise 180ms var(--ease); }
+/* nothing has happened yet: one quiet line, so the empty world below is the only headline */
+#ribbon[data-kind="quiet"] { padding-top: 0.625rem; padding-bottom: 0.625rem; }
+#ribbon[data-kind="quiet"] .top { min-height: 0; }
+#ribbon[data-kind="quiet"] #r-label { font: 500 var(--f3)/1.5 var(--mono); letter-spacing: 0; text-transform: none; color: var(--muted); }
+#ribbon[data-kind="quiet"] .what, #ribbon[data-kind="quiet"] #r-cmd, #ribbon[data-kind="quiet"] #r-tail { display: none !important; }
+#ribbon[data-kind="down"], body.waiting #ribbon { display: none; }
+
+#r-why { margin-top: 0.75rem; display: flex; gap: 1rem; align-items: baseline; padding: 0.75rem 1.25rem;
+         background: var(--text); color: var(--bg); border-radius: var(--r);
+         font: 500 var(--f3)/1.4 var(--mono); box-shadow: 0 0.25rem 0 var(--line); animation: drop 200ms var(--ease); }
+#r-code { flex: none; font: 700 var(--f1)/1.5 var(--mono); letter-spacing: 0.08em; padding: 0 0.625rem;
+          background: var(--stop); color: var(--bg); border-radius: 2px; }
+
+/* ---- the view: a board of the world, or the camera ----------------------------------------- */
+#view { position: relative; flex: 1; min-height: 0; background: var(--bg); overflow: hidden; }
+/* the lanes' widths are set by app.js (--cols): equal, except that a lane holding a long name is wider, so the
+   name can break after its hyphens and not in the middle of a word */
+#board { position: absolute; inset: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+         grid-template-columns: var(--cols, none);
+         padding: 0.875rem var(--inset) 0; overflow: auto; scrollbar-width: thin; align-content: stretch; }
+.lane { display: flex; flex-direction: column; min-width: 0; padding: 0 1rem; }
+.lane + .lane { border-left: 1px solid var(--line); }
+.lane:first-child { padding-left: 0; }
+.lane:last-child { padding-right: 0; }
+.lane-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.625rem;
+             font: 500 var(--f2)/1.25 var(--mono); color: var(--muted); }
+.lane-head .ln { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lane-body { display: flex; flex-direction: column; gap: 0.5rem; }
+.none { font: 500 var(--f1)/1.25 var(--mono); color: var(--muted); padding: 0.25rem 0; }
+/* a tile: the name (two lines at most, broken after a hyphen and never inside a word), the mass, and when there
+   is news a state word that is a word and not a colour: MOVING, REFUSED, ARRIVED, ARRIVING. The mass wraps under
+   the name when they do not fit side by side. --tile-extra is spare height shared out by app.js */
+.tile, .slot { --pad: calc(0.25rem + var(--tile-extra, 0px) / 2); display: flex; flex-wrap: wrap; align-items: baseline;
+               align-content: center; gap: 0.125rem 0.625rem; padding: var(--pad) var(--tx); min-height: 2.5rem; max-width: 26rem;
+               background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); position: relative; }
+.tile .nm, .slot .nm { flex: 1 1 auto; min-width: min-content; max-width: 100%; font: 700 var(--f3)/1.35 var(--mono);
+                       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+                       overflow-wrap: anywhere; }
+.tile.long .nm, .slot.long .nm { font-size: var(--f2); line-height: 1.3; }
+.tile .ms { flex: none; color: var(--muted); font-size: var(--f1); }
+.tile .st, .slot .st { flex: none; margin-left: auto; font: 700 var(--f1)/1.25 var(--mono); letter-spacing: 0.12em;
+                       text-transform: uppercase; color: var(--muted); }
+.tile .st:empty, .tile .ms:empty { display: none; }
+.slot .st { margin-left: 0; }
+/* a tile with news: the name has its own row, the mass and the state word share the next */
+.tile.moving .nm, .tile.quiet .nm, .tile.refused .nm, .tile.arrived .nm, .slot .nm { flex-basis: 100%; }
+.tile.moving { background: var(--moving); border: 2px solid var(--accent); padding: calc(var(--pad) - 1px) calc(var(--tx) - 1px); }
+.tile.moving .nm, .tile.moving .st { color: var(--accent); }
+.tile.quiet .st { color: var(--warn); }
+.tile.refused { border: 2px solid var(--stop); padding: calc(var(--pad) - 1px) calc(var(--tx) - 1px); }
+.tile.refused .nm, .tile.refused .st { color: var(--stop); }
+.tile.refused.aged { border-color: rgb(255 127 110 / 0.45); }         /* the stop colour at 45%: no longer the news */
+.tile.refused.aged .nm, .tile.refused.aged .st { color: var(--muted); }
+.tile.arrived { border: 2px solid var(--ok); padding: calc(var(--pad) - 1px) calc(var(--tx) - 1px); }
+.tile.arrived .st { color: var(--ok); }
+.tile.flying { z-index: 4; outline: 2px solid var(--accent); outline-offset: 2px; }
+.tile.arrive { animation: arrive 150ms var(--ease); }
+.slot { border: 2px dashed var(--accent); background: transparent; padding: calc(var(--pad) - 1px) calc(var(--tx) - 1px); }
+.slot .nm, .slot .st { color: var(--accent); }
+.tote { border: 1px solid var(--line); border-radius: var(--r); padding: 0.5rem; }
+.tote-name { font: 500 var(--f1)/1.25 var(--mono); color: var(--muted); margin-bottom: 0.375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tote-body { display: flex; flex-direction: column; gap: 0.5rem; }
+body.stale .tile .nm { color: var(--muted); }
+body.stale .tile.moving .nm { color: var(--accent); }
+
+#camera { position: absolute; inset: 0; background: var(--bg); container-type: size; display: grid; place-items: center; }
+#frame { --ar: 1.3333; position: relative; width: min(100cqw, calc(100cqh * var(--ar))); aspect-ratio: var(--ar); }
+#cam { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 body.stale #cam { opacity: 0.45; }
-body.stale #tree { opacity: 0.55; }
-body.down #cam, body.down #nocam, body.down #arm { visibility: hidden; }
-body.down #tree, body.down #loop { visibility: hidden; }
+#boxes { position: absolute; inset: 0; }
+.box { position: absolute; border: 2px solid var(--text); border-radius: 2px; }
+.box.moving { border-color: var(--accent); }
+.bl { position: absolute; left: -2px; bottom: 100%; padding: 0 0.375rem; font: 700 var(--f1)/1.25 var(--mono);
+      background: var(--panel); color: var(--text); border: 1px solid var(--line); white-space: nowrap; }
+.box.moving .bl { color: var(--accent); border-color: var(--accent); }
 
-@media (min-width: 901px) {
-  body { height: 100vh; }
-  main { overflow: hidden; }
+#viewbar { display: flex; justify-content: space-between; gap: 1rem; padding: 0.375rem var(--inset);
+           border-top: 1px solid var(--line); }
+.chip { color: var(--muted); font: 500 var(--f1)/1.5 var(--mono); white-space: pre; }
+.msg { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 0.75rem; padding: 2rem; }
+.msg .big { font: 800 var(--f5)/1 var(--sans); font-stretch: 70%; text-transform: uppercase; letter-spacing: 0.01em; }
+#note-text { font: 500 var(--f3)/1.5 var(--mono); color: var(--muted); max-width: 34rem; }
+#view[data-view="empty"] .msg { margin: 1rem var(--inset); border: 2px dashed var(--line); border-radius: var(--r); }
+#view[data-view="down"] .msg .big { color: var(--warn); }
+body.stopped #stage { box-shadow: inset 0 0 0 2px var(--stop); }
+body.stopped::before { content: ""; position: fixed; z-index: 20; left: 0; right: 0; top: 0; height: 4px; background: var(--stop); }
+
+/* ---- the right rail: one ruled column, hairlines between its parts ------------------------ */
+#rail { display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel); }
+#rail > section { padding: 0.75rem 1.5rem; border-top: 1px solid var(--line); min-height: 0; overflow: hidden;
+                  display: flex; flex-direction: column; }
+#rail > section:first-child { border-top: 0; }
+/* The ledger and the log show whole rows only. app.js cuts each list to the last row that fits and says how many
+   are below ("+3 more"); the rest are one scroll away (the list takes focus, the arrow keys move it a row at a time). */
+#treepanel { flex: 0 1 auto; }
+#rail > #logpanel { flex: 1 1 0; min-height: 15rem; }
+#procs { flex: none; }
+#tree, #log { position: relative; flex: 0 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; scroll-snap-type: y mandatory;
+              scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#tree { margin: 0 -0.25rem; padding: 0 0.25rem; }                /* room for the 0.25rem the rows bleed, so nothing overflows */
+#tree > li, #log > li { scroll-snap-align: start; }
+#tree:focus-visible, #log:focus-visible { outline-offset: 2px; }
+.more { flex: none; position: relative; margin-top: -0.75rem; padding-top: 0.75rem; text-align: right;
+        font: 700 var(--f1)/1.25 var(--mono); color: var(--muted); pointer-events: none;
+        background: linear-gradient(to bottom, transparent, var(--panel) 0.75rem); }
+.more:empty { visibility: hidden; }
+#tree-h .cmd { text-transform: none; letter-spacing: 0; color: var(--text); font-weight: 700; font-size: var(--f2); }
+#tree-n { letter-spacing: 0; text-transform: none; }
+
+/* the ledger is `find /world`: one full path per line, places in bold, objects with their mass. A long name
+   wraps after a hyphen or a slash, to two lines, and is never cut off with an ellipsis */
+#tree li { display: flex; align-items: baseline; gap: 0.5rem; min-height: 1.5rem; padding: 0 0.25rem; margin: 0 -0.25rem;
+           border-radius: 2px; position: relative; }
+#tree .path { flex: 1; min-width: 0; font-size: var(--f2); line-height: 1.35;
+              display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+#tree .pre { color: var(--muted); }
+#tree li.place .nm { font-weight: 700; }
+.state { font: 700 var(--f1)/1.25 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--warn); }
+.mass { color: var(--muted); font-size: var(--f2); text-align: right; }
+li.moving { background: var(--moving); }
+li.moving .nm, li.moving .state { color: var(--accent); }
+li.enter { animation: appear 150ms var(--ease); }    /* opacity only: a row that slides would be measured 3 px off */
+li.leave { animation: gone 150ms var(--ease) forwards; }
+body.stale #tree .nm { color: var(--muted); }
+#tree:empty::before { content: "nothing in /world"; color: var(--muted); font-size: var(--f2); }
+body.down #tree:empty::before { content: "no data"; }
+body.waiting #tree:empty::before { content: "connecting"; }
+
+/* ---- the event log ------------------------------------------------------------------------- */
+/* one line per event when it fits (time, kind, what), wrapping under the kind when it does not. A move command
+   (moved or refused) is set apart: bold, with a rule in its result colour, and a refusal carries its reason */
+#log li { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.625rem; padding: 0.3125rem 0 0.3125rem 0.625rem;
+          border-top: 1px solid var(--line); border-left: 3px solid transparent; }
+#log li:first-child { border-top: 0; }
+#log .tm { color: var(--muted); font-size: var(--f1); }
+#log .kd { font: 700 var(--f1)/1.25 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+#log .tx { flex: 1 1 auto; min-width: 0; font-size: var(--f2); line-height: 1.375rem; overflow-wrap: anywhere; color: var(--muted); }
+#log .wy { flex: 0 0 100%; font-size: var(--f1); line-height: 1.25rem; color: var(--muted); overflow-wrap: anywhere; }
+#log .mv .tx { color: var(--text); font-weight: 700; }
+#log .mv.ok { border-left-color: var(--ok); }
+#log .mv.bad { border-left-color: var(--stop); }
+#log .ok .kd { color: var(--ok); }
+#log .bad .kd { color: var(--stop); }
+#log .warn .kd { color: var(--warn); }
+#log .ev.enter { animation: appear 150ms var(--ease); }
+#log-empty { color: var(--muted); font-size: var(--f2); }
+
+/* ---- timing: the loop is the claim, so its numbers are the biggest on the page ----------- */
+#timing { display: flex; flex-direction: column; gap: 0.375rem; padding: 0.75rem var(--inset); border-top: 1px solid var(--line);
+          min-height: clamp(9rem, 20vh, 16rem); }
+.timing-head { display: flex; align-items: center; gap: 0.625rem; }
+.timing-head h2 { flex: none; margin: 0; }
+.timing-head .fk { margin-left: 0; }
+#scale { margin-left: auto; font: 500 var(--f1)/1.25 var(--mono); color: var(--muted); }
+.prov { font: 700 var(--f2)/1.25 var(--mono); color: var(--text); border: 1px solid var(--text); border-radius: 2px; padding: 0 0.5rem; }
+.prov:empty { display: none; }
+.timing-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2rem; flex: 1; min-height: 0; }
+/* the readout column has a fixed width: it holds three-digit lateness figures, a four-digit overrun count and
+   n=99,999,999, so nothing slides sideways when a number gains a digit or the link drops */
+.readwrap { display: grid; align-content: center; gap: 0.375rem; width: 31rem; }
+.trace { position: relative; min-height: 4rem; min-width: 0; }
+#trace { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.readouts { display: grid; grid-template-columns: repeat(3, 7.25rem) 6rem; gap: 1rem; align-content: center; }
+.readouts dd { font: 700 var(--f5)/1.05 var(--mono); white-space: nowrap; letter-spacing: -0.02em; }
+.readouts .minor dd { font-size: var(--f4); line-height: 1.5; }
+.readouts .readouts dd { letter-spacing: 0; }
+.win { font: 500 var(--f2)/1.3 var(--mono); letter-spacing: 0; color: var(--text); min-height: 2.6em; }
+.u { font: 500 var(--f1)/1.25 var(--mono); color: var(--muted); margin-left: 0.375rem; letter-spacing: 0; }
+#period-cap { font: 500 var(--f1)/1.25 var(--mono); color: var(--muted); white-space: nowrap; margin-left: 1rem; }
+.tick { animation: tick 300ms var(--ease); }
+body.down .readouts dd { color: var(--muted); }
+body.down .u, body.waiting .u { visibility: hidden; }
+
+/* ---- processes ---------------------------------------------------------------------------- */
+#procs ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem 0.75rem; }
+#lights li { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "d n" "d w";
+             column-gap: 0.5rem; align-items: center; }
+#lights .dot { grid-area: d; width: 0.875rem; height: 0.875rem; border-radius: 50%; border: 2px solid var(--line); }
+li[data-state="unknown"] .dot, li[data-state="absent"] .dot { border-style: dashed; border-color: var(--muted); }
+#lights .name { grid-area: n; font: 700 var(--f2)/1.25 var(--mono); overflow: hidden; text-overflow: ellipsis; }
+#lights .word { grid-area: w; font: 500 var(--f1)/1.25 var(--mono); color: var(--muted); }
+li[data-state="healthy"] .dot { border-color: var(--muted); }          /* a ring, not a fill: nothing to see */
+li[data-state="restarting"] .dot, li[data-state="starting"] .dot, li[data-state="degraded"] .dot {
+  background: linear-gradient(90deg, var(--warn) 50%, transparent 50%); border-color: var(--warn); }
+li[data-state="restarting"] .word, li[data-state="starting"] .word, li[data-state="degraded"] .word { color: var(--warn); }
+li[data-state="dead"] .dot { background: var(--stop); border-color: var(--stop); border-radius: 2px; }
+li[data-state="dead"] .word { color: var(--stop); font-weight: 700; }
+.sum { font: 700 var(--f1)/1.25 var(--mono); letter-spacing: 0.08em; padding: 0 0.5rem; border-radius: 2px; }
+.sum:empty { display: none; }
+#procs[data-health="dead"] .sum { background: var(--stop); color: var(--bg); }
+#procs[data-health="warn"] .sum { border: 1px solid var(--warn); color: var(--warn); }
+
+@keyframes appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@keyframes gone { to { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes drop { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes tick { from { color: var(--accent); } }
+
+/* ============================ the timing strip (demo.md section 2) ======================= */
+body.strip { display: grid; height: 100vh; min-height: 96px; background: var(--panel);
+             grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-rows: minmax(0, 1fr);
+             border-top: 1px solid var(--line); overflow: hidden; }
+body.strip > * { padding: 8px 14px; min-width: 0; min-height: 0; }
+body.strip > * + * { border-left: 1px solid var(--line); }
+body.strip .trace-wrap { display: flex; flex-direction: column; padding-right: 24px; }
+body.strip .timing-head { margin-bottom: 2px; }
+body.strip h2 { margin: 0; }
+body.strip .trace { flex: 1; min-height: 0; }
+body.strip .readouts { padding: 0 18px; gap: 0 1rem; grid-template-columns: repeat(3, 7.25rem) 5.75rem 5.5rem; align-content: center; }
+body.strip dt { letter-spacing: 0.04em; line-height: 1.2; }
+body.strip dt small { display: block; font: inherit; letter-spacing: 0.04em; }
+body.strip #scale { white-space: nowrap; }
+body.strip .readouts dd { font-size: var(--f4); line-height: 1.25; }
+body.strip #id { display: grid; align-content: center; justify-items: start; gap: 4px; }
+body.strip #procs { display: grid; align-content: center; background: none; }
+body.strip #lights { grid-template-columns: 12px auto 4.25rem 8px 12px auto 4.25rem 8px 12px auto 4.25rem; gap: 4px 8px; }
+body.strip #lights li { display: grid; grid-template-columns: subgrid; align-items: center; line-height: 18px; }
+body.strip #lights li:nth-child(3n+1) { grid-column: 1 / span 3; }
+body.strip #lights li:nth-child(3n+2) { grid-column: 5 / span 3; }
+body.strip #lights li:nth-child(3n) { grid-column: 9 / span 3; }
+body.strip #lights .dot { grid-area: auto; width: 12px; height: 12px; }
+body.strip #lights .name { grid-area: auto; }
+body.strip #lights .word { grid-area: auto; grid-column: 3; line-height: 18px; }
+body.strip #caption { margin: 0; text-align: left; }
+body.strip #conn { color: var(--warn); font-size: var(--f1); }
+
+/* ============================ other windows ============================================== */
+@media (min-width: 1101px) { body.dash { height: 100vh; } main { overflow: hidden; } }
+@media (max-width: 1500px) {
+  header { gap: 1.25rem; }
+  #facts div { padding: 0 1rem; }
+  main { grid-template-columns: minmax(0, 1fr) 26rem; }
+  .lane { padding: 0 0.5rem; }
+  .lane-head { font-size: var(--f1); }
+  :root { --tx: 0.5rem; }
 }
-@media (max-width: 900px) {
-  body { min-height: 0; }
-  main { grid-template-columns: minmax(0, 1fr); }
-  #cam { flex: none; height: auto; }
-  h1, #status, #clock { font-size: 18px; }
+/* a 720 to 800 line display: one notch tighter, so four objects and a refusal still fit without a scrollbar */
+@media (max-height: 800px) {
+  :root { --f4: 1.75rem; --f5: 2rem; --f6: 4rem; --inset: 1.5rem; }
+  header { padding: 0.25rem var(--inset); min-height: 5rem; }
+  #safety { padding: 0.125rem 1rem 0.125rem 0.875rem; }
+  #ribbon { padding: 0.5rem var(--inset) 0.625rem; }
+  #ribbon .top { min-height: 2rem; }
+  #r-label { font-size: 2rem; line-height: 1.1; }       /* the state word never drops below 28 px at 1280 */
+  .arrow { width: 3.25rem; }
+  #r-cmd { margin-top: 0.125rem; }
+  #r-tail { min-height: calc(0.5rem + 1rem + var(--f3) * 2.8); }
+  #r-why { margin-top: 0.5rem; padding: 0.5rem 1rem; }
+  #alert { height: 2rem; }
+  #board { padding-top: 0.5rem; }
+  .lane-head { margin-bottom: 0.375rem; }
+  .lane-body, .tote-body { gap: 0.375rem; }
+  #rail > #logpanel { min-height: 12rem; }
+  .tile, .slot { --pad: calc(0.125rem + var(--tile-extra, 0px) / 2); min-height: 2.25rem; }
+  .tile .nm, .slot .nm { line-height: 1.3; }
+  .tote { padding: 0.375rem; }
+  #viewbar { padding-top: 0.125rem; padding-bottom: 0.125rem; }
+  #rail > section { padding: 0.5rem 1.25rem; }
+  h2 { margin-bottom: 0.25rem; }
+  #tree li { min-height: 1.25rem; }
+  #tree .path, .mass { font-size: var(--f1); }
+  #log li { padding: 0.25rem 0 0.25rem 0.625rem; }
+  #log .tx { font-size: var(--f1); line-height: 1.25rem; }
+  #lights .name { font-size: var(--f1); }
+  #timing { padding-top: 0.5rem; padding-bottom: 0.5rem; min-height: clamp(7.5rem, 17vh, 12rem); }
+  .trace { min-height: 3rem; }
+  .readwrap { width: 24rem; }
+  .readouts { grid-template-columns: repeat(4, 5.5rem); gap: 0.625rem; }
+  .readouts dt { letter-spacing: 0.06em; }
+  #procs ul { gap: 0.25rem 0.75rem; }
+}
+/* a lane too full even for the compact tile (a long name over three lines, an arriving slot): the tightest one */
+#board.tight .lane-head { margin-bottom: 0.25rem; }
+#board.tight .lane-body, #board.tight .tote-body { gap: 0.1875rem; }
+#board.tight .tile, #board.tight .slot { --pad: 0.0625rem; min-height: 1.875rem; row-gap: 0; }
+#board.tight .tile .nm, #board.tight .slot .nm { line-height: 1.2; }
+#board.tight .tote { padding: 0.25rem; }
+/* a wide, tall window: the name is set a size up (--f4) and the tiles grow into the height the tallest lane does
+   not use (app.js sets --tile-extra, from 1280 px up, and caps it). A lane too full for that sets .dense on
+   the board and keeps the compact tile. */
+@media (min-width: 1600px) and (min-height: 801px) {
+  #board:not(.dense) .lane-body, #board:not(.dense) .tote-body { gap: 0.375rem; }
+  #board:not(.dense) .tile, #board:not(.dense) .slot { --pad: calc(0.375rem + var(--tile-extra, 0px) / 2); min-height: 3.5rem;
+                                                       --tx: 0.875rem; row-gap: 0.125rem; }
+  #board:not(.dense) .tile .nm { font-size: var(--f4); line-height: 1.1; }
+  #board:not(.dense) .tile.long .nm { font-size: var(--f2); line-height: 1.25rem; }
+  #board:not(.dense) .tile .ms, #board:not(.dense) .tile .st { line-height: 1.25; }
+  #board:not(.dense) .tote { padding: 0.5rem; }
+}
+@media (max-width: 1100px) {
+  header { grid-template-columns: 1fr auto; }
+  #facts { grid-column: 1 / -1; justify-content: flex-start; order: 5; }
+  #facts div:first-child { padding-left: 0; }
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "stage" "timing" "rail"; }
+  /* one column and the page scrolls: the board has a height of its own (the ribbon above it is as tall as it likes) */
+  #stage { min-height: 0; overflow: visible; }
+  #view { flex: none; height: 26rem; }
+  #rail > section { overflow: visible; }
+  #rail > #logpanel { flex: none; min-height: 8rem; }       /* as tall as its rows: the page scrolls, the panel does not */
+  .timing-body { grid-template-columns: minmax(0, 1fr); gap: 1rem; flex: none; }
+  .trace { height: 8rem; min-height: 0; }
+  .readwrap { width: auto; }
+  .readouts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+  #safety { min-width: 0; }
+  #id { justify-items: start; }
+  #caption { text-align: left; }
+}
+/* a phone: one column all the way down. Every row wraps, nothing is wider than the screen, and the board is a
+   stack of lanes, one under the other, as tall as what is in them (app.js leaves its width and height fitting alone) */
+@media (max-width: 640px) {
+  :root { --inset: 1rem; }
+  header { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; min-height: 0; }
+  #id { min-height: 0; }
+  #safety { width: 100%; max-width: 19rem; }
+  #facts { flex-wrap: wrap; row-gap: 0.5rem; }
+  #facts div { padding: 0 0.875rem; }
+  #facts dd { white-space: normal; }
+  #alert { height: auto; min-height: 2.25rem; flex-wrap: wrap; padding-top: 0.25rem; padding-bottom: 0.25rem; white-space: normal; overflow: visible; }
+  #ribbon .what { min-height: 0; gap: 0.25rem 1rem; }
+  #r-route { flex-wrap: wrap; gap: 0.25rem 0.75rem; font-size: var(--f3); }
+  .arrow { width: 2.5rem; }
+  #r-cmd, #r-cmd[data-len="long"] { font-size: var(--f2); }
+  #r-cmd-text { min-width: 0; }
+  #r-tail { min-height: 0; }
+  #r-why { flex-wrap: wrap; gap: 0.25rem 0.75rem; padding: 0.5rem 0.75rem; }
+  #view { height: auto; min-height: 12rem; }
+  #view[data-view="camera"] { height: calc(100vw * 0.75); }
+  #board { position: static; grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-auto-columns: auto;
+           overflow: visible; padding-bottom: 0.5rem; }
+  #camera { inset: 0; }
+  .msg { position: static; padding: 1.5rem 0; }
+  .lane, .lane:first-child, .lane:last-child { padding: 0.75rem 0; }
+  .lane + .lane { border-left: 0; border-top: 1px solid var(--line); }
+  .tile, .slot { max-width: none; }
+  #rail > section { padding: 0.75rem var(--inset); }
+  .timing-head { flex-wrap: wrap; row-gap: 0.25rem; }
+  #scale { margin-left: 0; flex-basis: 100%; }
+  #period-cap { margin-left: 0; white-space: normal; }
+  .readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem 1rem; }
+  .trace { height: 7rem; }
+  #procs ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
