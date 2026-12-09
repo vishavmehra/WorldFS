@@ -112,8 +112,8 @@ static const struct {
 } CREATES[] = {
     { "/world/bench/newfile",               RES_PLACE,        "newfile", "FS-63 in a place" },
     { "/world/orders/1042/newfile",         RES_PLACE,        "newfile", "FS-63 in a container" },
-    { "/world/shelf/upper/gear/newprop",    RES_OBJECT,       "newprop", "FS-63, FS-25 in an object" },
-    { "/world/bench/box/newobj",            RES_OBJECT,       "newobj",  "an object that holds others" },
+    { "/world/shelf/upper/gear/newprop",    RES_OBJECT,       "newprop", "FS-63, FS-25: object" },
+    { "/world/bench/box/newobj",            RES_OBJECT,       "newobj",  "object holding others" },
     { "/world/newfile",                     RES_ROOT,         "newfile", "FS-63 at the top" },
     { "/world/.wfs/newfile",                RES_CONTROL_DIR,  "newfile", "FS-25 in .wfs" },
     { "/world/lost+found/newfile",          RES_LOSTFOUND,    "newfile", "FS-25 in lost+found" },
