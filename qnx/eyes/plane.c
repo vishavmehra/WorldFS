@@ -262,6 +262,12 @@ int plane_find_supports(wfs_pt_t *pts, size_t *n, uint64_t seed,
 #define KNOWN_BIN_M   0.001           /* height histogram bin: finds the level of the surface */
 #define KNOWN_BINS    64              /* room for a window of KNOWN_BINS * KNOWN_BIN_M */
 #define KNOWN_GRID    128             /* cells of the area count per side: 1.28 m at 1 cm */
+/* How far the far edges of a known footprint may stand off the level plane through its middle for
+ * the fitted plane to be taken as level. CONFIG-REQUEST: WFS_KNOWN_LEVEL_M, half of
+ * WFS_PLANE_TOL_M. PLACEHOLDER. */
+#ifndef WFS_KNOWN_LEVEL_M
+#define WFS_KNOWN_LEVEL_M (0.5 * WFS_PLANE_TOL_M)
+#endif
 
 typedef struct {
     rect_t      face;      /* what things stand on: a surface's top, a container's opening */
@@ -376,6 +382,15 @@ static void measure_fixture(const wfs_pt_t *pts, size_t n, size_t step, fixture_
         pl.n[2] < cos(WFS_PLANE_NORMAL_DEG * WFS_GEOM_PI / 180.0) ||
         fabs(zc - f->z0) > WFS_KNOWN_Z_WIN_M) {
         return;
+    }
+    /* A tilt the footprint cannot show is noise, and d = n . p carries it to the origin: a 12 cm
+     * shelf 0.7 m out, tilted 0.002 by the noise, moves d by 1.5 mm with the surface right where
+     * it is. When the far edges of the footprint stand within WFS_KNOWN_LEVEL_M of a level plane
+     * the surface is level, at the height it has in the middle. */
+    if ((fabs(pl.n[0]) * core->hx + fabs(pl.n[1]) * core->hy) / pl.n[2] <= WFS_KNOWN_LEVEL_M) {
+        pl.d = zc;
+        pl.n[0] = pl.n[1] = 0.0;
+        pl.n[2] = 1.0;
     }
     pl.inliers = (uint32_t)(cnt * step);               /* of all the points, estimated */
     f->pl = pl;
