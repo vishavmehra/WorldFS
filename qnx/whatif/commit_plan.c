@@ -213,7 +213,7 @@ int commit_plan_step(const wfs_commit_ctx_t *ctx, const wfs_scene_t *work,
     if (n < 0) {
         *check = WFS_CHECK_PATH;                /* PLACEHOLDER sentence, not in content.md 4.2 */
         snprintf(why, why_n, "No path was planned: the scene has more obstacles than the "
-                 "planner can hold.");
+                 "planner can hold.\n");
         return EHOSTUNREACH;
     }
     memset(&rq, 0, sizeof rq);

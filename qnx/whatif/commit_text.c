@@ -88,8 +88,9 @@ int commit_format(const wfs_commit_plan_t *p, const char *title, char *buf, size
         }
     } else {
         put(&o, "would be refused: %s\n", errno_text(p->err));
-        if (p->why[0] != '\0') {
-            put(&o, "%s\n", p->why);
+        if (p->why[0] != '\0') {                          /* its own newline, content.md 4.1 */
+            size_t wl = strnlen(p->why, sizeof p->why);
+            put(&o, "%s%s", p->why, p->why[wl - 1] == '\n' ? "" : "\n");
         }
     }
     if (o.bad) {

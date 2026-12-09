@@ -106,10 +106,10 @@ static void judge_request(const wfs_commit_ctx_t *ctx, const wfs_commit_want_t *
  * of content.md 4.2, so why.c has no row for them. */
 static void name_sentence(refusal_t *why, int rc, const char *name, const char *dst) {
     if (rc == EEXIST) {
-        snprintf(why->why, sizeof why->why, "%.120s already has something called %.47s.", dst,
+        snprintf(why->why, sizeof why->why, "%.120s already has something called %.47s.\n", dst,
                  name);
     } else if (rc == EINVAL) {
-        snprintf(why->why, sizeof why->why, "%.47s is not a name an object may have.", name);
+        snprintf(why->why, sizeof why->why, "%.47s is not a name an object may have.\n", name);
     }
 }
 

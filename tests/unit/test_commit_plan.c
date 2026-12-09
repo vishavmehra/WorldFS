@@ -158,6 +158,8 @@ static void test_stuck_plan_stops_at_the_refused_step(void) {
     CHECK(strstr(text, "would be refused: No space left on device\n") != NULL);
     CHECK(strstr(text, g_plan.why) != NULL);
     CHECK(strstr(text, "would succeed") == NULL);
+    CHECK(strstr(text, "\n\n") == NULL);                    /* the why sentence brings its newline */
+    CHECK(text[strlen(text) - 1] == '\n');
 }
 
 static void test_first_refusal_alone(void) {
@@ -193,9 +195,11 @@ static void test_name_rules(void) {
     CHECK_EQ_INT(plan(), EEXIST);
     CHECK_EQ_INT(g_plan.err_step, 0);
     CHECK(strstr(g_plan.why, "nut") != NULL);
+    CHECK(g_plan.why[strlen(g_plan.why) - 1] == '\n');      /* every sentence ends in one newline */
 
     strcpy(ww_obj(&g_target, W_GEAR)->name, ".hidden");     /* FS-10 */
     CHECK_EQ_INT(plan(), EINVAL);
+    CHECK(g_plan.why[strlen(g_plan.why) - 1] == '\n');
 
     setup();                                                /* moving a gear into a tote that has one */
     strcpy(ww_obj(&g_live, W_NUT)->name, "gear");
