@@ -14,7 +14,14 @@ Safety, in order of importance:
     it; hosted.Config reads it and nothing here ever holds, prints or logs it. Only the words
     "key: loaded from file" are printed.
   * --live is required for any network call, and --max-calls (25 at most) stops the run: every
-    HTTP attempt counts, a retry included.
+    HTTP attempt counts, a retry included. --spacing-s (default 6) is the pause between calls.
+  * detect.json and results.json are written only when every frame was answered. A partial run
+    writes detect_partial.json and results_partial.json to --partial-out (default: the system temp
+    dir), leaves the repo files alone and exits 3 with a one-line reason.
+  * results.json records the HTTP status of every call (and the kind of a failure that has no
+    status) and a Retry-After header if the reply had one. It never records a response body.
+  * The first call is a probe: a 429 on it stops the run at once. Two 429s in a row stop it too (a
+    quota that does not recover in one retry wait will not recover in this run).
 
 Results are labelled in results.json as measured on host against rendered frames. They say how the
 model does on clean simulator renders, which is easier than a real desk; they are not a promise
@@ -24,10 +31,12 @@ import argparse
 import datetime
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -42,6 +51,8 @@ CALL_CAP = 25
 LABEL = "measured on host against rendered frames"
 RETRY_WAIT_S = {429: 20.0}          # the quota; any other failure waits RETRY_DEFAULT_S
 RETRY_DEFAULT_S = 5.0
+SPACING_S = 6.0                     # between live calls: the quota refuses a burst
+RETRY_AFTER_OK = re.compile(r"[0-9A-Za-z ,:+-]{1,40}$")      # seconds or an HTTP date, nothing else
 
 
 # ---- files ---------------------------------------------------------------------------------------
@@ -110,31 +121,80 @@ def score_all(doc, dets_by_file, latencies):
 # ---- the calls -----------------------------------------------------------------------------------
 
 class CallCounter:
-    """Wraps hosted.post_json: counts every HTTP attempt, times it, refuses past the cap."""
+    """Wraps hosted.post_json: counts every HTTP attempt, spaces them, times them, refuses past the
+    cap. log has one entry per attempt: {"status", "seconds"} and, for a failure, "kind". Never a
+    response body: post_json keeps none, and only its status and kind are read here."""
 
-    def __init__(self, hosted, cap):
-        self.hosted, self.cap, self.n, self.times = hosted, cap, 0, []
+    def __init__(self, hosted, cap, spacing_s=0.0, sleep=time.sleep, clock=time.monotonic,
+                 hint=None):
+        self.hosted, self.cap, self.n, self.times, self.log = hosted, cap, 0, [], []
+        self.hint = hint                              # a RetryAfterSpy, or anything with retry_after
+        self.spacing_s, self._sleep, self._clock, self._last_end = spacing_s, sleep, clock, None
         self._real = hosted.post_json
         hosted.post_json = self
 
     def __call__(self, provider, url, headers, body, timeout, clock=None):
         if self.n >= self.cap:
             raise self.hosted.ModelError(provider, "call cap")
+        if self._last_end is not None:               # a retry wait already counts towards this
+            wait = self.spacing_s - (self._clock() - self._last_end)
+            if wait > 0:
+                self._sleep(wait)
         self.n += 1
+        if self.hint:
+            self.hint.retry_after = None
         t0 = time.perf_counter()
+        entry = {"status": None, "kind": "error"}   # what a non-ModelError escape leaves behind
         try:
-            return self._real(provider, url, headers, body, timeout, clock)
+            out = self._real(provider, url, headers, body, timeout, clock)
+            entry = {"status": 200}                  # urllib raises on anything but 2xx
+            return out
+        except self.hosted.ModelError as e:
+            kind = getattr(e, "kind", None)
+            entry = {"status": getattr(e, "status", None),
+                     "kind": kind if isinstance(kind, str) and len(kind) <= 16 else "error"}
+            after = getattr(self.hint, "retry_after", None)
+            if isinstance(after, str) and RETRY_AFTER_OK.match(after):
+                entry["retry_after"] = after
+            raise
         finally:
-            self.times.append(time.perf_counter() - t0)
+            dt = time.perf_counter() - t0
+            self.times.append(dt)
+            self.log.append({**entry, "seconds": round(dt, 3)})
+            self._last_end = self._clock()
 
     def restore(self):
         self.hosted.post_json = self._real
 
 
-def run_frames(model, doc, jpegs, counter, errors, sleep=time.sleep, log=print, attempts=2):
+class RetryAfterSpy:
+    """post_json drops the headers of an error reply. This stands in for hosted's opener, keeps the
+    Retry-After header of the last HTTP error and passes everything else through untouched. It
+    never reads a body."""
+    retry_after = None
+
+    def __init__(self, hosted):
+        self.hosted, self._real = hosted, hosted._get_opener()
+        hosted._opener = self
+
+    def open(self, req, timeout=None):
+        try:
+            return self._real.open(req, timeout=timeout)
+        except urllib.error.HTTPError as e:
+            self.retry_after = e.headers.get("Retry-After") if e.headers is not None else None
+            raise
+
+    def restore(self):
+        self.hosted._opener = self._real
+
+
+def run_frames(model, doc, jpegs, counter, errors, sleep=time.sleep, log=print, attempts=2,
+               quota_stop=2):
     """Detect every frame once, retrying a failed call while the cap allows. Returns
-    ({file: dets}, {file: seconds of the call that answered}, {file: failure text})."""
+    ({file: dets}, {file: seconds of the call that answered}, {file: failure text}). The first
+    call is a probe: a 429 on it ends the run. So does quota_stop 429s in a row."""
     dets, lat, failed = {}, {}, {}
+    streak = 0                                      # 429s in a row
     for f in doc["frames"]:
         name = f["file"]
         for attempt in range(attempts):
@@ -147,9 +207,14 @@ def run_frames(model, doc, jpegs, counter, errors, sleep=time.sleep, log=print, 
             except errors as e:                     # str(e) is provider, kind and HTTP status only
                 failed[name] = str(e)
                 log(f"{name}: failed: {e} (call {counter.n} of {counter.cap})")
+                streak = streak + 1 if getattr(e, "status", None) == 429 else 0
+                if streak and (counter.n == 1 or streak >= quota_stop):
+                    log("quota: not trying again")
+                    return dets, lat, failed
                 if attempt + 1 < attempts:
                     sleep(RETRY_WAIT_S.get(getattr(e, "status", None), RETRY_DEFAULT_S))
                 continue
+            streak = 0
             failed.pop(name, None)
             if len(counter.times) > before:
                 lat[name] = counter.times[-1]
@@ -159,10 +224,8 @@ def run_frames(model, doc, jpegs, counter, errors, sleep=time.sleep, log=print, 
     return dets, lat, failed
 
 
-def write_recording(hosted_mods, path, jpegs_by_file, doc, dets, model_name, command):
-    """detect.json in L17's replay format, loaded back through L17's own DetectCache before it
-    replaces the file. Returns the number of entries."""
-    detect = hosted_mods["detect"]
+def recording_text(detect, doc, dets, model_name, command):
+    """The text of a detect.json in L17's replay format, and the number of entries in it."""
     entries = {}
     for f in doc["frames"]:
         if f["file"] in dets:
@@ -176,12 +239,19 @@ def write_recording(hosted_mods, path, jpegs_by_file, doc, dets, model_name, com
                              "output on synthetic frames rendered by host/camera/eval_frames.py "
                              "(data/camera/eval), not on a real camera."},
            "entries": entries}
-    text = json.dumps(out, indent=1) + "\n"
+    return json.dumps(out, indent=1) + "\n", len(entries)
+
+
+def write_recording(hosted_mods, path, jpegs_by_file, doc, dets, model_name, command):
+    """detect.json, loaded back through L17's own DetectCache before it replaces the file.
+    Returns the number of entries."""
+    text, n = recording_text(hosted_mods["detect"], doc, dets, model_name, command)
+    detect = hosted_mods["detect"]
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "detect.json").write_text(text, encoding="utf-8")
         detect.DetectCache(tmp)                      # raises if replay mode would refuse it
     Path(path).write_text(text, encoding="utf-8")
-    return len(entries)
+    return n
 
 
 def import_hosted(hosted_dir):
@@ -220,17 +290,20 @@ def live(a, doc, jpegs):
         hosted.mass_max_kg = lambda path=None: 50.0
     model = hosted.Hosted(cfg, hosted.load_classes(REPO / "data" / "class_properties.csv"),
                           wait_on_rate=True)
-    counter = CallCounter(hosted, a.max_calls)
+    try:
+        spy = RetryAfterSpy(hosted)
+    except AttributeError:                          # a hosted.py without its opener: no hint
+        spy = None
+    counter = CallCounter(hosted, a.max_calls, a.spacing_s, hint=spy)
     try:
         dets, lat, failed = run_frames(model, doc, jpegs, counter, (hosted.ModelError,))
     finally:
         counter.restore()
-    n = write_recording(mods, a.folder / "detect.json", jpegs, doc, dets, cfg.vlm_model,
-                        "host/camera/eval_detect.py --live")
-    print(f"recorded {n} entries; {counter.n} model calls made (cap {a.max_calls})")
-    return dets, lat, failed, {"model": cfg.vlm_model, "calls": counter.n,
-                               "call_cap": a.max_calls, "call_seconds": [round(t, 3) for t in
-                                                                           counter.times]}
+        if spy:
+            spy.restore()
+    print(f"{counter.n} model calls made (cap {a.max_calls})")
+    return dets, lat, failed, {"model": cfg.vlm_model, "calls": counter.n, "call_cap": a.max_calls,
+                               "spacing_s": a.spacing_s, "call_log": counter.log}, mods
 
 
 def main(argv=None):
@@ -243,23 +316,30 @@ def main(argv=None):
                     help="folder with lane L17's hosted.py")
     ap.add_argument("--max-calls", type=int, default=CALL_CAP)
     ap.add_argument("--timeout", type=int, default=60, help="seconds a model call may take")
+    ap.add_argument("--spacing-s", type=float, default=SPACING_S,
+                    help="seconds between live calls (a retry wait counts towards it)")
+    ap.add_argument("--partial-out", type=Path, default=None,
+                    help="folder for *_partial.json when frames are unanswered (default: temp dir)")
     a = ap.parse_args(argv)
     if not 1 <= a.max_calls <= CALL_CAP:
         print(f"eval_detect: --max-calls must be 1 to {CALL_CAP}", file=sys.stderr)
+        return 2
+    if not 0 <= a.spacing_s <= 600:
+        print("eval_detect: --spacing-s must be 0 to 600", file=sys.stderr)
         return 2
     doc = load_truth(a.folder)
     if not doc.get("synthetic"):
         print("eval_detect: truth.json does not say the frames are synthetic; not sending them",
               file=sys.stderr)
         return 2
-    run_info = {"mode": "replay"}
+    run_info, mods, failed = {"mode": "replay"}, None, {}
     try:
         jpegs = read_frames(a.folder, doc)
         if a.live:
             if not a.key_file:
                 print("eval_detect: --live needs --key-file", file=sys.stderr)
                 return 2
-            dets, lat, failed, run_info = live(a, doc, jpegs)
+            dets, lat, failed, run_info, mods = live(a, doc, jpegs)
             run_info["mode"] = "live"
             if failed:
                 run_info["failed"] = failed
@@ -268,9 +348,14 @@ def main(argv=None):
             dets = {f["file"]: rec[f["sha256"]] for f in doc["frames"] if f["sha256"] in rec}
             lat = {}
             old = a.folder / "results.json"
-            if old.is_file():                       # keep the latencies measured on the live run
-                lat = {r["file"]: r["latency_s"] for r in json.loads(old.read_text()).get(
-                    "frames", []) if r.get("latency_s") is not None}
+            if old.is_file():                       # keep what the live run measured
+                prev = json.loads(old.read_text())
+                lat = {r["file"]: r["latency_s"] for r in prev.get("frames", [])
+                       if r.get("latency_s") is not None}
+                was = prev.get("run") or {}
+                made = was if was.get("mode") == "live" else was.get("recorded")
+                if made:
+                    run_info["recorded"] = made
     except (OSError, ValueError) as e:
         print(f"eval_detect: {e}", file=sys.stderr)
         return 2
@@ -279,7 +364,28 @@ def main(argv=None):
         r["latency_s"] = round(lat[r["file"]], 3) if r["file"] in lat else None
     res.update({"created": datetime.date.today().isoformat(), "commit": commit(),
                 "run": run_info, "truth": str(Path(a.folder).name) + "/truth.json"})
-    (a.folder / "results.json").write_text(json.dumps(res, indent=1) + "\n")
+    text = json.dumps(res, indent=1) + "\n"
+    if res["unanswered"]:                           # never replace a whole recording with a part
+        out = Path(a.partial_out) if a.partial_out else Path(tempfile.gettempdir())
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "results_partial.json").write_text(text, encoding="utf-8")
+        if mods:
+            (out / "detect_partial.json").write_text(recording_text(
+                mods["detect"], doc, dets, run_info["model"], "host/camera/eval_detect.py --live")[0],
+                encoding="utf-8")
+        why = ", ".join(sorted(set(failed.values()))) or "no recording for them"
+        hints = [e["retry_after"] for e in run_info.get("call_log", []) if "retry_after" in e]
+        if hints:
+            why += f"; retry-after {hints[-1]}"
+        print(f"eval_detect: {len(res['unanswered'])} of {len(doc['frames'])} frames unanswered "
+              f"({why}); detect.json and results.json left alone, partial output in {out}",
+              file=sys.stderr)
+        return 3
+    if mods:
+        n = write_recording(mods, a.folder / "detect.json", jpegs, doc, dets, run_info["model"],
+                            "host/camera/eval_detect.py --live")
+        print(f"recorded {n} entries")
+    (a.folder / "results.json").write_text(text, encoding="utf-8")
     show(res)
     return 0
 

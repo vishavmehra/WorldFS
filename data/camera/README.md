@@ -38,4 +38,7 @@ maths in `host/camera/evalkit.py`.
 | `results.json` | Scores, labelled "measured on host against rendered frames" |
 
 Re-score offline (no network, no key): `python host/camera/eval_detect.py`. Re-record live needs
-`--live --key-file <path>`; the key is read by path and never printed. A run is capped at 25 calls.
+`--live --key-file <path>`; the key is read by path and never printed. A run is capped at 25 calls,
+paced by `--spacing-s` (default 6), and `results.json` records the HTTP status of each call, never a
+body. `detect.json` and `results.json` are replaced only when every frame was answered; a partial
+run writes `*_partial.json` to `--partial-out` (default: the temp dir) and exits 3.
