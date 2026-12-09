@@ -298,8 +298,8 @@ static void test_load_refuses_oversize_file(void) {
 static void test_reserved_names(void) {
     static wfs_name_table_t t;
     static const char *const bad[] = { "", ".", "..", ".wfs", ".hidden", ".x.y", ".class",
-                                       "by-class", "by-color", "-x", "a b", "a/b", "A", "lost+found",
-                                       "caf\xc3\xa9" };
+                                       "by-class", "by-color", "-x", "a b", "a/b", "A",
+                                       "lost+found", "caf\xc3\xa9" };
     char line[128];
 
     names_init(&t);
@@ -386,6 +386,35 @@ static void test_user_rename_wins(void) {
     CHECK_STR_EQ(names_find(&t, 2)->name, "sprocket-2");
 }
 
+/* SEC-80: reserved names and names held by another identity are refused by names_set and by the
+ * parser alike, whoever holds the name and whether or not the line is user-named. (The two rules
+ * came in with SEC-13; test_reserved_names and test_duplicate_names go further.) */
+static void test_set_and_parse_agree(void) {
+    static wfs_name_table_t t;
+    static const char *const reserved[] = { "by-class", "by-color" };
+    char line[128];
+
+    for (size_t i = 0; i < 2; i++) {
+        for (int user = 0; user <= 1; user++) {
+            wfs_name_entry_t e = entry(3, reserved[i], "gear", 0664, user);
+            names_init(&t);
+            CHECK_EQ_INT(names_set(&t, &e), NAMES_E_PARSE);
+            snprintf(line, sizeof line, "3 %s gear 1001 100 0664 %d\n", reserved[i], user);
+            expect_bad(line, 1);
+        }
+    }
+    for (int user = 0; user <= 1; user++) {                    /* the first holder either way */
+        wfs_name_entry_t a = entry(1, "gear", "gear", 0664, user);
+        wfs_name_entry_t b = entry(2, "gear", "gear", 0664, 1 - user);
+        names_init(&t);
+        CHECK_EQ_INT(names_set(&t, &a), 0);
+        CHECK_EQ_INT(names_set(&t, &b), NAMES_E_DUP);
+        snprintf(line, sizeof line, "1 gear gear 1001 100 0664 %d\n2 gear gear 1001 100 0664 %d\n",
+                 user, 1 - user);
+        expect_bad(line, 2);
+    }
+}
+
 /* SEC-13: names_make_name is the one door to a new name. It always gives a name that names_set
  * accepts, whatever the label is. */
 static void test_make_name(void) {
@@ -438,6 +467,7 @@ int main(void) {
     test_reserved_names();
     test_duplicate_names();
     test_user_rename_wins();
+    test_set_and_parse_agree();
     test_make_name();
     test_parse_example();
     test_format_is_the_example();
