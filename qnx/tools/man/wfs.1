@@ -36,6 +36,44 @@ when there is no bin.
 .BI plan " object place"
 Check a move without doing it.
 .TP
+.BI dry " mv object place"
+.TQ
+.BI dry " rm object"
+The same check, written as the command it stands for. It writes the command to
+.I /world/.wfs/plan
+and prints what the file then holds.
+Like
+.BR plan ,
+it exits 1 when the move would be refused.
+.TP
+.B undo
+Move your last object back.
+It reads your last successful
+.B mv
+in the audit log and issues the reverse move, an ordinary move that can be refused like any other.
+Because the undo is logged too, a second
+.B undo
+moves the object forward again.
+It needs the audit log, which only operator and supervisor may read.
+.TP
+.B inventory
+Print every object as CSV, one row each, sorted, after the header
+.IR place,name,class,mass_g,state,x_m,y_m,z_m .
+The mass is whole grams.
+A field that a spreadsheet could read as a formula starts with a quote mark.
+.TP
+.B report today
+Count today's lines of the audit log per user:
+.IR moves
+(successful mv and rm),
+.IR refused ,
+.I failed
+and
+.IR orders ,
+the orders whose
+.I .status
+reads complete and whose last part today was put in by that user.
+.TP
 .BI ask " sentence"
 Hand a sentence in plain words, such as "pack order 1044", to
 .BR wfs-ask ,

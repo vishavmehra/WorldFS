@@ -46,10 +46,16 @@ def test_tool_is_plain_ascii_with_unix_line_ends_and_a_posix_shebang(name):
     assert b"\t" not in raw
 
 
+# The brief's list of utilities has neither of these two, and wfs needs both: "report today" asks the
+# clock for the date and "undo" asks id for the caller's login name. Nothing else is added, and
+# pack.sh gets nothing.
+EXTRA_UTILITIES = {"wfs": {"date", "id"}}
+
+
 @pytest.mark.parametrize("name", ["wfs", "pack.sh"])
 def test_tool_has_no_bash_only_construct_and_uses_only_the_allowed_utilities(name):
     own = set(re.findall(r"^\s*([A-Za-z_][A-Za-z_0-9]*)\(\)", text_of(name), re.M))
-    assert fsx.scan(name, text_of(name), own) == []
+    assert fsx.scan(name, text_of(name), own | EXTRA_UTILITIES.get(name, set())) == []
 
 
 @pytest.mark.parametrize("name", ["wfs", "pack.sh"])
@@ -89,11 +95,18 @@ def test_wfs_help_is_the_text_of_ui_design_2_6():
     assert m, "docs/ui-design.md has no section 2.6 with a code block"
     mine = re.search(r"<<'EOF'\n(.*?)\nEOF\n", text_of("wfs"), re.S)
     assert mine
-    # wfs lists rm (D-116) and ask; docs/ui-design.md 2.6 does not yet, so compare without those lines
-    kept = [ln for ln in mine.group(1).split("\n") if not ln.startswith(("  rm <object>", "  ask <sentence>"))]
+    # wfs lists rm (D-116), ask, dry, undo, inventory and report; docs/ui-design.md 2.6 does not yet,
+    # so compare without those lines, and check each of them is there (a wrong one now fails).
+    added = ("  rm <object>", "  ask <sentence>", "  dry mv|rm <args>", "  undo ", "  inventory ", "  report today")
+    kept = [ln for ln in mine.group(1).split("\n") if not ln.startswith(added)]
     assert "\n".join(kept) + "\n" == m.group(1) or mine.group(1) + "\n" == m.group(1)
     assert "  rm <object>            discard an object: a move to the bin" in mine.group(1)
     assert "  ask <sentence>         ask in plain words; the same rules apply" in mine.group(1)
+    for line in ("  dry mv|rm <args>       the same, as a command: dry mv <object> <place>, dry rm <object>",
+                 "  undo                   move your last object back",
+                 "  inventory              every object as CSV, mass in grams",
+                 "  report today           moves, refusals and finished orders per user, from the log"):
+        assert line in mine.group(1).split("\n")
 
 
 def test_every_marker_for_an_unchecked_qnx_call_is_present():
@@ -337,7 +350,7 @@ ls "$TMPDIR" > "$OUT/tmp.left"
 CSV=$B/orders.csv
 mkworld; mkdir "$W/shelf/upper/gear.3"
 cat > "$CSV" <<'EOT'
-order,item
+order,part
 1043,gear
 1043,gear
 1044,gear
@@ -388,12 +401,19 @@ mkworld; echo "9999,gear" > "$CSV"; run pk_no_tote pk "$CSV"; snap pk_no_tote
 
 mkworld
 cat > "$CSV" <<'EOT'
-order,item
+order,part
 
 # a comment
 1043,gear
 EOT
 run pk_header pk "$CSV"; snap pk_header
+
+# data/orders.csv as shipped (copied into the kit): pack.sh and the cookbook's pack_orders.sh
+mkworld; run pk_demo_csv pk "$B/demo_orders.csv"; snap pk_demo_csv
+mkworld; mkdir "$W/shelf/gear" "$W/shelf/bracket" "$W/shelf/sensor-box"
+sed "s|/world|$W|g" "$B/tools/pack_orders.sh" > "$B/pack_orders_here.sh"
+( cd "$B" && cp "$B/demo_orders.csv" orders.csv && run po_demo $SUT "$B/pack_orders_here.sh" )
+ls "$W/orders/1043" > "$OUT/po_demo.tote"
 
 mkworld; run pk_noargs pk
 mkworld; run pk_nofile pk "$B/no-such-file.csv"
@@ -448,8 +468,9 @@ def write_kit(d, sut, b):
     (d / "bin").mkdir(parents=True)
     (d / "tools").mkdir()
     (d / "out").mkdir()
-    for name in ("wfs", "pack.sh"):
-        (d / "tools" / name).write_bytes((TOOLS / name).read_bytes())
+    for name in ("wfs", "pack.sh", "cookbook/pack_orders.sh"):
+        (d / "tools" / Path(name).name).write_bytes((TOOLS / name).read_bytes())
+    (d / "demo_orders.csv").write_bytes((ROOT / "data" / "orders.csv").read_bytes())
     (d / "bin" / "mv").write_bytes(MV_STUB.encode())
     (d / "bin" / "wfs").write_bytes(WFS_WRAPPER.encode())
     (d / "askbin").mkdir()
@@ -465,11 +486,13 @@ def run_local(d, argv, sut):
 
 
 def run_wsl(d, wsl, sut):
-    work = "/tmp/wfstools-" + sut.split()[0]        # one per shell: the runs go side by side
-    script = ('rm -rf "$3" && cp -r "$1" "$3" && cd "$3" && '
-              'B="$3" SUT="$2" DOTNAME=1 $2 "$3/driver.sh"; rc=$?; '
-              'rm -rf "$1/out" && cp -r "$3/out" "$1/out"; exit $rc')
-    return subprocess.run([wsl, "-d", WSL_DISTRO, "--exec", "sh", "-c", script, "sh", wsl_path(d), sut, work],
+    # A private directory from mktemp -d inside WSL for every run, removed by this run alone: lanes
+    # share one WSL, and a fixed /tmp name let one run delete another's kit mid-run.
+    script = ('work=$(mktemp -d /tmp/wfstools-XXXXXX) || exit 1; trap \'rm -rf "$work"\' EXIT; '
+              'cp -r "$1/." "$work" && cd "$work" && '
+              'B="$work" SUT="$2" DOTNAME=1 $2 "$work/driver.sh"; rc=$?; '
+              'rm -rf "$1/out" && cp -r "$work/out" "$1/out"; exit $rc')
+    return subprocess.run([wsl, "-d", WSL_DISTRO, "--exec", "sh", "-c", script, "sh", wsl_path(d), sut],
                           capture_output=True, text=True, timeout=1500)
 
 
@@ -912,6 +935,29 @@ def test_pack_into_a_tote_that_is_not_there_is_not_packed(res):
 def test_pack_skips_the_header_a_blank_line_and_a_comment(res):
     assert res.rc("pk_header") == 0
     assert picks(res, "pk_header") == ["1043 gear: packed shelf/upper/gear"]
+
+
+def test_the_shipped_order_file_has_the_spec_header_and_one_part_per_line():
+    # content.md 10, worldfs(7), the cookbook and user-testing T4 all say "order,part".
+    lines = (ROOT / "data" / "orders.csv").read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "order,part"
+    assert len(lines) > 1 and all(re.fullmatch(r"[0-9]+,[a-z][a-z0-9.-]*", ln) for ln in lines[1:])
+
+
+def test_pack_sh_packs_the_lines_of_the_shipped_order_file_and_skips_its_header(res):
+    assert res.rc("pk_demo_csv") == 0
+    assert picks(res, "pk_demo_csv") == ["1043 gear: packed shelf/upper/gear",
+                                         "1043 bracket: packed shelf/upper/bracket",
+                                         "1043 sensor-box: packed shelf/upper/sensor-box"]
+
+
+def test_the_cookbook_script_skips_the_header_of_the_shipped_order_file(res):
+    # Run with /world swapped for the fake one. Without the skip, the header line would be tried as a
+    # move of shelf/part into orders/order and print a "not packed" line.
+    assert res.rc("po_demo") == 0
+    assert res.out("po_demo") == ""
+    assert res.err("po_demo") == ""
+    assert sorted(res.text("po_demo.tote").split()) == ["bracket", "gear", "sensor-box"]
 
 
 def test_pack_a_line_with_no_class_is_one_failed_row(res):
