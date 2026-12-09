@@ -42,7 +42,15 @@ class Camera:
         self.intrinsics = (fy, fy, (self.width - 1) / 2, (self.height - 1) / 2)
         self._depth_min_mm = cfg.get("WFS_DEPTH_MIN_M") * 1000
         self._depth_max_mm = cfg.get("WFS_DEPTH_MAX_M") * 1000
-        self._r = mujoco.Renderer(model, self.height, self.width)
+        # A sensor needs no anti-aliasing (it blurs object edges and segmentation ids) and it costs
+        # time on a laptop GPU. The setting is read when the renderer makes its GL context, so the
+        # model is put back at once and a viewer or a still made from it keeps its own quality.
+        quality, samples = model.vis.quality, model.vis.quality.offsamples
+        quality.offsamples = 0
+        try:
+            self._r = mujoco.Renderer(model, self.height, self.width)
+        finally:
+            quality.offsamples = samples
 
     def _snapshot(self, data):
         # Render from a copy: mj_forward on the live data would change its warm start and make a
@@ -64,9 +72,12 @@ class Camera:
         snap = self._snapshot(data)
         self._r.update_scene(snap, camera=self.name)
         rgb = self._r.render().copy()
+        flags = self._r.scene.flags    # depth does not depend on light: skip the shadow pass
+        shadow, flags[mujoco.mjtRndFlag.mjRND_SHADOW] = flags[mujoco.mjtRndFlag.mjRND_SHADOW], 0
         self._r.enable_depth_rendering()
         depth_m = self._r.render().copy()
         self._r.disable_depth_rendering()
+        flags[mujoco.mjtRndFlag.mjRND_SHADOW] = shadow
         mm = np.rint(depth_m.astype(np.float64) * 1000.0)
         mm[~np.isfinite(mm) | (mm < self._depth_min_mm) | (mm > self._depth_max_mm)] = 0
         return rgb, mm.astype(np.uint16), self.pose(snap)

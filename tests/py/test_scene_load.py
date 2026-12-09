@@ -14,7 +14,7 @@ YAML = ROOT / "tests" / "scenes" / "demo.yaml"
 XML = ROOT / "data" / "demo_scene.xml"
 
 # demo.md 1.2: every object the demo names
-NAMED = ["gear", "gear.2", "bracket", "sensor-box", "oil-bottle", "vial", "solvent", "motor",
+NAMED = ["gear", "gear.2", "gear.3", "bracket", "sensor-box", "oil-bottle", "vial", "solvent", "motor",
          "ball-bearing", "apple"]
 PLACES = ["bench", "shelf_lower", "shelf_upper", "orders_1042", "orders_1043", "orders_1044",
           "inbox", "bin"]
@@ -43,7 +43,8 @@ def test_demo_scene_loads_and_names_objects():
 
 def test_demo_scene_xml_is_generated_from_the_yaml():
     rel = scene.arm_ref(XML.parent)
-    want = scene.build_mjcf(scene.load_yaml(YAML), rel, name=XML.stem)
+    want = scene.build_mjcf(scene.load_yaml(YAML), rel, name=XML.stem,
+                            asset_dir=scene.asset_ref(XML.parent))
     assert XML.read_text() == want, "run: python host/plant/scene.py tests/scenes/demo.yaml " \
                                     "data/demo_scene.xml"
 
