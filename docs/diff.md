@@ -1081,6 +1081,70 @@ Section 6 (summary by day) gives the build story.
 
 **Bugs.** none · **Decisions.** D-121 and D-122 extended
 
+## 2026-12-09 05:22 IST — Merge a697d3e: merge: lane L18 cloud mirror (one-way, read-only), hosted page, Firestore rules, emulator rehearsals, SEC-31..37, font-src self; nothing deployed
+
+| Field | Value |
+| --- | --- |
+| Commit | a697d3e (merge to main) |
+| Files | 24 files, +2330 −0 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** Cloud mirror, one way and read-only: the writer with its token, REST helpers and a viewers tool, the hosted read-only dashboard build with the Firebase config and Firestore rules, the frame as a Firestore document with no Storage, emulator rehearsals, the SEC-31 to SEC-37 fixes, and `font-src 'self'` in the hosted CSP. Nothing is deployed and no cloud resource was created. Why: The cloud mirror of D-101, with no Storage bucket (D-112).
+
+## 2026-12-09 05:26 IST — Merge bfc9b10: merge: lane L12 chain test 6, the referee judges the scene the chain produced
+
+| Field | Value |
+| --- | --- |
+| Commit | bfc9b10 (merge to main) |
+| Files | 5 files, +351 −0 lines (against the first parent) |
+| Tests | no result file in `results/host/` for this merge |
+
+**What and why.** Chain test 6 (the referee judges the scene the chain produced) and four chain tests whose commit subjects say RED: ghosts from tall boxes, the demo world with shelf and tote objects invisible to the geometry, the 1 mm depth-noise shape, and a list of test-side choices. Five files under `tests/unit`. How the RED tests are gated, and whether `make host-test` is green with them, was not checked. Why: Tests that cross modules from perception to the referee, and a record of where the chain still fails.
+
+## 2026-12-09 05:26 IST — Merge d9e6302: merge: lane L10 docs: D-117 to D-122 (scenes 5 and 7 agree, fragile cap EFBIG), BUG-030 031, FS-124 FS-125, OP-12, DEP-23, results/host in testing.md, handover and diff for 19 merges
+
+| Field | Value |
+| --- | --- |
+| Commit | d9e6302 (merge to main) |
+| Files | 19 files, +820 −119 lines (against the first parent) |
+| Tests | not run: documentation only |
+
+**What and why.** Lane L10 records through 3d611af: D-116 to D-122, OP-9 to OP-12, FS-124 to FS-126, BUG-030 and BUG-031, the handover and the diff entries for each merge, models rows for L1 to L19, config rows, `results/host` in testing.md, DEP-23, user-testing 14c. The files are documents only (19 files). Why: The record for the night (see the L10 entries of 04:25, 05:11 and 05:19).
+
+## 2026-12-09 05:27 IST — Records: OP-13, BUG-032 to BUG-034, user to-do 7 (L10)
+
+| Field | Value |
+| --- | --- |
+| Session | lane L10b (Sonnet), three coordinator items on top of 3d611af |
+| Models | Opus: approved 3d611af and gave the items · Sonnet: all edits · Haiku: none |
+| Milestone | Phase 0 overnight build |
+| Commits | the commit holding this entry, on lane/L10 after 3d611af |
+| Tests | not run: documentation only. No code, no `tests/contracts` file, no `docs/constraints.md`, no `CLAUDE.md`, nothing under `data/` was touched |
+
+**Goal.** Record the one-line approval the user must give for `docs/constraints.md` 3.1, the open point about the workspace bound, and three new security findings.
+
+**Changed.**
+| File | Kind | What | Why |
+| --- | --- | --- | --- |
+| `MORNING.md` | edit | User to-do (7): approve `payload -> fragile mass -> graspable -> clear to lift` in `docs/constraints.md` 3.1 step 4 (D-122); OP-13 and BUG-032 to 034 in the open lists; the L18, L12 and L10 merges; main hash. 80 lines | Coordinator |
+| `docs/filesystem-spec.md` | edit | OP-13 added to section 14 | Coordinator |
+| `docs/bugs.md` | edit | BUG-032 (SEC-57, `plane.c`, S2, L3), BUG-033 (SEC-61, S3, L3), BUG-034 (SEC-62, S3, L14); three info-only lines for SEC-58 to SEC-60 | Coordinator |
+| `docs/handover.md`, `docs/models.md`, `docs/diff.md` | edit | Merge entries for a697d3e, bfc9b10 and d9e6302; L18, L12 and L10 rows; open lists; log, attribution rows; main bfc9b10 | Standing instruction |
+
+**Filesystem-spec ids changed in this batch.** none. OP-13 new.
+
+**Protected files touched.** none
+
+**Verified.** `git grep WFS_SAFE_WORKSPACE` on main finds the bound only in `qnx/common/config.h` and the docs (the coordinator's claim holds as far as that grep reaches). 43 of 62,766 is 0.069%, which rounds to the 0.07% the coordinator gave. `qnx/eyes/plane.c` and `qnx/eyes/framerec.c` exist on main. Main was bfc9b10 when written.
+
+**Not verified.** Nothing was run. The three findings come from the coordinator's relay only: the L13 report and its text for SEC-57, 58, 59, 60, 61 and 62 were not read by L10. The severity mapping (medium to S2, low to S3) follows the one already used in this file. The file for BUG-033 is not stated.
+
+**Left open.** SEC-58, SEC-59 and SEC-60 are placeholder lines ("info only") until their text is relayed. OP-13 needs a ruling. The approval in `docs/constraints.md` 3.1 is the user's. OP-1 (P1), OP-7, OP-8.
+
+**Docs updated.** the files above · **Docs that now need updating.** `docs/constraints.md` 3.1 (not by this lane)
+
+**Bugs.** BUG-032, BUG-033, BUG-034 · **Decisions.** none
+
 ---
 
 # 6. Summary by day

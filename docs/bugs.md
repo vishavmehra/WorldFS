@@ -1078,6 +1078,77 @@ Happens: 3 of 3 runs
 
 ---
 
+## BUG-032 — SEC-57: An out-of-bounds stack write in plane.c
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, SEC-57 from the security findings the coordinator relayed (the report itself was not read by L10) |
+| Severity | S2 (medium, as relayed) |
+| Status | open, fix assigned to L3 |
+| Area | eyes |
+| Commit seen on | not recorded in the relay |
+| Test | none yet |
+| Tag | security |
+| File | `qnx/eyes/plane.c` |
+| Owner | L3 |
+
+**Expected.** No write past the end of a stack buffer, whatever the input.
+
+**Actual.** An out-of-bounds write to the stack in `qnx/eyes/plane.c`. The relay gave neither the function nor the input that triggers it.
+
+**Guard.** none yet. A host test that reaches the write and a build with the address sanitiser would be the first thing to add; that is a suggestion, not part of the relay.
+
+---
+
+## BUG-033 — SEC-61: A padding leak
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, SEC-61 from the security findings the coordinator relayed (the report itself was not read by L10) |
+| Severity | S3 (low, as relayed) |
+| Status | open, fix assigned to L3 |
+| Area | eyes |
+| Commit seen on | not recorded in the relay |
+| Test | none yet |
+| Tag | security |
+| File | not stated in the relay |
+| Owner | L3 |
+
+**Expected.** Bytes that are padding between struct fields are zeroed before a struct leaves its module.
+
+**Actual.** The relay says only "the padding leak". Which struct and which output was not relayed; this entry must be completed from the report.
+
+**Guard.** none yet.
+
+---
+
+## BUG-034 — SEC-62: framerec does not check the quaternion norm
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, SEC-62 from the security findings the coordinator relayed (the report itself was not read by L10) |
+| Severity | S3 (low, as relayed) |
+| Status | open, fix assigned to L14 |
+| Area | eyes |
+| Commit seen on | not recorded in the relay |
+| Test | none yet |
+| Tag | security |
+| File | `qnx/eyes/framerec.c` (the relay says "framerec"; the file name is the one on main) |
+| Owner | L14 |
+
+**Expected.** A frame record whose camera quaternion is not of unit length, or is not finite, is refused.
+
+**Actual.** The frame-record parser does not check the quaternion's norm. The exact failure mode was not relayed.
+
+**Guard.** none yet.
+
+**Info only, no bug numbers.** The same relay lists three findings that need no fix. Their text was not given to L10, so each line is a placeholder to complete from the report.
+- SEC-58: info only.
+- SEC-59: info only.
+- SEC-60: info only.
+
+---
+
 # 7. Index
 
 Keep this table in step with section 6.
@@ -1115,6 +1186,9 @@ Keep this table in step with section 6.
 | BUG-029 | `.class` serves the shape word, not the object's class | S2 | open, routed to L6 | tree | 2026-12-09 | — |
 | BUG-030 | SEC-20: A drip of bytes in the hosted reply's header phase is not cut off at the deadline | S4 (proposed) | accepted residual, P0 | coproc | 2026-12-09 | — |
 | BUG-031 | SEC-49: The dashboard bridge has no thread cap and no whole-request deadline | S4 (proposed) | accepted residual, P1 (loopback only) | dashboard | 2026-12-09 | — |
+| BUG-032 | SEC-57: An out-of-bounds stack write in plane.c | S2 | open, fix assigned | eyes | 2026-12-09 | — |
+| BUG-033 | SEC-61: A padding leak | S3 | open, fix assigned | eyes | 2026-12-09 | — |
+| BUG-034 | SEC-62: framerec does not check the quaternion norm | S3 | open, fix assigned | eyes | 2026-12-09 | — |
 
 ---
 
