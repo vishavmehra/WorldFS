@@ -427,6 +427,28 @@ static void test_density_and_fill_range(void) {
     CHECK_EQ_INT(g_t.first_bad_line, 2);
 }
 
+/* A class name is at most WFS_LABEL_MAX (32) characters, the longest sanitize_label gives, though
+ * name[] has room for WFS_CLASS_LEN (36): 33 to 35 characters must not get in. */
+static void test_class_name_length(void) {
+    static const char N32[] = "abcdefghijklmnopqrstuvwxyz012345";
+    static const char N33[] = "abcdefghijklmnopqrstuvwxyz0123456";
+    static char row[64];
+    double d = 0.0, f = 0.0;
+    CHECK_EQ_INT(strlen(N32), WFS_LABEL_MAX);
+    CHECK_EQ_INT(strlen(N33), WFS_LABEL_MAX + 1);
+    snprintf(row, sizeof row, "%s,1000,0.5,0", N32);
+    CHECK(row_loads(row, N32, &d, &f));
+    CHECK_EQ_INT(g_t.n_bad, 0);
+    snprintf(row, sizeof row, "%s,1000,0.5,0", N33);
+    CHECK(!row_loads(row, N33, NULL, NULL));
+    CHECK_EQ_INT(g_t.n_bad, 1);
+    CHECK_EQ_INT(g_t.first_bad_line, 3);
+    CHECK_EQ_INT(g_t.n_rows, 0);
+    static const char N35[] = "abcdefghijklmnopqrstuvwxyz012345678";
+    snprintf(row, sizeof row, "%s,1000,0.5,0", N35);
+    CHECK(!row_loads(row, N35, NULL, NULL));
+}
+
 /* data/class_properties.csv is what the scene process loads. It must load cleanly: the tests run
  * from the repository root. */
 static void test_the_demo_table_loads(void) {
@@ -465,6 +487,7 @@ int main(void) {
     test_fragile_is_required();
     test_table_full();
     test_density_and_fill_range();
+    test_class_name_length();
     test_the_demo_table_loads();
     return UT_DONE();
 }
