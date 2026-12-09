@@ -4,7 +4,7 @@
 /* tests/unit/test_plan_rooms.c -- rooms, a mobile base, and a move across rooms (P1-8).
  *
  * Two rooms: "kitchen" with its dock at the origin facing +x, and "store" with its dock at
- * (3, 1) turned a quarter circle. Each room has a counter 12 cm high to the left of the tray
+ * (-3, 1) turned half a circle, facing west. Each room has a counter 12 cm high to the left of the tray
  * position (kitchen: to the right) and a table. A gear (r 3 cm, h 6 cm) stands on the kitchen
  * counter. Inside the kitchen it moves to the kitchen table with one plan; to the store it goes
  * through the tray: pick, fold, drive, place. The numbers of the drive are worked out by hand
@@ -33,10 +33,10 @@ static const char GOOD[] =
     "# docks\r\n"
     "\r\n"
     "room kitchen 0 0 0\r\n"
-    "  room   store  3.0 1.0 90   # the far room\n"
+    "  room   store  -3.0 1.0 180   # the far room\n"
     "room hall -2.5e0 -1 -359.5";
 
-static double fake_ms(void *ctx) {
+static double step_ms(void *ctx) {
     double *t = ctx;
     *t += 0.05;
     return *t;
@@ -60,13 +60,13 @@ static void test_parse(void) {
     CHECK_EQ_INT(err[0], '\0');
     CHECK(strcmp(g_t.room[0].name, "kitchen") == 0);
     CHECK(strcmp(g_t.room[1].name, "store") == 0);
-    CHECK_NEAR(g_t.room[1].x_m, 3.0, 0.0);
+    CHECK_NEAR(g_t.room[1].x_m, -3.0, 0.0);
     CHECK_NEAR(g_t.room[1].y_m, 1.0, 0.0);
-    CHECK_NEAR(g_t.room[1].yaw_rad, PI / 2, 1e-12);
-    CHECK_NEAR(g_t.room[1].dock.p[0], 3.0, 0.0);
+    CHECK_NEAR(g_t.room[1].yaw_rad, PI, 1e-12);
+    CHECK_NEAR(g_t.room[1].dock.p[0], -3.0, 0.0);
     CHECK_NEAR(g_t.room[1].dock.p[2], 0.0, 0.0);
-    CHECK_NEAR(g_t.room[1].dock.q[0], cos(PI / 4), 1e-12);      /* a quarter turn about z */
-    CHECK_NEAR(g_t.room[1].dock.q[3], sin(PI / 4), 1e-12);
+    CHECK_NEAR(g_t.room[1].dock.q[0], 0.0, 1e-12);              /* a half turn about z */
+    CHECK_NEAR(g_t.room[1].dock.q[3], 1.0, 1e-12);
     CHECK_NEAR(g_t.room[2].x_m, -2.5, 0.0);
     CHECK_NEAR(g_t.room[2].yaw_rad, -359.5 * PI / 180.0, 1e-12);
     CHECK_EQ_INT((int)g_t.room[0].place_id, 0);
@@ -163,31 +163,43 @@ static void test_lookup(void) {
 
 static void test_drive_and_tray(void) {
     rooms_drive_t d;
-    /* kitchen (0,0, 0 deg) to store (3,1, 90 deg): 10^0.5 m on a course of atan2(1,3) = 0.32175
-     * rad, then the rest of the quarter turn: 1.57080 - 0.32175 = 1.24905 rad.
-     * time = 3.16228 / 0.25 + (0.32175 + 1.24905) / 0.6 = 12.6491 + 2.6180 = 15.2671 s. */
+    /* kitchen (0,0, 0 deg) to store (-3,1, 180 deg), 0.8 m clear at each dock. The pre-dock points
+     * are (-0.8, 0) and (-2.2, 1): 1.4 m west and 1 m north, so the straight run is
+     * sqrt(1.96 + 1) = 1.72047 m on a course of atan2(1, -1.4) = 2.52134 rad. The first turn is the
+     * whole 2.52134 rad (the dock faces east), the second is pi - 2.52134 = 0.62025 rad.
+     * time = (1.6 + 1.72047) / 0.25 + (2.52134 + 0.62025) / 0.6 = 13.2819 + 5.2360 = 18.5178 s. */
     CHECK_EQ_INT(rooms_drive(&g_t, 0, 1, &d), 0);
-    CHECK_NEAR(d.dist_m, sqrt(10.0), 1e-12);
-    CHECK_NEAR(d.turn_before_rad, atan2(1.0, 3.0), 1e-12);
-    CHECK_NEAR(d.turn_after_rad, PI / 2 - atan2(1.0, 3.0), 1e-12);
-    CHECK_NEAR(d.time_s, 15.2671, 1e-3);
-    /* the way back: course atan2(-1,-3) = -2.81984 rad, so 1.89255 before, 2.81984 after, 20.5031 s */
+    CHECK_NEAR(d.back_m, 0.8, 0.0);
+    CHECK_NEAR(d.dist_m, sqrt(2.96), 1e-12);
+    CHECK_NEAR(d.turn_before_rad, PI - atan2(1.0, 1.4), 1e-12);
+    CHECK_NEAR(d.turn_after_rad, atan2(1.0, 1.4), 1e-12);
+    CHECK_NEAR(d.time_s, 18.5178, 1e-3);
+    /* the way back is the same drive turned round: course atan2(-1, 1.4), then the same two turns */
     CHECK_EQ_INT(rooms_drive(&g_t, 1, 0, &d), 0);
-    CHECK_NEAR(d.turn_before_rad, 2 * PI + atan2(-1.0, -3.0) - PI / 2, 1e-12);
-    CHECK_NEAR(d.turn_after_rad, PI - atan2(1.0, 3.0), 1e-12);
-    CHECK_NEAR(d.time_s, 20.5031, 1e-3);
-    CHECK_NEAR(d.dist_m, sqrt(10.0), 1e-12);
+    CHECK_NEAR(d.dist_m, sqrt(2.96), 1e-12);
+    CHECK_NEAR(d.turn_before_rad, PI - atan2(1.0, 1.4), 1e-12);
+    CHECK_NEAR(d.turn_after_rad, atan2(1.0, 1.4), 1e-12);
+    CHECK_NEAR(d.time_s, 18.5178, 1e-3);
     CHECK_EQ_INT(rooms_drive(&g_t, 0, 0, &d), 0);                /* the same dock: nothing to do */
     CHECK_NEAR(d.time_s, 0.0, 0.0);
+    CHECK_NEAR(d.back_m, 0.0, 0.0);
     CHECK_NEAR(d.dist_m, 0.0, 0.0);
-    /* a turn on the spot, taken the short way: 350 deg to 10 deg is 20 deg */
+    /* two docks on one spot, headings 350 and 10 deg: the pre-dock points are 1.6 sin(10 deg)
+     * = 0.27784 m apart, straight south of each other (course -90 deg): 80 deg to turn first,
+     * 100 deg after. time = (1.6 + 0.27784) / 0.25 + (pi) / 0.6 = 7.5114 + 5.2360 = 12.7474 s. */
     rooms_table_t t2;
     CHECK_EQ_INT(rooms_parse("room a 1 1 350\nroom b 1 1 10\n", 29, &t2, NULL, 0), 0);
     CHECK_EQ_INT(rooms_drive(&t2, 0, 1, &d), 0);
+    CHECK_NEAR(d.dist_m, 1.6 * sin(10.0 * PI / 180.0), 1e-9);
+    CHECK_NEAR(d.turn_before_rad, 80.0 * PI / 180.0, 1e-9);
+    CHECK_NEAR(d.turn_after_rad, 100.0 * PI / 180.0, 1e-9);
+    CHECK_NEAR(d.time_s, 12.7474, 1e-3);
+    /* the same heading on the same spot: out and back in, no turn, no run */
+    CHECK_EQ_INT(rooms_parse("room a 1 1 0\nroom b 1 1 0\n", 26, &t2, NULL, 0), 0);
+    CHECK_EQ_INT(rooms_drive(&t2, 0, 1, &d), 0);
     CHECK_NEAR(d.dist_m, 0.0, 0.0);
     CHECK_NEAR(d.turn_before_rad, 0.0, 0.0);
-    CHECK_NEAR(d.turn_after_rad, 20.0 * PI / 180.0, 1e-9);
-    CHECK_NEAR(d.time_s, 20.0 * PI / 180.0 / WFS_ROOMS_BASE_TURN_RAD_S, 1e-9);
+    CHECK_NEAR(d.time_s, 1.6 / WFS_ROOMS_BASE_SPEED_MPS, 1e-9);
     CHECK_EQ_INT(rooms_drive(&g_t, -1, 0, &d), EINVAL);
     CHECK_EQ_INT(rooms_drive(&g_t, 0, 3, &d), EINVAL);
     CHECK_EQ_INT(rooms_drive(NULL, 0, 1, &d), EINVAL);
@@ -200,9 +212,9 @@ static void test_drive_and_tray(void) {
     CHECK_NEAR(box.pose.p[2], 0.01, 1e-12);
     CHECK_NEAR(box.half[0], WFS_ROOMS_TRAY_HALF_M, 0.0);
     CHECK_NEAR(box.half[2], 0.01, 1e-12);
-    rooms_tray_box(&g_t.room[1].dock, &box);             /* the store dock: forward is world +y */
-    CHECK_NEAR(box.pose.p[0], 3.0, 1e-12);
-    CHECK_NEAR(box.pose.p[1], 1.0 + WFS_ROOMS_TRAY_X_M, 1e-12);
+    rooms_tray_box(&g_t.room[1].dock, &box);             /* the store dock: forward is world -x */
+    CHECK_NEAR(box.pose.p[0], -3.0 - WFS_ROOMS_TRAY_X_M, 1e-12);
+    CHECK_NEAR(box.pose.p[1], 1.0, 1e-12);
 
     wfs_object_t gear = {0};
     gear.shape = SHAPE_CYLINDER;
@@ -221,9 +233,9 @@ static void test_drive_and_tray(void) {
     rooms_tray_rest(&ball, &id, &r);
     CHECK_NEAR(r.p[2], 0.04, 1e-12);
     rooms_tray_rest(&gear, &g_t.room[1].dock, &r);
-    CHECK_NEAR(r.p[0], 3.0, 1e-12);
-    CHECK_NEAR(r.p[1], 1.0 + WFS_ROOMS_TRAY_X_M, 1e-12);
-    CHECK_NEAR(r.q[0], cos(PI / 4), 1e-12);              /* it sits upright, turned with the base */
+    CHECK_NEAR(r.p[0], -3.0 - WFS_ROOMS_TRAY_X_M, 1e-12);
+    CHECK_NEAR(r.p[1], 1.0, 1e-12);
+    CHECK_NEAR(r.q[3], 1.0, 1e-12);                      /* it sits upright, turned with the base */
 }
 
 static void test_object_box(void) {
@@ -297,7 +309,7 @@ static void build(world_t *w, int from, int to, int to_table) {
     r->to_room = to;
     memcpy(r->q_start, WFS_ARM_PARK_Q, sizeof r->q_start);
     r->speed_frac = 1.0;
-    r->now_ms = fake_ms;
+    r->now_ms = step_ms;
     r->clock_ctx = &w->clock;
 }
 
@@ -379,8 +391,8 @@ static void test_two_rooms(void) {
     CHECK_EQ_INT(pl.cross, 1);
     CHECK_EQ_INT(pl.fail_leg, 0);
     CHECK(pl.n_a > 1000 && pl.n_home > 100 && pl.n_b > 1000);
-    CHECK_NEAR(pl.drive.time_s, 15.2671, 1e-3);
-    CHECK_NEAR(pl.drive.dist_m, sqrt(10.0), 1e-12);
+    CHECK_NEAR(pl.drive.time_s, 18.5178, 1e-3);
+    CHECK_NEAR(pl.drive.dist_m, sqrt(2.96), 1e-12);
 
     const wfs_pose_t *ka = &g_t.room[0].dock, *sb = &g_t.room[1].dock;
     wfs_pose_t on_tray_a, on_tray_b;
@@ -459,7 +471,7 @@ static void test_refusals(void) {
     leg.obstacles = w.obs;
     leg.n_obstacles = w.n;
     leg.speed_frac = 1.0;
-    leg.now_ms = fake_ms;
+    leg.now_ms = step_ms;
     leg.clock_ctx = &w.clock;
     const double *q = WFS_ARM_PARK_Q;
     handoff_work_t *hw = &g_rw.hand;

@@ -7,12 +7,15 @@
  * A move between rooms uses a tray that is fixed to the base, in front of the arm:
  *   1. in the object's room the arm puts the object on the tray;
  *   2. the arm folds back to the pose it started in (the base must not drive with the arm out);
- *   3. the base drives to the other room's dock: turn, straight line, turn;
+ *   3. the base drives to the other room's dock: back out of the dock, turn, straight line, turn,
+ *      drive forward into the dock (a dock is open floor in front of work surfaces: the base
+ *      never turns or drives with a table beside it, so the drive needs no obstacle search);
  *   4. in the destination's room the arm takes the object from the tray to its place.
  * Both arm plans are real segments_plan_move() calls; the tray is a support like any shelf.
- * The drive is not planned round obstacles: the dock poses are the caller's, chosen on open floor.
+ * The drive is not planned round obstacles: the caller chooses docks so that the straight line
+ * between the two points WFS_ROOMS_DOCK_CLEAR_M behind them crosses open floor.
  *
- * Rooms come from a small text file (data/rooms.demo), one room per line:
+ * Rooms come from a small text file (data/rooms.site), one room per line:
  *     room <name> <x_m> <y_m> <yaw_deg>        # dock pose; the yaw in degrees, user-facing
  * Nothing is allocated; the caller owns every buffer.
  */
@@ -35,6 +38,7 @@
 #define WFS_ROOMS_TRAY_Y_M        0.0    /* tray centre, to the left of the arm base               */
 #define WFS_ROOMS_TRAY_HALF_M     0.10   /* tray half-width and half-depth                        */
 #define WFS_ROOMS_TRAY_TOP_M      0.02   /* tray surface height above the base                    */
+#define WFS_ROOMS_DOCK_CLEAR_M    0.80   /* the base backs out of, and creeps into, a dock this far */
 
 #define ROOMS_ERR_ROOM            (-30)  /* an object or place that is in no room                  */
 
@@ -52,11 +56,15 @@ typedef struct {
     rooms_room_t room[WFS_ROOMS_MAX];
 } rooms_table_t;
 
-/* What the base does between two docks. */
+/* What the base does between two docks: back out of the first by back_m, turn on the spot toward
+ * the second's pre-dock point, drive dist_m in a straight line, turn on the spot to the second
+ * dock's heading, drive forward back_m into it. The turns are sizes (unsigned). All zero when the
+ * two docks are the same. */
 typedef struct {
+    double back_m;
     double dist_m;
-    double turn_before_rad;   /* turn on the spot to face the next dock, unsigned size          */
-    double turn_after_rad;    /* turn on the spot to the dock's heading                         */
+    double turn_before_rad;
+    double turn_after_rad;
     double time_s;
 } rooms_drive_t;
 
@@ -81,7 +89,8 @@ int rooms_room_of(const rooms_table_t *t, const wfs_scene_t *scene, uint32_t id)
 
 /* ---- The base ---------------------------------------------------------------------------- */
 
-/* The drive from one room's dock to another's. Returns 0, or EINVAL for an index out of the table. */
+/* The drive from one room's dock to another's, and how long it takes at the base's speeds. Returns
+ * 0, or EINVAL for an index out of the table. */
 int rooms_drive(const rooms_table_t *t, int from, int to, rooms_drive_t *d);
 
 /* The tray as a box, and where the centre of a resting object sits on it, both in the world frame

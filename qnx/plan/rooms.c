@@ -249,19 +249,25 @@ int rooms_drive(const rooms_table_t *t, int from, int to, rooms_drive_t *d) {
         (uint32_t)to >= t->n || t->n > WFS_ROOMS_MAX) {
         return EINVAL;
     }
-    const rooms_room_t *a = &t->room[from], *b = &t->room[to];
-    double dx = b->x_m - a->x_m, dy = b->y_m - a->y_m;
     memset(d, 0, sizeof *d);
-    d->dist_m = hypot(dx, dy);
+    if (from == to) {
+        return 0;
+    }
+    const rooms_room_t *a = &t->room[from], *b = &t->room[to];
+    /* the pre-dock points: WFS_ROOMS_DOCK_CLEAR_M behind each dock, on its heading */
+    double ax = a->x_m - WFS_ROOMS_DOCK_CLEAR_M * cos(a->yaw_rad);
+    double ay = a->y_m - WFS_ROOMS_DOCK_CLEAR_M * sin(a->yaw_rad);
+    double bx = b->x_m - WFS_ROOMS_DOCK_CLEAR_M * cos(b->yaw_rad);
+    double by = b->y_m - WFS_ROOMS_DOCK_CLEAR_M * sin(b->yaw_rad);
+    d->back_m = WFS_ROOMS_DOCK_CLEAR_M;
+    d->dist_m = hypot(bx - ax, by - ay);
+    double course = d->dist_m < 1e-6 ? a->yaw_rad : atan2(by - ay, bx - ax);
     if (d->dist_m < 1e-6) {
         d->dist_m = 0.0;
-        d->turn_after_rad = fabs(fold(b->yaw_rad - a->yaw_rad));
-    } else {
-        double course = atan2(dy, dx);
-        d->turn_before_rad = fabs(fold(course - a->yaw_rad));
-        d->turn_after_rad = fabs(fold(b->yaw_rad - course));
     }
-    d->time_s = d->dist_m / WFS_ROOMS_BASE_SPEED_MPS +
+    d->turn_before_rad = fabs(fold(course - a->yaw_rad));
+    d->turn_after_rad = fabs(fold(b->yaw_rad - course));
+    d->time_s = (2.0 * d->back_m + d->dist_m) / WFS_ROOMS_BASE_SPEED_MPS +
                 (d->turn_before_rad + d->turn_after_rad) / WFS_ROOMS_BASE_TURN_RAD_S;
     return 0;
 }

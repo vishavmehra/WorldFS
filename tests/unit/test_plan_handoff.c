@@ -34,7 +34,7 @@ static wfs_traj_sample_t g_a[WFS_TRAJ_MAX_SAMPLES];
 static wfs_traj_sample_t g_park[WFS_TRAJ_MAX_SAMPLES];
 static wfs_traj_sample_t g_b[WFS_TRAJ_MAX_SAMPLES];
 
-static double fake_ms(void *ctx) {              /* 0.05 ms per read: the budget is 6000 reads */
+static double step_ms(void *ctx) {              /* 0.05 ms per read: the budget is 6000 reads */
     double *t = ctx;
     *t += 0.05;
     return *t;
@@ -98,7 +98,7 @@ static void build_cell(cell_t *c) {
     memcpy(r->arm_a.q_start, WFS_ARM_PARK_Q, sizeof r->arm_a.q_start);
     memcpy(r->arm_b.q_start, WFS_ARM_PARK_Q, sizeof r->arm_b.q_start);
     r->speed_frac = 1.0;
-    r->now_ms = fake_ms;
+    r->now_ms = step_ms;
     r->clock_ctx = &c->clock;
 }
 
@@ -362,7 +362,7 @@ static void test_leg_is_frame_invariant(void) {
     leg.base = yaw_pose(0, 0, 0);
     memcpy(leg.q_start, WFS_ARM_PARK_Q, sizeof leg.q_start);
     leg.speed_frac = 1.0;
-    leg.now_ms = fake_ms;
+    leg.now_ms = step_ms;
     leg.clock_ctx = &c.clock;
     int n0 = handoff_plan_leg(&leg, &g_work, &g_scratch, ref, WFS_TRAJ_MAX_SAMPLES, &p0);
     CHECK(n0 > 1000);
@@ -380,7 +380,7 @@ static void test_leg_is_frame_invariant(void) {
     rq.place_support = PAD;
     memcpy(rq.q_start, WFS_ARM_PARK_Q, sizeof rq.q_start);
     rq.speed_frac = 1.0;
-    rq.now_ms = fake_ms;
+    rq.now_ms = step_ms;
     c.clock = 0.0;
     rq.clock_ctx = &c.clock;
     int nd = segments_plan_move(&rq, &g_scratch, g_a, WFS_TRAJ_MAX_SAMPLES, NULL);
@@ -480,7 +480,7 @@ static void test_refusals(void) {
     leg.obj = &c.gear;
     leg.base = yaw_pose(0, 0, 0);
     leg.speed_frac = 1.0;
-    leg.now_ms = fake_ms;
+    leg.now_ms = step_ms;
     leg.n_obstacles = 3;                                     /* obstacles is NULL */
     CHECK_EQ_INT(handoff_plan_leg(&leg, &g_work, &g_scratch, g_a, 100, NULL), HANDOFF_ERR_ARGS);
     CHECK_EQ_INT(handoff_plan_leg(NULL, &g_work, &g_scratch, g_a, 100, NULL), HANDOFF_ERR_ARGS);
