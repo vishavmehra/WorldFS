@@ -357,6 +357,16 @@ static int parse_line(const char *s, size_t n, uint32_t lineno, wfs_rules_t *out
     return RULES_OK;
 }
 
+/* Nothing but white space in s[0..n). */
+static int blank(const char *s, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        if (s[i] != ' ' && s[i] != '\t' && s[i] != '\r') {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 int rules_parse(const char *text, size_t len, wfs_rules_t *out, wfs_rules_error_t *err) {
     memset(out, 0, sizeof *out);
     if (err != NULL) {
@@ -381,7 +391,11 @@ int rules_parse(const char *text, size_t len, wfs_rules_t *out, wfs_rules_error_
         while (code_end < end && text[code_end] != '#') {
             code_end++;
         }
-        code = parse_line(text + pos, code_end - pos, lineno, out);
+        if (end == len && !blank(text + pos, code_end - pos)) {
+            code = RULES_ERR_CUT;    /* SEC-65: a rule with no end of line may be cut mid-word */
+        } else {
+            code = parse_line(text + pos, code_end - pos, lineno, out);
+        }
         pos = end + 1;
     }
     /* SEC-64: a file with no rule in it (empty, blank, or only comments) is how a file cut short or
@@ -451,6 +465,7 @@ const char *rules_error_text(int code) {
     case RULES_ERR_FORM:      return "value can never match; write it like bench/left";
     case RULES_ERR_UNREADABLE: return "the file could not be read";
     case RULES_ERR_EMPTY:     return "the file holds no rules, so it may have been cut short";
+    case RULES_ERR_CUT:       return "the last line has no end of line, so the file may have been cut short";
     default:                  return "unknown error";
     }
 }

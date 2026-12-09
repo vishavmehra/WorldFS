@@ -34,7 +34,10 @@
  * swap it in only on success, so the old rules stay active (technical-doc 5.17). At boot there
  * are no old rules: call rules_load(), which never yields "no rules" (SEC-06, see below). A file
  * that holds no rule at all (empty, blank, or only comments) is a failed load too (SEC-64): it is
- * what a file cut short or emptied by a failed write looks like.
+ * what a file cut short or emptied by a failed write looks like. A last line that holds a rule but
+ * has no newline after it is refused too (SEC-65): the file may have been cut in the middle of the
+ * rule, and "deny move class=solvent" cut after "class=sol" reads as a rule that never matches.
+ * A last line that is only blank or a comment may lack the newline.
  */
 #ifndef WFS_RULES_H
 #define WFS_RULES_H
@@ -76,7 +79,8 @@ typedef enum {
     RULES_ERR_TOO_BIG,     /* text longer than WFS_RULES_MAX_BYTES       */
     RULES_ERR_FORM,        /* a value that could never match: see the top */
     RULES_ERR_UNREADABLE,  /* the file could not be read at all          */
-    RULES_ERR_EMPTY        /* the file holds no rule at all (SEC-64)     */
+    RULES_ERR_EMPTY,       /* the file holds no rule at all (SEC-64)     */
+    RULES_ERR_CUT          /* the last line has no end of line (SEC-65)  */
 } wfs_rules_err_e;
 
 typedef struct {

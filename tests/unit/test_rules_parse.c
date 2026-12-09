@@ -101,7 +101,12 @@ static void test_empty(void) {
     CHECK_EQ_INT(g_tab.failed, 1);
     CHECK_STR_EQ(g_tab.fail_file, "/world/.wfs/rules");
     CHECK_EQ_INT(g_tab.fail_code, RULES_ERR_EMPTY);
-    CHECK_EQ_INT(parse("deny move any", &e), 0);   /* no newline at the end of the file */
+    /* SEC-65 reverses the first form of this line, which accepted a last rule with no newline:
+     * the file may be cut mid-rule, so it fails (test_rules_load.c has the rest). */
+    CHECK_EQ_INT(parse("deny move any", &e), -1);
+    CHECK_EQ_INT(e.code, RULES_ERR_CUT);
+    CHECK_EQ_INT(e.line, 1);
+    CHECK_EQ_INT(parse("deny move any\n", &e), 0);
     CHECK_EQ_INT(g_tab.n, 1);
 }
 
