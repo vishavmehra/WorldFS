@@ -125,8 +125,12 @@ def lib():
 
 def trajectory(q0):
     """Home, then two joint-space legs of about half a radian each, speed factor 1."""
+    # The second leg's joint 4 was -0.25. From the park pose that sweeps the hand into the bin
+    # (0.34 m, centred at y -0.45 since D-121), and the contact, not the law, then leaves 23 mrad
+    # at the end. With +0.25 no leg touches anything from the old park pose or from either pose
+    # that replaces it (host/plant/park_check.py), so a change of WFS_ARM_PARK_Q does not matter.
     legs = [(0.55, 0.30, -0.45, 0.35, 0.40, -0.30, 0.50),
-            (0.15, 0.55, -0.15, -0.25, -0.30, 0.25, -0.40)]
+            (0.15, 0.55, -0.15, 0.25, -0.30, 0.25, -0.40)]
     wps = (Waypoint * 3)()
     for i in range(NJ):
         wps[0].q[i] = q0[i]
