@@ -117,10 +117,13 @@ cp "$here/wfs-start.sh" "$STAGE/bin/wfs-start"
 # a product process. Flags verified: see the header of tools/qnx_smoke.c.
 qcc -V$QTARGET -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O2 \
     -o "$STAGE/bin/qnx_smoke" "$here/qnx_smoke.c" -lsocket || die "qnx_smoke did not build"
+# Carriage returns are stripped from the text files copied in: a Windows checkout with autocrlf on
+# turns these files into CRLF, and the guest shell would read "vtnet0<CR>" as a value.
 for f in class_properties.csv rules.demo orders.csv; do
-    cp "$root/data/$f" "$STAGE/data/$f" || die "data/$f is missing"
+    [ -f "$root/data/$f" ] || die "data/$f is missing"
+    tr -d '\r' < "$root/data/$f" > "$STAGE/data/$f"
 done
-cp "$here/wfs.conf" "$STAGE/data/wfs.conf"
+tr -d '\r' < "$here/wfs.conf" > "$STAGE/data/wfs.conf"
 
 # A few of the pure-logic host unit tests are built for the target too, so the guest runs our own
 # code even while the QNX processes do not all compile yet. Same recipe as the Makefile: the test

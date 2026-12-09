@@ -110,11 +110,12 @@ console, the `# ` shell prompt, and the `Process count:N` line that ends `post_s
 | 4 | WFS | 1.63 s | 3.06 s | 14.57 s | |
 | 5 | WFS | 1.03 s | 3.70 s | 12.26 s | |
 | 6 | WFS | 2.01 s | 5.20 s | 14.88 s | |
-| 7 | stock, first boot after a long idle | 12.77 s | 14.37 s | 19.40 s | cause of the slow start not investigated |
+| 7 | WFS (final script) | 0.52 s | 3.79 s | 16.59 s | address after 7 s |
+| 8 | stock, first boot after a long idle | 12.77 s | 14.37 s | 19.40 s | cause of the slow start not investigated |
 
-Reading it honestly: on the WFS image the shell prompt took 3.06 s to 11.36 s over six boots (four
-of the six at or under 5.2 s). The `startup done` mark is later because `wfs-start` waits for the
-network address (section 5): it printed "vtnet0 has an address after 4 s / 5 s / 6 s" in the
+Reading it honestly: on the WFS image the shell prompt took 3.06 s to 11.36 s over seven boots (five
+of the seven at or under 5.2 s). The `startup done` mark is later because `wfs-start` waits for the
+network address (section 5): it printed "vtnet0 has an address after 4 s to 7 s" in the
 runs that had it. The spread is large because the laptop was shared. Do not quote one run as "the
 boot time".
 
@@ -193,7 +194,7 @@ connection really reached it.
 5. **DHCP lag.** Right after the prompt the guest has no route: the first test run printed
    `Network is unreachable`. `wfs-start` now waits up to `WFS_NET_WAIT_S` (20 s) for an IPv4
    address on `WFS_NET_IF` (`vtnet0`) before it starts anything that talks to the host. Measured:
-   4 to 6 s.
+   4 to 7 s.
 
 ## 6. Putting our files in the image
 
