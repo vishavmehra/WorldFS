@@ -925,7 +925,7 @@ Happens: 3 of 3 runs
 | --- | --- |
 | Found | 2026-12-09 by lane L16 (Sonnet), host dry run of the demo move |
 | Severity | S1 (the demo's first ten seconds depend on it) |
-| Status | open, fixes in flight (L7 and L2; L16 re-checks) |
+| Status | open; cause fixed in the scene by lane L7 (commit ed72c76, on main); closes only on a passing physics run |
 | Area | plan |
 | Commit seen on | 2c56f17 on lane/L16 (the dry-run harness) |
 | Test | `test_demo_move_in_physics` (red) |
@@ -943,9 +943,9 @@ Happens: 3 of 3 runs
 | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-12-09 | L7 and L2 | unknown | Fixes are in flight in both lanes; no commit is tied to this entry yet | Not yet merged or re-checked |
 
-**Cause.** unknown.
+**Cause.** The scene. Commit ed72c76 (lane L7) resized the demo scene so a gear fits a tote and a hand fits a gear row.
 
-**Fix.** In flight in L7 and L2. L16 re-runs the harness after each lands. This entry must not be closed on a paper rehearsal (D-114): only a passing physics run closes it.
+**Fix.** Fixed in the scene by lane L7 (ed72c76). L16 re-runs the harness. This entry must not be closed on a paper rehearsal (D-114): only a passing physics run closes it.
 
 **Guard.** `test_demo_move_in_physics`. It must not be loosened.
 
@@ -1317,6 +1317,44 @@ Found by L13 task 7 on the host with gcc 16.1 and UBSan in trap mode, with guard
 
 ---
 
+## BUG-043 — The packing gap ignores gripper finger width
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 by lane L2 (demo step 8b) |
+| Severity | not rated in the lane report |
+| Status | open; the demo uses another part; the real fix is P1 |
+| Area | referee |
+| Commit seen on | 3b834c7, 8d6af67 (lane L2) |
+| Test | none yet |
+
+**Actual.** The referee's packing gap ignores gripper finger width, so a packed part may not be pickable again (demo step 8b).
+
+**Fix.** Not done. The demo uses another part. The real fix is P1.
+
+**Evidence.** Lane L2 report.
+
+---
+
+## BUG-044 — The dry harness Object mirror was stale; bench_world.h placed spheres at half height
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 by lane L2 |
+| Severity | not rated in the lane report |
+| Status | closed |
+| Area | dry harness |
+| Commit seen on | 3b834c7, 8d6af67 (lane L2) |
+| Test | none recorded |
+
+**Actual.** The dry harness's Object mirror was stale (cls 32 bytes against 36 bytes), and bench_world.h placed spheres at half height. Both caused the 4b and apple misdiagnoses.
+
+**Fix.** Closed. The lane report does not record the change.
+
+**Evidence.** Lane L2 report.
+
+---
+
 # 7. Index
 
 Keep this table in step with section 6.
@@ -1348,7 +1386,7 @@ Keep this table in step with section 6.
 | BUG-023 | SEC-18: The dashboard keeps bidi and zero-width characters; fake mode raises; no CORP header | S4 | open, fix assigned | dashboard | 2026-12-09 | — |
 | BUG-024 | main py-test is red: the frame client gets 0 frames after the render-process merge | S2 | reopened (recurred 3x under load; L32) | plant | 2026-12-09 | 871197f (not sufficient under load) |
 | BUG-025 | The session crashed when VS Code closed, and every lane had to be resumed | S4 | fixed | build | 2026-12-09 | — |
-| BUG-026 | The demo move fails in physics: the planner refuses it | S1 | open, fixes in flight | plan | 2026-12-09 | — |
+| BUG-026 | The demo move fails in physics: the planner refuses it | S1 | open; cause fixed in the scene (L7, ed72c76); needs a passing physics run | plan | 2026-12-09 | ed72c76 |
 | BUG-027 | A lane killed every host-test on the machine and broke the merge gate on main | S2 | fixed | build | 2026-12-09 | the no-kill rule in BRIEF-COMMON.md |
 | BUG-028 | The events code has no refused kind, so FS-111 is not met | S2 | open, routed to L6 | tree | 2026-12-09 | — |
 | BUG-029 | `.class` serves the shape word, not the object's class | S2 | open, routed to L6 | tree | 2026-12-09 | — |
@@ -1365,6 +1403,8 @@ Keep this table in step with section 6.
 | BUG-040 | SEC-90: no named record ceiling in framerec | info | open, fix assigned | eyes | 2026-12-09 | — |
 | BUG-041 | SEC-91: a failure partway through a command list leaves earlier commands applied | info | open, fix assigned (L8 glue) | ask | 2026-12-09 | — |
 | BUG-042 | SEC-92: extreme intrinsics and pose are accepted | info | open, optional fix | eyes | 2026-12-09 | — |
+| BUG-043 | The packing gap ignores gripper finger width, so a packed part may not be pickable again | not rated | open; demo uses another part; real fix is P1 | referee | 2026-12-09 | — |
+| BUG-044 | The dry harness Object mirror was stale, and bench_world.h placed spheres at half height | not rated | closed | dry harness | 2026-12-09 | — |
 
 ---
 

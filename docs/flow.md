@@ -530,7 +530,15 @@ sequenceDiagram
 
 ## 7.8 Undo
 
-`wfs undo` reads the object's `.history` (filesystem-spec 5.2, features C3): the last move in that file, newest last, and issues the reverse `mv`. It is an ordinary move and can be refused like any other.
+`wfs undo` reverses the newest line in any object's `.history` (filesystem-spec 5.2, features C3). It does not read the audit log. There is no uid filter: the tree's permission check refuses what the caller may not do. The reverse is an ordinary `mv` and can be refused like any other.
+
+`wfs undo` refuses, and does not guess, when:
+- two lines share the newest second (a tie);
+- the newest line is not a move;
+- the object has moved since;
+- the old place is cut short or shown as `?`;
+- the old path is occupied;
+- the old place is gone.
 
 ---
 
