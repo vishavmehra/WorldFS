@@ -868,6 +868,15 @@ def test_wfs_mv_leaves_no_scratch_file_behind(res):
     assert res.text("tmp.left") == ""
 
 
+def test_wfs_mv_waits_for_its_event_follower_before_it_removes_the_scratch_files():
+    # The follower opens its output file a moment after it starts; one killed in that moment could
+    # create the file again after rm. A leftover wfs.<pid>.events showed this once under load.
+    trap = re.search(r"^\s*trap '([^']*)' EXIT$", text_of("wfs"), re.M)
+    assert trap
+    t = trap.group(1)
+    assert 0 <= t.index("kill $w_tp") < t.index("wait $w_tp") < t.index("rm -f")
+
+
 # ---- pack.sh ----
 
 def picks(res, case):

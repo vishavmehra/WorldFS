@@ -190,7 +190,9 @@ w_mv() {
     w_ev=$TMPD/wfs.$$.events
     w_er=$TMPD/wfs.$$.err
     w_tp=
-    trap 'kill $w_tp 2>/dev/null; rm -f "$w_ev" "$w_er"' EXIT
+    # The follower opens $w_ev itself, a moment after it starts; wait for it to be gone before the
+    # file is removed, or a follower killed in that moment can create the file again.
+    trap 'kill $w_tp 2>/dev/null; { wait $w_tp; } 2>/dev/null; rm -f "$w_ev" "$w_er"' EXIT
     trap 'exit 130' INT TERM HUP
     : > "$w_ev"
 
