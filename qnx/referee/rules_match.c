@@ -1,5 +1,6 @@
 /* qnx/referee/rules_match.c -- site rules matcher (see rules.h). Pure: no I/O, no allocation. */
 #include <ctype.h>
+#include <math.h>
 #include <string.h>
 
 #include "config.h"
@@ -146,6 +147,16 @@ static int zone_covers(const char *z, const char *p) {
  * every closed zone covers it, so a missing pointer fails closed instead of being dereferenced. */
 static const wfs_rules_thing_t k_unknown = {NULL, NULL, NULL, 0.0, 0, 0};
 
+/* A limit or slow rule whose number cannot be applied (NaN, infinite, or out of range: only a
+ * damaged table holds one, rules_parse refuses them) refuses what it covers, by its own line, so
+ * the sentence quotes it. Skipping it, as `r->value < x` does for NaN, would let the move go. */
+static void refuse_corrupt(wfs_rules_effect_t *eff, const wfs_rule_t *r) {
+    if (eff->deny_line == 0) {
+        eff->deny_line = r->line;
+        eff->deny_uncertain = 0;
+    }
+}
+
 void rules_match(const wfs_rules_t *t, const wfs_rules_caller_t *who,
                  const wfs_rules_thing_t *obj, const wfs_rules_thing_t *dst, int hand_present,
                  wfs_rules_effect_t *eff) {
@@ -184,15 +195,21 @@ void rules_match(const wfs_rules_t *t, const wfs_rules_caller_t *who,
             }
             break;
         case RULE_LIMIT:
-            if (cond_match(&r->dest, dst) != M_NO &&
-                (eff->limit_line == 0 || r->value < eff->limit_kg)) {
+            if (cond_match(&r->dest, dst) == M_NO) {
+                break;
+            }
+            if (!(isfinite(r->value) && r->value > 0.0)) {
+                refuse_corrupt(eff, r);      /* not a load: `a < b` is false for NaN */
+            } else if (eff->limit_line == 0 || r->value < eff->limit_kg) {
                 eff->limit_line = r->line;
                 eff->limit_kg = r->value;
             }
             break;
         case RULE_SLOW:
             a = cond_match(&r->subject, obj);
-            if (a != M_NO && r->value < eff->speed_frac) {
+            if (a != M_NO && !(isfinite(r->value) && r->value > 0.0 && r->value <= 1.0)) {
+                refuse_corrupt(eff, r);      /* not a speed fraction */
+            } else if (a != M_NO && r->value < eff->speed_frac) {
                 eff->slow_line = r->line;
                 eff->speed_frac = r->value;
                 eff->slow_uncertain = (a == M_UNSURE);
