@@ -15,27 +15,10 @@
 #include "config.h"
 #include "shm.h"
 
-/* The class table size WFS_CLASS_TABLE_MAX and the row for an unknown class
- * (WFS_MASS_UNKNOWN_*, used when the table has no row named "unknown" of its own) are in
- * config.h section 6.
- *
- * The range a table row may have. Outside it the row is a typo or an attack, not a material:
- * a density of 1e-320 gave a prior mass of 0 kg, so the payload check could never fail, and 1e308
- * gave one no arm could lift. 30000 kg/m3 is above osmium (22600), so no real part is refused;
- * 1 kg/m3 is below the lightest foam; a fill of 0.01 is a very thin shell. */
-/* CONFIG-REQUEST: move to config.h (lane L1 owns it), with the SEC-69 rationale above. */
-#ifndef WFS_MASS_DENSITY_MIN_KG_M3
-#define WFS_MASS_DENSITY_MIN_KG_M3  1.0
-#endif
-#ifndef WFS_MASS_DENSITY_MAX_KG_M3
-#define WFS_MASS_DENSITY_MAX_KG_M3  30000.0
-#endif
-#ifndef WFS_MASS_FILL_MIN
-#define WFS_MASS_FILL_MIN           0.01
-#endif
-#ifndef WFS_MASS_FILL_MAX
-#define WFS_MASS_FILL_MAX           1.0
-#endif
+/* The class table size WFS_CLASS_TABLE_MAX, the row for an unknown class (WFS_MASS_UNKNOWN_*,
+ * used when the table has no row named "unknown" of its own), the range a row's density and
+ * fill may have (WFS_MASS_DENSITY_MIN_KG_M3 to _MAX_KG_M3, WFS_MASS_FILL_MIN to _MAX) and the
+ * widest header that is read (WFS_MASS_HEADER_MAX_FIELDS) are in config.h section 6. */
 
 typedef struct {
     char    name[WFS_CLASS_LEN];   /* class name as written in the table */

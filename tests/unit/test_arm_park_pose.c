@@ -1,10 +1,17 @@
-// SOURCES: qnx/plan/kin.c qnx/common/math3d.c
+// SOURCES: qnx/plan/kin.c qnx/plan/collide.c qnx/common/math3d.c
 /* tests/unit/test_arm_park_pose.c -- WFS_ARM_PARK_Q is a pose the arm can stand in and it is the
  * pose it was made for: every joint clear of its limit by the safety monitor's margin, the tool
  * at (0, -0.30, 0.30) in the bench frame, pointing down. The values are rounded to 1 mrad, so
- * the tool is allowed a millimetre. */
+ * the tool is allowed a millimetre. The arm also clears itself by the planner's margin plus
+ * 5 mm, so a move can be planned back to PARK: the pose it replaced was 1.6 mm inside the 15 mm
+ * margin and collide_check_self refused it. */
+#include "../../qnx/plan/collide.h"
 #include "../../qnx/plan/kin.h"
 #include "ut.h"
+
+/* Slack over WFS_COLLISION_MARGIN_M that the park pose must have, m. A test number, not a tunable;
+ * tests/py/test_park_clearance.py asks the same of the plant's own checker (PARK_SLACK_M). */
+#define PARK_SLACK_M 0.005
 
 int main(void) {
     for (int i = 0; i < WFS_ARM_NJOINTS; i++) {
@@ -22,6 +29,12 @@ int main(void) {
      * the z component, with the quaternion stored w, x, y, z. Down is -1. */
     const double *q = tool.q;
     CHECK_NEAR(1.0 - 2.0 * (q[1] * q[1] + q[2] * q[2]), -1.0, 0.0005);
+
+    wfs_pose_t frames[WFS_KIN_NFRAMES];
+    double clear_m = 0.0;
+    kin_compute_frames(WFS_ARM_PARK_Q, frames);
+    CHECK_EQ_INT(collide_check_self(frames, &clear_m), 0);
+    CHECK(clear_m >= WFS_COLLISION_MARGIN_M + PARK_SLACK_M);
 
     return UT_DONE();
 }
