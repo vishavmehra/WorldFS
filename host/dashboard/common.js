@@ -7,6 +7,7 @@ var WFS = (function () {
   var HIST_N = 120;        // trace window: 120 polls = 60 s
   var Y_FLOOR_US = 100;    // the trace never zooms in below 0 to 100 us, so noise stays small
   var BUDGET_US = 100;     // docs/performance.md P-3: loop lateness p99.9 under 100 us. A target, not a result
+  var NARROW_PX = 1400;    // below this the readout column is too narrow for "all since start, n=99,999,999" on one line
   var q = location.search; // ?t=17 freezes the fake stream at second 17 (fake mode only)
   // Lookup tables take keys from the server (process names, health words): no prototype to hit.
   var WORD = Object.assign(Object.create(null), {
@@ -29,7 +30,6 @@ var WFS = (function () {
     ["JetBrains Mono", "jetbrains-mono-700.woff2", { weight: "700" }]];
   var baseTitle = document.title;
   var hist = [], lights = Object.create(null), traceEl = null, colour = Object.create(null);
-
   function $(id) { return document.getElementById(id); }
   function make(tag, cls, s) {
     var el = document.createElement(tag);
@@ -106,8 +106,10 @@ var WFS = (function () {
     text($("r-p99"), p99 != null ? String(p99) : "-");
     text($("r-p999"), p999 != null ? String(p999) : "-");
     text($("r-over"), lp && lp.overruns != null ? String(lp.overruns) : "-");
-    text($("win-all"), up ? "all since start" + (n != null ? ", n=" + group(n) : "") +
-         (med != null ? "; median " + med + " us" : "") : "");
+    // Two lines, each one unit that never breaks inside ("median 18 us" is not three words to the wrapper), so a
+    // line never ends in a lone "us". Under 1400 px the word "all" goes, and what the numbers cover stays.
+    text($("win-a"), up ? (window.innerWidth < NARROW_PX ? "" : "all ") + "since start" + (n != null ? ", n=" + group(n) : "") : "");
+    text($("win-b"), up && med != null ? "median " + med + " us" : "");
     if (!up) { hist.length = 0; }
     else {
       hist.push({ w: tm ? num(tm.window_us) : null, o: lp && lp.overruns || 0 });
@@ -150,18 +152,28 @@ var WFS = (function () {
     function X(i) { return right - (hist.length - 1 - i) * step; }
     var span = Math.round((hist.length - 1) * POLL_MS / 1000);
     cv.dataset.plot = [left, right, Math.round(hist.length ? X(hist.length - 1) : right)].join(",");
+    // Text over the plot gets a clear patch behind it, so no line (hatch, gridline, trace) runs through a word.
+    function knock(x0, x1, y) { c.clearRect(x0 - 4, y - fs * 0.75, x1 - x0 + 8, fs * 1.5); }
     if (hist.length && hist.length < HIST_N) {          // the part of the minute that has not happened yet
+      // Hairlines, not a wash: the span with nothing in it is hatched, so the plot stays readable and nothing is
+      // filled in over data that is not there (a filled slab covered 95% of the plot for the first minute).
       var edge = X(0);
-      c.globalAlpha = 0.28; c.fillStyle = colour.muted;
-      c.fillRect(left, top, edge - left, bot - top);
-      c.globalAlpha = 1;
+      c.save();
+      c.beginPath(); c.rect(left, top, edge - left, bot - top); c.clip();
+      c.strokeStyle = colour.muted; c.globalAlpha = 0.32; c.lineWidth = 1;
+      for (var hx = left - (bot - top); hx < edge; hx += 9) {
+        c.beginPath(); c.moveTo(hx, bot); c.lineTo(hx + (bot - top), top); c.stroke();
+      }
+      c.restore();
       c.strokeStyle = colour.muted; c.lineWidth = 1; c.setLineDash([2, 3]);
       c.beginPath(); c.moveTo(Math.round(edge) + 0.5, top); c.lineTo(Math.round(edge) + 0.5, bot); c.stroke();
       c.setLineDash([]);
-      var note = "collecting, " + span + " of 60 s";
-      if (edge - left > c.measureText(note).width + 16) {
-        c.fillStyle = colour.muted; c.textAlign = "left";
-        c.fillText(note, left + 8, compact ? bot - fs * 0.8 : top + fs * 0.9);
+      var note = "collecting, " + span + " of 60 s", nw = c.measureText(note).width;
+      if (edge - left > nw + 16) {
+        var ny = compact ? bot - fs * 0.8 : top + fs * 0.9;
+        knock(left + 8, left + 8 + nw, ny);
+        c.fillStyle = colour.text; c.textAlign = "left";
+        c.fillText(note, left + 8, ny);
       }
     }
     c.lineWidth = 1;
@@ -179,7 +191,9 @@ var WFS = (function () {
       c.setLineDash([]);
       c.fillStyle = colour.warn; c.textAlign = "right";
       var above = yb - fs * 0.7 >= fs * 0.6;           // no room over the line (the strip): put it just under
-      c.fillText("target: p99.9 < " + BUDGET_US + " us", right - 2, above ? yb - fs * 0.7 : yb + fs * 0.8);
+      var tgt = "target: p99.9 < " + BUDGET_US + " us", ty2 = above ? yb - fs * 0.7 : yb + fs * 0.8;
+      knock(right - 2 - c.measureText(tgt).width, right - 2, ty2);     // clear of the hatch, so it is never "on the slab"
+      c.fillText(tgt, right - 2, ty2);
     }
     var seen = hist.some(function (p) { return p.w != null; });
     if (!seen) {                                        // nothing to draw: say why, never a lone dot

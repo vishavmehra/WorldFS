@@ -13,7 +13,9 @@
   var TILE_LONG = 17;                 // the same for a board tile, where the name shares its row with the mass
   var NAME_WIDE = 12;                 // a lane holding a name longer than this gets more room, so the name can break at a hyphen
   var MAX_EXTRA_REM = 3;              // the most height (in rem) a tile may grow by
+  var SHARE = 2 / 3;                  // the busiest lane is sized for this share of all the objects, wherever they stand
   var CMD_LONG = 56;                  // a command longer than this is set a size down, to stay on one line
+  var STOP_LONG = 28;                 // what the arm is doing while stopped may be this long and still be the big headline
   var DONE_S = 6;                     // a move that just finished is called MOVED for this long
   var AGED_S = 20;                    // a refusal this old is dimmed: it is no longer the news
   var calm = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -61,20 +63,22 @@
   }
 
   // ---- safety plate and header facts -------------------------------------------------------
-  var lastUp = 0;                     // when this page last heard from /world, for "link lost n s ago"
+  // When this page last heard from /world, and when it first found it silent. A page opened on a dead link
+  // has never heard anything, so the count for "no link for n s" starts at its first failed poll.
+  var lastUp = 0, downT0 = 0;
 
   function lostFor(s, now) {
     var n = num(s.lost_s);
-    if (n == null && lastUp) { n = (now - lastUp) / 1000; }
-    return n == null ? null : Math.round(n);
+    if (n == null) { n = (now - (lastUp || downT0 || now)) / 1000; }
+    return Math.round(n);
   }
 
-  function renderSafety(s, up) {
+  function renderSafety(s, up, lost) {
     var st = !up ? "unknown" : s.stop === "STOPPED" ? "stopped" : s.stop === "clear" ? "armed" : "unknown";
     $("safety").dataset.state = st;
     text($("safety-word"), st === "armed" ? "ARMED" : st === "stopped" ? "STOPPED" : up ? "UNKNOWN" : "NO LINK");
     text($("safety-sub"), st === "armed" ? "emergency stop clear" : st === "stopped" ? "emergency stop set"
-                          : up ? "stop state not reported" : "stop state unknown");
+                          : up ? "stop state not reported" : "no link for " + lost + " s");
     text($("mode"), up ? (s.mode || "unknown") : "-");
     var age = up ? num(s.scene_age_s) : null;
     text($("scene"), up && s.scene_objects != null
@@ -96,8 +100,8 @@
   }
 
   function ribbon(s, up) {
-    var r = { kind: "quiet", label: "no commands yet", obj: "", from: "", to: "", cmd: "", meta: "", code: "",
-              why: "", timer: "", age: null, arrived: "" };
+    var r = { kind: "quiet", label: "no commands yet", obj: "", from: "", to: "", cmd: "", line: "", arm: "", meta: "",
+              code: "", why: "", timer: "", age: null, arrived: "" };
     var rows = up ? s.tree || [] : [];
     var mv = up ? MOVING.exec(s.arm || "") : null;
     var last = up ? LAST.exec(s.last_event || "") : null;
@@ -108,6 +112,7 @@
     } else if (s.stop === "STOPPED") {
       var stopEv = (s.log || []).filter(function (e) { return e.kind === "stop"; }).pop();
       r.kind = "stopped"; r.label = "EMERGENCY STOP"; r.obj = s.arm || "holding position";
+      r.line = stopEv ? "stop " + stopEv.text : "";           // who set it, as the log says it
       r.why = (stopEv ? "The emergency stop was set at " + stopEv.time + ". " : "The emergency stop is set. ") +
               "Clear it to continue.";
     } else if (ban) {
@@ -120,11 +125,14 @@
       var m = route(mv[1]);
       r.kind = "move"; r.label = "MOVING"; r.obj = m.base; r.from = m.dir; r.to = mv[2];
       r.cmd = cmdLine(mv[1], mv[2], rows);
+      r.arm = s.arm; r.meta = s.queue != null ? "queue " + s.queue + " waiting" : "";
       if (num(s.move_s) != null) { r.timer = "elapsed " + s.move_s.toFixed(1) + " s"; }
     } else if (s.stale) {
       var age = num(s.scene_age_s);
       r.kind = "stale"; r.label = "STALE"; r.obj = age != null ? age + " s old" : "not confirmed";
-      r.meta = "arm: " + (s.arm || "unknown");
+      r.line = s.scene_objects != null ? "scene " + s.scene_objects + (s.scene_objects === 1 ? " object" : " objects") +
+                                         (age != null ? ", " + age + " s old" : "") : "";
+      r.arm = s.arm || "unknown"; r.meta = s.queue != null ? "queue " + s.queue + " waiting" : "";
     } else if (last) {
       var d = CMD.exec(last[3]);
       r.timer = "at " + last[1];
@@ -136,6 +144,7 @@
         var o = route(d[1]);
         r.obj = o.base; r.from = o.dir; r.to = d[2]; r.cmd = cmdLine(d[1], d[2], rows);
         if (last[2] === "ok") {
+          r.arm = s.arm || "";
           r.meta = (d[3] ? d[3] + " " : "") + d[4];
           if (r.kind === "done") { r.arrived = d[2] + "/" + o.base; }
         }
@@ -154,13 +163,21 @@
     el.dataset.aged = r.kind === "refused" && r.age != null && r.age >= AGED_S ? "1" : "0";
     text($("r-obj"), r.obj);
     $("r-obj").title = r.obj;
-    $("r-obj").dataset.len = r.obj.length > LONG_NAME ? "long" : "short";
+    // "holding position" is the whole headline of a stop, so it gets the big size a name would not
+    $("r-obj").dataset.len = r.obj.length > (r.kind === "stopped" ? STOP_LONG : LONG_NAME) ? "long" : "short";
     text($("r-from"), r.from);
     text($("r-to"), r.to);
     $("r-route").hidden = !r.to;
-    text($("r-cmd-text"), r.cmd);
-    $("r-cmd").hidden = !r.cmd;
-    $("r-cmd").dataset.len = r.cmd.length > CMD_LONG ? "long" : "short";
+    // The row under the headline is the command; with no command (stale, stopped) it carries a line of what the
+    // source says instead, so there is never a blank band under the headline.
+    var row = r.cmd || r.line;
+    text($("r-cmd-text"), row);
+    $("r-cmd").hidden = !row;
+    $("r-cmd").dataset.mode = r.cmd ? "cmd" : "info";
+    $("r-cmd").dataset.len = row.length > CMD_LONG ? "long" : "short";
+    text($("r-arm"), r.arm);
+    $("r-arm").title = r.arm;
+    $("r-armrow").hidden = !r.arm;
     text($("r-meta"), r.meta);
     $("r-metarow").hidden = !r.meta;
     text($("r-code"), r.code);
@@ -197,7 +214,10 @@
     });
     var dead = list.some(function (p) { return p.state === "dead"; });
     var stale = up && !!s.stale;
-    $("alert").dataset.level = dead ? "dead" : list.length || stale ? "warn" : "ok";
+    // The level is about processes only; a stale scene is its own flag, so the text on the left (the process
+    // count) is never recoloured by a fact that is not about processes.
+    $("alert").dataset.level = dead ? "dead" : list.length ? "warn" : "ok";
+    $("alert").dataset.stale = stale ? "1" : "0";
     var count = function (state) { return procs.filter(function (p) { return p.state === state; }).length; };
     text($("alert-kind"), list.length ? "PROCESS" : "PROCESSES");
     text($("alert-text"), list.length ? list.map(function (p) {
@@ -245,9 +265,13 @@
   }
 
   // The state word of a tile: a word, so a refusal or an arrival never rests on colour and an outline alone.
+  // A tile with news shows the word in place of its mass (the ledger on the right keeps the mass), so news never
+  // adds a row: no tile changes height when its neighbour gets a state word.
   function paintSt(el) {
-    text(el.children[2], el.classList.contains("refused") ? "REFUSED" : el.classList.contains("arrived") ? "ARRIVED"
-                         : el.dataset.state || "");
+    var w = el.classList.contains("refused") ? "REFUSED" : el.classList.contains("arrived") ? "ARRIVED"
+            : el.dataset.state || "";
+    text(el.children[2], w);
+    el.classList.toggle("news", w !== "");
   }
 
   function tile(r, key, fresh) {
@@ -376,13 +400,22 @@
     board.style.setProperty("--tile-extra", "0px");
     if (window.innerWidth <= 640) { return; }          // stacked lanes: the board is as tall as they are
     var room = board.clientHeight - parseFloat(getComputedStyle(board).paddingTop) - 4;
-    function spare() {                                             // the lane that has the least to spare sets it
-      var least = Infinity;
+    // The lane that has the least to spare sets it. The busiest lane is sized as if it held two thirds of all the
+    // objects (at least its own): an object that leaves it for another lane, or arrives, must not make every tile
+    // on the board grow or shrink, so the size depends on how many objects there are and not on where they are.
+    function spare() {
+      var least = Infinity, lanes = [], maxN = 0;
       board.querySelectorAll(".lane").forEach(function (ln) {
         var head = ln.querySelector(".lane-head"), n = ln.querySelectorAll(".tile, .slot").length;
         if (!n) { return; }
-        var used = head.offsetHeight + parseFloat(getComputedStyle(head).marginBottom) + ln.querySelector(".lane-body").offsetHeight;
-        least = Math.min(least, Math.floor((room - used) / n));
+        var body = ln.querySelector(".lane-body").offsetHeight;
+        lanes.push({ n: n, used: head.offsetHeight + parseFloat(getComputedStyle(head).marginBottom) + body, per: body / n });
+        maxN = Math.max(maxN, n);
+      });
+      var stand = Math.max(maxN, Math.ceil(tiles.size * SHARE));
+      lanes.forEach(function (l) {
+        var n = l.n === maxN ? stand : l.n;
+        least = Math.min(least, Math.floor((room - l.used - (n - l.n) * l.per) / n));
       });
       return least;
     }
@@ -462,6 +495,37 @@
       box.style.width = o.v[2] * 100 + "%"; box.style.height = o.v[3] * 100 + "%";
       box.append(make("span", "bl", o.r.name + (o.r.state && o.r.state !== "visible" ? " " + o.r.state : "")));
       host.append(box);
+    });
+    placeLabels();
+  }
+
+  // Each label sits as close to its own box as it can while covering no other label, no box and nothing outside
+  // the picture: above the box, below it, beside it, then the nearest free spot. Boxes are small and close
+  // together, so a fixed "above, at the left edge" put "motor", "solvent" and "vial" on top of one another.
+  function placeLabels() {
+    var f = $("frame"), W = f.clientWidth, H = f.clientHeight, taken = [], kids = [].slice.call($("boxes").children);
+    var rects = kids.map(function (b) { return [b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight]; });
+    function gap(a0, a1, b0, b1) { return Math.max(0, a0 - b1, b0 - a1); }
+    kids.forEach(function (b, i) {
+      var bl = b.firstChild, r = rects[i], lw = bl.offsetWidth, lh = bl.offsetHeight, pick = null, best = 1e9;
+      var ys = [r[1] - lh, r[1] + r[3], r[1]];
+      for (var y = 0; y + lh <= H; y += 2) { ys.push(y); }
+      var xs = [r[0], r[0] + r[2] - lw, r[0] + r[2], r[0] - lw];
+      for (var pass = 0; pass < 2 && !pick; pass++) {
+        var block = taken.concat(pass ? [r] : rects);          // second pass: boxes may be covered, labels may not overlap
+        xs.forEach(function (x0, k) {
+          var cx = Math.min(Math.max(x0, 0), Math.max(0, W - lw));
+          ys.forEach(function (cy) {
+            if (cy < 0 || cy + lh > H) { return; }
+            if (block.some(function (t) { return cx < t[0] + t[2] && cx + lw > t[0] && cy < t[1] + t[3] && cy + lh > t[1]; })) { return; }
+            var d = gap(cx, cx + lw, r[0], r[0] + r[2]) + gap(cy, cy + lh, r[1], r[1] + r[3]) + (k > 1 ? 6 : 0);
+            if (d < best) { best = d; pick = [cx, cy]; }
+          });
+        });
+      }
+      pick = pick || [Math.min(Math.max(r[0], 0), Math.max(0, W - lw)), Math.max(0, r[1] - lh)];
+      taken.push([pick[0], pick[1], lw, lh]);
+      bl.style.left = pick[0] - r[0] - 2 + "px"; bl.style.top = pick[1] - r[1] - 2 + "px"; bl.style.bottom = "auto";
     });
   }
 
@@ -560,6 +624,8 @@
     var edge = list.getBoundingClientRect().bottom + 0.01, below = 0;
     [].forEach.call(list.children, function (r) { if (r.getBoundingClientRect().bottom > edge) { below++; } });
     text(el, below ? "+" + below + " more" : "");
+    // A list that does not scroll is not a place to stop: it takes a Tab only while there is something to scroll to.
+    if (list.scrollHeight - list.clientHeight > 1) { list.setAttribute("tabindex", "0"); } else { list.removeAttribute("tabindex"); }
   }
 
   function fitList(list, el) {
@@ -579,6 +645,7 @@
 
   function fitAll() {
     fitBoard();
+    placeLabels();                                  // label widths change when the real font arrives
     fitList($("tree"), $("tree-more"));
     fitList($("log"), $("log-more"));
   }
@@ -598,15 +665,15 @@
     frameAvail = !!cam;
     $("view").dataset.view = !up ? "down" : cam ? "camera" : empty ? "empty" : "board";
     $("camera").hidden = !cam;
-    $("board").hidden = !up || cam || empty;
+    $("board").hidden = !up || empty;                  // beside the picture when there is one
     if (!up) {
-      note("no connection", (lost != null ? "link lost " + lost + " s ago, retrying. " : "retrying. ") +
+      note("no connection", "no link for " + lost + " s, retrying. Stop state unknown. " +
            "This page shows only what it reads from /world.");
       renderBoard([], "", "");
     } else if (empty) {
       note("empty world", "Objects appear when the camera sees them.");
     } else { note("", ""); }
-    if (up && !cam && !empty) {
+    if (up && !empty) {
       var mv = MOVING.exec(s.arm || "");
       renderBoard(rows, mv ? mv[2] : "", r.obj);
     }
@@ -625,9 +692,9 @@
   function render(s, up) {
     s = s || {};
     var now = performance.now(), lost = null;
-    if (up) { lastUp = now; } else { lost = lostFor(s, now); }
+    if (up) { lastUp = now; downT0 = 0; } else { downT0 = downT0 || now; lost = lostFor(s, now); }
     text($("clock"), s.clock || "");
-    renderSafety(s, up);
+    renderSafety(s, up, lost);
     var r = renderRibbon(s, up);
     renderAlert(s, up);
     renderStage(s, up, r, lost);
@@ -650,8 +717,8 @@
       im.id = "cam";
       im.alt = old.alt;
       old.replaceWith(im);
-      if (im.naturalWidth && im.naturalHeight) {      // boxes are fractions of the frame: size the box layer to it
-        $("frame").style.setProperty("--ar", String(im.naturalWidth / im.naturalHeight));
+      if (im.naturalWidth && im.naturalHeight) {      // boxes are fractions of the frame: size the picture to it
+        $("camera").style.setProperty("--ar", String(im.naturalWidth / im.naturalHeight));
       }
       setTimeout(nextFrame, FRAME_MS);
     };
@@ -668,6 +735,7 @@
     var railWatch = new ResizeObserver(fitAll);
     ["rail", "treepanel", "logpanel", "procs"].forEach(function (id) { railWatch.observe($(id)); });
     new ResizeObserver(fitBoard).observe($("board"));
+    new ResizeObserver(placeLabels).observe($("frame"));
   }
   $("tree").addEventListener("scroll", function () { cue($("tree"), $("tree-more")); });
   $("log").addEventListener("scroll", function () { cue($("log"), $("log-more")); });
