@@ -1,4 +1,4 @@
-// SOURCES: qnx/scene/tracker.c qnx/scene/verify.c qnx/scene/scene_model.c qnx/scene/relations.c qnx/scene/mass.c
+// SOURCES: qnx/scene/tracker.c qnx/scene/verify.c qnx/scene/scene_model.c qnx/scene/relations.c qnx/scene/mass.c qnx/eyes/sanitize.c
 /* tests/unit/test_tracker_pin.c -- sequence (d) of the lane brief, a same-class object already
  * in the tote (no identity swap), and tracker_attach / tracker_detach on their own: poses,
  * refusals, the pin and its priority. Layout and helpers are in held_sim.h. */

@@ -1,4 +1,4 @@
-// SOURCES: qnx/scene/scene_model.c qnx/scene/tracker.c qnx/scene/relations.c qnx/scene/mass.c
+// SOURCES: qnx/scene/scene_model.c qnx/scene/tracker.c qnx/scene/relations.c qnx/scene/mass.c qnx/eyes/sanitize.c
 /* tests/unit/test_scene_model.c -- tracks, places and names become one scene snapshot, which then
  * goes through the sequence lock the way the scene process will publish it. */
 #include <string.h>
