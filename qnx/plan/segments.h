@@ -86,9 +86,30 @@
  * samples WFS_PATH_CHECK_RAD apart, and a trajectory is sampled at 1 kHz, so between two checked
  * samples the arm can come a hair inside WFS_COLLISION_MARGIN_M (the bench audits planned moves
  * every 20 ms: 0.1 mm inside with 1 mm of slack, 0.8 mm on a long fragile carry with 2 mm, none
- * with 3 mm in the first 40 requests). This keeps that dip inside the margin: it adds to the
- * margin for the obstacles, it takes none away. CONFIG-REQUEST. */
+ * with 3 mm in the first 40 requests; with 3 mm one of the 529 moves of the 600-request bench
+ * still dips 0.3 mm, and 4 mm would clear it but costs plans in a tight tote). This keeps that dip
+ * inside the margin: it adds to the margin for the obstacles, it takes none away. CONFIG-REQUEST. */
 #define WFS_SEG_CHECK_SLACK_M  0.003  /* CONFIG-REQUEST: move to config.h */
+
+/* How close the arm and the object in its hand may come to the objects already in a tote (and to
+ * its walls) on the last two straight stages of a move: lowering the object to its place, and the
+ * retreat. Everywhere else the margin is WFS_COLLISION_MARGIN_M, 15 mm, and every obstacle is
+ * checked WFS_SEG_CHECK_SLACK_M bigger on top of that, 18 mm in all. That is more than the referee
+ * leaves: it keeps footprints WFS_CLEARANCE_M, 10 mm, apart, so with 18 mm no second or third
+ * object could ever be put down beside the first: the held object is within 10 mm of its neighbour
+ * at the place whatever the planner does. Here the margin is 5 mm, 8 mm with the slack, under
+ * the 10 mm the referee guarantees. The held object is checked as its bounding box, the shape the
+ * referee measures, not as a capsule (collide_make_held_box). Not measured on any gripper.
+ * CONFIG-REQUEST. */
+#define WFS_SEG_PLACE_MARGIN_M 0.005  /* CONFIG-REQUEST: move to config.h */
+
+/* The hover above the place, where the carry ends and the lowering starts, is
+ * WFS_TRANSIT_CLEAR_M above it. Beside a neighbour that is nearly that tall the object in the
+ * hand, a capsule with the full margin, is too close to it up there; the planner then tries a
+ * hover WFS_SEG_HOVER_STEP_M higher, up to WFS_SEG_PLACE_HOVERS tries in all (the first is the
+ * usual one, so a move that worked before is planned as before). CONFIG-REQUEST. */
+#define WFS_SEG_PLACE_HOVERS   3      /* CONFIG-REQUEST: move to config.h */
+#define WFS_SEG_HOVER_STEP_M   0.03   /* CONFIG-REQUEST: move to config.h */
 
 /* Result codes (all negative). */
 #define WFS_SEG_ERR_ARGS     (-1)   /* a null pointer, a bad count, a bad speed fraction     */
@@ -146,7 +167,7 @@ typedef struct {
     int        n_samples;     /* samples written; duration (n - 1) ms                        */
     int        n_wp;          /* waypoints, start to retreat                                  */
     int        n_transit_wp;  /* waypoints of the carry (1 means the straight line was free)  */
-    int        grasp_index;   /* which of grasp_list_candidates' grasps was used              */
+    int        grasp_index;   /* which grasp: grasp_list_candidates', then raised             */
     int        idx_grasped;   /* sample index at which the gripper has closed                 */
     int        idx_released;  /* sample index at which the gripper has opened                 */
     wfs_pose_t tool_pick;     /* tool pose at the grasp                                       */
@@ -160,6 +181,8 @@ typedef struct {
     int        fail_step;     /* a failed move: the WFS_SEG_STEP_* it got furthest to; else -1 */
     int        idx_home;      /* sample at which the way home starts (the retreat); from there
                                * the motion is at normal speed whatever speed_frac was       */
+    int        idx_place_app; /* sample at which the lowering to the place starts: from here to
+                               * idx_home the margin is WFS_SEG_PLACE_MARGIN_M                */
 } wfs_move_plan_t;
 
 /* A seed for the RRT from the request: the same request gives the same path, another request

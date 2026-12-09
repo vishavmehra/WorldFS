@@ -1,0 +1,210 @@
+// SOURCES: qnx/plan/segments.c qnx/plan/grasp.c qnx/plan/kin.c qnx/plan/ik.c qnx/plan/collide.c qnx/plan/path.c qnx/plan/rrt.c qnx/plan/traj.c qnx/referee/placement.c qnx/common/matn.c qnx/common/math3d.c
+/* Packing one tote: the demo's order 1043 gets gear.2, the bracket and the sensor-box, each put
+ * where the referee's own placement search says it goes (a 10 mm gap to the neighbours, 5 mm
+ * from the walls), and every move must plan. The planner used to refuse the second and third
+ * object: it kept the held object a capsule and 18 mm away from everything, the referee only
+ * promises 10 mm (segments.h, WFS_SEG_PLACE_MARGIN_M).
+ *
+ * The scene is the demo's (tests/bench/bench_scene.gen.h): the shelves with their objects, the
+ * bench and the three order totes, the inbox and the bin. Every move starts at the park pose and
+ * ends at it, with the objects already packed standing in the tote as obstacles. */
+#include <stdint.h>
+#include <string.h>
+
+#include "ut.h"
+/* bench_world.h has helpers this test does not call */
+#pragma GCC diagnostic ignored "-Wunused-function"
+#include "../bench/bench_world.h"
+#include "../../qnx/plan/seg_world.h"
+#include "../../qnx/referee/placement.h"
+#include "math3d.h"
+
+#define TOTE 4                                  /* orders/1043, where the demo packs */
+
+static wfs_seg_scratch_t g_scratch;
+static wfs_traj_sample_t g_out[WFS_TRAJ_MAX_SAMPLES];
+static placement_grid_t  g_grid;
+
+static double fake_ms(void *ctx) {              /* 0.05 ms per read: the budget is 6000 reads */
+    double *t = ctx;
+    *t += 0.05;
+    return *t;
+}
+
+typedef struct {
+    wfs_obb_t      obs[WFS_SEG_MAX_OBSTACLES];
+    int            n;
+    wfs_object_t   obj;
+    wfs_move_req_t rq;
+    double         clock;
+} req_t;
+
+#define MAX_PACKED 4
+static int          g_packed_n;
+static int          g_packed_obj[MAX_PACKED];
+static wfs_pose_t   g_packed_pose[MAX_PACKED];
+
+static int is_packed(int i) {
+    for (int k = 0; k < g_packed_n; k++) {
+        if (g_packed_obj[k] == i) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Object `src` of the scene moves to `dest` in the tote; the ones packed so far stand there. */
+static void build_req(req_t *r, int src, const wfs_pose_t *dest) {
+    static const double PARK[7] = WFS_SEG_PARK_Q;
+    const bs_object_t *b = &BS_OBJECTS[src];
+    memset(r, 0, sizeof *r);
+    make_object(&r->obj, (uint32_t)(100 + src), b, b->x, b->y, 0.0);
+    add_places(r->obs, &r->n);
+    for (int i = 0; i < BS_N_OBJECTS; i++) {
+        if (i != src && !is_packed(i)) {
+            wfs_object_t o;
+            make_object(&o, (uint32_t)(100 + i), &BS_OBJECTS[i], BS_OBJECTS[i].x, BS_OBJECTS[i].y,
+                        BS_OBJECTS[i].yaw);
+            add_object_box(r->obs, &r->n, &o);
+        }
+    }
+    for (int k = 0; k < g_packed_n; k++) {
+        wfs_object_t o;
+        bs_object_t at = BS_OBJECTS[g_packed_obj[k]];
+        at.place = TOTE;
+        make_object(&o, (uint32_t)(300 + k), &at, 0, 0, 0);
+        o.pose = g_packed_pose[k];
+        add_object_box(r->obs, &r->n, &o);
+    }
+    wfs_move_req_t *rq = &r->rq;
+    rq->req_id = 7;
+    rq->dest_id = (uint32_t)(3 + TOTE);
+    rq->obj = &r->obj;
+    rq->dest = *dest;
+    rq->obstacles = r->obs;
+    rq->n_obstacles = r->n;
+    rq->pick_support = g_support[b->place];
+    rq->place_support = g_support[TOTE];
+    rq->speed_frac = 1.0;
+    rq->now_ms = fake_ms;
+    rq->clock_ctx = &r->clock;
+    memcpy(rq->q_start, PARK, sizeof PARK);
+}
+
+/* Where the referee puts object `src` in the tote: placement.c on the tote floor with the packed
+ * objects as obstacles, the same inputs as wfs-referee. */
+static int referee_spot(int src, wfs_pose_t *dest) {
+    const bs_place_t *c = &BS_PLACES[TOTE];
+    const bs_object_t *b = &BS_OBJECTS[src];
+    wfs_pose_t surf = {{c->x, c->y, place_top(c)}, {1, 0, 0, 0}};
+    placement_region_t reg = {{c->dx - 2 * BS_FLOOR_T, c->dy - 2 * BS_FLOOR_T},
+                              WFS_CONTAINER_RIM_M, WFS_CLEARANCE_M};
+    wfs_object_t probe;
+    make_object(&probe, 1, b, 0, 0, 0);
+    placement_foot_t foot;
+    placement_foot_of(&probe, &foot);
+    placement_rect_t obst[MAX_PACKED];
+    for (int k = 0; k < g_packed_n; k++) {
+        wfs_object_t o;
+        bs_object_t at = BS_OBJECTS[g_packed_obj[k]];
+        at.place = TOTE;
+        make_object(&o, 9, &at, 0, 0, 0);
+        o.pose = g_packed_pose[k];
+        placement_rect_of(&o, &surf, &obst[k]);
+    }
+    placement_pose_t pp;
+    if (placement_find(&g_grid, &reg, obst, (uint32_t)g_packed_n, &foot, &pp) != 0) {
+        return -1;
+    }
+    double half_h = b->shape == SHAPE_SPHERE ? b->size[0] : 0.5 * b->size[2];
+    placement_to_world(&surf, pp.cx, pp.cy, half_h + 0.0005, pp.yaw_rad, dest);
+    return 0;
+}
+
+/* The arm's distance to the tote's other boxes over the lowering and the retreat (the held
+ * object as its bounding box until it is released), with the planner's place margin and without
+ * its slack: every sample has to pass. The floor is the contact support, as for the planner. */
+static int place_stages_blocked(const req_t *r, const wfs_move_plan_t *pl, int n) {
+    wfs_obb_t others[WFS_SEG_MAX_OBSTACLES];
+    int m = 0, bad = 0;
+    for (int i = 0; i < r->n; i++) {
+        if (i != r->rq.place_support) {
+            others[m++] = r->obs[i];
+        }
+    }
+    wfs_held_box_t hb;
+    CHECK_EQ_INT(collide_make_held_box(&r->obj, &pl->tool_pick, &hb), 0);
+    for (int k = pl->idx_place_app; k <= pl->idx_home && k < n; k += 5) {
+        wfs_pose_t f[WFS_KIN_NFRAMES];
+        kin_compute_frames(g_out[k].q, f);
+        int carrying = k < pl->idx_released;
+        bad += collide_check_arm_with(f, NULL, carrying ? &hb : NULL, others, m,
+                                      &r->obs[r->rq.place_support], WFS_SEG_PLACE_MARGIN_M,
+                                      NULL) != 0;
+    }
+    return bad;
+}
+
+/* The objects of order[0..n-1] go into the tote one after the other. */
+static void pack(const int *order, int n) {
+    g_packed_n = 0;
+    for (int step = 0; step < n; step++) {
+        const char *name = BS_OBJECTS[order[step]].name;
+        wfs_pose_t dest;
+        CHECK_EQ_INT(referee_spot(order[step], &dest), 0);
+        static req_t r;
+        build_req(&r, order[step], &dest);
+        wfs_move_plan_t pl;
+        int ns = segments_plan_move(&r.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl);
+        if (ns <= 0) {
+            printf("pack step %d: %s -> error %d\n", step, name, ns);
+        }
+        CHECK(ns > 1000);
+        if (ns <= 0) {
+            return;
+        }
+        CHECK(ns <= WFS_TRAJ_MAX_SAMPLES);
+        CHECK(pl.idx_place_app > pl.idx_grasped);
+        CHECK(pl.idx_place_app < pl.idx_released);
+        CHECK(pl.idx_released <= pl.idx_home);
+        CHECK_EQ_INT(place_stages_blocked(&r, &pl, ns), 0);
+        printf("pack step %d: %s at (%.3f, %.3f), %d samples, grasp %d, place yaw %d\n", step,
+               name, dest.p[0] - BS_PLACES[TOTE].x, dest.p[1] - BS_PLACES[TOTE].y, ns,
+               pl.grasp_index, pl.place_index);
+        g_packed_obj[g_packed_n] = order[step];
+        g_packed_pose[g_packed_n] = dest;
+        g_packed_n++;
+    }
+}
+
+/* gear.2 (a round part), the bracket and the sensor-box (boxes with 60 and 70 mm sides): the
+ * demo order, tote 1043. */
+static void test_demo_order_packs_three_objects(void) {
+    const int order[3] = {1, 3, 4};
+    pack(order, 3);
+}
+
+/* Two gears side by side, the narrowest gap the referee leaves between round parts. */
+static void test_two_gears_side_by_side(void) {
+    const int order[2] = {1, 2};
+    pack(order, 2);
+}
+
+/* The sensor-box first, then the bracket, then a gear: the gear goes to the right of the
+ * sensor-box, which is as tall as the hover above the place is high, so the hover has to go up
+ * (segments.h, WFS_SEG_PLACE_HOVERS).
+ *
+ * Not covered, and still refused: a third gear at the tote's near side (-0.07, 0) beside two
+ * gears. The planner finds no arm configuration that reaches over the near wall there with the
+ * full carry margin at the hover. */
+static void test_box_first_then_the_others(void) {
+    const int order[3] = {4, 3, 1};
+    pack(order, 3);
+}
+
+int main(void) {
+    test_demo_order_packs_three_objects();
+    test_two_gears_side_by_side();
+    test_box_first_then_the_others();
+    return UT_DONE();
+}

@@ -20,6 +20,11 @@
  * config.h. PLACEHOLDER: not measured on any gripper. */
 #define WFS_GRASP_FINGER_CLEAR_M  0.003   /* CONFIG-REQUEST: move to config.h */
 
+/* How much higher a second pinch of a box or a cylinder is (grasp_raise). The hand is wide: lower
+ * than a shelf neighbour's top its far end hits the neighbour (the bracket behind the oil bottle),
+ * and a few millimetres more of height clear it. Not in config.h. */
+#define WFS_GRASP_RAISE_M         0.012   /* CONFIG-REQUEST: move to config.h */
+
 /* Least depth of the object that must be between the finger pads, measured from the object's
  * top to the tool point. Less than this and the grasp is refused. PLACEHOLDER: not measured. */
 #define WFS_GRASP_MIN_DEPTH_M     0.004   /* CONFIG-REQUEST: move to config.h */
@@ -74,5 +79,12 @@ int grasp_list_candidates(const wfs_object_t *obj, double wrist_yaw_rad,
  */
 int grasp_list_candidates_on(const wfs_object_t *obj, double wrist_yaw_rad, double support_top_z,
                              wfs_grasp_t out[WFS_GRASP_CANDIDATES]);
+
+/* The grasp g of object o with the tool point higher, by up to WFS_GRASP_RAISE_M and never so
+ * high that less than twice WFS_GRASP_MIN_DEPTH_M of the object is left between the fingers.
+ * Returns 1 and fills *out, or 0 when there is no such grasp: a sphere (above its middle the
+ * fingers slip up), an object of unknown height (its one pinch is the lowest), or a raise under
+ * 3 mm (not another grasp). */
+int grasp_raise(const wfs_object_t *o, const wfs_grasp_t *g, wfs_grasp_t *out);
 
 #endif /* WFS_GRASP_H */

@@ -165,3 +165,17 @@ int grasp_list_candidates_on(const wfs_object_t *o, double wrist_yaw_rad, double
     }
     return n;
 }
+
+int grasp_raise(const wfs_object_t *o, const wfs_grasp_t *g, wfs_grasp_t *out) {
+    if (!o || !g || !out || o->shape == SHAPE_SPHERE || grasp_height_unknown(o)) {
+        return 0;
+    }
+    double lift = fmin(WFS_GRASP_RAISE_M, g->depth_m - 2.0 * WFS_GRASP_MIN_DEPTH_M);
+    if (!(lift >= 0.003)) {
+        return 0;
+    }
+    *out = *g;
+    out->tool.p[2] += lift;
+    out->depth_m -= lift;
+    return 1;
+}

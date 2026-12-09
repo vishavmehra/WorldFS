@@ -5,12 +5,12 @@
  * layout. The layout is not written here: bench_scene.gen.h is made from tests/scenes/demo.yaml
  * by gen_bench_scene.py, so run that again when the scene changes. An object from a shelf goes
  * into one of the order totes (orders/1042 and so on), a third of them at the fragile speed. A
- * tote that already holds objects takes the new one at its freest spot (tote 1042 keeps its
- * middle empty); an empty tote takes it anywhere inside. The arm starts hovering over the
- * object, over a point of the bench or over a tote. Everything else in the scene is an
- * obstacle, as the referee passes it: the other objects as upright boxes, the shelves and the
- * containers as boxes. The motor is not moved: at 3.1 kg it is over the payload and never
- * reaches the planner. The bench slab is not an obstacle (the arm base stands on it).
+ * tote that already holds objects takes the new one in its middle if that is free (tote 1042
+ * keeps its middle empty), else at its freest spot; an empty tote takes it anywhere inside. The
+ * arm starts hovering over the object, over a point of the bench or over a tote. Everything else
+ * in the scene is an obstacle, as the referee passes it: the other objects as upright boxes, the
+ * shelves and the containers as boxes. The motor is not moved: at 3.1 kg it is over the payload
+ * and never reaches the planner. The bench slab is not an obstacle (the arm base stands on it).
  *
  * Prints the success rate, the planning time, the failures by reason, and the trajectory
  * length against WFS_TRAJ_MAX_SAMPLES. Every plan that succeeds is audited too: the speed,
@@ -112,7 +112,7 @@ static void make_request(request_t *r, int k) {
         }
     }
 
-    /* where it goes: the freest spot of a tote that holds things, anywhere inside an empty one */
+    /* where it goes: a free spot of a tote that holds things, anywhere inside an empty one */
     const bs_place_t *c = &BS_PLACES[r->tote];
     double reach = reach_of(b), dx, dy, dyaw = rnd(0, 1) < 0.5 ? yaw : rnd(0, PI);
     if (tote_holds_objects(r->tote)) {
@@ -191,11 +191,15 @@ static int limit_violations(int n, double move_frac, int idx_home) {
     return bad;
 }
 
-static double g_min_clear = 1e9;      /* smallest clearance to a box over every audited sample */
+static double g_min_clear = 1e9;       /* smallest clearance to a box over the audited samples */
+static double g_min_clear_place = 1e9; /* the same from the hover above the place to the retreat */
 
 /* The first audited sample (1-based) at which the arm touches a box other than the two supports,
  * the object in the hand between the grasp and the release, the object once down (a box) after
- * the retreat; 0 if there is none. */
+ * the retreat; 0 if there is none. From the hover above the place to the retreat the margin is
+ * WFS_SEG_PLACE_MARGIN_M and the object in the hand is its bounding box, as the planner checks
+ * the lowering and the retreat (segments.h); everywhere else the margin is the usual one and the
+ * object a capsule. */
 static int first_collision(const request_t *r, const wfs_move_plan_t *pl, int n) {
     wfs_obb_t others[MAX_OBS];
     int m = 0;
@@ -205,7 +209,9 @@ static int first_collision(const request_t *r, const wfs_move_plan_t *pl, int n)
         }
     }
     wfs_capsule_t held;
-    if (collide_make_held_capsule(&r->obj, &pl->tool_pick, &held) != 0) {
+    wfs_held_box_t held_box;
+    if (collide_make_held_capsule(&r->obj, &pl->tool_pick, &held) != 0 ||
+        collide_make_held_box(&r->obj, &pl->tool_pick, &held_box) != 0) {
         return 1;
     }
     wfs_pose_t inv_pick, in_hand, at_place;
@@ -223,8 +229,16 @@ static int first_collision(const request_t *r, const wfs_move_plan_t *pl, int n)
             others[cnt++] = placed;
         }
         double clear = 1e9;
-        int e = collide_check_arm_held(f, carrying ? &held : NULL, others, cnt, &clear);
-        g_min_clear = fmin(g_min_clear, clear);
+        int place = k >= pl->idx_place_app && k <= pl->idx_home;
+        int e = collide_check_arm_with(f, carrying && !place ? &held : NULL,
+                                       carrying && place ? &held_box : NULL, others, cnt, NULL,
+                                       place ? WFS_SEG_PLACE_MARGIN_M : WFS_COLLISION_MARGIN_M,
+                                       &clear);
+        if (place) {
+            g_min_clear_place = fmin(g_min_clear_place, clear);
+        } else {
+            g_min_clear = fmin(g_min_clear, clear);
+        }
         if (e != 0) {
             return k + 1;
         }
@@ -402,5 +416,7 @@ int main(void) {
            n_planned, lim_bad, col_bad, BENCH_AUDIT_STRIDE);
     printf("smallest clearance of the arm to a box over the audited samples: %.1f mm "
            "(margin %.0f mm)\n", 1e3 * g_min_clear, 1e3 * WFS_COLLISION_MARGIN_M);
+    printf("the same from the hover above the place to the retreat, the object in the hand a box: "
+           "%.1f mm (margin %.0f mm)\n", 1e3 * g_min_clear_place, 1e3 * WFS_SEG_PLACE_MARGIN_M);
     return (lim_bad || col_bad) ? 1 : 0;
 }

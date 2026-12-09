@@ -113,7 +113,7 @@ static int pick_solve(const wfs_move_req_t *rq, const wfs_grasp_t *g,
 /* The tool poses of the place and their IK, with the destination turned by spin_rad about the
  * object's own vertical axis (only for objects that look the same from every side). The tool
  * pose that puts the object at dest is dest * inverse(object pose in the tool frame). */
-static int place_solve(const wfs_move_req_t *rq, double spin_rad,
+static int place_solve(const wfs_move_req_t *rq, double spin_rad, double hover_m,
                        const double seed[WFS_ARM_NJOINTS], seg_stages_t *st) {
     wfs_pose_t dest = rq->dest;
     if (spin_rad != 0.0) {
@@ -123,7 +123,7 @@ static int place_solve(const wfs_move_req_t *rq, double spin_rad,
         math3d_compose_pose(&rq->dest, &spin, &dest);
     }
     math3d_compose_pose(&dest, &st->inv_in, &st->place);
-    pose_up(&st->place, WFS_TRANSIT_CLEAR_M, &st->place_app);
+    pose_up(&st->place, hover_m, &st->place_app);
     pose_up(&st->place, WFS_RETREAT_M, &st->retreat);
     int e;
     if ((e = ik_stage(&st->place_app, seed, st->q_papp, 0)) != 0 ||
@@ -148,6 +148,7 @@ typedef struct {
     int free_end, carry_from, carry_to;   /* the RRT paths, as segment indices (seg_blend_ctx_t) */
     wfs_pose_t tool_place;
     wfs_capsule_t held;       /* the object in the hand, for the carry */
+    wfs_held_box_t held_box;  /* the same as its bounding box, for lowering it to the place */
     double close_m;           /* the gripper's commanded opening while it holds the object */
     int rank;                 /* the furthest step a failure reached (WFS_SEG_STEP_*) */
     int stage;                /* the same as a stage number (STAGE_OF_RANK)           */
@@ -187,33 +188,44 @@ static int try_place(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, seg_stages_
     const double yaw = place_yaw_offset(k);
     int n, e = WFS_SEG_ERR_IK, best = -1, stop = 0;
 
-    for (int a = 0; a < WFS_SEG_IK_SEEDS && !stop; a++) {
-        double seed[WFS_ARM_NJOINTS];
-        int r = WFS_SEG_STEP_PLACE_IK, ea;
-        alt_seed(rq, a, st->q_lift, seed);
-        if ((ea = place_solve(rq, yaw, seed, st)) == 0) {
-            ea = WFS_SEG_ERR_BLOCKED;
-            r = WFS_SEG_STEP_LOWER;
-            world_set(&w, rq, s, -1, &at->held);
-            if (seg_is_free(st->q_papp, &w)) {   /* the carry's goal; the straight stage skips it */
-                world_set(&w, rq, s, rq->place_support, &at->held);  /* lowering onto the place */
-                if (path_check_segment(st->q_papp, st->q_pl, seg_is_free, &w)) {
-                    r = WFS_SEG_STEP_RETREAT;
-                    world_set(&w, rq, s, rq->place_support, NULL);   /* retreat: object is down */
-                    if (path_check_segment(st->q_pl, st->q_ret, seg_is_free, &w)) {
-                        best = WFS_SEG_STEP_RETREAT + 1;           /* a seed that works */
-                        break;
+    /* The hover above the place is the carry's goal, checked with the object as a capsule and
+     * the full margin: beside a neighbour taller than the hover is high that fails whatever the
+     * arm does, so the hover goes up in steps (WFS_SEG_PLACE_HOVERS) while it is what failed. */
+    int raise = 1;
+    for (int h = 0; h < WFS_SEG_PLACE_HOVERS && raise && !stop && best <= WFS_SEG_STEP_RETREAT;
+         h++) {
+        const double hover = WFS_TRANSIT_CLEAR_M + h * WFS_SEG_HOVER_STEP_M;
+        raise = 0;
+        for (int a = 0; a < WFS_SEG_IK_SEEDS && !stop; a++) {
+            double seed[WFS_ARM_NJOINTS];
+            int r = WFS_SEG_STEP_PLACE_IK, ea;
+            alt_seed(rq, a, st->q_lift, seed);
+            if ((ea = place_solve(rq, yaw, hover, seed, st)) == 0) {
+                ea = WFS_SEG_ERR_BLOCKED;
+                r = WFS_SEG_STEP_LOWER;
+                world_set(&w, rq, s, -1, &at->held);
+                if (seg_is_free(st->q_papp, &w)) {   /* the carry's goal: not tested below */
+                    world_place(&w, rq, s, &at->held_box);   /* lowering onto the place */
+                    if (path_check_segment(st->q_papp, st->q_pl, seg_is_free, &w)) {
+                        r = WFS_SEG_STEP_RETREAT;
+                        world_place(&w, rq, s, NULL);                /* retreat: object is down */
+                        if (path_check_segment(st->q_pl, st->q_ret, seg_is_free, &w)) {
+                            best = WFS_SEG_STEP_RETREAT + 1;           /* a seed that works */
+                            break;
+                        }
                     }
+                } else {
+                    raise = 1;
                 }
+            } else if (ea == SEG_UNREACHABLE) {
+                ea = WFS_SEG_ERR_IK;
+                stop = 1;
             }
-        } else if (ea == SEG_UNREACHABLE) {
-            ea = WFS_SEG_ERR_IK;
-            stop = 1;
-        }
-        if (r > best) {
-            best = r;
-            e = ea;
-            *rank = r;
+            if (r > best) {
+                best = r;
+                e = ea;
+                *rank = r;
+            }
         }
     }
     if (best <= WFS_SEG_STEP_RETREAT) {
@@ -307,7 +319,7 @@ static int pick_stages(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, const wfs
 static inline int stages_solve(const wfs_move_req_t *rq, const wfs_grasp_t *g,
                                seg_stages_t *st) {
     int e = pick_solve(rq, g, rq->q_start, st);
-    return e != 0 ? e : place_solve(rq, 0.0, st->q_lift, st);
+    return e != 0 ? e : place_solve(rq, 0.0, WFS_TRANSIT_CLEAR_M, st->q_lift, st);
 }
 
 /* One grasp, start to retreat: the waypoints are left in s->wp. The pick half is checked
@@ -322,7 +334,8 @@ static int attempt_grasp(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, const w
         s->via[i] = 0;
     }
     at->close_m = fmax(g->width_m - WFS_SEG_GRIP_SQUEEZE_M, WFS_ARM_GRIP_MIN_M);
-    if (collide_make_held_capsule(rq->obj, &g->tool, &at->held) != 0) {
+    if (collide_make_held_capsule(rq->obj, &g->tool, &at->held) != 0 ||
+        collide_make_held_box(rq->obj, &g->tool, &at->held_box) != 0) {
         return WFS_SEG_ERR_GRASP;
     }
     if ((e = pick_stages(rq, s, g, at, &st)) != 0) {
@@ -387,7 +400,7 @@ static int request_ok(const wfs_move_req_t *rq, const wfs_seg_scratch_t *s,
 
 int segments_plan_move(const wfs_move_req_t *rq, wfs_seg_scratch_t *s,
                        wfs_traj_sample_t *out, int capacity, wfs_move_plan_t *plan) {
-    wfs_grasp_t g[WFS_GRASP_CANDIDATES];
+    wfs_grasp_t g[2 * WFS_GRASP_CANDIDATES];     /* the grasps, then each one held higher */
     if (plan) {
         plan->fail_step = -1;
     }
@@ -406,6 +419,11 @@ int segments_plan_move(const wfs_move_req_t *rq, wfs_seg_scratch_t *s,
     int n_g = grasp_list_candidates_on(rq->obj, atan2(y[1], y[0]), support_top, g);
     if (n_g <= 0) {
         return WFS_SEG_ERR_GRASP;
+    }
+    for (int i = 0, n0 = n_g; i < n0; i++) {     /* after all of them: the usual pinch first */
+        if (grasp_raise(rq->obj, &g[i], &g[n_g])) {
+            n_g++;
+        }
     }
     int worst = WFS_SEG_ERR_GRASP, worst_rank = -1, rrt_runs = 0;
     for (int i = 0; i < n_g; i++) {
@@ -438,6 +456,7 @@ int segments_plan_move(const wfs_move_req_t *rq, wfs_seg_scratch_t *s,
             plan->tool_pick = g[i].tool;
             plan->tool_place = at.tool_place;
             plan->idx_home = ticks_to(s->ticks, at.home_from);
+            plan->idx_place_app = ticks_to(s->ticks, at.carry_to);
         }
         return n;
     }

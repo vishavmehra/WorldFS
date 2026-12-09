@@ -234,10 +234,17 @@ static void test_deterministic_and_bounded(void) {
     CHECK_EQ_INT(n1, n2);
     CHECK(h1 == fnv(g_out, n2));
 
-    /* a pocket 0.10 across all round: the hand fits in no yaw */
+    /* a pocket 0.20 across all round, its four walls 0.16 high: the hand fits in no yaw. The
+     * walls used to be 0.10 high; since the lowering to the place is checked 8 mm from a wall
+     * (segments.h, WFS_SEG_PLACE_MARGIN_M) a hand held 12 mm higher (a raised grasp, grasp.h)
+     * passes over a wall that low. */
     build_scene(&sc, SHAPE_CYLINDER, 0.05, 1);
-    add_box(&sc, PAD_X + 0.11, PLACE_Y, 0.05, 0.01, 0.15, 0.05);
-    add_box(&sc, PAD_X - 0.11, PLACE_Y, 0.05, 0.01, 0.15, 0.05);
+    for (int i = 4; i <= 5; i++) {                  /* the two walls along x of the place pad */
+        sc.obs[i].pose.p[2] = 0.08;
+        sc.obs[i].half[2] = 0.08;
+    }
+    add_box(&sc, PAD_X + 0.11, PLACE_Y, 0.08, 0.01, 0.15, 0.08);
+    add_box(&sc, PAD_X - 0.11, PLACE_Y, 0.08, 0.01, 0.15, 0.08);
     sc.rq.n_obstacles = sc.n;
     for (int i = 0; i < 2; i++) {
         sc.clock = 0.0;

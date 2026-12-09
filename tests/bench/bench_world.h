@@ -99,8 +99,6 @@ static double reach_of(const bs_object_t *b) {
                                  : b->size[0];
 }
 
-/* The spot of a tote's floor farthest from the objects already in it, on a 1 cm grid (the
- * middle of tote 1042, which holds eight gears around a gap). */
 /* How far from the centre of a container an object of this reach may stand: inside the walls,
  * with a centimetre to spare. */
 static void inner_range(const bs_place_t *c, double reach, double *mx, double *my) {
@@ -108,13 +106,25 @@ static void inner_range(const bs_place_t *c, double reach, double *mx, double *m
     *my = 0.5 * c->dy - BS_FLOOR_T - reach - 0.01;
 }
 
+/* Where an object of this reach goes in a tote that holds objects: the middle if that is free
+ * (tote 1042 holds eight gears around a gap there: the middle is where the demo drops, and the
+ * hand fits it only by turning between the ring, which an off-centre spot makes impossible),
+ * else the spot of the floor farthest from the objects already in it, on a 1 cm grid. */
 static void freest_spot(int tote, double reach, double *fx, double *fy) {
     const bs_place_t *c = &BS_PLACES[tote];
     double mx, my;
     inner_range(c, reach, &mx, &my);
-    double best = -1.0;
+    double best = -1.0, nearest = 1e9;
     *fx = c->x;
     *fy = c->y;
+    for (int i = 0; i < BS_N_OBJECTS; i++) {
+        if (BS_OBJECTS[i].place == tote) {
+            nearest = fmin(nearest, hypot(c->x - BS_OBJECTS[i].x, c->y - BS_OBJECTS[i].y));
+        }
+    }
+    if (nearest >= reach + 0.04) {
+        return;
+    }
     for (double x = c->x - mx; x <= c->x + mx + 1e-9; x += 0.01) {
         for (double y = c->y - my; y <= c->y + my + 1e-9; y += 0.01) {
             double d = 1e9;

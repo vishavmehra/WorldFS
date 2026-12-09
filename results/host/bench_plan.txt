@@ -5,48 +5,50 @@ Moved: 8 shelf objects (the others over the 3.0 kg payload are left out), into 3
 failed: request   0  gear.2     -> orders/1044 fragile start 3  TRAJ    does not fit the sample buffer
 failed: request   4  sensor-box -> orders/1043 fragile start 3  BLOCKED a stage pose or straight stage in collision
 failed: request   5  vial       -> orders/1044 fragile start 3  TRAJ    does not fit the sample buffer
-failed: request   7  bracket    -> orders/1042 fragile start 3  BLOCKED a stage pose or straight stage in collision
+failed: request   7  bracket    -> orders/1042 fragile start 3  TRAJ    does not fit the sample buffer
 failed: request   8  oil-bottle -> orders/1042 fragile start 3  TRAJ    does not fit the sample buffer
-failed: request   9  vial       -> orders/1043 fragile start 3  BLOCKED a stage pose or straight stage in collision
 failed: request  11  sensor-box -> orders/1044 normal  start 3  BLOCKED a stage pose or straight stage in collision
 failed: request  14  bracket    -> orders/1043 fragile start 3  TRAJ    does not fit the sample buffer
-failed: request  17  bracket    -> orders/1042 normal  start 2  BLOCKED a stage pose or straight stage in collision
 failed: request  18  gear.3     -> orders/1043 fragile start 1  TRAJ    does not fit the sample buffer
 failed: request  20  gear       -> orders/1044 fragile start 1  TRAJ    does not fit the sample buffer
 failed: request  21  vial       -> orders/1043 fragile start 3  TRAJ    does not fit the sample buffer
+failed: request  30  gear.3     -> orders/1042 fragile start 3  TRAJ    does not fit the sample buffer
+failed: request  32  oil-bottle -> orders/1043 fragile start 3  TRAJ    does not fit the sample buffer
+audit: request 444  vial       -> orders/1044 the arm touches a box at sample 9280 of 15274 (grasped at 5440, released at 12175)
 
-success: 273 of 600 (45.5 %)   normal 219 of 346, fragile 54 of 254
-planning time per request, all requests (measured on host, not QNX): p50 60.9 ms, p95 564.2 ms, max 964.6 ms
-planning time per request, successes only (measured on host, not QNX): p50 52.1 ms, p95 182.8 ms, max 565.9 ms
-trajectory samples of the successes (1 ms each): p50 9509, p95 18894 (94 % of WFS_TRAJ_MAX_SAMPLES), max 19952 (100 %), buffer 20000
-planned at all: 376 of 600 (62.7 %); 103 of them need more than the buffer (103 of those fragile)
-samples needed by every planned move: p50 11534, p95 29569, max 41037 (buffer 20000)
+success: 386 of 600 (64.3 %)   normal 306 of 346, fragile 80 of 254
+planning time per request, all requests (measured on host, not QNX): p50 70.8 ms, p95 246.4 ms, max 605.8 ms
+planning time per request, successes only (measured on host, not QNX): p50 65.5 ms, p95 183.7 ms, max 605.8 ms
+trajectory samples of the successes (1 ms each): p50 9572, p95 18718 (94 % of WFS_TRAJ_MAX_SAMPLES), max 19978 (100 %), buffer 20000
+planned at all: 539 of 600 (89.8 %); 153 of them need more than the buffer (153 of those fragile)
+samples needed by every planned move: p50 11619, p95 28782, max 41037 (buffer 20000)
 failures by reason:
     1  IK      a stage pose is unreachable
-  223  BLOCKED a stage pose or straight stage in collision
-  103  TRAJ    does not fit the sample buffer
+   60  BLOCKED a stage pose or straight stage in collision
+  153  TRAJ    does not fit the sample buffer
 failures by the step they got furthest to:
     1  pick IK
-   28  descent to the grasp
-   39  rise with the object
-  156  lowering to the place
+    6  descent to the grasp
+   41  rise with the object
+   13  lowering to the place
 failures by object:
-  gear          40 of  70 failed
-  gear.2        38 of  73 failed
-  gear.3        29 of  64 failed
-  bracket       50 of  79 failed
-  sensor-box    65 of  87 failed
+  gear          16 of  70 failed
+  gear.2        20 of  73 failed
+  gear.3        15 of  64 failed
+  bracket       26 of  79 failed
+  sensor-box    52 of  87 failed
   oil-bottle    15 of  69 failed
-  vial          64 of  92 failed
-  solvent       26 of  66 failed
+  vial          45 of  92 failed
+  solvent       25 of  66 failed
 failures by tote:
-  orders/1042  177 of 199 failed
-  orders/1043   88 of 206 failed
-  orders/1044   62 of 195 failed
+  orders/1042   79 of 199 failed
+  orders/1043   83 of 206 failed
+  orders/1044   52 of 195 failed
 failures by where the arm starts:
-  at PARK          209 of 362 failed
-  over a tote       36 of  82 failed
-  over the bench    49 of  77 failed
-  over the object   33 of  79 failed
-audit of the 376 planned moves (those too long for the buffer included): 0 broke a speed, acceleration, jerk or range limit; 0 touched a box (every 20th sample)
-smallest clearance of the arm to a box over the audited samples: 16.9 mm (margin 15 mm)
+  at PARK          153 of 362 failed
+  over a tote       16 of  82 failed
+  over the bench    33 of  77 failed
+  over the object   12 of  79 failed
+audit of the 539 planned moves (those too long for the buffer included): 0 broke a speed, acceleration, jerk or range limit; 1 touched a box (every 20th sample)
+smallest clearance of the arm to a box over the audited samples: 14.7 mm (margin 15 mm)
+the same from the hover above the place to the retreat, the object in the hand a box: 8.2 mm (margin 5 mm)
