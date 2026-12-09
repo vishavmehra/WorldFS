@@ -23,7 +23,10 @@ WFS_NET_IF=${WFS_NET_IF:-vtnet0}
 WFS_NET_WAIT_S=${WFS_NET_WAIT_S:-20}
 WFS_LOG_DIR=${WFS_LOG_DIR:-/data/wfs/log}
 mkdir -p "$WFS_LOG_DIR" 2>/dev/null
-export WFS_HOST_IP
+# The draft wfs-armdrv reads the plant's address from WFS_HOST_ADDR (qnx/armdrv/main.c on
+# draft/qnx-unverified, line 61); the ports it reads are WFS_PLANT_CMD_PORT and WFS_PLANT_STATE_PORT.
+WFS_HOST_ADDR=${WFS_HOST_ADDR:-$WFS_HOST_IP}
+export WFS_HOST_IP WFS_HOST_ADDR
 
 started=""
 skipped=""

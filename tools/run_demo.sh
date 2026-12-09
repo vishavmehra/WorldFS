@@ -16,8 +16,9 @@
 #              WFS_QEMU_DIR   image directory (default $HOME/qemu-wfs/wfs-<arch>, made by mkimage.sh)
 #              WFS_QEMU_RAM   guest RAM, default the image's own option (1G). Keep it at 2G or less.
 #              WFS_QEMU_AARCH64  path of qemu-system-aarch64 when it is not on PATH
-#              WFS_HOSTFWD    extra host-to-guest forwards for QEMU user networking, comma
-#                             separated, like "tcp:127.0.0.1:8080-:8080,udp:127.0.0.1:47002-:47002"
+#              WFS_HOSTFWD    host-to-guest forwards for QEMU user networking, comma separated.
+#                             Default udp::47002-:47002 (the plant's state replies). Empty = none.
+#                             Another example: "tcp:127.0.0.1:8080-:8080"
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 ARCH=${ARCH:-x86_64}
@@ -78,12 +79,32 @@ OPT_RAM=1G OPT_CPU=2 OPT_MACADDR=52:54:00:f4:67:74 OPT_AARCH64_VERSION=8
 [ -r "$DIR/local/options" ] && . "$DIR/local/options"
 RAM=${WFS_QEMU_RAM:-$OPT_RAM}
 
+# mkimage.sh bakes the address of the plant's machine into the image (under WSL2 that is Windows, the
+# WSL default gateway, which changes at every WSL boot). Say so when it no longer matches.
+if [ -r "$DIR/local/host_ip" ] && [ -n "${WSL_DISTRO_NAME:-}" ]; then
+    now_gw=$(ip route 2>/dev/null | awk '/^default/ {print $3; exit}')
+    img_gw=$(cat "$DIR/local/host_ip")
+    [ -z "$now_gw" ] || [ "$now_gw" = "$img_gw" ] || {
+        echo "run_demo: WARNING the image addresses the plant at $img_gw but Windows is now $now_gw."
+        echo "run_demo:   rebuild:  sh tools/mkimage.sh --arch $ARCH --no-build   (about 90 s)"
+        echo "run_demo:   or edit WFS_HOST_IP in /data/wfs/wfs.conf on the target."
+    } >&2
+fi
+
 # QEMU user-mode networking, so no root and no bridge is needed. The guest gets 10.0.2.15 by DHCP
 # from QEMU and reaches the machine QEMU runs on as 10.0.2.2 (verified in a booted guest: ifconfig,
 # netstat -rn, ping 10.0.2.2). mkqnximage's runimage uses a bridge netdev instead, which needs root
 # set-up; that is why this script starts QEMU itself.
 netdev="user,id=net0"
-for f in $(echo "${WFS_HOSTFWD:-}" | tr ',' ' '); do netdev="$netdev,hostfwd=$f"; done
+# The plant answers a command datagram to the sender's address at the fixed state port, not to the
+# sender's own port (host/plant/bridges.py ArmLink.send_state). Behind QEMU's NAT that reply has
+# nowhere to go unless the state port is forwarded to the guest. Measured: without this forward 0
+# of 20 replies came back (the plant had received all 20); with it 4000 of 4000 did
+# (results/qnx/qemu_bringup.md section 12). Set
+# WFS_HOSTFWD to something else, or to an empty string for none. "udp::47002-:47002" listens on every
+# address of the WSL machine, so only a plant on this virtual network can reach it.
+WFS_HOSTFWD=${WFS_HOSTFWD-udp::${WFS_PLANT_STATE_PORT:-47002}-:${WFS_PLANT_STATE_PORT:-47002}}
+for f in $(echo "$WFS_HOSTFWD" | tr ',' ' '); do netdev="$netdev,hostfwd=$f"; done
 
 # The device lines below are copied from mkqnximage's own qemu/runimage script in the SDP
 # ($QNX_HOST/../../common/mkqnximage/qemu/runimage), minus its bridge netdev.

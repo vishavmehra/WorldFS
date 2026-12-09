@@ -19,6 +19,7 @@ or a certification claim. QEMU is not the target board.
 | Stock QNX 8.0 x86_64 image boots headless in QEMU with KVM, serial console | Done | section 3 |
 | Shell prompt reached, time measured | Done | section 4 |
 | Guest to host TCP (WSL and Windows) | Done | section 5 |
+| Guest to the real plant on Windows: UDP command and state, TCP frame header | Done, with a forward for the replies | section 12 |
 | Our files, data and a start script inside the image | Done | section 6 |
 | `hello` built with `qcc -Vgcc_ntox86_64` runs in the guest | Done | section 6 |
 | Four of our host unit tests, built for QNX, pass in the guest | Done | section 7 |
@@ -185,12 +186,10 @@ connection really reached it.
 3. **Mirrored networking** (`networkingMode=mirrored` in `%UserProfile%\.wslconfig`) would remove
    the gateway lookup. It needs `wsl --shutdown`, which would kill other lanes' WSL sessions, so it
    was **not tried**. Not verified here.
-4. **Windows to guest and UDP are not tested.** QEMU user networking lets the guest start flows.
-   A Windows program that sends to the guest first (or that must answer a UDP datagram to a fixed
-   port other than the sender's) needs a forward. `run_demo.sh` accepts one:
-   `WFS_HOSTFWD=udp:127.0.0.1:47002-:47002 sh tools/run_demo.sh --headless` (QEMU `hostfwd`
-   syntax). Whether the plant's UDP replies need it depends on the protocol that lane L8 and the
-   plant lane settle. Open question; no measurement was made.
+4. **UDP replies need a forward.** The plant answers to the sender's address at the fixed port
+   47002, which the NAT does not map back. Measured (section 12.2): 0 of 20 replies without the
+   forward, all with `WFS_HOSTFWD=udp::47002-:47002`, which `run_demo.sh` now sets by default.
+   Windows to guest in general (a Windows program that starts a conversation) is still not tested.
 5. **DHCP lag.** Right after the prompt the guest has no route: the first test run printed
    `Network is unreachable`. `wfs-start` now waits up to `WFS_NET_WAIT_S` (20 s) for an IPv4
    address on `WFS_NET_IF` (`vtnet0`) before it starts anything that talks to the host. Measured:
@@ -206,7 +205,7 @@ space-free staging directory (`$HOME/qemu-wfs/wfs-<arch>-stage`; the repository 
 
 | Snippet | Content |
 | --- | --- |
-| `system_files.custom` | `/system/bin/wfs-<name>` (the nine processes, when built), `wfs`, `pack.sh`, `wfs-start`, `qnx_smoke` |
+| `system_files.custom` | `/system/bin/wfs-<name>` (the nine processes, when built), `wfs`, `pack.sh`, `wfs-start`, `qnx_smoke`, `plant_probe` |
 | `data_files.custom` | `/data/wfs/class_properties.csv`, `rules.demo`, `orders.csv`, `wfs.conf`, `tests/*`, `data/class_properties.csv` |
 | `post_start.custom` | the single line `wfs-start` (run at the end of `post_startup.sh`) |
 
@@ -269,7 +268,7 @@ skipped with a message; a process that dies is reported as failed.
 | 2 | `wfs-safety` | `/dev/name/local/wfs/safety` | none |
 | 3 | `wfs-ctrl` | `/dev/name/local/wfs/ctrl` | none |
 | 4 | `wfs-scene` | `/dev/name/local/wfs/scene` | `--classes /data/wfs/class_properties.csv` |
-| 5 | `wfs-eyes` | (none) | `--host 10.0.2.2` |
+| 5 | `wfs-eyes` | (none) | `--host $WFS_HOST_IP` (the Windows gateway under WSL2, set by `mkimage.sh`) |
 | 6 | `wfs-referee` | `/dev/name/local/wfs/referee` | `--rules /data/wfs/rules.demo` |
 | 7 | `wfs-plan` | `/dev/name/local/wfs/plan` | none |
 | 8 | `wfs-tree` | `/world` | none |
@@ -415,5 +414,130 @@ produced and no board was touched. Whether the whole system runs on the board is
 
 Every process this lane started was stopped: the QEMU instances (by pid file via
 `run_demo.sh --stop`), the WSL `http.server` listeners (by pid) and the Windows `http.server`
-listeners on 8895 and 8899 (by pid, after checking their command lines). Processes of other lanes
-were left alone.
+listeners on 8895 and 8899 (by pid, after checking their command lines). The two plants on Windows
+(lock-step and real-time, with the render process) and the scratch echo listener of section 12 were
+stopped by pid after reading their command lines; another lane's plant on other ports was left alone.
+Processes of other lanes were left alone.
+
+## 12. Guest to plant link (UDP command and state, TCP frame header)
+
+The link that `wfs-armdrv`'s simulated back end and `wfs-eyes` will use, proved with the **real plant**
+(`host/plant/plant.py`, MuJoCo, on Windows) and a small guest client, `tools/plant_probe.c`
+(installed as `/system/bin/plant_probe`). All times are *measured in QEMU on this laptop* while
+other lanes were building and running their own plants: nothing here is a real-time figure, and
+the shape of the numbers matters more than any one of them.
+
+### 12.1 What was run
+
+| Part | How |
+| --- | --- |
+| Plant | `python host/plant/plant.py --scene data/demo_scene.xml --lockstep --bind 192.168.208.1` (and the same with `--realtime`), the repository's venv Python, started from the lane worktree. `WFS_ARM_MODEL_DIR` pointed at the arm model of the main checkout, because a worktree has no `models/` folder (`make models` is the normal way). No `-I` flag: isolated mode drops the script folder from the import path and `import bridges` fails |
+| Bind address | The plant listens on the Windows address of the WSL virtual adapter (`192.168.208.1`, the guest's gateway), not on `0.0.0.0`, so only machines on the WSL network can reach it. Both the UDP port 47001 and the TCP port 47003 bound there and worked. The firewall was not changed |
+| Mode used for the demo | `--realtime` is the demo mode (`WFS_PLANT_REALTIME` defaults to `1` in `docs/env.template.md`); `--lockstep` is what the tests use. Both were measured |
+| Wire format | Not retyped: the client includes `qnx/common/ipc.h` and `config.h`. `wfs_arm_cmd_t` is 88 bytes (`'<HHIII9d'`), `wfs_arm_state_t` 192 bytes (`'<HHIII22d'`), `wfs_frame_hdr_t` 104 bytes (`'<IHHHHIQII4f7d'`), pinned by `_Static_assert` in `ipc.h` and by `host/plant/bridges.py`. The draft back end sends and receives the structs as they are (`git show draft/qnx-unverified:qnx/armdrv/sim_backend.c`), and so does the client |
+| Command | `ArmCmd` "hold at HOME": position mode, `val` = `WFS_ARM_PARK_Q` (the plant's HOME_Q), gripper `WFS_ARM_GRIP_MAX_M` and `WFS_ARM_GRIP_FORCE_N`, `req_id` = 1, 2, 3 ... The plant echoes `req_id` in the state of the tick that took the command |
+| Round trip | From `sendto()` of command *k* to the arrival of the first state carrying `req_id` *k*, read from `CLOCK_MONOTONIC` in the guest. `clock_getres()` says 1 ms but the smallest step between two readings was 34 to 39 ns, so microsecond figures are usable |
+| Host address | The guest addresses the plant at the Windows gateway. `mkimage.sh` now writes it into `/data/wfs/wfs.conf` as `WFS_HOST_IP` and `local/host_ip`, `wfs-start` also exports it as `WFS_HOST_ADDR` (the variable the draft `wfs-armdrv` reads), and `run_demo.sh` warns when WSL has since changed address. The draft's default `10.0.2.2` would send commands to the WSL machine, not to Windows |
+
+### 12.2 Do replies come back through QEMU's NAT without a forward? No
+
+`ArmLink.send_state` replies to the **source address of the command at the fixed state port 47002**
+(`host/plant/bridges.py`), not to the source port. Behind QEMU's user-mode NAT the command leaves
+from a socket of the WSL machine with an ephemeral port, and nothing there listens on 47002.
+
+| Run | Result |
+| --- | --- |
+| `WFS_HOSTFWD=` (no forwards; QEMU `-netdev user,id=net0`), lock-step plant, 20 commands | `sent 20, answered 0, lost 20`; no state arrived at all |
+| Did the plant get those 20? | Yes. The next run, with the forward, started at plant tick **21** (lock-step: one tick per command), so the 20 commands arrived and only the replies were lost |
+| Default forward `hostfwd=udp::47002-:47002` (confirmed in the QEMU command line) | every reply arrives, section 12.3 |
+
+So `run_demo.sh` now sets `WFS_HOSTFWD` to `udp::47002-:47002` unless the environment sets it (an
+empty value means none; the port follows `WFS_PLANT_STATE_PORT`). Note that QEMU then listens on
+that UDP port on every address of the WSL machine; the only thing that can reach it is a host on
+the WSL virtual network, but state datagrams are not authenticated (the plant protocol has no
+signature), so this is a demo setting. Both explanations above (source address, ephemeral port)
+are read from the plant code; the measured facts are the 0 of 20 and the tick number.
+
+### 12.3 Round trip and loss
+
+**Lock-step plant, ping-pong (the next command goes out when the reply arrives), forward on.**
+Two runs of 2000 commands in the same boot:
+
+| Run | Answered | Lost | min | median | mean | p99 | max |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2000 of 2000 | 0 | 2032 us | **2889 us** | 3204 us | **9109 us** | 34650 us |
+| 2 | 2000 of 2000 | 0 | 2016 us | **2890 us** | 3199 us | **8312 us** | 45188 us |
+
+The plant ticks went 21..2020 and 2021..4020: exactly one tick per command, none missing from
+the stream, no duplicates, no reordered datagram. In 4000 command and 4000 reply datagrams, none
+was lost. The arm stayed on its park pose: largest `|q - WFS_ARM_PARK_Q|` in any state 0.0064 rad.
+
+**Baseline without the physics.** A scratch listener on the same address, built from the plant's own
+`ArmLink` and answering every command at once with an `ArmState` (not committed):
+
+| Run | Answered | Lost | min | median | mean | p99 | max |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2000 of 2000 | 0 | 809 us | **1212 us** | 1686 us | 11465 us | 17983 us |
+| 2 | 2000 of 2000 | 0 | 769 us | **1225 us** | 1573 us | 11061 us | 20718 us |
+
+So of the 2.9 ms median in lock-step, about 1.2 ms is the path (guest, NAT, Windows, forward, guest)
+and about 1.7 ms is the plant's own step. The p99 is 8 to 11 ms with and without the physics, so those
+stalls are mostly in the path and not in the plant. Both are *host-load* figures.
+
+**Real-time plant** (`--realtime`, the demo mode), forward on:
+
+| Client | Runs | Answered | median | p99 | Stream of plant ticks |
+| --- | --- | --- | --- | --- | --- |
+| ping-pong, 1000 commands | 2 | 1000 of 1000, 1000 of 1000 | 3077 us, 3017 us | 26489 us, 16034 us | no tick missing |
+| paced 200 Hz, 2000 commands | 1 | 1877 of 2000 | 3175 us | 15481 us | no tick missing |
+| paced 100 Hz, 1000 commands | 1 | 960 of 1000 | 3546 us | 33412 us | no tick missing |
+| paced 500 Hz, 2000 commands | 5 | 1381 to 1527 of 2000 | 2994 to 3264 us | 14463 to 21137 us in 4 runs; **439667 us** in 1 | no tick missing in 4 runs; **347 ticks missing** in the one with the 440 ms p99 |
+| paced 1000 Hz, 5000 commands | 1 | 1734 of 5000 | 3446 us | 38448 us | no tick missing |
+
+What this shows, and what it does not:
+
+* The plant's state stream is intact: in 9 of 10 realtime runs, every plant tick number arrived, so
+  no state datagram was lost. The tenth run had a stall of about half a second (p99 440 ms, max
+  494 ms) in which 347 ticks never reached the guest. Cause not found; the laptop was busy.
+* The real-time plant did **not** hold 1 kHz here: the guest saw **621 to 740 ticks per second**
+  (the seven runs that printed a rate: 621, 650, 668, 673, 692, 697 and 740; 1 kHz is the design
+  rate). The plant's loop is Python on a Windows laptop under load. If the 1 kHz figure matters
+  for the demo, that is a plant-lane item.
+* Commands that were not echoed in the paced realtime runs (4 percent at 100 Hz, 6 at 200 Hz, 24 to 31
+  at 500 Hz, 65 at 1000 Hz) are
+  **not shown to be network loss**. The real-time plant drains the socket and applies only the newest
+  command per tick, and echoes only that one's `req_id` (`run_realtime` in `plant.py`); when the loop
+  stalls for a few milliseconds, older commands are superseded. Lock-step, where one command is one
+  tick, delivered every command (the tick count above), and the ping-pong real-time runs lost none.
+  What was not measured is the split between "superseded" and "lost" at high paced rates.
+
+### 12.4 TCP frame header from the guest
+
+`plant_probe -f 47003`, after the command run, against the real-time plant (frames are produced
+while a TCP client is connected):
+
+```
+frame tcp 192.168.208.1:47003 connected in 18.1 ms, header (104 bytes) after 397 ms: magic ok, version 1,
+  enc 0x5, 640x480, seq 23, t_ns 184267000000, jpeg 55127 B, depth 614400 B, fx 461.0
+```
+
+An earlier run, the first client of that plant process, had to wait **2347 ms** for the header
+(connect 21.9 ms, seq 0): the first frame includes the renderer's start-up. `enc 0x5` is JPEG plus raw
+16-bit depth, the combination `ipc.h` and `bridges.py` define, and `depth 614400` is 640 x 480 x 2.
+Only the header was read; the JPEG and depth bytes after it were not checked. In lock-step mode the
+plant renders a frame only when a command advances the clock, so a client that connects while no
+commands flow gets no frame; that case was not run.
+
+### 12.5 What `make demo` needs from this
+
+1. Start the plant on Windows with `--bind <the WSL gateway address>` and the arm model reachable
+   (`make models`). The plant lane's own start script should pick the address the way
+   `mkimage.sh` does (`ip route` inside WSL gives it; on Windows it is the address of the
+   "vEthernet (WSL ...)" adapter).
+2. Build the image with `mkimage.sh` **after** every WSL restart, or edit `WFS_HOST_IP` in
+   `/data/wfs/wfs.conf`; `run_demo.sh` prints a warning when they differ.
+3. Leave `WFS_HOSTFWD` at its default so the plant's state reaches the guest.
+4. `wfs-armdrv` must take the plant address from `WFS_HOST_ADDR` and the ports from
+   `WFS_PLANT_CMD_PORT` / `WFS_PLANT_STATE_PORT` (as the draft does), and must bind the state port
+   with `INADDR_ANY`, as `plant_probe` does; it worked in the guest without a policy rule. `wfs-eyes`
+   gets the same address as `--host` from `wfs.conf`.
