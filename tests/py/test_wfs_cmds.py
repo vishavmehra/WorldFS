@@ -384,6 +384,110 @@ def test_dry_says_it_is_not_mounted_and_exits_4(res):
     assert re.fullmatch(r"wfs: WorldFS is not mounted at \S+/nomount\n", res.err("dry_nomount"))
 
 
+# ---- 2b. the plan lines the cookbook and wfs write parse the way the tree parses them -----------
+
+def _c_define(path, name):
+    m = re.search(rf"^#define\s+{name}\s+(.+?)\s*(?:/\*.*)?$", path.read_text(encoding="utf-8"), re.M)
+    assert m, f"{name} is not defined in {path}"
+    return m.group(1)
+
+
+def _plan_limits():
+    """The two limits parse_plan uses, read from the C source so that a change there is seen here."""
+    path_max = int(_c_define(ROOT / "qnx" / "common" / "config.h", "WFS_CTL_PATH_MAX"))
+    line_max = _c_define(ROOT / "qnx" / "tree" / "control_logic.c", "LINE_MAX_BYTES")
+    assert line_max == "(2 * WFS_CTL_PATH_MAX + 8)", "parse_plan's line limit changed: update the mirror"
+    return path_max, 2 * path_max + 8
+
+
+def parse_plan(buf):
+    """The rules of parse_plan in qnx/tree/control_logic.c, written again (nothing here links C).
+
+    buf is the bytes of one write. Returns ("mv", src, dst), ("rm", src), or None for EINVAL.
+    """
+    path_max, line_max = _plan_limits()
+    if not buf or len(buf) > line_max:
+        return None
+    while buf and buf[-1:] in (b" ", b"\t", b"\r", b"\n"):
+        buf = buf[:-1]                                    # the newline echo adds, or CR LF
+    toks, i = [], 0
+    while i < len(buf):
+        if buf[i:i + 1] in (b" ", b"\t"):
+            i += 1
+            continue
+        if len(toks) == 3:
+            return None                                   # a fourth token
+        j = i
+        while j < len(buf) and buf[j:j + 1] not in (b" ", b"\t"):
+            if buf[j] < 0x20 or buf[j] == 0x7F:
+                return None                               # a control byte, a newline included
+            j += 1
+        if j - i >= path_max:
+            return None                                   # too long for a path
+        toks.append(buf[i:j].decode("latin-1"))
+        i = j
+    if len(toks) == 3 and toks[0] == "mv":
+        return ("mv", toks[1], toks[2])
+    if len(toks) == 2 and toks[0] == "rm":
+        return ("rm", toks[1])
+    return None
+
+
+@pytest.mark.parametrize("line,want", [
+    (b"mv shelf/upper/gear orders/1042\n", ("mv", "shelf/upper/gear", "orders/1042")),
+    (b"rm shelf/upper/gear\n", ("rm", "shelf/upper/gear")),
+    (b"mv  a\tb \r\n", ("mv", "a", "b")),
+    (b"mv a b", ("mv", "a", "b")),                        # no newline: a write that is not echo's
+    (b"shelf/gear orders/1042\n", None),                  # the old cookbook line: no verb
+    (b"mv a\n", None),
+    (b"mv a b c\n", None),
+    (b"rm a b\n", None),
+    (b"cp a b\n", None),
+    (b"MV a b\n", None),
+    (b"mv a b\nmv c d\n", None),                          # one line only
+    (b"mv a\x01 b\n", None),
+    (b"mv a b c d\n", None),
+    (b"\n", None),
+    (b"", None),
+    (b"mv " + b"a" * 255 + b" b\n", ("mv", "a" * 255, "b")),
+    (b"mv " + b"a" * 256 + b" b\n", None),                # a path of 256 bytes does not fit with its NUL
+    (b"mv a b" + b" " * 600, None),                       # longer than a command line may be
+])
+def test_the_plan_parser_mirror_follows_the_rules_of_parse_plan(line, want):
+    assert parse_plan(line) == want
+
+
+def _plan_writes(text):
+    """The plan lines a shell script writes: the string of each echo ... > .../.wfs/plan."""
+    return re.findall(r'^\s*echo\s+"([^"]*)"\s*>\s*\S*/\.wfs/plan\b', text, re.M)
+
+
+def test_the_dry_run_recipe_writes_a_plan_line_the_tree_would_accept():
+    text = (COOK / "dry_run.sh").read_text(encoding="utf-8")
+    writes = _plan_writes(text)
+    assert len(writes) == 1
+    got = parse_plan((writes[0] + "\n").encode())
+    assert got == ("mv", "shelf/upper/gear", "orders/1042")
+    raw = (COOK / "dry_run.sh").read_bytes()
+    assert b"\r" not in raw and all(b < 128 for b in raw) and b"\t" not in raw
+    assert fsx.scan("dry_run.sh", text, {"cat"}) == []
+
+
+@pytest.mark.parametrize("case,want", [
+    ("dry_mv", ("mv", "shelf/upper/gear", "orders/1043")),
+    ("dry_rm", ("rm", "shelf/upper/gear")),
+    ("dry_abs", ("mv", "shelf/upper/gear", "orders/1043")),
+])
+def test_the_plan_lines_wfs_writes_parse_the_same_way(res, case, want):
+    assert parse_plan(res.text(f"{case}.plan").encode()) == want
+
+
+def test_no_cookbook_script_writes_a_plan_line_in_the_old_form():
+    for f in sorted(COOK.glob("*.sh")):
+        for w in _plan_writes(f.read_text(encoding="utf-8")):
+            assert parse_plan((w + "\n").encode()) is not None, f"{f.name}: {w!r}"
+
+
 # ---- 3. wfs inventory --------------------------------------------------------------------------
 
 INV_ROWS = [
