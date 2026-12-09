@@ -160,7 +160,11 @@ A small program for things that are awkward with plain tools. It adds nothing th
 | `wfs mv <src> <dst>` | A move with live progress | `mv` |
 | `wfs rm <object>` | Discard one object: the same as a move to `/world/bin/`. No `-r`, no pattern (D-116) | `mv <object> /world/bin/` |
 | `wfs why` | The last refusal's reason | `cat /world/.wfs/why` |
-| `wfs plan <src> <dst>` | A dry run: would it work, and how | Write to `plan`, read it back |
+| `wfs dry <src> <dst>` (also `wfs plan`, the same command) | A dry run: would it work, and how | Write to `plan`, read it back |
+| `wfs undo` | Move the last object back, from its `.history` | `mv` back by hand |
+| `wfs inventory` | Write the inventory CSV (D-131) | None |
+| `wfs report` | Write the report CSV (D-131) | None |
+| `wfs ask <text>` | Hand a sentence to the optional language agent | No plain equivalent; needs `wfs-ask` |
 | `wfs watch` | Follow events | `tail -f /world/.wfs/events` |
 | `wfs stop` / `wfs clear` | Emergency stop and release | `echo 1 > estop` / `echo 0 > estop` |
 | `wfs mode [observe\|simulate\|act]` | Show or set the mode | `cat` / `echo` on `mode` |
@@ -228,7 +232,12 @@ usage: wfs <command> [args]
   status                 one-screen summary
   ls [place]             list objects with state and position
   mv <object> <place>    move an object; waits until the camera confirms
-  plan <object> <place>  check a move without doing it
+  dry <src> <dst>        check a move without doing it (plan is the same)
+  undo                   move the last object back, from its .history
+  inventory              write the inventory CSV
+  report                 write the report CSV
+  rm <object>            discard one object (a move to bin)
+  ask <text>             ask the language agent (needs wfs-ask)
   why                    reason for the last refusal
   watch                  follow events
   mode [observe|simulate|act]

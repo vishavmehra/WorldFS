@@ -335,6 +335,8 @@ Stage names, in order, never changed: `checking`, `planning`, `moving`, `verifyi
 
 Help text is in `ui-design.md` section 2.6.
 
+Commands the helper accepts: `status`, `ls`, `mv`, `rm`, `dry` (same as `plan`), `why`, `undo`, `inventory`, `report`, `ask`, `watch`, `stop`, `clear`, `mode`, `timing`, `help`.
+
 ---
 
 # 9. The manual page
@@ -423,7 +425,7 @@ ls -lS /world/shelf
 
 ```sh
 # Would it work? Ask without moving anything.
-echo "shelf/gear orders/1042" > /world/.wfs/plan && cat /world/.wfs/plan
+echo "mv shelf/gear orders/1042/" > /world/.wfs/plan && cat /world/.wfs/plan
 ```
 
 ---

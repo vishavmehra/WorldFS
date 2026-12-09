@@ -530,7 +530,7 @@ sequenceDiagram
 
 ## 7.8 Undo
 
-`wfs undo` reads the last line of the caller's own entries in the audit log and issues the reverse `mv`. It is an ordinary move and can be refused like any other.
+`wfs undo` reads the object's `.history` (filesystem-spec 5.2, features C3): the last move in that file, newest last, and issues the reverse `mv`. It is an ordinary move and can be refused like any other.
 
 ---
 
