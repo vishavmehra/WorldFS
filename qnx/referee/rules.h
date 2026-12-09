@@ -125,9 +125,11 @@ typedef struct {
     int      code;                     /* wfs_rules_err_e                            */
 } wfs_rules_error_t;
 
-/* Parses len bytes of text into *out (cleared first). Returns 0, or -1 with *err (may be
- * NULL) naming the first bad line, or line 0 when the whole file is at fault (too big, or no rule in it). On -1 *out is a failed table (failed = 1, n = 0): a caller
- * that keeps old rules on a bad reload throws it away; one that uses it refuses every move. */
+/* Parses len bytes of text into *out (cleared first). A UTF-8 byte order mark at the very start
+ * is skipped (editors on Windows add one). Returns 0, or -1 with *err (may be NULL) naming the
+ * first bad line, or line 0 when the whole file is at fault (too big, or no rule in it). On -1
+ * *out is a failed table (failed = 1, n = 0): a caller that keeps old rules on a bad reload
+ * throws it away; one that uses it refuses every move. */
 int rules_parse(const char *text, size_t len, wfs_rules_t *out, wfs_rules_error_t *err);
 
 /* BOOT. For the process that reads the rules file (wfs-referee's main, lane L8): call this once

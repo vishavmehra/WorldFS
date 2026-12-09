@@ -380,6 +380,10 @@ int rules_parse(const char *text, size_t len, wfs_rules_t *out, wfs_rules_error_
     } else if (text == NULL && len > 0) {
         code = RULES_ERR_SYNTAX;
     }
+    if (code == RULES_OK && len >= 3 && memcmp(text, "\xEF\xBB\xBF", 3) == 0) {
+        text += 3;                   /* editors on Windows add a BOM, as mass.c allows */
+        len -= 3;
+    }
     size_t pos = 0;
     while (code == RULES_OK && pos < len) {
         size_t end = pos;
@@ -465,7 +469,8 @@ const char *rules_error_text(int code) {
     case RULES_ERR_FORM:      return "value can never match; write it like bench/left";
     case RULES_ERR_UNREADABLE: return "the file could not be read";
     case RULES_ERR_EMPTY:     return "the file holds no rules, so it may have been cut short";
-    case RULES_ERR_CUT:       return "the last line has no end of line, so the file may have been cut short";
+    case RULES_ERR_CUT:
+        return "the last line has no end of line, so the file may have been cut short";
     default:                  return "unknown error";
     }
 }
