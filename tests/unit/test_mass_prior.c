@@ -228,6 +228,67 @@ static void test_a_table_without_rows_or_unknown_is_refused(void) {
     CHECK_NEAR(mass_volume_m3(99, neg), 0.0, 0.0);
 }
 
+/* SEC-67: fragile is required. A header typo ("fragil") or a missing column used to leave every
+ * class fragile = 0, without a word, so a vial would be gripped like a gear. */
+static void expect_header_refused(const char *text, const char *why) {
+    int rc = mass_parse_table(&g_t, text, strlen(text));
+    if (rc != -1 || g_t.n_rows != 0 || g_t.first_bad_line != 1) {
+        fprintf(stderr, "case: %s\n", why);
+    }
+    CHECK_EQ_INT(rc, -1);
+    CHECK_EQ_INT(g_t.n_rows, 0);
+    CHECK_EQ_INT(g_t.first_bad_line, 1);               /* the header is the fault */
+    CHECK_EQ_INT(g_t.n_bad, 0);
+}
+
+static void test_fragile_is_required(void) {
+    expect_header_refused("class,density_kg_m3,fill_factor,fragil\nvial,2500,0.24,1\n"
+                          "unknown,1000,0.5,1\n", "L13 M1: header typo fragil");
+    expect_header_refused("class,density_kg_m3,fill_factor\nvial,2500,0.24\n"
+                          "unknown,1000,0.5\n", "L13 M5c: no fragile column");
+    expect_header_refused("class,density_kg_m3,fill_factor,container,graspable,stack_on\n"
+                          "vial,2500,0.24,0,1,0\nunknown,1000,0.5,0,1,0\n", "flags but no fragile");
+    expect_header_refused("class,density_kg_m3,fill_factor,Fragile\nvial,2500,0.24,1\n",
+                          "the names are exact");
+    expect_header_refused("Class,density_kg_m3,fill_factor,fragile\nvial,2500,0.24,1\n"
+                          "unknown,1000,0.5,1\n", "a capital in class");
+
+    /* The lookup after a refusal is the built-in row, which is fragile: the safe side. */
+    wfs_class_row_t r;
+    CHECK_EQ_INT(mass_lookup_class(&g_t, "vial", &r), 0);
+    CHECK_EQ_INT(r.fragile, 1);
+
+    /* A row that stops before the fragile cell is bad, not fragile = 0. */
+    static const char SHORT[] = "class,density_kg_m3,fill_factor,fragile\n"
+                                "vial,2500,0.24\nunknown,1000,0.5,1\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, SHORT, sizeof SHORT - 1), -1);
+    CHECK_EQ_INT(g_t.n_bad, 1);
+    CHECK_EQ_INT(g_t.first_bad_line, 2);
+
+    /* At most 16 columns, and a 16-column header is fine. */
+    static const char WIDE_17[] =
+        "class,density_kg_m3,fill_factor,a,b,c,d,e,f,g,h,i,j,k,l,m,fragile\n"   /* L13 M6 */
+        "vial,2500,0.24,,,,,,,,,,,,,,1\nunknown,1000,0.5,,,,,,,,,,,,,,1\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, WIDE_17, sizeof WIDE_17 - 1), -1);
+    CHECK_EQ_INT(g_t.first_bad_line, 1);
+    CHECK_EQ_INT(g_t.n_rows, 0);
+    static const char WIDE_17_EARLY[] =                 /* fragile read fine; the 17th column is not */
+        "class,density_kg_m3,fill_factor,fragile,a,b,c,d,e,f,g,h,i,j,k,l,m\n"
+        "vial,2500,0.24,1,,,,,,,,,,,,,\nunknown,1000,0.5,1,,,,,,,,,,,,,\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, WIDE_17_EARLY, sizeof WIDE_17_EARLY - 1), -1);
+    CHECK_EQ_INT(g_t.first_bad_line, 1);
+    static const char WIDE_16[] =
+        "class,density_kg_m3,fill_factor,a,b,c,d,e,f,g,h,i,j,k,l,fragile\n"
+        "vial,2500,0.24,,,,,,,,,,,,,1\nunknown,1000,0.5,,,,,,,,,,,,,1\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, WIDE_16, sizeof WIDE_16 - 1), 2);
+    CHECK_EQ_INT(mass_lookup_class(&g_t, "vial", &r), 1);
+    CHECK_EQ_INT(r.fragile, 1);
+    /* A data row may have more cells than the header (a note with commas), as before. */
+    static const char NOTE[] = "class,density_kg_m3,fill_factor,fragile,notes\n"
+                               "vial,2500,0.24,1,thin, glass, careful\nunknown,1000,0.5,1,x\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, NOTE, sizeof NOTE - 1), 2);
+}
+
 static void test_table_full(void) {
     static char big[WFS_CLASS_TABLE_MAX * 32 + 400];
     size_t n = (size_t)snprintf(big, sizeof big, "class,density_kg_m3,fill_factor,fragile\n"
@@ -279,6 +340,7 @@ int main(void) {
     test_a_bad_line_refuses_the_table();
     test_several_bad_lines();
     test_a_table_without_rows_or_unknown_is_refused();
+    test_fragile_is_required();
     test_table_full();
     test_the_demo_table_loads();
     return UT_DONE();

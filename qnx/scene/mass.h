@@ -35,13 +35,15 @@ typedef struct {
 } wfs_class_table_t;
 
 /* Parses CSV text (len bytes, need not be NUL-terminated) into t, replacing its contents. The
- * first line is the header; columns are found by name: class, density_kg_m3 and fill_factor are
- * required; fragile, container, graspable and stack_on are optional (default 0, 0, 1, 0); other
- * columns, such as notes, are ignored. Blank lines and lines starting with '#' are skipped, and
- * so is nothing else: a data line that is not usable is a fault, not something to skip.
+ * first line is the header; columns are found by name, spelt exactly: class, density_kg_m3,
+ * fill_factor and fragile are required; container, graspable and stack_on are optional (default
+ * 0, 1, 0); other columns, such as notes, are ignored. The header has at most 16 columns: a
+ * wider one is refused, because columns past the 16th are not read. Blank lines and lines
+ * starting with '#' are skipped, and so is nothing else: a data line that is not usable is a
+ * fault, not something to skip.
  *
  * Returns the number of rows loaded (at least 1, and one of them is "unknown"), or -1 if
- *   - the header lacks a required column, or
+ *   - the header lacks a required column or has more than 16, or
  *   - any data line is bad (malformed; a class name that is not [a-z0-9]+(-[a-z0-9]+)* of at
  *     most WFS_LABEL_MAX characters, the shape sanitize_label gives; a duplicate; or past
  *     WFS_CLASS_TABLE_MAX rows), or

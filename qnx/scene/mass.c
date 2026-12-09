@@ -35,7 +35,7 @@ static int field_is(field_t f, const char *word) {
         return 0;
     }
     for (size_t i = 0; i < n; i++) {
-        if (ascii_lower(f.p[i]) != word[i]) {
+        if (f.p[i] != word[i]) {   /* exact: host/coproc/hosted.py matches the header the same way */
             return 0;
         }
     }
@@ -86,7 +86,9 @@ static int parse_flag(field_t f, uint8_t *v) {
     return 0;
 }
 
-/* Header: finds each column by name. Returns -1 if a required one is missing. */
+/* Header: finds each column by name. Returns -1 if a required one is missing. fragile is
+ * required: a typo ("fragil") or a missing column used to leave every class fragile = 0 without
+ * a word, and a fragile object would then be gripped at full force. */
 static int read_header(field_t *f, int nf, columns_t *c) {
     c->cls = c->density = c->fill = c->fragile = c->container = c->graspable = c->stack_on = -1;
     for (int i = 0; i < nf; i++) {
@@ -98,7 +100,7 @@ static int read_header(field_t *f, int nf, columns_t *c) {
         else if (field_is(f[i], "graspable")) { c->graspable = i; }
         else if (field_is(f[i], "stack_on")) { c->stack_on = i; }
     }
-    return (c->cls < 0 || c->density < 0 || c->fill < 0) ? -1 : 0;
+    return (c->cls < 0 || c->density < 0 || c->fill < 0 || c->fragile < 0) ? -1 : 0;
 }
 
 static int same_class(const char *a, const char *b) {
@@ -140,6 +142,7 @@ static int class_name_ok(field_t name) {
 static int read_row(const columns_t *c, field_t *f, int nf, wfs_class_row_t *r) {
     int need = c->cls > c->density ? c->cls : c->density;
     need = need > c->fill ? need : c->fill;
+    need = need > c->fragile ? need : c->fragile;   /* a row without its fragile cell is bad */
     if (nf <= need) {
         return -1;
     }
@@ -212,10 +215,12 @@ int mass_parse_table(wfs_class_table_t *t, const char *text, size_t len) {
             continue;
         }
         field_t f[MAX_FIELDS];
-        int nf = split_line(line.p, line.n, f);
-        nf = nf < MAX_FIELDS ? nf : MAX_FIELDS;
+        int nf_all = split_line(line.p, line.n, f);
+        int nf = nf_all < MAX_FIELDS ? nf_all : MAX_FIELDS;
         if (!have_header) {
-            if (read_header(f, nf, &cols) != 0) {
+            /* A header wider than MAX_FIELDS would have columns this reader never sees: a
+             * fragile column at 17 looked absent. Refuse it instead of reading half of it. */
+            if (nf_all > MAX_FIELDS || read_header(f, nf, &cols) != 0) {
                 t->first_bad_line = line_no;
                 return finish_table(t, 0);
             }
