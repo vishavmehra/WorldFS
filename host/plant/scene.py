@@ -119,8 +119,13 @@ VISUALS = {
     "ball-bearing": [("bearing", "chrome")],
     "apple": [("apple", "apple"), ("apple_stem", "stem")],
 }
+# Scanned meshes (Google Scanned Objects, CC BY 4.0; made by assets/make_gso.py, credits in
+# assets/CREDITS-gso.md). A scene lists the classes that take one in `scanned:`; geometry only, so
+# the look still comes from our own materials. A place with `visual: tray` always uses one.
+SCANNED_VISUALS = {"gear": [("gso_gear", "steel")]}
 # place `visual:` family -> [(file stem suffix, material)]; None means the place's own colour
-FAMILIES = {"tote": [("", None)], "shelf": [("_top", "wood"), ("_frame", "steel_dark")],
+FAMILIES = {"tote": [("", None)], "tray": [("", None)],
+            "shelf": [("_top", "wood"), ("_frame", "steel_dark")],
             "bench": [("_top", "wood"), ("_frame", "steel_dark")]}
 TEXTURES = {"floor": "floor.png"}
 # Free cameras for stills and the viewer: mujoco.MjvCamera fields.
@@ -217,24 +222,44 @@ def fixture_stem(place):
     """Mesh file stem for a place that names a visual family, from the sizes the plant uses."""
     cm = lambda v: f"{v * 100:g}"   # noqa: E731
     fam, size = place["visual"], place["size"]
-    if fam == "tote":
-        return f"tote_{cm(size[0])}x{cm(size[1])}x{cm(size[2])}"
+    if fam in ("tote", "tray"):
+        stem = "tote" if fam == "tote" else "gso_tray"
+        return f"{stem}_{cm(size[0])}x{cm(size[1])}x{cm(size[2])}"
     if fam == "shelf":
         return f"shelf_{cm(size[0])}x{cm(size[1])}x{cm(place['origin'][2])}"
     return f"bench_{cm(size[0])}x{cm(size[1])}"
 
 
+def visuals_for(scene, model):
+    """[(mesh stem, material)] a class is drawn with in this scene."""
+    return SCANNED_VISUALS[model] if model in scene.get("scanned", ()) else VISUALS[model]
+
+
+def scanned_spec(scene):
+    """What make_gso.py must build for a scene: the scanned classes and the tray fixtures."""
+    classes = [c for c in dict.fromkeys(o["model"] for o in scene["objects"])
+               if c in scene.get("scanned", ())]
+    fixtures = {}
+    for p in scene["places"]:
+        if p.get("visual") == "tray":
+            fixtures[fixture_stem(p)] = {"stem": fixture_stem(p), "dx": p["size"][0],
+                                         "dy": p["size"][1], "h": p["size"][2]}
+    return {"classes": classes, "fixtures": list(fixtures.values())}
+
+
 def asset_spec(scene):
-    """What Blender must model for a scene: the class envelopes and one entry per fixture."""
+    """What Blender must model for a scene: the class envelopes and one entry per fixture.
+    Scanned classes and trays come from make_gso.py instead."""
     classes = {}
     for o in scene["objects"]:
-        if o["model"] in VISUALS and o["model"] not in classes:
+        if (o["model"] in VISUALS and o["model"] not in classes
+                and o["model"] not in scene.get("scanned", ())):
             lo, hi = class_aabb(o["model"])
             classes[o["model"]] = {"shape": CLASSES[o["model"]]["shape"],
                                    "size": list(CLASSES[o["model"]]["size"]), "lo": lo, "hi": hi}
     fixtures = {}
     for p in scene["places"]:
-        if p.get("visual"):
+        if p.get("visual") and p["visual"] != "tray":
             stem = fixture_stem(p)
             size = p["size"]
             fixtures[stem] = {"family": p["visual"], "stem": stem, "dx": size[0], "dy": size[1],
@@ -288,7 +313,7 @@ def _mesh_geom(name, mesh, material, pos=(0, 0, 0)):
             f'pos="{_fmt(*pos)}" mass="0" contype="0" conaffinity="0" group="{VISUAL_GROUP}"/>')
 
 
-def _object_xml(o, look=False):
+def _object_xml(o, look=False, scene=None):
     cls = CLASSES[o["cls"]]
     name = o["name"]
     parts = cls.get("parts") or [
@@ -301,7 +326,7 @@ def _object_xml(o, look=False):
         lines.append("  " + _geom(f"{name}_g{i}", kind, h, pos, rgba, mass, euler, collide, look,
                                   stiff=True))
     if look:
-        for i, (mesh, mat) in enumerate(VISUALS[o["cls"]]):
+        for i, (mesh, mat) in enumerate(visuals_for(scene or {}, o["cls"])):
             lines.append("  " + _mesh_geom(f"{name}_v{i}", mesh, mat))
     lines.append("</body>")
     return "\n".join(lines)
@@ -353,7 +378,7 @@ def _look_fragments(scene, asset_dir):
     places = [p for p in scene["places"] if p["kind"] != "zone"]
     meshes, mats = [], {"floor": None}
     for o in scene["objects"]:
-        for mesh, mat in VISUALS[o["model"]]:
+        for mesh, mat in visuals_for(scene, o["model"]):
             meshes.append(mesh)
             mats[mat] = None
     for p in places:
@@ -421,7 +446,7 @@ def build_mjcf(scene, arm_file, name="worldfs", asset_dir="ASSETS"):
     cx, cy, cz = cam["pos"]
     places = [p for p in scene["places"] if p["kind"] != "zone"]
     body = "\n".join(s for s in (_place_xml(p, look) for p in places) if s)
-    objs = "\n".join(_object_xml(o, look) for o in resolve_objects(scene))
+    objs = "\n".join(_object_xml(o, look, scene) for o in resolve_objects(scene))
     # The arm base sits flush on the bench top, so the pair must not collide.
     exclude = (f'  <contact>\n    <exclude body1="place_bench" body2="{ARM_PREFIX}link0"/>\n'
                "  </contact>\n") if any(p["name"] == "bench" for p in places) else ""
