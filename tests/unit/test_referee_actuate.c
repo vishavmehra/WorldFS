@@ -2,6 +2,7 @@
 // SOURCES: qnx/referee/stability.c qnx/referee/rules.c qnx/referee/rules_match.c
 // SOURCES: qnx/referee/why.c qnx/referee/payload.c qnx/plan/kin.c qnx/plan/ik.c
 // SOURCES: qnx/common/math3d.c qnx/common/matn.c
+// SOURCES: qnx/referee/rules_form.c qnx/referee/upright.c qnx/referee/inputs.c
 /* tests/unit/test_referee_actuate.c -- doors and switches in the referee: placing into, or taking
  * out of, a closed cabinet is refused with EBUSY from the availability check, and so is a moving
  * door or a machine that is on. The fixed order of the checks holds (FS-110): a refusal by checks 1

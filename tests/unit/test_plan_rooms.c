@@ -29,6 +29,14 @@ static wfs_traj_sample_t g_a[WFS_TRAJ_MAX_SAMPLES], g_h[WFS_TRAJ_MAX_SAMPLES],
 static wfs_scene_t g_scene;
 static rooms_table_t g_t;
 
+/* The arm starts away from the park pose. Every move now ends at the park pose, so from the park
+ * pose the way home would be empty; turning the last wrist joint is clear of every box. */
+static double g_q0[WFS_ARM_NJOINTS];
+static void start_pose(void) {
+    memcpy(g_q0, WFS_ARM_PARK_Q, sizeof g_q0);
+    g_q0[WFS_ARM_NJOINTS - 1] += 0.9;
+}
+
 static const char GOOD[] =
     "# docks\r\n"
     "\r\n"
@@ -307,7 +315,8 @@ static void build(world_t *w, int from, int to, int to_table) {
     r->place_support = to_table ? O_S_TABLE : O_K_TABLE;
     r->from_room = from;
     r->to_room = to;
-    memcpy(r->q_start, WFS_ARM_PARK_Q, sizeof r->q_start);
+    start_pose();
+    memcpy(r->q_start, g_q0, sizeof r->q_start);
     r->speed_frac = 1.0;
     r->now_ms = step_ms;
     r->clock_ctx = &w->clock;
@@ -377,7 +386,7 @@ static void test_one_room(void) {
           WFS_IK_POS_TOL_M + WFS_IK_ROT_TOL_RAD * 0.2);
     CHECK_EQ_INT(touches(&g_t.room[0].dock, w.obs, w.n, &w.gear, &pl.plan_a, g_a, pl.n_a, O_COUNTER, O_K_TABLE), 0);
     for (int j = 0; j < WFS_ARM_NJOINTS; j++) {
-        CHECK_NEAR(g_a[0].q[j], WFS_ARM_PARK_Q[j], 0.0);
+        CHECK_NEAR(g_a[0].q[j], g_q0[j], 0.0);
         CHECK_NEAR(g_a[pl.n_a - 1].qd[j], 0.0, 0.0);
     }
 }
@@ -407,8 +416,8 @@ static void test_two_rooms(void) {
           WFS_IK_POS_TOL_M + WFS_IK_ROT_TOL_RAD * 0.2);
     /* the arm folds back to where it started and starts the second plan from the same pose */
     for (int j = 0; j < WFS_ARM_NJOINTS; j++) {
-        CHECK_NEAR(g_h[pl.n_home - 1].q[j], WFS_ARM_PARK_Q[j], 0.0);
-        CHECK_NEAR(g_b[0].q[j], WFS_ARM_PARK_Q[j], 0.0);
+        CHECK_NEAR(g_h[pl.n_home - 1].q[j], g_q0[j], 0.0);
+        CHECK_NEAR(g_b[0].q[j], g_q0[j], 0.0);
         CHECK_NEAR(g_h[0].q[j], g_a[pl.n_a - 1].q[j], 0.0);
         CHECK_NEAR(g_h[pl.n_home - 1].qd[j], 0.0, 0.0);
     }

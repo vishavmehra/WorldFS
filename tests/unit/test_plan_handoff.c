@@ -34,6 +34,14 @@ static wfs_traj_sample_t g_a[WFS_TRAJ_MAX_SAMPLES];
 static wfs_traj_sample_t g_park[WFS_TRAJ_MAX_SAMPLES];
 static wfs_traj_sample_t g_b[WFS_TRAJ_MAX_SAMPLES];
 
+/* The arm starts away from the park pose. Every move now ends at the park pose, so from the park
+ * pose the way home would be empty; turning the last wrist joint is clear of every box. */
+static double g_q0[WFS_ARM_NJOINTS];
+static void start_pose(void) {
+    memcpy(g_q0, WFS_ARM_PARK_Q, sizeof g_q0);
+    g_q0[WFS_ARM_NJOINTS - 1] += 0.9;
+}
+
 static double step_ms(void *ctx) {              /* 0.05 ms per read: the budget is 6000 reads */
     double *t = ctx;
     *t += 0.05;
@@ -95,7 +103,8 @@ static void build_cell(cell_t *c) {
     r->place_support = TOTE_FLOOR;
     r->arm_a.base = yaw_pose(0.0, 0.0, 0.0);
     r->arm_b.base = yaw_pose(1.0, 0.0, PI);
-    memcpy(r->arm_a.q_start, WFS_ARM_PARK_Q, sizeof r->arm_a.q_start);
+    start_pose();
+    memcpy(r->arm_a.q_start, g_q0, sizeof r->arm_a.q_start);
     memcpy(r->arm_b.q_start, WFS_ARM_PARK_Q, sizeof r->arm_b.q_start);
     r->speed_frac = 1.0;
     r->now_ms = step_ms;
