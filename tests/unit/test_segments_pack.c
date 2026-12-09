@@ -1,4 +1,4 @@
-// SOURCES: qnx/plan/segments.c qnx/plan/grasp.c qnx/plan/kin.c qnx/plan/ik.c qnx/plan/collide.c qnx/plan/path.c qnx/plan/rrt.c qnx/plan/traj.c qnx/referee/placement.c qnx/common/matn.c qnx/common/math3d.c
+// SOURCES: qnx/plan/segments.c qnx/plan/grasp.c qnx/plan/kin.c qnx/plan/ik.c qnx/plan/collide.c qnx/plan/path.c qnx/plan/rrt.c qnx/plan/traj.c qnx/referee/placement.c qnx/referee/stability.c qnx/common/matn.c qnx/common/math3d.c
 /* Packing one tote: the demo's order 1043 gets gear.2, the bracket and the sensor-box, each put
  * where the referee's own placement search says it goes (a 10 mm gap to the neighbours, 5 mm
  * from the walls), and every move must plan. The planner used to refuse the second and third
@@ -17,6 +17,7 @@
 #include "../bench/bench_world.h"
 #include "../../qnx/plan/seg_world.h"
 #include "../../qnx/referee/placement.h"
+#include "../../qnx/referee/stability.h"
 #include "math3d.h"
 
 static int      g_dest = 4;                     /* the tote: 4 is orders/1043, the demo's */
@@ -97,12 +98,17 @@ static int referee_spot(int src, wfs_pose_t *dest) {
     const bs_place_t *c = &BS_PLACES[g_dest];
     const bs_object_t *b = &BS_OBJECTS[src];
     wfs_pose_t surf = {{c->x, c->y, place_top(c)}, {1, 0, 0, 0}};
-    placement_region_t reg = {{c->dx - 2 * BS_FLOOR_T, c->dy - 2 * BS_FLOOR_T},
-                              WFS_CONTAINER_RIM_M, WFS_CLEARANCE_M};
     wfs_object_t probe;
     make_object(&probe, 1, b, 0, 0, 0);
     placement_foot_t foot;
     placement_foot_of(&probe, &foot);
+    placement_region_t reg = {{c->dx - 2 * BS_FLOOR_T, c->dy - 2 * BS_FLOOR_T},
+                              WFS_CONTAINER_RIM_M, WFS_CLEARANCE_M};
+    if (!c->container) {                        /* a shelf: the whole top, the support margin */
+        reg.extent[0] = c->dx;
+        reg.extent[1] = c->dy;
+        reg.edge_margin_m = stability_margin_m(foot.height);
+    }
     placement_rect_t obst[MAX_PACKED];
     for (int k = 0; k < g_packed_n; k++) {
         wfs_object_t o;
@@ -276,20 +282,19 @@ static void test_demo_first_move_plans(void) {
  * margins are the planner's own; the straight stages keep them by a slack worked out from their
  * sample spacing (seg_check_straight), the RRT stages by WFS_SEG_CHECK_SLACK_M.
  *
- * Two steps do not plan, with this planner or the one before the derived slack (ce5b276: same
- * error, same step), and they are listed with must = 0: they are audited if they
- * ever do plan, and the objects stay where they are if not, as on the plant.
- *   5.6  the vial after the oil-bottle: the hand over a 60 mm vial meets the 100 mm bottle and
- *        the tote wall (error BLOCKED at the lowering). Planned before the oil-bottle it is fine.
- *   8b   gear.2 out of tote 1043, packed 10 mm (WFS_CLEARANCE_M) from the bracket and the
- *        sensor-box: BLOCKED at the descent to the grasp for all 8 grasps (on the plant a finger
- *        is 18.5 mm inside the bracket at the grasp pose). The referee's gap is smaller than a
- *        finger, so a part the referee packed cannot be picked out again. */
+ * The order is the demo's, as rehearsed on the plant (tests/dry/dry_script.py): the vial goes
+ * into tote 1044 before the oil-bottle. The other way round it does not plan: the hand over a
+ * 60 mm vial meets the 100 mm bottle and the tote wall (BLOCKED at the lowering, with the
+ * planner before the derived slack too). Scene 8 moves the apple from the bin to the upper
+ * shelf, not gear.2: a part the referee packed 10 mm (WFS_CLEARANCE_M) from its neighbours cannot
+ * be picked out again (BLOCKED at the descent to the grasp for all 8 grasps; on the plant a
+ * finger is 18.5 mm inside the bracket at the grasp pose), because the gap is smaller than a
+ * finger. */
 #define N_SCRIPT 10
-typedef struct { const char *id; int src; int dest; int must; } script_step_t;
+typedef struct { const char *id; int src; int dest; } script_step_t;
 static const script_step_t SCRIPT[N_SCRIPT] = {
-    {"3", 0, 3, 1},   {"5.1", 1, 4, 1}, {"5.2", 3, 4, 1}, {"5.3", 4, 4, 1}, {"5.4", 2, 5, 1},
-    {"5.5", 5, 5, 1}, {"5.6", 6, 5, 0}, {"6", 10, 7, 1},  {"7f", 7, 4, 1},  {"8b", 1, 5, 0},
+    {"3", 0, 3},   {"5.1", 1, 4}, {"5.2", 3, 4}, {"5.3", 4, 4}, {"5.4", 2, 5},
+    {"5.5", 6, 5}, {"5.6", 5, 5}, {"6", 10, 7},  {"7f", 7, 4},  {"8b", 10, 2},
 };
 
 static wfs_object_t g_cur[BS_N_OBJECTS];        /* where every object stands now */
@@ -403,7 +408,6 @@ static void audit_every_sample(const req_t *r, const wfs_move_plan_t *pl, int n,
 
 static void test_demo_script_keeps_the_margin_at_every_sample(void) {
     static req_t r;
-    int planned = 0;
     script_reset();
     for (int i = 0; i < N_SCRIPT; i++) {
         const script_step_t *st = &SCRIPT[i];
@@ -413,14 +417,13 @@ static void test_demo_script_keeps_the_margin_at_every_sample(void) {
         wfs_move_plan_t pl;
         int ns = segments_plan_move(&r.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl);
         if (ns <= 0) {
-            printf("script %-4s %-10s -> %-11s not planned: error %d at step %d%s\n", st->id,
-                   BS_OBJECTS[st->src].name, BS_PLACES[st->dest].name, ns, pl.fail_step,
-                   st->must ? "" : " (known)");
-            CHECK(!st->must);
-            continue;                           /* the objects stay where they were */
+            printf("script %-4s %-10s -> %-11s not planned: error %d at step %d\n", st->id,
+                   BS_OBJECTS[st->src].name, BS_PLACES[st->dest].name, ns, pl.fail_step);
         }
         CHECK(ns > 1000);
-        planned++;
+        if (ns <= 0) {
+            continue;                           /* the objects stay where they were */
+        }
         audit_t a;
         audit_every_sample(&r, &pl, ns, &a);
         printf("script %-4s %-10s -> %-11s %5d samples, clear %.1f mm (free) %.1f mm (place), "
@@ -430,7 +433,6 @@ static void test_demo_script_keeps_the_margin_at_every_sample(void) {
         g_cur[st->src].pose = dest;
         g_cur_place[st->src] = st->dest;
     }
-    CHECK(planned >= 8);                        /* the eight that must plan */
 }
 
 int main(void) {
