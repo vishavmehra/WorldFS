@@ -289,6 +289,53 @@ static void test_errors(void) {
     CHECK_EQ_INT(names_assign(&t, &one, 1, UINT64_MAX - 5, UINT64_MAX, 1, 1, 0664), 1);
 }
 
+/* SEC-85 (FS-8): a full table gives up only the name of an id that is not in the scene. */
+static void test_full_table_spares_live_names(void) {
+    static wfs_name_table_t t;
+    wfs_name_entry_t e;
+    names_cand_t c[WFS_MAX_OBJECTS];
+    uint32_t i;
+
+    names_init(&t);
+    memset(&e, 0, sizeof e);
+    for (i = 1; i <= WFS_NAMES_MAX; i++) {
+        e.id = i;
+        snprintf(e.name, sizeof e.name, "n%u", (unsigned)i);
+        snprintf(e.cls, sizeof e.cls, "x");
+        e.mode = 0664;
+        CHECK_EQ_INT(names_set(&t, &e), 0);
+    }
+    /* The scene has ids 1..WFS_MAX_OBJECTS-1, all named, and one new track. The oldest entries
+     * are live, so the first idle one, WFS_MAX_OBJECTS, goes. */
+    memset(c, 0, sizeof c);
+    for (i = 0; i + 1 < WFS_MAX_OBJECTS; i++) {
+        c[i] = (names_cand_t){ i + 1, "x", 0, 0, 0, START };
+    }
+    c[WFS_MAX_OBJECTS - 1] = (names_cand_t){ 1000, "gear", 0, 0, 0, START };
+    CHECK_EQ_INT(names_assign(&t, c, WFS_MAX_OBJECTS, START, END, 1, 1, 0664), 1);
+    CHECK_EQ_INT((int)t.n, WFS_NAMES_MAX);
+    for (i = 1; i < WFS_MAX_OBJECTS; i++) {
+        CHECK(names_find(&t, i) != NULL);
+    }
+    CHECK(names_find(&t, WFS_MAX_OBJECTS) == NULL);
+    CHECK(names_find(&t, WFS_MAX_OBJECTS + 1) != NULL);
+    CHECK_STR_EQ(name_of(&t, 1000), "gear");
+
+    /* Now every idle one is user-named (id WFS_MAX_OBJECTS-1 leaves the scene when 1000 takes
+     * its place in the list): nothing may go, the table is untouched. */
+    for (i = 0; i < t.n; i++) {
+        t.e[i].user_named = t.e[i].id >= WFS_MAX_OBJECTS - 1;
+    }
+    c[WFS_MAX_OBJECTS - 1] = (names_cand_t){ 2000, "gear", 0, 0, 0, START };
+    c[WFS_MAX_OBJECTS - 2] = (names_cand_t){ 1000, "gear", 0, 0, 0, START };   /* 1000 is user's */
+    CHECK_EQ_INT(names_assign(&t, c, WFS_MAX_OBJECTS, START, END, 1, 1, 0664), NAMES_E_FULL);
+    CHECK_EQ_INT((int)t.n, WFS_NAMES_MAX);
+    CHECK(names_find(&t, 2000) == NULL);
+    for (i = 1; i < WFS_MAX_OBJECTS - 1; i++) {
+        CHECK(names_find(&t, i) != NULL);
+    }
+}
+
 int main(void) {
     test_demo_names_do_not_depend_on_order();
     test_window_closes_exactly();
@@ -298,5 +345,6 @@ int main(void) {
     test_place_rank();
     test_existing_names_and_fields();
     test_errors();
+    test_full_table_spares_live_names();
     return UT_DONE();
 }

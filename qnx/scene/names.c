@@ -42,7 +42,19 @@ static int name_taken(const wfs_name_table_t *t, const char *name, uint32_t id) 
     return 0;
 }
 
-int names_set(wfs_name_table_t *t, const wfs_name_entry_t *e) {
+static int is_live(const uint32_t *live, size_t n_live, uint32_t id) {
+    for (size_t i = 0; live != NULL && i < n_live; i++) {
+        if (live[i] == id) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* may_evict: a full table may drop the oldest entry that is neither user-named (FS-9) nor in
+ * live[0..n_live), the ids in the scene now (FS-8: a live object keeps its name). */
+static int set_entry(wfs_name_table_t *t, const wfs_name_entry_t *e, const uint32_t *live,
+                     size_t n_live, int may_evict) {
     uint32_t i;
 
     if (t == NULL || e == NULL || !entry_ok(e)) {
@@ -64,7 +76,10 @@ int names_set(wfs_name_table_t *t, const wfs_name_entry_t *e) {
         return NAMES_OK;
     }
     if (t->n == WFS_NAMES_MAX) {
-        for (i = 0; i < t->n && t->e[i].user_named; i++) {
+        if (!may_evict) {
+            return NAMES_E_FULL;
+        }
+        for (i = 0; i < t->n && (t->e[i].user_named || is_live(live, n_live, t->e[i].id)); i++) {
         }
         if (i == t->n) {
             return NAMES_E_FULL;
@@ -74,6 +89,15 @@ int names_set(wfs_name_table_t *t, const wfs_name_entry_t *e) {
     }
     t->e[t->n++] = *e;
     return NAMES_OK;
+}
+
+int names_set(wfs_name_table_t *t, const wfs_name_entry_t *e) {
+    return set_entry(t, e, NULL, 0, 0);
+}
+
+int names_set_live(wfs_name_table_t *t, const wfs_name_entry_t *e, const uint32_t *live,
+                   size_t n_live) {
+    return set_entry(t, e, live, n_live, 1);
 }
 
 /* ---- parse ------------------------------------------------------------------------------ */
@@ -257,8 +281,8 @@ static int late_before(const names_cand_t *a, const names_cand_t *b) {
     return a->confirmed_ns != b->confirmed_ns ? a->confirmed_ns < b->confirmed_ns : a->id < b->id;
 }
 
-static int name_one(wfs_name_table_t *t, const names_cand_t *c, uint32_t uid, uint32_t gid,
-                    uint32_t mode) {
+static int name_one(wfs_name_table_t *t, const names_cand_t *c, const uint32_t *live,
+                    size_t n_live, uint32_t uid, uint32_t gid, uint32_t mode) {
     wfs_name_entry_t e;
     const char *cls = c->cls != NULL ? c->cls : "";
 
@@ -273,12 +297,13 @@ static int name_one(wfs_name_table_t *t, const names_cand_t *c, uint32_t uid, ui
     if (sanitize_label(cls, strlen(cls), e.cls, sizeof e.cls) == 0) {
         snprintf(e.cls, sizeof e.cls, "unknown");
     }
-    return names_set(t, &e);
+    return names_set_live(t, &e, live, n_live);
 }
 
 int names_assign(wfs_name_table_t *t, const names_cand_t *c, size_t n, uint64_t start_ns,
                  uint64_t now_ns, uint32_t uid, uint32_t gid, uint32_t mode) {
     uint8_t done[WFS_MAX_OBJECTS];
+    uint32_t live[WFS_MAX_OBJECTS];
     uint64_t span = (uint64_t)WFS_NAMES_SETTLE_MS * 1000000ULL;
     uint64_t end = start_ns > UINT64_MAX - span ? UINT64_MAX : start_ns + span;
     int named = 0;
@@ -288,6 +313,7 @@ int names_assign(wfs_name_table_t *t, const names_cand_t *c, size_t n, uint64_t 
     }
     for (size_t i = 0; i < n; i++) {
         done[i] = names_find(t, c[i].id) != NULL;
+        live[i] = c[i].id;
     }
     for (int late = 0; late < 2; late++) {
         if (!late && now_ns < end) {
@@ -310,7 +336,7 @@ int names_assign(wfs_name_table_t *t, const names_cand_t *c, size_t n, uint64_t 
                 break;
             }
             done[best] = 1;
-            int rc = name_one(t, &c[best], uid, gid, mode);
+            int rc = name_one(t, &c[best], live, n, uid, gid, mode);
             if (rc != NAMES_OK) {
                 return rc;
             }

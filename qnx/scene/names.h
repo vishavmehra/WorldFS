@@ -23,7 +23,7 @@
 #define NAMES_OK         0
 #define NAMES_NOFILE     1      /* load: no file yet; the table is empty        */
 #define NAMES_E_PARSE   (-1)    /* a line is malformed                          */
-#define NAMES_E_FULL    (-2)    /* every entry is user-named; none may be evicted */
+#define NAMES_E_FULL    (-2)    /* full; no entry may go (user-named or in the scene) */
 #define NAMES_E_IO      (-3)    /* the file could not be read or written        */
 #define NAMES_E_ARG     (-4)    /* bad argument, or text too large for the buffer */
 #define NAMES_E_DUP     (-5)    /* another identity already holds this name (FS-7; SEC-13) */
@@ -47,18 +47,25 @@ void names_init(wfs_name_table_t *t);
 
 const wfs_name_entry_t *names_find(const wfs_name_table_t *t, uint32_t id);
 
-/* Inserts the entry, or replaces the one with the same id. When the table is full the oldest
- * entry that is not user-named is dropped to make room; NAMES_E_FULL if there is none.
- * The entry must pass the same checks as a parsed line: otherwise NAMES_E_PARSE. A name that is
- * empty, starts with '.' (FS-10), is "by-class" or "by-color" (FS-5), or is not the FS-6 pattern
- * is refused that way. A name another identity already holds is NAMES_E_DUP (SEC-13): names are
- * unique in the whole world (FS-7), so they are unique within one parent too. Get a free name
- * from names_make_name.
+/* Inserts the entry, or replaces the one with the same id. The entry must pass the same checks
+ * as a parsed line: otherwise NAMES_E_PARSE. A name that is empty, starts with '.' (FS-10), is
+ * "by-class" or "by-color" (FS-5), or is not the FS-6 pattern is refused that way. A name another
+ * identity already holds is NAMES_E_DUP (SEC-13): names are unique in the whole world (FS-7), so
+ * they are unique within one parent too. Get a free name from names_make_name.
  *
  * A user-named entry (FS-9: the person's rename wins) is never replaced by one with
  * user_named 0: NAMES_E_USERNAMED, and the table is unchanged (SEC-79). A person may rename a
- * model's name, and may rename their own. */
+ * model's name, and may rename their own.
+ *
+ * names_set never makes room: a full table is NAMES_E_FULL for a new id. It cannot know which
+ * objects are in the scene, and dropping the name of a live one breaks FS-8 (SEC-85). */
 int names_set(wfs_name_table_t *t, const wfs_name_entry_t *e);
+
+/* As names_set, but a full table drops the oldest entry that is neither user-named nor in
+ * live[0..n_live), the ids of the objects in the scene now; NAMES_E_FULL if there is none and
+ * the table is unchanged. A NULL live list with n_live 0 says the scene has none. */
+int names_set_live(wfs_name_table_t *t, const wfs_name_entry_t *e, const uint32_t *live,
+                   size_t n_live);
 
 /* Parses text[0..len). Blank lines and lines starting with '#' are skipped. Returns the number
  * of entries, or NAMES_E_PARSE with *err_line set to the 1-based line; the table is then left
@@ -90,7 +97,7 @@ int names_make_name(const wfs_name_table_t *t, uint32_t id, const char *label, s
 #define WFS_NAMES_ROW_M      0.02      /* CONFIG-REQUEST: move to config.h */
 #define NAMES_NO_PLACE       UINT32_MAX
 
-/* One confirmed track that has no name yet. */
+/* One confirmed track in the scene; it may already have a name. */
 typedef struct {
     uint32_t    id;             /* the track's permanent id */
     const char *cls;            /* what the model called it; NULL or "" when it said nothing */
@@ -103,13 +110,16 @@ typedef struct {
  * for 0, an unknown id and a NULL list. */
 uint32_t names_place_rank(const wfs_place_t *places, uint32_t n, uint32_t parent_id);
 
-/* Names the candidates that are due at now_ns, into t, owned by uid, gid and mode. A candidate
- * the table already names is skipped, and so is one confirmed after now_ns. Those confirmed
- * before start_ns + WFS_NAMES_SETTLE_MS wait
+/* Names the candidates that are due at now_ns, into t, owned by uid, gid and mode. c lists every
+ * track in the scene now, named or not: a candidate the table already names is skipped, and so
+ * is one confirmed after now_ns. Those confirmed before start_ns + WFS_NAMES_SETTLE_MS wait
  * for the window to close; then they are named together in the batch order above. The rest are
  * named at once in the order (confirmed_ns, id). Returns how many were named, or NAMES_E_ARG
- * (NULL table, more than WFS_MAX_OBJECTS candidates), or the error names_set gave: the ones
- * named before it stay. A name is never reused (names_make_name). */
+ * (NULL table, more than WFS_MAX_OBJECTS candidates), or the error names_set_live gave: the ones
+ * named before it stay.
+ *
+ * A name is never reused (names_make_name). When the table is full, only an entry whose id is
+ * not in c is dropped to make room, so a live object never loses its name (SEC-85). */
 int names_assign(wfs_name_table_t *t, const names_cand_t *c, size_t n, uint64_t start_ns,
                  uint64_t now_ns, uint32_t uid, uint32_t gid, uint32_t mode);
 

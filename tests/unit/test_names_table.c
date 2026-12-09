@@ -163,7 +163,10 @@ static void test_set_find_evict(void) {
     }
     CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
     e = entry(1000, "newest", "c", 0664, 0);
-    CHECK_EQ_INT(names_set(&t, &e), 0);                        /* evicts the oldest non-user one */
+    CHECK_EQ_INT(names_set(&t, &e), NAMES_E_FULL);             /* never makes room (SEC-85) */
+    CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
+    CHECK(names_find(&t, 1000) == NULL && names_find(&t, 2) != NULL);
+    CHECK_EQ_INT(names_set_live(&t, &e, NULL, 0), 0);          /* evicts the oldest non-user one */
     CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
     CHECK(names_find(&t, 1) != NULL);                          /* the user-named entry stays */
     CHECK(names_find(&t, 2) == NULL);                          /* oldest ordinary one is gone */
@@ -175,6 +178,7 @@ static void test_set_find_evict(void) {
     }
     e = entry(2000, "overflow", "c", 0664, 0);
     CHECK_EQ_INT(names_set(&t, &e), NAMES_E_FULL);
+    CHECK_EQ_INT(names_set_live(&t, &e, NULL, 0), NAMES_E_FULL);
     CHECK(names_find(&t, 2000) == NULL);
 }
 
@@ -354,8 +358,8 @@ static void test_duplicate_names(void) {
     CHECK_EQ_INT(names_parse(&u, EXAMPLE, sizeof EXAMPLE - 1, NULL), 3);
 }
 
-/* SEC-79 (FS-9): the person's rename wins. A model's entry never replaces a user-named one, and
- * not even to change the owner or the mode; a person may rename again. */
+/* SEC-79 (FS-9): the person's rename wins. A model's entry never replaces a user-named one, by
+ * either door, and not even to change the owner or the mode; a person may rename again. */
 static void test_user_rename_wins(void) {
     static wfs_name_table_t t;
     wfs_name_entry_t model = entry(1, "gear", "gear", 0664, 0);
@@ -370,6 +374,7 @@ static void test_user_rename_wins(void) {
     CHECK_EQ_INT(names_set(&t, &other), 0);
     model.name[0] = 'x';                                       /* "xear": a different model label */
     CHECK_EQ_INT(names_set(&t, &model), NAMES_E_USERNAMED);
+    CHECK_EQ_INT(names_set_live(&t, &model, NULL, 0), NAMES_E_USERNAMED);
     CHECK_EQ_INT(names_set(&t, &again), NAMES_E_USERNAMED);
     f = names_find(&t, 1);
     CHECK(f != NULL && f->user_named == 1 && f->mode == 0600);
@@ -399,6 +404,7 @@ static void test_set_and_parse_agree(void) {
             wfs_name_entry_t e = entry(3, reserved[i], "gear", 0664, user);
             names_init(&t);
             CHECK_EQ_INT(names_set(&t, &e), NAMES_E_PARSE);
+            CHECK_EQ_INT(names_set_live(&t, &e, NULL, 0), NAMES_E_PARSE);
             snprintf(line, sizeof line, "3 %s gear 1001 100 0664 %d\n", reserved[i], user);
             expect_bad(line, 1);
         }
@@ -409,10 +415,57 @@ static void test_set_and_parse_agree(void) {
         names_init(&t);
         CHECK_EQ_INT(names_set(&t, &a), 0);
         CHECK_EQ_INT(names_set(&t, &b), NAMES_E_DUP);
+        CHECK_EQ_INT(names_set_live(&t, &b, NULL, 0), NAMES_E_DUP);
         snprintf(line, sizeof line, "1 gear gear 1001 100 0664 %d\n2 gear gear 1001 100 0664 %d\n",
                  user, 1 - user);
         expect_bad(line, 2);
     }
+}
+
+/* SEC-85 (FS-8): a full table never drops the name of an object that is in the scene. */
+static void test_full_table_keeps_live_names(void) {
+    static wfs_name_table_t t;
+    wfs_name_entry_t e;
+    uint32_t live[WFS_NAMES_MAX];
+    char name[16];
+
+    names_init(&t);
+    for (uint32_t i = 1; i <= WFS_NAMES_MAX; i++) {
+        snprintf(name, sizeof name, "n%u", i);
+        e = entry(i, name, "c", 0664, 0);
+        CHECK_EQ_INT(names_set(&t, &e), 0);
+    }
+    e = entry(1000, "newest", "c", 0664, 0);
+    for (uint32_t i = 0; i < WFS_NAMES_MAX; i++) {
+        live[i] = i + 1;                                       /* every id is in the scene ... */
+    }
+    CHECK_EQ_INT(names_set_live(&t, &e, live, WFS_NAMES_MAX), NAMES_E_FULL);   /* nothing goes */
+    CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
+    CHECK(names_find(&t, 1000) == NULL && names_find(&t, 1) != NULL);
+    live[6] = 0;                                               /* ... except 7: not the oldest */
+    CHECK_EQ_INT(names_set_live(&t, &e, live, WFS_NAMES_MAX), 0);
+    CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
+    CHECK(names_find(&t, 7) == NULL);
+    CHECK(names_find(&t, 1) != NULL && names_find(&t, 8) != NULL && names_find(&t, 1000) != NULL);
+    CHECK_STR_EQ(names_find(&t, 1000)->name, "newest");
+
+    /* An idle user-named one is never the one: 3 is idle and the oldest, 1000 is idle too. */
+    live[2] = 0;
+    t.e[2].user_named = 1;
+    e = entry(1001, "newer", "c", 0664, 0);
+    CHECK_EQ_INT(names_set_live(&t, &e, live, WFS_NAMES_MAX), 0);
+    CHECK(names_find(&t, 3) != NULL);                          /* user-named: kept */
+    CHECK(names_find(&t, 8) != NULL);                          /* 8 is live */
+    CHECK(names_find(&t, 1000) == NULL);                       /* idle, not user-named: dropped */
+    CHECK(names_find(&t, 1001) != NULL);
+    CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
+
+    /* An id that is already in the table is replaced in place, however full it is. */
+    e = entry(4, "n4", "c", 0600, 0);
+    CHECK_EQ_INT(names_set(&t, &e), 0);
+    CHECK_EQ_INT(names_find(&t, 4)->mode, 0600);
+    CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
+    CHECK_EQ_INT(names_set_live(&t, &e, NULL, 0), 0);
 }
 
 /* SEC-13: names_make_name is the one door to a new name. It always gives a name that names_set
@@ -468,6 +521,7 @@ int main(void) {
     test_duplicate_names();
     test_user_rename_wins();
     test_set_and_parse_agree();
+    test_full_table_keeps_live_names();
     test_make_name();
     test_parse_example();
     test_format_is_the_example();
