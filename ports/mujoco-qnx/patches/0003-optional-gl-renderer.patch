@@ -1,0 +1,28 @@
+MuJoCo 4.1.0 / QNX SDP 8.0 port. Apache-2.0, same as MuJoCo.
+Why: the classic OpenGL renderer (mjr_*) and the UI (mjui_*) are compiled into libmujoco, and
+src/render/classic/glad/glad.c includes <link.h>, which QNX does not have. The plant is headless
+(no GL context on the target), so add option MUJOCO_BUILD_RENDER, default ON so every other
+platform is unchanged; the QNX build passes OFF. Programs that call mjr_* then link
+src/render/noop (upstream's own stub renderer) instead.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1680cd5..0c4ac15 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -44,6 +44,7 @@ if(NOT EMSCRIPTEN)
+   option(MUJOCO_BUILD_SIMULATE "Build simulate library for MuJoCo" ON)
+   option(MUJOCO_BUILD_STUDIO "Build studio library for MuJoCo" OFF)
+   option(MUJOCO_BUILD_TESTS "Build tests for MuJoCo" ON)
++  option(MUJOCO_BUILD_RENDER "Build the OpenGL renderer (mjr_*) and UI (mjui_*) into mujoco" ON)
+   option(MUJOCO_TEST_PYTHON_UTIL "Build and test utility libraries for Python bindings" ON)
+   option(MUJOCO_WITH_USD "Build with OpenUSD" OFF)
+   option(MUJOCO_USE_FILAMENT "Use filament rendering" OFF)
+@@ -172,7 +173,7 @@ add_subdirectory(src/batch)
+ 
+ add_subdirectory(src/render/noop)
+ 
+-if(NOT EMSCRIPTEN AND NOT MUJOCO_USE_FILAMENT_MJR_COMPAT)
++if(NOT EMSCRIPTEN AND NOT MUJOCO_USE_FILAMENT_MJR_COMPAT AND MUJOCO_BUILD_RENDER)
+   add_subdirectory(src/render/classic)
+   add_subdirectory(src/ui)
+ endif()
