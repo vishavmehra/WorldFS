@@ -51,7 +51,7 @@ A hackathon is judged from four things: a video, a description, a repository, an
 | Short tagline (alt) | Move a file. Move the world. |
 | Category | Robotics & Medical |
 | Bonus sought | Best Use of QNX-specific Technologies (and Best Codelab only if a codelab is finished) |
-| Licence | Apache-2.0 |
+| Licence | MIT |
 | QNX version | QNX SDP 8.0 (QNX Everywhere) |
 | Target | QEMU x86_64 |
 | Toolchain | `qcc`, GNU make |
@@ -227,7 +227,7 @@ The README is the judge's second stop. It is short; detail lives in linked files
 | 9 | What is simulated, what is real | 5 lines | Section 3 "Honest scope" |
 | 10 | Repository layout | 10 lines | `technical-doc.md` |
 | 11 | Credits and licences | Links | `dependencies.md` |
-| 12 | Licence | 1 line | Apache-2.0 |
+| 12 | Licence | 1 line | MIT |
 
 ## 5.1 "Run it" block
 

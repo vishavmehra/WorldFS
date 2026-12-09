@@ -78,7 +78,7 @@ If a change does not serve that sentence, or does not serve the judging criteria
 | Target machine | QEMU x86_64. Raspberry Pi 5 is optional and unplanned |
 | Robot | Simulated 7-joint arm in MuJoCo, on the laptop host |
 | Developer machine | Windows laptop, RTX 2060 (6 GB), 32 GB RAM. Linux work happens in WSL2 or a native Ubuntu boot |
-| Repository licence | Apache-2.0 |
+| Repository licence | MIT |
 | What must be honest | Simulated arm and scene; timing measured in QEMU; nothing is certified |
 
 ---

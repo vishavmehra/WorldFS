@@ -1623,6 +1623,43 @@ Revisit if: the timing file gets a second writer, or a judge asks for a per-proc
 
 ---
 
+## D-125 — Unnamed objects are `unknown.<id>`; limits on places, labels and class names
+Date:      2026-12-09
+Status:    accepted (L4 change, coordinator ruling)
+Area:      scene, tree, coproc
+Context:   D-60 named unnamed scene objects `obj<id>` as a placeholder until the name table was wired in.
+Options:   Not recorded in the ruling.
+Decision:
+ - The placeholder for an unnamed object is `unknown.<id>`, replacing `obj<id>`. This supersedes the name in D-60; D-60's placeholder status otherwise stands.
+ - A place list longer than WFS_MAX_PLACES is refused, not cut.
+ - Class names are limited to WFS_LABEL_MAX (32).
+ - Class-table header names must be spelt exactly.
+ - Scene block version 3 makes WFS_CLASS_LEN 36.
+Why:       A cut list or a cut name would silently change what a user's command refers to (coordinator ruling).
+Consequences:
+ - Any text that still says `obj<id>` is out of date. MORNING.md line 18 is updated with this entry. filesystem-spec.md does not mention the placeholder.
+ - Scene block version 3 changes the layout. Not verified on QNX; the host results are in diff.md.
+Revisit if: the name table lands and gives unnamed objects real names.
+
+---
+
+## D-126 — The repository licence is MIT (user, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (user decision)
+Area:      docs, licence
+Context:   D-25 chose Apache-2.0. The user said "we use the MIT license in all the projects".
+Options:   A. Keep Apache-2.0 (D-25). B. MIT (the user's choice). C. GPL (not considered).
+Decision:  The repository is MIT. `LICENSE` is the unmodified MIT text, with the copyright line "Copyright (c) 2026 WorldFS contributors". `NOTICE` is deleted, because MIT needs none. Third-party licences stay in `docs/assets.md`, `docs/datasets.md` and `assets/LICENSES/`. MuJoCo (Apache-2.0) and the arm model (BSD-3-Clause) keep their own licences. Both are compatible with an MIT repository. This supersedes D-25.
+Why:       The user's instruction.
+Consequences:
+ - `docs/constraints.md` lines 84 and 181 still say Apache-2.0. Agents may not edit it; the user must change those two lines (MORNING.md, user to-do 7).
+ - `CLAUDE.md` row "Repository licence" now says MIT. The user's instruction covers that one cell only.
+ - Docs that state our licence now say MIT: `README.md`, `docs/assets.md`, `docs/checklist.md`, `docs/competition-rules.md`, `docs/submission.md`, `docs/datasets.md` (line 507), `docs/dependencies.md`, `docs/technical-doc.md`.
+ - Not verified: GitHub's licence detection of the new `LICENSE`. Check the repository page after the next push.
+Revisit if: the user changes the licence again, or a dependency is found whose licence MIT cannot distribute.
+
+---
+
 # 8. Worked example: recording a decision well
 
 **Situation.** On 2026-12-09 the first loop test shows torque control oscillating in the simulator, and position control working at once.

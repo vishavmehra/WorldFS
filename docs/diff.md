@@ -1259,6 +1259,23 @@ Section 6 (summary by day) gives the build story.
 
 **What and why.** `wfs ask` execs `wfs-ask` with the sentence as one argument. If `wfs-ask` is not installed, it prints `wfs: ask: wfs-ask is not installed on this system` and exits 1. That sentence is in content.md section 8; its wording is approved by Opus. Why: scene 7 types `wfs ask "pack order 1044"`.
 
+## 2026-12-09 14:03 IST — Batch 11 merged and pushed: f851f76, d72e1ba, 3eabaee, bd71730 (L10)
+
+| Merge | Lane | Files | Lines | What and why |
+| --- | --- | --- | --- | --- |
+| f851f76 (13:36 IST) | L11 | 3 files | +108 −3 | `wfs ask` hands a sentence to `wfs-ask`; says "not installed" when the helper is missing. Scene 7 types `wfs ask "pack order 1044"` |
+| d72e1ba (13:48 IST) | L6 | 46 files | +5124 −109 | SEC-79, 80, 81 and 85 names; `.size` and `.pos` show unknown for `height_unknown`; watchdog liveness; boot names; ESTALE value |
+| 3eabaee (14:03 IST) | L10 | 1 file | +6 −2 | Records: SEC-59, 60 and 62 detail; the `wfs ask` sentence; RP-3 listing markers (SEC-72) |
+| bd71730 (14:03 IST) | L17 | 44 files | +1573 −149 | Coprocessor SEC-68 and SEC-70 to 77; D-121 data; replay v1 compatibility; shared class-table vectors |
+
+**Host results for the batch.** `host-test` 122 passed, 0 failed. `py-test` 1115 passed, 7 skipped. Measured on host, not QNX.
+
+**Pushed.** The batch was pushed to the private remote after the merges (D-57; Opus pushes).
+
+**Security fuzzing (L13 task 7).** On host with gcc UBSan, about 3.9 million fuzz inputs in this task and 4.5 million earlier found no memory-safety, undefined-behaviour or bounds defect in the JPEG decoder, `framerec` or the `wfs-ask` grammar. Seven findings, SEC-86 to SEC-92, are logged as BUG-036 to BUG-042. There is no QNX number.
+
+**Records in this batch on the lane.** D-125 (unnamed objects are `unknown.<id>`), the BUG-036 to BUG-042 log, and the diff entries.
+
 ---
 
 # 6. Summary by day

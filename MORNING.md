@@ -15,7 +15,7 @@ Status: 2026-12-09 12:25 IST. Main a981852 or later. Lanes L1 to L19 running. Cl
 
 ## PLACEHOLDERS
 - `qnx/common/arm_limits.gen.h`: QD/QDD/QDDD max and WFS_ARM_CMD_RATE_FRAC are not in the arm model file. Replace with confirmed limits.
-- `qnx/scene/scene_model.c`: objects named "obj<id>" (D-60). Replace when the name table is wired in.
+- `qnx/scene/scene_model.c`: unnamed objects are "unknown.<id>" (D-125, replacing D-60's "obj<id>"). Replace when the name table is wired in.
 - `data/cache`: stub answers, invented colour words and confidences (`"stub": true`). Replace with recorded real answers (`"stub": false`). Its "pack order 1044" entry names `gear.2`; D-121 needs `gear.3`.
 
 ## SKIPPED or BLOCKED
@@ -29,10 +29,10 @@ D-32 to D-123, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 - (2) Create a non-root user in WSL Ubuntu-24.04. The default user is root.
 - (3) Rotate the service-account key and the Claude user token you pasted in chat.
 - (4) Approve or decline the Firebase resources: database `worldfs` and hosting site `worldfs-qnx`, both new, touching nothing existing.
-  - Steps: `cloud/MORNING-CLOUD.md` (merged with L18, a697d3e; nothing is deployed). NOT VERIFIED: its IAM condition text was never run; check that the Google Cloud condition editor accepts it.
-- (5) If you approve, add the two authorised domains in the Firebase Console.
-- (6) Real camera, optional (PY = the venv python; full commands in `data/camera/README.md`): enable the camera in Windows Settings > Privacy > Camera; `PY host/camera/snap.py --list-devices`; with the A4 sheet in view snap one frame: `PY host/camera/snap.py --source ffmpeg --device "<name>" --count 1`; `PY host/camera/calibrate.py <frame> --a4 X0,Y0 --px U,V` (four times) `--probe U,V` (it refuses if the RMS is over 3 px); `PY host/camera/realcam.py --source ffmpeg --device "<name>"` on 127.0.0.1:47003 (do not run it together with the plant's frame server).
-- (7) Approve one line in `docs/constraints.md` 3.1 step 4: `payload -> fragile mass -> graspable -> clear to lift` (D-122). Agents may not edit constraints.md.
+  - Steps: `cloud/MORNING-CLOUD.md` (merged with L18, a697d3e; nothing is deployed). NOT VERIFIED: its IAM condition text was never run; check that the Google Cloud condition editor accepts it. If you approve, add the two authorised domains in the Firebase Console.
+- (5) Real camera, optional (PY = the venv python; full commands in `data/camera/README.md`): enable the camera in Windows Settings > Privacy > Camera; `PY host/camera/snap.py --list-devices`; with the A4 sheet in view snap one frame: `PY host/camera/snap.py --source ffmpeg --device "<name>" --count 1`; `PY host/camera/calibrate.py <frame> --a4 X0,Y0 --px U,V` (four times) `--probe U,V` (it refuses if the RMS is over 3 px); `PY host/camera/realcam.py --source ffmpeg --device "<name>"` on 127.0.0.1:47003 (do not run it together with the plant's frame server).
+- (6) Approve one line in `docs/constraints.md` 3.1 step 4: `payload -> fragile mass -> graspable -> clear to lift` (D-122). Agents may not edit constraints.md.
+- (7) Licence is MIT (D-126). `docs/constraints.md` lines 84 and 181 still say Apache-2.0; change them yourself (agents may not edit constraints.md).
 
 ## Decisions waiting for you
 - (a) SEC-01: decided fail closed (D-110, Opus): an uncertain label no longer escapes "deny move class=solvent". Overrule if you disagree.

@@ -110,7 +110,7 @@ All three top processes use `SCHED_FIFO`. The rest use round-robin.
 
 ```
 worldfs/
-  LICENSE                       Apache-2.0
+  LICENSE                       MIT
   README.md                     What it is; build; run; QNX version, target, toolchain
   CLAUDE.md                     AI entry point
   qnx-evidence.md               QNX mechanism -> file:line -> video timestamp

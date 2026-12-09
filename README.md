@@ -153,4 +153,4 @@ See `NOTICE` for the project notice.
 
 ## Licence
 
-Apache License 2.0. See `LICENSE`.
+MIT License. See `LICENSE`.
