@@ -11,9 +11,9 @@
  *   <name>    an FS-6 name; not by-class or by-color (FS-5); unique within its parent
  *   <parent>  "-" for a top-level place, else the names from the top joined by "/" (shelf/upper);
  *             the parent must be declared on an EARLIER line
- *   <kind>    surface | container | zone   (a zone is a surface region; its parent is not a
- *             container). Zones come from mkdir; the file may hold them so they survive a
- *             restart (places_format writes them back).
+ *   <kind>    surface | container | zone   (a zone is a region of a surface: its parent is a
+ *             surface or another zone, never "-" or a container). Zones come from mkdir; the
+ *             file may hold them so they survive a restart (places_format writes them back).
  *   keys      x= y= z=   centre of the top surface in metres; z is its height     (required)
  *             w= d=      surface width and depth in metres, above 0                 (required)
  *             open=<w>,<d>,<h>   a container's opening, each above 0   (containers only, required)

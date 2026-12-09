@@ -253,8 +253,10 @@ static const char *apply_head(wfs_place_t *p, const wfs_place_t *done, int n, co
     } else if (!tok_is(&tok[3], "surface")) {
         return "the kind is surface, container or zone";
     }
-    return p->is_zone && up != NULL && up->is_container ? "a zone cannot be inside a container"
-                                                       : NULL;
+    if (p->is_zone && (up == NULL || up->is_container)) {
+        return "a zone goes inside a surface or another zone";    /* FS-24, FS-25 */
+    }
+    return NULL;
 }
 
 /* One line. Returns an error sentence, or NULL; *n grows by one if the line held a place. */

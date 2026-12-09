@@ -184,6 +184,7 @@ static void test_bad_lines(void) {
     bad("place a - surface x=1.0abc y=0 z=0 w=1 d=1\n", 1);
     bad("place a - surface x= y=0 z=0 w=1 d=1\n", 1);
     bad("place c - container " G " open=1,1,1\nplace z c zone " G "\n", 2);   /* zone in a tote */
+    bad("place z - zone " G "\n", 1);                               /* a zone has a surface */
     bad("# fine\n\nplace a - surface\n", 3);                        /* the line number counts */
 }
 
