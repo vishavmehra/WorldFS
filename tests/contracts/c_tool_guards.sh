@@ -25,6 +25,8 @@ g25() {
     { [ $rc -ne 0 ] && echo "$out" | grep -q 'sys/epoll.h'; } || echo "g25: '#  include <sys/epoll.h>' was not reported"
     printf '#  include <stdio.h>\n#include "local.h"\n#include <devctl.h>\n' > qnx/x.c
     sh "$ROOT/tools/check_includes.sh" >/dev/null 2>&1 || echo "g25: an allowed header was reported"
+    printf '#include <sys/poll.h>\n' > qnx/x.c
+    sh "$ROOT/tools/check_includes.sh" >/dev/null 2>&1 || echo "g25: sys/poll.h was reported"
     printf '#include <img/img.h>\n' > qnx/x.c
     out=$(sh "$ROOT/tools/check_includes.sh" 2>&1); rc=$?
     { [ $rc -ne 0 ] && echo "$out" | grep -q 'img/img.h'; } || echo "g25: img/img.h was not reported"
@@ -121,5 +123,5 @@ failed=0
 for r in "$T"/*.res; do
     [ -s "$r" ] && { cat "$r"; failed=$((failed + $(wc -l < "$r"))); }
 done
-echo "c_tool_guards: 31 checks, $failed failed"
+echo "c_tool_guards: 32 checks, $failed failed"
 [ "$failed" -eq 0 ]
