@@ -196,6 +196,18 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_MASS_UNKNOWN_DENSITY    1000.0   /* kg/m^3 */
 #define WFS_MASS_UNKNOWN_FILL       0.50     /* fraction of the bounding box that is solid */
 #define WFS_MASS_UNKNOWN_FRAGILE    1        /* 1: an unknown thing is treated as fragile */
+/* The range a class-table row may have (SEC-69). Outside it the row is a typo or an attack, not
+ * a material: a density of 1e-320 gave a prior mass of 0 kg, so the payload check could never
+ * fail, and 1e308 gave one no arm could lift. 30000 kg/m^3 is above osmium (22600), so no real
+ * part is refused; 1 kg/m^3 is below the lightest foam; a fill of 0.01 is a very thin shell.
+ * qnx/scene/mass.c and host/coproc/hosted.py both hold the table to these. */
+#define WFS_MASS_DENSITY_MIN_KG_M3  1.0
+#define WFS_MASS_DENSITY_MAX_KG_M3  30000.0
+#define WFS_MASS_FILL_MIN           0.01
+#define WFS_MASS_FILL_MAX           1.0
+#define WFS_MASS_HEADER_MAX_FIELDS  16       /* columns of the table's header that are read; a
+                                              * wider header would have columns the reader never
+                                              * sees, so it is refused */
 #define WFS_CLEARANCE_M             0.010
 #define WFS_GRID_M                  0.005
 #define WFS_PLACE_ORIENTS           4

@@ -303,12 +303,16 @@ def mass_max_kg(path=None):
 
 _PLAIN_NUMBER = re.compile(r"[0-9]+(?:\.[0-9]+)?\Z")
 _FLAG_COLUMNS = ("container", "graspable", "stack_on")     # optional; fragile is required
-# What qnx/scene/mass.c holds a table to. None of these is in config.h yet, so they are here.
-# PLACEHOLDER CONFIG-REQUEST: move to config.h, and let mass.c and this file read one number.
-TABLE_MAX_HEADER_FIELDS = 16      # mass.c MAX_FIELDS: it looks at no more columns than this
-TABLE_DENSITY_MIN_KG_M3 = 1.0     # inclusive
-TABLE_DENSITY_MAX_KG_M3 = 30000.0
-TABLE_FILL_MIN = 0.01             # inclusive; the largest fill is 1
+
+
+def config_number(name):
+    """A plain decimal #define from qnx/common/config.h (an integer or a fraction), so Python never
+    copies a tunable. config_int takes integers only."""
+    text = CONFIG_H.read_text(encoding="utf-8")
+    m = re.search(rf"^#define\s+{name}\s+([0-9]+(?:\.[0-9]+)?)(?![0-9.eE])", text, re.M)
+    if not m:
+        raise ConfigError(f"{name} not found in config.h")
+    return float(m.group(1))
 
 
 def _cell(text):
@@ -361,14 +365,19 @@ def load_classes(path=None):
         raise ConfigError(f"{path.name}: no header")
     head = [_cell(h) for h in rows[0]]
     need = ("class", "density_kg_m3", "fill_factor", "fragile")
-    if len(head) > TABLE_MAX_HEADER_FIELDS or len(set(head)) != len(head):
-        raise ConfigError(f"{path.name}: the header has more than {TABLE_MAX_HEADER_FIELDS} fields "
+    max_fields = config_int("WFS_MASS_HEADER_MAX_FIELDS")
+    if len(head) > max_fields or len(set(head)) != len(head):
+        raise ConfigError(f"{path.name}: the header has more than {max_fields} fields "
                           f"or a name twice")
     if any(h not in head for h in need):
         raise ConfigError(f"{path.name}: columns {', '.join(need)} are required")
     col = {h: head.index(h) for h in need}
     flags = [head.index(h) for h in _FLAG_COLUMNS if h in head]
     name_max = config_int("WFS_LABEL_MAX")
+    dens_min = config_number("WFS_MASS_DENSITY_MIN_KG_M3")
+    dens_max = config_number("WFS_MASS_DENSITY_MAX_KG_M3")
+    fill_min = config_number("WFS_MASS_FILL_MIN")
+    fill_max = config_number("WFS_MASS_FILL_MAX")
     classes = {}
     for r in rows[1:]:
         name = _cell(r[col["class"]]) if col["class"] < len(r) else ""
@@ -385,8 +394,7 @@ def load_classes(path=None):
                     _flag(r[i])
         except (ValueError, IndexError):
             raise ConfigError(f"{path.name}: bad row for {name}") from None
-        if not (TABLE_DENSITY_MIN_KG_M3 <= row.density <= TABLE_DENSITY_MAX_KG_M3
-                and TABLE_FILL_MIN <= row.fill <= 1):
+        if not (dens_min <= row.density <= dens_max and fill_min <= row.fill <= fill_max):
             raise ConfigError(f"{path.name}: bad row for {name}")
         classes[name] = row
     if "unknown" not in classes:
