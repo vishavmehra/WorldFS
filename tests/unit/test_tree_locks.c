@@ -111,7 +111,7 @@ static void test_carried(void) {         /* a container cannot be moved around a
     CHECK_EQ_INT(locks_check_move(&t, &sc, BOX, PID_B), EBUSY);             /* carries MID */
     CHECK_EQ_INT(locks_check_move(&t, &sc, SIB, PID_B), 0);                 /* beside, not above */
     CHECK_EQ_INT(locks_check_move(&t, &sc, BOX, PID_A), 0);                 /* the holder's own */
-    CHECK_EQ_INT(locks_check_move(&t, NULL, BOX, PID_B), 0);                /* no scene: itself only */
+    CHECK_EQ_INT(locks_check_move(&t, NULL, BOX, PID_B), 0);               /* no scene */
     CHECK_EQ_INT(locks_release(&t, DEEP, H_A), 1);
     CHECK_EQ_INT(locks_acquire(&t, DEEP, H_A, PID_A, LOCK_SHARED), 0);
     CHECK_EQ_INT(locks_check_move(&t, &sc, BOX, PID_B), 0);                 /* FS-72 */
@@ -141,7 +141,7 @@ static void test_limits(void) {
     CHECK_EQ_INT(locks_acquire(&t, 999, H_A, PID_A, LOCK_EXCLUSIVE), ENOLCK);   /* table full */
     CHECK_EQ_INT(locks_acquire(&t, 100, H_A, PID_A, LOCK_SHARED), 0);           /* a change fits */
     CHECK_EQ_INT(locks_release(&t, 101, H_A), 1);
-    CHECK_EQ_INT(locks_acquire(&t, 999, H_A, PID_A, LOCK_EXCLUSIVE), 0);        /* the slot is back */
+    CHECK_EQ_INT(locks_acquire(&t, 999, H_A, PID_A, LOCK_EXCLUSIVE), 0);  /* slot is back */
     locks_init(NULL);                                                           /* no crash */
     CHECK_EQ_INT(locks_release(NULL, OBJ, H_A), 0);
     CHECK_EQ_INT(locks_release_holder(NULL, H_A), 0);

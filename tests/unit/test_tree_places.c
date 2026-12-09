@@ -25,6 +25,8 @@ static const char DEMO[] =
     "place bin     -        container x=0 y=-0.45 z=0.12 w=0.34 d=0.34 open=0.32,0.32,0.11 "
     "load=5 uid=0 gid=100 mode=0770\n";
 
+#define G "x=0 y=0 z=0 w=1 d=1"        /* a good geometry */
+
 static const places_defaults_t DEF = { 1001, 100, 0775 };
 static wfs_place_t pl[WFS_MAX_PLACES + 4];
 static char err[160];
@@ -120,7 +122,7 @@ static void test_defaults_and_pins(void) {
     CHECK_NEAR(pl[0].pose.p[0], -0.5, 0);
     CHECK_NEAR(pl[0].pose.p[1], 0.01, 1e-15);
     CHECK_NEAR(pl[0].extent[1], 0.25, 0);
-    CHECK_EQ_INT(parse("place z - surface x=0 y=0 z=0 w=1 d=1\nplace n z zone x=0 y=0 z=0 w=1 d=1\n"), 2);
+    CHECK_EQ_INT(parse("place z - surface " G "\nplace n z zone " G "\n"), 2);
     CHECK_EQ_INT(pl[1].is_zone, 1);                         /* a zone restored from the file */
     CHECK_EQ_INT(pl[1].is_container, 0);
     CHECK_EQ_INT(parse("place t - surface x=0 y=0 z=0 w=1 d=1\n"
@@ -140,7 +142,6 @@ static void bad(const char *text, int line) {
     CHECK(strncmp(err, want, strlen(want)) == 0);
 }
 
-#define G "x=0 y=0 z=0 w=1 d=1"        /* a good geometry */
 
 static void test_bad_lines(void) {
     bad("place a - surface x=0 y=0 z=0 w=1\n", 1);                  /* d missing */
@@ -175,7 +176,7 @@ static void test_bad_lines(void) {
     bad("place a - surface " G " uid=-1\n", 1);                     /* no sign */
     bad("place a - surface " G " gid=4294967296\n", 1);             /* above 32 bits */
     bad("place a - surface " G " id=0\n", 1);
-    bad("place a - surface " G " id=3\nplace b - surface " G " id=3\n", 2);   /* a pinned id twice */
+    bad("place a - surface " G " id=3\nplace b - surface " G " id=3\n", 2);  /* pinned twice */
     bad("place a - surface " G " id=2\nplace b - surface " G "\n", 2);        /* auto id meets it */
     bad("place a - surface x=nan y=0 z=0 w=1 d=1\n", 1);
     bad("place a - surface x=inf y=0 z=0 w=1 d=1\n", 1);
