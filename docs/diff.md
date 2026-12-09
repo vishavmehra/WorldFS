@@ -1217,7 +1217,7 @@ Section 6 (summary by day) gives the build story.
 | Files | 15 files, 1893 insertions, 74 deletions |
 | Tests | not recorded in this entry |
 
-**What and why.** Depth-less detections carry `height_unknown`. Adds the RGB chain test and label sanitising, and lists SEC-59, SEC-60 and SEC-62 in the batch (SEC-62 is BUG-034). The brief does not say which of these were fixed in this merge; check the lane report before relying on that. Why: the lane's batch.
+**What and why.** Depth-less detections carry `height_unknown`. Adds the RGB chain test and label sanitising, and lists SEC-59, SEC-60 and SEC-62 in the batch (SEC-62 is BUG-034). The facts from git: SEC-59, `plane_box_footprint` width cannot overflow to inf (87557bb; test reaches the guard in 08f1102). SEC-60, `plane_pixel_ray` scales the quaternion by its largest component before normalising (5ab1b4a). SEC-62, `framerec_parse_header` refuses a camera quaternion whose norm is not 1 (34ff235). Why: the lane's batch.
 
 ## 2026-12-09 06:28 IST — Merge bb2e54f: merge: lane L8-ask wfs-ask reply grammar (pure): CMDS/CANNOT, four verbs, /world only, paths must be in the listing (SEC-71) (L10)
 
