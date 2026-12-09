@@ -1,4 +1,4 @@
-// SOURCES: qnx/scene/tracker.c qnx/scene/verify.c qnx/scene/scene_model.c qnx/scene/relations.c qnx/scene/mass.c
+// SOURCES: qnx/scene/tracker.c qnx/scene/verify.c qnx/scene/scene_model.c qnx/scene/relations.c qnx/scene/mass.c qnx/eyes/sanitize.c
 /* tests/unit/test_height_unknown.c -- an object whose height the camera did not give (a depth-less
  * camera: where it stands and how wide, not how tall). One flag, wfs_object_t.height_unknown,
  * from the detection through the tracker into the scene, with size[2] the bound WFS_OBJ_MAX_M and
@@ -41,7 +41,7 @@ static void test_layout_and_names(void) {
     CHECK_EQ_INT(offsetof(wfs_object_t, state), 208);
     CHECK_EQ_INT(sizeof(wfs_object_t), 256);
     CHECK_EQ_INT(sizeof(wfs_scene_t), 22296);
-    CHECK_EQ_INT(WFS_SCENE_VERSION, 2);
+    CHECK_EQ_INT(WFS_SCENE_VERSION, 3);   /* 3: WFS_CLASS_LEN 36, shape and cls moved */
     CHECK_STR_EQ(WFS_TIMING_SHM_NAME, "/wfs_timing");
     CHECK(strcmp(WFS_TIMING_SHM_NAME, WFS_SCENE_SHM_NAME) != 0);
     CHECK(BOUND > 0.0 && BOUND < 1.0);

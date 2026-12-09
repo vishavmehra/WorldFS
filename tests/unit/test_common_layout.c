@@ -43,7 +43,7 @@ static void test_sizes(void) {
 }
 
 static void test_versions(void) {
-    CHECK_EQ_INT(WFS_SCENE_VERSION, 2);   /* 2: wfs_object_t.height_unknown */
+    CHECK_EQ_INT(WFS_SCENE_VERSION, 3);   /* 3: WFS_CLASS_LEN 36; 2: wfs_object_t.height_unknown */
     CHECK_EQ_INT(WFS_IPC_VERSION, 1);
 }
 
