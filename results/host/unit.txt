@@ -1,0 +1,61 @@
+# tools/run_tests.sh --host --out results/host, commit f5e12e4b03ef9ef8cdd3dbaa581becaa9e8858b9, last 60 of 96 lines
+  diagonal           80 cases, 0 failed
+  repeated-pair     100 cases, 0 failed
+  triple             40 cases, 0 failed
+  near-degenerate    80 cases, 0 failed
+  rank-deficient     60 cases, 0 failed
+  scaled-1e-6       120 cases, 0 failed
+  scaled-1e3        120 cases, 0 failed
+tests/unit/test_math3d_eig.c: 18012 checks, 0 failed
+tests/unit/test_matn_basic.c: 6389 checks, 0 failed
+tests/unit/test_names_table.c: 400 checks, 0 failed
+tests/unit/test_path_segment.c: 29 checks, 0 failed
+tests/unit/test_placement_grid.c: 82 checks, 0 failed
+tests/unit/test_referee_allow.c: 116 checks, 0 failed
+tests/unit/test_referee_errmap.c: 213 checks, 0 failed
+tests/unit/test_referee_payload.c: 45 checks, 0 failed
+tests/unit/test_referee_refusals.c: 241 checks, 0 failed
+tests/unit/test_referee_torque.c: 495 checks, 0 failed
+tests/unit/test_relations_support.c: 39 checks, 0 failed
+note: box path has 4 waypoints, 5.365 rad, 4822 collision checks
+tests/unit/test_rrt_toy.c: 43 checks, 0 failed
+tests/unit/test_rules_match.c: 46 checks, 0 failed
+tests/unit/test_rules_parse.c: 167 checks, 0 failed
+tests/unit/test_sanitize_names.c: 34 checks, 0 failed
+tests/unit/test_scene_model.c: 57 checks, 0 failed
+gear move: 5755 samples (5.75 s), 11 waypoints, carry 3, grasp 0
+column move: 7095 samples (7.09 s), carry 4 waypoints (3 without the column)
+fragile move: 14310 samples of 20000 allowed
+neighbours: grasp 3 of the ranking used
+tests/unit/test_segments_move.c: 5708 checks, 0 failed
+tests/unit/test_seqlock_basic.c: 16 checks, 0 failed
+seqlock gate flip: 29574 calls, 949 ok, 28625 wrong version, 0 torn
+tests/unit/test_seqlock_gate.c: 27 checks, 0 failed
+seqlock stress: 300000 consistent, 0 torn, 0 gave up; writer published 5637 frames
+tests/unit/test_seqlock_stress.c: 13 checks, 0 failed
+tests/unit/test_stability_support.c: 37 checks, 0 failed
+tests/unit/test_tracker_sequences.c: 285 checks, 0 failed
+tests/unit/test_traj_limits.c: 5 checks, 0 failed
+tests/unit/test_traj_ticks.c: 33 checks, 0 failed
+tests/unit/test_tree_audit.c: 52 checks, 0 failed
+tests/unit/test_tree_events.c: 64 checks, 0 failed
+tests/unit/test_tree_perm.c: 60 checks, 0 failed
+tests/unit/test_tree_props.c: 134 checks, 0 failed
+tests/unit/test_tree_queue.c: 73 checks, 0 failed
+tests/unit/test_tree_resolve.c: 524 checks, 0 failed
+tests/unit/test_why_sentences.c: 50 checks, 0 failed
+tests/contracts/c_errno_map.c: 223 checks, 0 failed
+tests/contracts/c_reply_once.c: 815627 checks, 0 failed
+tests/contracts/c_sanitize.c: 127267 checks, 0 failed
+tests/contracts/c_version_reject.c: 30 checks, 0 failed
+c_no_linux_calls: PASS
+c_pure_files: PASS (38 files)
+c_rt_forbidden_calls: qnx/ctrl/loop.c absent on this branch
+c_rt_forbidden_calls: qnx/safety/monitor.c absent on this branch
+c_rt_forbidden_calls: qnx/armdrv/limits.c absent on this branch
+c_rt_forbidden_calls: PASS
+c_secret_guard: 26 checks, 0 failed
+c_single_door: PASS (grep half); target half NOT RUN (needs QNX)
+c_tool_guards: 31 checks, 0 failed
+host-test: 71 passed, 0 failed
+mingw32-make[1]: Leaving directory 'D:/Development/AI ML/WorldFS-wt/L9'

@@ -3,7 +3,8 @@
 # Allowed: our own headers ("..."), and system headers on the list below.
 # devctl: the wfs-armdrv devctl command codes (requested by lane L8). img/img.h stays off the list:
 # the JPEG decoder is our own, with no libimg.
-ALLOWED='^(assert|ctype|devctl|errno|fcntl|float|inttypes|limits|math|pthread|sched|signal|spawn|stdarg|stdatomic|stdbool|stddef|stdint|stdio|stdlib|string|time|unistd|dirent|arpa/inet|netinet/in|netinet/tcp|sys/dispatch|sys/iofunc|sys/iomsg|sys/mman|sys/neutrino|sys/netmgr|sys/procmgr|sys/resmgr|sys/siginfo|sys/socket|sys/stat|sys/syspage|sys/trace|sys/types|sys/wait)\.h$'
+# sys/poll: poll() is POSIX, approved for the wfs-eyes socket wait (no epoll; that stays banned).
+ALLOWED='^(assert|ctype|devctl|errno|fcntl|float|inttypes|limits|math|pthread|sched|signal|spawn|stdarg|stdatomic|stdbool|stddef|stdint|stdio|stdlib|string|time|unistd|dirent|arpa/inet|netinet/in|netinet/tcp|sys/dispatch|sys/iofunc|sys/iomsg|sys/mman|sys/neutrino|sys/netmgr|sys/poll|sys/procmgr|sys/resmgr|sys/siginfo|sys/socket|sys/stat|sys/syspage|sys/trace|sys/types|sys/wait)\.h$'
 # "# include <x>" and "#  include <x>" are legal C, so the pattern allows space after the hash.
 bad=$(grep -rhoE '#[[:space:]]*include[[:space:]]*<[^>]+>' qnx/ \
       | sed -E 's/#[[:space:]]*include[[:space:]]*<([^>]+)>/\1/' \
