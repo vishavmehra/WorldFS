@@ -95,20 +95,33 @@ $(BENCH_REFEREE): $(BENCH_DEPS) $(call sources_of,tests/bench/bench_referee.c) $
 QCC      ?= qcc
 # VERIFY IN QNX 8.0: target name (x86_64 for QEMU; aarch64le for a Raspberry Pi 5)
 QTARGET  ?= gcc_ntox86_64
-CFLAGS   := -V$(QTARGET) -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common
+# _QNX_SOURCE: -std=c11 alone hides the POSIX and QNX declarations the glue needs (open, clock_gettime,
+# CLOCK_MONOTONIC, SIGEV_PULSE_INIT, ...); sys/platform.h lines 176-293 show which macros enable what.
+CFLAGS   := -V$(QTARGET) -std=c11 -D_QNX_SOURCE -Wall -Wextra -Werror -O2 -g -Iqnx/common
 # VERIFY IN QNX 8.0: the resource-manager and message libraries to add beyond libm
 LDLIBS   := -lm
 
 PROCS := tree referee plan ctrl armdrv safety scene eyes ask
 BINS  := $(addprefix build/wfs-,$(PROCS)) build/wfs
 
+# Pure files of another process's folder that a process links (the rule below takes only its own
+# folder and qnx/common). kin.c is the arm model, sanitize.c the label and name rules; io.c,
+# sockline.c and coproc_client.c are the bounded socket helpers that wfs-ask shares with wfs-eyes.
+EXTRA_scene   := qnx/plan/kin.c qnx/eyes/sanitize.c
+EXTRA_eyes    := qnx/plan/kin.c
+EXTRA_ask     := qnx/eyes/io.c qnx/eyes/sockline.c qnx/eyes/coproc_client.c
+# libsocket holds socket(), connect(), send(), recv(), bind(), getsockopt() and inet_pton() on
+# QNX 8.0 (target/qnx/<arch>/lib/libsocket.so).
+LIBS_eyes     := -lsocket
+LIBS_ask      := -lsocket
+
 all: $(BINS)
 
 # One rule per process: its own folder plus qnx/common.
 define PROC_RULE
-build/wfs-$(1): $$(wildcard qnx/$(1)/*.c) $$(wildcard qnx/common/*.c) $$(wildcard qnx/*/*.h)
+build/wfs-$(1): $$(wildcard qnx/$(1)/*.c) $$(EXTRA_$(1)) $$(wildcard qnx/common/*.c) $$(wildcard qnx/*/*.h)
 	@mkdir -p build
-	$$(QCC) $$(CFLAGS) -o $$@ $$(filter %.c,$$^) $$(LDLIBS)
+	$$(QCC) $$(CFLAGS) -o $$@ $$(filter %.c,$$^) $$(LDLIBS) $$(LIBS_$(1))
 endef
 $(foreach p,$(PROCS),$(eval $(call PROC_RULE,$(p))))
 
