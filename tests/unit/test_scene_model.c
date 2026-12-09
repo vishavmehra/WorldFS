@@ -148,7 +148,7 @@ int main(void) {
     const wfs_object_t *blob = obj_by_id(&g_scene, FIRST_ID + 1);
     CHECK(blob != NULL);
     if (blob != NULL) {
-        CHECK_STR_EQ(blob->name, "obj101");        /* PLACEHOLDER name: not in the table */
+        CHECK_STR_EQ(blob->name, "unknown.101");   /* FS-11: not in the table yet, N is the id */
         CHECK_STR_EQ(blob->cls, "");
         CHECK_EQ_INT(blob->uid, 7);
         CHECK_EQ_INT(blob->gid, 8);

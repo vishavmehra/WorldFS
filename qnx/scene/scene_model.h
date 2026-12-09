@@ -37,8 +37,11 @@ typedef struct {
 
 /* Builds the snapshot into *out (fully overwritten, seq = 0, version = WFS_SCENE_VERSION).
  *   places    copied as they are, at most WFS_MAX_PLACES.
- *   names     may be NULL. An object without an entry is named "obj<id>"  (PLACEHOLDER until the
- *             name table assigns one) and gets the default uid, gid and mode.
+ *   names     may be NULL. An object without an entry (or with an empty name) is named
+ *             unknown.N (FS-11), N being its id; if that name is taken by a table entry or by an
+ *             earlier placeholder, N counts up until it is free. It gets the default uid, gid
+ *             and mode. A name or class is copied up to its NUL and the rest of the field is
+ *             zero, never the bytes after the NUL.
  *   classes   may be NULL: every class then uses the built-in unknown-class row. The mass is the
  *             table prior (MASS_PRIOR) unless tracker_set_mass() gave the track a better one;
  *             fragile and container come from the class row. */

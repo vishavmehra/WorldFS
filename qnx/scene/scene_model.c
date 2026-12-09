@@ -36,6 +36,49 @@ static const wfs_scene_name_t *find_name(const wfs_scene_name_t *names, uint32_t
     return NULL;
 }
 
+/* Copies the text at src (at most cap - 1 characters, never past the cap bytes of the array)
+ * into dst[cap] and zeroes the rest, so a stale byte after the NUL never reaches shared memory. */
+static void copy_text(char *dst, size_t cap, const char *src) {
+    size_t n = 0;
+    while (n + 1 < cap && src[n] != '\0') {
+        n++;
+    }
+    memset(dst, 0, cap);
+    memcpy(dst, src, n);
+}
+
+/* 1 if cand is the name of a table entry or of one of the first n_objs objects built so far. */
+static int name_taken(const char *cand, const wfs_scene_name_t *names, uint32_t n_names,
+                      const wfs_object_t *objs, uint32_t n_objs) {
+    for (uint32_t i = 0; names != NULL && i < n_names; i++) {
+        if (strncmp(names[i].name, cand, WFS_NAME_LEN) == 0) {
+            return 1;
+        }
+    }
+    for (uint32_t i = 0; i < n_objs; i++) {
+        if (strcmp(objs[i].name, cand) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* FS-11: an object the name table has not named yet appears as unknown.N. N is the object's id,
+ * so the name holds still from frame to frame while the others come and go. If that name is
+ * taken (by a table entry, or by a placeholder built before this one) N counts up until it is
+ * free, which ends: only n_names + n_objs names can be taken. A placeholder is therefore never
+ * a second name for an existing one, and no object becomes unreachable behind another. */
+static void placeholder_name(char out[WFS_NAME_LEN], uint32_t id, const wfs_scene_name_t *names,
+                             uint32_t n_names, const wfs_object_t *objs, uint32_t n_objs) {
+    for (uint32_t n = id;; n++) {
+        memset(out, 0, WFS_NAME_LEN);   /* a shorter try after a longer one leaves no tail */
+        snprintf(out, WFS_NAME_LEN, "unknown.%u", (unsigned)n);
+        if (!name_taken(out, names, n_names, objs, n_objs)) {
+            return;
+        }
+    }
+}
+
 static void fill_object(wfs_object_t *o, const wfs_track_t *t, const wfs_scene_name_t *nm,
                         const wfs_class_table_t *classes, const wfs_scene_params_t *p) {
     wfs_class_row_t row;
@@ -43,13 +86,7 @@ static void fill_object(wfs_object_t *o, const wfs_track_t *t, const wfs_scene_n
 
     memset(o, 0, sizeof *o);
     o->id = t->id;
-    if (nm != NULL) {
-        memcpy(o->name, nm->name, sizeof o->name);
-        o->name[sizeof o->name - 1] = '\0';
-    } else {
-        snprintf(o->name, sizeof o->name, "obj%u", (unsigned)t->id);
-    }
-    memcpy(o->cls, t->cls, sizeof o->cls);
+    copy_text(o->cls, sizeof o->cls, t->cls);
     o->shape = t->shape;
     memcpy(o->size, t->size, sizeof o->size);
     o->height_unknown = t->height_unknown != 0;
@@ -92,8 +129,15 @@ void scene_model_build(wfs_scene_t *out, const wfs_tracker_t *tr,
 
     out->n_objects = sorted_slots(tr, slot);
     for (uint32_t i = 0; i < out->n_objects; i++) {
+        wfs_object_t *o = &out->objects[i];
         const wfs_track_t *t = &tr->tracks[slot[i]];
-        fill_object(&out->objects[i], t, find_name(names, n_names, t->id), classes, params);
+        const wfs_scene_name_t *nm = find_name(names, n_names, t->id);
+        fill_object(o, t, nm, classes, params);
+        if (nm != NULL && nm->name[0] != '\0') {
+            copy_text(o->name, sizeof o->name, nm->name);
+        } else {
+            placeholder_name(o->name, o->id, names, n_names, out->objects, i);
+        }
     }
     relations_assign_parents(out->objects, out->n_objects, out->places, out->n_places);
 }
