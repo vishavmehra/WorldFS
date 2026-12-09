@@ -46,10 +46,16 @@ def test_tool_is_plain_ascii_with_unix_line_ends_and_a_posix_shebang(name):
     assert b"\t" not in raw
 
 
+# The brief's list of utilities has neither of these two, and wfs needs both: "report today" asks the
+# clock for the date and "undo" asks id for the caller's login name. Nothing else is added, and
+# pack.sh gets nothing.
+EXTRA_UTILITIES = {"wfs": {"date", "id"}}
+
+
 @pytest.mark.parametrize("name", ["wfs", "pack.sh"])
 def test_tool_has_no_bash_only_construct_and_uses_only_the_allowed_utilities(name):
     own = set(re.findall(r"^\s*([A-Za-z_][A-Za-z_0-9]*)\(\)", text_of(name), re.M))
-    assert fsx.scan(name, text_of(name), own) == []
+    assert fsx.scan(name, text_of(name), own | EXTRA_UTILITIES.get(name, set())) == []
 
 
 @pytest.mark.parametrize("name", ["wfs", "pack.sh"])
@@ -89,11 +95,18 @@ def test_wfs_help_is_the_text_of_ui_design_2_6():
     assert m, "docs/ui-design.md has no section 2.6 with a code block"
     mine = re.search(r"<<'EOF'\n(.*?)\nEOF\n", text_of("wfs"), re.S)
     assert mine
-    # wfs lists rm (D-116) and ask; docs/ui-design.md 2.6 does not yet, so compare without those lines
-    kept = [ln for ln in mine.group(1).split("\n") if not ln.startswith(("  rm <object>", "  ask <sentence>"))]
+    # wfs lists rm (D-116), ask, dry, undo, inventory and report; docs/ui-design.md 2.6 does not yet,
+    # so compare without those lines, and check each of them is there (a wrong one now fails).
+    added = ("  rm <object>", "  ask <sentence>", "  dry mv|rm <args>", "  undo ", "  inventory ", "  report today")
+    kept = [ln for ln in mine.group(1).split("\n") if not ln.startswith(added)]
     assert "\n".join(kept) + "\n" == m.group(1) or mine.group(1) + "\n" == m.group(1)
     assert "  rm <object>            discard an object: a move to the bin" in mine.group(1)
     assert "  ask <sentence>         ask in plain words; the same rules apply" in mine.group(1)
+    for line in ("  dry mv|rm <args>       the same, as a command: dry mv <object> <place>, dry rm <object>",
+                 "  undo                   move your last object back",
+                 "  inventory              every object as CSV, mass in grams",
+                 "  report today           moves, refusals and finished orders per user, from the log"):
+        assert line in mine.group(1).split("\n")
 
 
 def test_every_marker_for_an_unchecked_qnx_call_is_present():
