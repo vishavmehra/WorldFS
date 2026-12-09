@@ -9,15 +9,10 @@
 #define PI        3.14159265358979323846
 /* Margins closer than this are a tie (1 nm: rounding, not a tolerance on the grasp). */
 #define TIE_M     1.0e-9
-/* How far the lowest point of the fingers is below the tool point when tool z points down:
- * the far end of each finger capsule, plus its radius, minus the tool point's height on link 7. */
+/* How far the lowest point of the fingers is below the tool point when tool z points down: the
+ * fingertip of the model, which is where the finger's mesh ends, not the capsule round it. */
 static double finger_below_tool_m(void) {
-    double below = 0.0;
-    for (int i = WFS_ARM_FIRST_FINGER_CAPSULE; i < WFS_ARM_NCAPSULES; i++) {
-        const wfs_arm_capsule_def_t *c = &WFS_ARM_CAPSULES[i];
-        below = fmax(below, fmax(c->a[2], c->b[2]) + c->r - WFS_ARM_TOOL_POS[2]);
-    }
-    return below;
+    return WFS_ARM_FINGERTIP_BELOW_TOOL_M;
 }
 
 /* The farthest a fingertip is from the tool point: a turn of the tool about its own point moves

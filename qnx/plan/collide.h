@@ -105,7 +105,8 @@ int collide_check_arm_contact(const wfs_pose_t frames[WFS_KIN_NFRAMES],
                               const wfs_obb_t *support, double *min_dist_m);
 
 /* Lowest point of the two fingers in the bench frame: the smaller end height of each finger
- * capsule minus its radius, exact for a capsule. */
+ * capsule minus its radius, less what the round end reaches past the real fingertip (the tool
+ * point is WFS_ARM_FINGERTIP_BELOW_TOOL_M above it with the tool pointing down). */
 double collide_lowest_finger_z(const wfs_pose_t frames[WFS_KIN_NFRAMES]);
 
 /* Height of the highest point of a box, bench frame. */

@@ -10,14 +10,16 @@
 
 static const double HOME[7] = {0, 0, 0, -1.57079, 0, 1.57079, -0.7853};
 
-/* Home: tool z points straight down, so the lowest fingertip is the end of a finger capsule
- * plus its radius, below the tool point. Finger capsule (table): far end at z 0.206633963 on
- * link 7, radius 0.018501472, tool point 0.219258 from link 7:
- * 0.206633963 + 0.018501472 - 0.219258 = 0.005877435 below the tool point. */
+/* Home: tool z points straight down, so the lowest fingertip is the fingertip of the model,
+ * WFS_ARM_FINGERTIP_BELOW_TOOL_M = 0.009358 below the tool point (the tool point is the pad
+ * centre, tests/gen_kin.py). The finger capsule (table) reaches further: far end at z
+ * 0.206633963 on link 7, radius 0.018501472, tool point 0.2099 from link 7, so its round end is
+ * 0.015235435 below the tool point; the function takes the 0.005877 the end is past the tip
+ * off that. */
 static void test_lowest_finger_z(void) {
     wfs_pose_t f[WFS_KIN_NFRAMES];
     kin_compute_frames(HOME, f);
-    CHECK_NEAR(collide_lowest_finger_z(f), f[WFS_KIN_NFRAMES - 1].p[2] - 0.005877435, 1e-5);
+    CHECK_NEAR(collide_lowest_finger_z(f), f[WFS_KIN_NFRAMES - 1].p[2] - 0.009358, 1e-5);
     /* the finger tilted to lie on its side: the lowest point is then a radius under the axis,
      * found from the far end and the near end alike */
     wfs_pose_t g[WFS_KIN_NFRAMES];

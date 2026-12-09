@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "segments.h"
+#include "arm_model.gen.h"
 #include "ik.h"
 #include "kin.h"
 #include "math3d.h"
@@ -24,6 +25,12 @@ uint32_t segments_seed(uint32_t req_id, uint32_t object_id, uint32_t dest_id) {
     h = mix32(h ^ (object_id + 0x7F4A7C15u));
     return mix32(h ^ (dest_id + 0x1B873593u));
 }
+
+/* The heights of config.h (WFS_APPROACH_M, WFS_TRANSIT_CLEAR_M, WFS_RETREAT_M) say how far the
+ * lowest part of the gripper is to be above what it passes. They were chosen while the tool point
+ * was the fingertip; it is now the pad centre, so the fingertip is WFS_ARM_FINGERTIP_BELOW_TOOL_M
+ * below it and every height is that much more. */
+#define TIP_M  WFS_ARM_FINGERTIP_BELOW_TOOL_M
 
 static void pose_up(const wfs_pose_t *t, double dz, wfs_pose_t *o) {
     *o = *t;
@@ -99,8 +106,8 @@ static int pick_solve(const wfs_move_req_t *rq, const wfs_grasp_t *g,
     math3d_invert_pose(&g->tool, &inv_g);
     math3d_compose_pose(&inv_g, &rq->obj->pose, &in_tool);
     math3d_invert_pose(&in_tool, &st->inv_in);
-    pose_up(&g->tool, WFS_APPROACH_M, &st->app);
-    pose_up(&g->tool, WFS_TRANSIT_CLEAR_M, &st->lift);
+    pose_up(&g->tool, WFS_APPROACH_M + TIP_M, &st->app);
+    pose_up(&g->tool, WFS_TRANSIT_CLEAR_M + TIP_M, &st->lift);
     int e;
     if ((e = ik_stage(&st->app, seed, st->q_app, 0)) != 0 ||
         (e = ik_stage(&g->tool, st->q_app, st->q_gr, 1)) != 0 ||
@@ -124,7 +131,7 @@ static int place_solve(const wfs_move_req_t *rq, double spin_rad, double hover_m
     }
     math3d_compose_pose(&dest, &st->inv_in, &st->place);
     pose_up(&st->place, hover_m, &st->place_app);
-    pose_up(&st->place, WFS_RETREAT_M, &st->retreat);
+    pose_up(&st->place, WFS_RETREAT_M + TIP_M, &st->retreat);
     int e;
     if ((e = ik_stage(&st->place_app, seed, st->q_papp, 0)) != 0 ||
         (e = ik_stage(&st->place, st->q_papp, st->q_pl, 1)) != 0 ||
@@ -194,7 +201,7 @@ static int try_place(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, seg_stages_
     int raise = 1;
     for (int h = 0; h < WFS_SEG_PLACE_HOVERS && raise && !stop && best <= WFS_SEG_STEP_RETREAT;
          h++) {
-        const double hover = WFS_TRANSIT_CLEAR_M + h * WFS_SEG_HOVER_STEP_M;
+        const double hover = WFS_TRANSIT_CLEAR_M + TIP_M + h * WFS_SEG_HOVER_STEP_M;
         raise = 0;
         for (int a = 0; a < WFS_SEG_IK_SEEDS && !stop; a++) {
             double seed[WFS_ARM_NJOINTS];
@@ -319,7 +326,7 @@ static int pick_stages(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, const wfs
 static inline int stages_solve(const wfs_move_req_t *rq, const wfs_grasp_t *g,
                                seg_stages_t *st) {
     int e = pick_solve(rq, g, rq->q_start, st);
-    return e != 0 ? e : place_solve(rq, 0.0, WFS_TRANSIT_CLEAR_M, st->q_lift, st);
+    return e != 0 ? e : place_solve(rq, 0.0, WFS_TRANSIT_CLEAR_M + TIP_M, st->q_lift, st);
 }
 
 /* One grasp, start to retreat: the waypoints are left in s->wp. The pick half is checked

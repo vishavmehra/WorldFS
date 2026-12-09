@@ -135,9 +135,10 @@ static void test_held_box_shapes(void) {
     CHECK_EQ_INT(collide_make_held_box(&o, &tool, &h), -1);
 }
 
-/* The arm at a configuration where its hand is somewhere over the bench, a gear held at the tool
- * point, and a slab below it: the gear's bottom is 0.010 above the slab (the referee's clearance),
- * the fingers' lowest point 0.0142 (0.0058 below the tool point, collide.h). */
+/* The arm at a configuration where its hand is somewhere over the bench, a gear 40 mm tall held
+ * at the tool point, and a slab below it: the gear's bottom is 0.010 above the slab (the
+ * referee's clearance), the fingers' capsules 0.0148 (their round ends reach 0.0152 below the
+ * tool point, arm_capsules.gen.h). */
 static const double HOME[7] = {0, 0, 0, -1.57079, 0, 1.57079, -0.7853};
 
 static void test_check_with_margin_and_held_box(void) {
@@ -146,23 +147,23 @@ static void test_check_with_margin_and_held_box(void) {
     const wfs_pose_t *tool = &f[WFS_KIN_NFRAMES - 1];
     wfs_object_t gear = {0};
     gear.shape = SHAPE_CYLINDER;
-    math3d_set_v3(gear.size, 0.03, 0.03, 0.02);
+    math3d_set_v3(gear.size, 0.03, 0.03, 0.04);
     gear.pose = *tool;
     wfs_held_box_t h;
     CHECK_EQ_INT(collide_make_held_box(&gear, tool, &h), 0);
-    wfs_obb_t slab = box_at(tool->p[0], tool->p[1], tool->p[2] - 0.020 - 0.05, 0, 0.1, 0.1, 0.05);
+    wfs_obb_t slab = box_at(tool->p[0], tool->p[1], tool->p[2] - 0.030 - 0.05, 0, 0.1, 0.1, 0.05);
     double d = 0.0;
     /* the gear's gap is 0.010, so the check blocks at a 15 mm margin and passes at 5 mm */
     CHECK_EQ_INT(collide_check_arm_with(f, NULL, &h, &slab, 1, NULL, 0.015, &d), COLLIDE_BLOCKED);
     CHECK_NEAR(d, 0.010, 1e-9);
     CHECK_EQ_INT(collide_check_arm_with(f, NULL, &h, &slab, 1, NULL, 0.005, &d), 0);
     CHECK_NEAR(d, 0.010, 1e-9);
-    /* without the held box the nearest part is a finger, 0.0142 away: that is inside the default
+    /* without the held box the nearest part is a finger, 0.0148 away: that is inside the default
      * 15 mm margin, clear at 10 mm */
     CHECK_EQ_INT(collide_check_arm_with(f, NULL, NULL, &slab, 1, NULL, 0.015, &d),
                  COLLIDE_BLOCKED);
     CHECK_EQ_INT(collide_check_arm_with(f, NULL, NULL, &slab, 1, NULL, 0.010, &d), 0);
-    CHECK(d > 0.0141 && d < 0.0143);
+    CHECK(d > 0.0147 && d < 0.0149);
     /* a gear looks the same whichever way the wrist is turned: its box stays along the bench
      * axes, so the gap does not change with the tool's yaw */
     wfs_pose_t fr2[WFS_KIN_NFRAMES];

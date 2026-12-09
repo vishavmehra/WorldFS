@@ -12,6 +12,7 @@
 #include "../../qnx/plan/segments.h"
 #include "../../qnx/plan/seg_world.h"
 #include "../../qnx/plan/ik.h"
+#include "../../qnx/plan/arm_model.gen.h"
 #include "math3d.h"
 
 #define PI 3.14159265358979323846
@@ -196,10 +197,12 @@ static void test_gear_shelf_to_tote(void) {
     math3d_compose_pose(&t, &in_hand, &gear_now);
     CHECK(math3d_dist_v3(gear_now.p, sc.rq.dest.p) <= WFS_IK_POS_TOL_M + WFS_IK_ROT_TOL_RAD * 0.2);
     CHECK_NEAR(gear_now.p[2], 0.05, 0.002);
-    /* the rise afterwards ends WFS_RETREAT_M above the release (the retreat waypoint, where the
-     * way home starts) and the move then ends at PARK */
+    /* the rise afterwards ends WFS_RETREAT_M above the release, plus the fingertip's distance
+     * below the tool point (the retreat waypoint, where the way home starts), and the move then
+     * ends at PARK */
     kin_compute_tool(g_out[pl.idx_home].q, &t);
-    CHECK_NEAR(t.p[2] - pl.tool_place.p[2], WFS_RETREAT_M, WFS_IK_POS_TOL_M);
+    CHECK_NEAR(t.p[2] - pl.tool_place.p[2], WFS_RETREAT_M + WFS_ARM_FINGERTIP_BELOW_TOOL_M,
+               WFS_IK_POS_TOL_M);
     CHECK_NEAR(t.p[0], pl.tool_place.p[0], WFS_IK_POS_TOL_M);
     CHECK_NEAR(t.p[1], pl.tool_place.p[1], WFS_IK_POS_TOL_M);
     for (int j = 0; j < WFS_ARM_NJOINTS; j++) {

@@ -4,6 +4,7 @@
 #include "collide.h"
 #include "math3d.h"
 #include "arm_capsules.gen.h"
+#include "arm_model.gen.h"
 
 /* Numerical floors, not tunables. Squared lengths below this count as zero-length (1 nm). */
 #define DEGENERATE_SQ   1.0e-18
@@ -346,12 +347,26 @@ int collide_check_arm_contact(const wfs_pose_t frames[WFS_KIN_NFRAMES],
                                   WFS_COLLISION_MARGIN_M, min_dist_m);
 }
 
+/* How far a finger capsule's far end (the larger z on link 7, the fingertip's end) reaches past
+ * the real fingertip, the lowest point of the finger's mesh, which is
+ * WFS_ARM_FINGERTIP_BELOW_TOOL_M past the tool point. The capsule is fitted round the whole
+ * finger, so its end is a sphere of the finger's width and reaches some millimetres past the
+ * flat tip. */
+static double finger_end_overreach_m(const wfs_arm_capsule_def_t *c) {
+    double end_z = fmax(c->a[2], c->b[2]) + c->r;
+    return fmax(0.0, end_z - (WFS_ARM_TOOL_POS[2] + WFS_ARM_FINGERTIP_BELOW_TOOL_M));
+}
+
 double collide_lowest_finger_z(const wfs_pose_t frames[WFS_KIN_NFRAMES]) {
     double lowest = FAR_M;
     for (int i = WFS_ARM_FIRST_FINGER_CAPSULE; i < WFS_ARM_NCAPSULES; i++) {
+        const wfs_arm_capsule_def_t *d = &WFS_ARM_CAPSULES[i];
         wfs_capsule_t c;
-        place_capsule(&frames[WFS_ARM_CAPSULES[i].frame], &WFS_ARM_CAPSULES[i], &c);
-        lowest = fmin(lowest, fmin(c.a[2], c.b[2]) - c.r);   /* a capsule's end is a sphere */
+        place_capsule(&frames[d->frame], d, &c);
+        double relief = finger_end_overreach_m(d);
+        double far_a = d->a[2] > d->b[2] ? relief : 0.0;      /* the tip end's sphere is smaller */
+        double far_b = d->a[2] > d->b[2] ? 0.0 : relief;
+        lowest = fmin(lowest, fmin(c.a[2] - c.r + far_a, c.b[2] - c.r + far_b));
     }
     return lowest;
 }

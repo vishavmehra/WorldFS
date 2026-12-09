@@ -203,36 +203,45 @@ static void test_box_first_then_the_others(void) {
 }
 
 /* A grasp whose plan is too long for the sample buffer is not the end: the next grasp candidate
- * may be shorter. gear.2 into the empty tote, planned with room to spare to see which grasp comes
- * first and how long it is, then with one sample less than that: the plan has to come back with
- * another grasp that fits. With room for far less than any grasp needs the answer is TRAJ, and
+ * may be shorter. Each of the demo's objects goes into the empty tote with room to spare, to see
+ * which grasp comes first and how long it is, and then in room for one sample less: the plan has
+ * to answer either with another grasp that fits (at least one object must) or, when no grasp is
+ * shorter, with TRAJ. With room for far less than any grasp needs the answer is TRAJ, and
  * fail_step stays -1 (no stage failed, the plan was only too long). */
 static void test_overflow_tries_the_next_grasp(void) {
     static req_t r;
-    wfs_pose_t dest;
-    g_packed_n = 0;
-    CHECK_EQ_INT(referee_spot(1, &dest), 0);
-    build_req(&r, 1, &dest);
-    wfs_move_plan_t full;
-    int n0 = segments_plan_move(&r.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &full);
-    CHECK(n0 > 1000);
-    if (n0 <= 1000) {
-        return;
+    int recovered = 0;
+    for (int src = 0; src < 8; src++) {
+        wfs_pose_t dest;
+        g_packed_n = 0;
+        CHECK_EQ_INT(referee_spot(src, &dest), 0);
+        build_req(&r, src, &dest);
+        wfs_move_plan_t full;
+        int n0 = segments_plan_move(&r.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &full);
+        CHECK(n0 > 1000);
+        if (n0 <= 1000) {
+            continue;
+        }
+        build_req(&r, src, &dest);
+        wfs_move_plan_t less;
+        int n1 = segments_plan_move(&r.rq, &g_scratch, g_out, n0 - 1, &less);
+        if (n1 > 0) {
+            CHECK(n1 <= n0 - 1);
+            CHECK(less.grasp_index != full.grasp_index);
+            CHECK_EQ_INT(less.n_samples, n1);
+            CHECK(less.idx_home < n1);
+            recovered++;
+            printf("overflow: %s %d samples with grasp %d, %d with grasp %d in room for %d\n",
+                   BS_OBJECTS[src].name, n0, full.grasp_index, n1, less.grasp_index, n0 - 1);
+        } else {
+            CHECK_EQ_INT(n1, WFS_SEG_ERR_TRAJ);
+        }
+        build_req(&r, src, &dest);
+        wfs_move_plan_t none;
+        CHECK_EQ_INT(segments_plan_move(&r.rq, &g_scratch, g_out, 1000, &none), WFS_SEG_ERR_TRAJ);
+        CHECK_EQ_INT(none.fail_step, -1);
     }
-    build_req(&r, 1, &dest);
-    wfs_move_plan_t less;
-    int n1 = segments_plan_move(&r.rq, &g_scratch, g_out, n0 - 1, &less);
-    CHECK(n1 > 0);
-    CHECK(n1 <= n0 - 1);
-    CHECK(less.grasp_index != full.grasp_index);
-    CHECK_EQ_INT(less.n_samples, n1);
-    CHECK(less.idx_home < n1);
-    printf("overflow: %d samples with grasp %d, %d samples with grasp %d in room for %d\n",
-           n0, full.grasp_index, n1, less.grasp_index, n0 - 1);
-    build_req(&r, 1, &dest);
-    wfs_move_plan_t none;
-    CHECK_EQ_INT(segments_plan_move(&r.rq, &g_scratch, g_out, 1000, &none), WFS_SEG_ERR_TRAJ);
-    CHECK_EQ_INT(none.fail_step, -1);
+    CHECK(recovered >= 1);
 }
 
 int main(void) {

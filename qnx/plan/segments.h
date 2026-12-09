@@ -12,6 +12,8 @@
  *   place_app -> place  straight descent; the gripper opens there (a dwell, no motion)
  *   place -> retreat    straight rise of WFS_RETREAT_M, gripper open
  *   retreat -> PARK     RRT around everything, the object just placed included; arm only
+ * The heights of config.h named above are measured from the fingertip: the tool point is the pad
+ * centre, WFS_ARM_FINGERTIP_BELOW_TOOL_M above it, and that is added to each (segments.c, TIP_M).
  * The straight stages end where the gripper is deliberately next to a surface (pick_support,
  * place_support). On them the arm's links still keep clear of that surface; the hand, fingers
  * and the object in the hand are let past it, and the fingertips must stay at least
@@ -86,9 +88,10 @@
  * samples WFS_PATH_CHECK_RAD apart, and a trajectory is sampled at 1 kHz, so between two checked
  * samples the arm can come a hair inside WFS_COLLISION_MARGIN_M (the bench audits planned moves
  * every 20 ms: 0.1 mm inside with 1 mm of slack, 0.8 mm on a long fragile carry with 2 mm, none
- * with 3 mm in the first 40 requests; with 3 mm one of the 529 moves of the 600-request bench
- * still dips 0.3 mm, and 4 mm would clear it but costs plans in a tight tote). This keeps that dip
- * inside the margin: it adds to the margin for the obstacles, it takes none away. CONFIG-REQUEST. */
+ * with 3 mm in the first 40 requests; before the tool point moved, one of the 529 moves of the
+ * 600-request bench still dipped 0.3 mm with 3 mm, and 4 mm would have cleared it but costs plans
+ * in a tight tote). This keeps that dip inside the margin: it adds to the margin for the
+ * obstacles, it takes none away. CONFIG-REQUEST. */
 #define WFS_SEG_CHECK_SLACK_M  0.003  /* CONFIG-REQUEST: move to config.h */
 
 /* How close the arm and the object in its hand may come to the objects already in a tote (and to

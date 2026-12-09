@@ -107,23 +107,23 @@ static void test_fingertips_stay_above_the_surface(void) {
 }
 
 /* A destination that sinks the fingertips into the floor. A sphere of diameter 0.06 is held by
- * its centre, which is the tool point, 0.005877 m above the lowest fingertip, so the fingertip
- * clearance is z - 0.005877 - 0.02 and it needs WFS_GRASP_FINGER_CLEAR_M. A sphere's held
- * capsule is the sphere itself, so nothing else minds the low destination. At z = 0.0309 the
- * clearance is 0.005, 0.002 above the limit; at 0.0269 it is 0.002 under it. The 2 mm either
+ * its centre, which is the tool point, 0.009358 m above the lowest fingertip, so the fingertip
+ * clearance is z - 0.009358 - 0.02 and it needs WFS_GRASP_FINGER_CLEAR_M. A sphere's held
+ * capsule is the sphere itself, so nothing else minds the low destination. At z = 0.0344 the
+ * clearance is 0.005, 0.002 above the limit; at 0.0304 it is 0.002 under it. The 2 mm either
  * way is more than the IK tolerance can move the tip (0.0575 m of finger spread times
  * WFS_IK_ROT_TOL_RAD = 0.5 mm). */
 static void test_destination_in_the_floor_is_refused(void) {
     scene_t sc;
     wfs_move_plan_t pl;
     build_scene(&sc, SHAPE_SPHERE, 0.06);
-    sc.rq.dest.p[2] = 0.0309;
+    sc.rq.dest.p[2] = 0.0344;
     int n = segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl);
     CHECK(n > 1000);
     CHECK(lowest_finger(pl.idx_released) >= 0.02 + WFS_GRASP_FINGER_CLEAR_M);
 
     build_scene(&sc, SHAPE_SPHERE, 0.06);
-    sc.rq.dest.p[2] = 0.0269;
+    sc.rq.dest.p[2] = 0.0304;
     CHECK_EQ_INT(segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl),
                  WFS_SEG_ERR_BLOCKED);
     build_scene(&sc, SHAPE_SPHERE, 0.06);
@@ -133,8 +133,8 @@ static void test_destination_in_the_floor_is_refused(void) {
 }
 
 /* Flat objects. 5 mm and 12 mm tall boxes leave less than WFS_GRASP_MIN_DEPTH_M between the
- * fingers (see test_grasp_flat.c) and are refused; a 15 mm one is held with the tool point
- * 0.010 m over the shelf, and the whole move keeps its fingertips off both surfaces. */
+ * fingers (see test_grasp_flat.c) and are refused; a 20 mm one is held with the tool point
+ * 0.0135 m over the shelf, and the whole move keeps its fingertips off both surfaces. */
 static void test_flat_objects(void) {
     scene_t sc;
     wfs_move_plan_t pl;
@@ -145,10 +145,10 @@ static void test_flat_objects(void) {
     CHECK_EQ_INT(segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl),
                  WFS_SEG_ERR_GRASP);
 
-    build_scene(&sc, SHAPE_BOX, 0.015);
+    build_scene(&sc, SHAPE_BOX, 0.02);
     int n = segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl);
     CHECK(n > 1000);
-    CHECK_NEAR(pl.tool_pick.p[2], 0.12 + 0.005877435 + 0.003 + 0.0005 + 0.07137362388 * 0.0087,
+    CHECK_NEAR(pl.tool_pick.p[2], 0.12 + 0.009358000 + 0.003 + 0.0005 + 0.06994819323 * 0.0087,
                1e-9);
     const int dwell = WFS_TRAJ_GRIP_DWELL_MS * 1000 / WFS_CTRL_PERIOD_US;
     double low_pick = 1.0e9, low_place = 1.0e9;
@@ -167,7 +167,7 @@ static void test_flat_objects(void) {
     math3d_compose_pose(&inv_pick, &sc.obj.pose, &in_hand);
     math3d_compose_pose(&t, &in_hand, &now);
     CHECK(math3d_dist_v3(now.p, sc.rq.dest.p) <= 0.002);
-    printf("flat 15 mm object: %d samples, fingertips %.4f over the shelf, %.4f over the floor\n",
+    printf("flat 20 mm object: %d samples, fingertips %.4f over the shelf, %.4f over the floor\n",
            n, low_pick - 0.12, low_place - 0.02);
 }
 
