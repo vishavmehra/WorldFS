@@ -47,11 +47,10 @@ typedef struct {
 } ask_cmd_t;
 
 /* Parse one reply line. Returns 0 and fills *out, or -1 with a short reason in *why (a string
- * literal). The line is not modified and need not end in a newline. */
+ * literal). The line is not modified and need not end in a newline. why may be NULL. A NULL line
+ * or a NULL out is a rejection too (-1), never a crash. The model's refusal "CANNOT <reason>" is
+ * only read by ask_parse_reply(), which holds the one rule for it (SEC-86). */
 int ask_parse_line(const char *line, ask_cmd_t *out, const char **why);
-
-/* True when the line is the model's refusal form "CANNOT: <reason>"; *reason points into line. */
-int ask_is_cannot(const char *line, const char **reason);
 
 /* 0 when every path of c is listed as the header describes, else -1 with *why. */
 int ask_cmd_in_listing(const ask_cmd_t *c, const char *listing, size_t listing_len,
