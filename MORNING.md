@@ -32,7 +32,7 @@ D-32 to D-123, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
   - Steps: `cloud/MORNING-CLOUD.md` (merged with L18, a697d3e; nothing is deployed). NOT VERIFIED: its IAM condition text was never run; check that the Google Cloud condition editor accepts it. If you approve, add the two authorised domains in the Firebase Console.
 - (5) Real camera, optional (PY = the venv python; full commands in `data/camera/README.md`): enable the camera in Windows Settings > Privacy > Camera; `PY host/camera/snap.py --list-devices`; with the A4 sheet in view snap one frame: `PY host/camera/snap.py --source ffmpeg --device "<name>" --count 1`; `PY host/camera/calibrate.py <frame> --a4 X0,Y0 --px U,V` (four times) `--probe U,V` (it refuses if the RMS is over 3 px); `PY host/camera/realcam.py --source ffmpeg --device "<name>"` on 127.0.0.1:47003 (do not run it together with the plant's frame server).
 - (6) Approve one line in `docs/constraints.md` 3.1 step 4: `payload -> fragile mass -> graspable -> clear to lift` (D-122). Agents may not edit constraints.md.
-- (7) Licence is MIT (D-126). `docs/constraints.md` lines 84 and 181 still say Apache-2.0; change them yourself (agents may not edit constraints.md).
+- (7) Done: licence is MIT (D-126); constraints.md amended in d9c8a14 (user-authorised). The cloud mirror is allowed under D-130.
 
 ## Decisions waiting for you
 - (a) SEC-01: decided fail closed (D-110, Opus): an uncertain label no longer escapes "deny move class=solvent". Overrule if you disagree.
