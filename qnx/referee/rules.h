@@ -21,6 +21,13 @@
  * Matching walks the table top to bottom. The FIRST deny or closed zone that matches wins;
  * limit, keep and slow accumulate (tightest limit, lowest speed).
  *
+ * move and place (the docs give no more than the examples, so this is the module's reading):
+ * every request moves one object and places it at one destination, so `deny move S on D` and
+ * `deny place S on D` are the same test and fire together. The word says which half the site
+ * is thinking of; it changes nothing. A deny that matches is a refusal either way, so reading
+ * the word the wrong way can only refuse more, never less. limit takes `place` only: its
+ * on=<path> is the destination.
+ *
  *   class=<c>  Fails closed (SEC-01). When the label confidence is below WFS_LABEL_CONF_MIN, or
  *              is NaN, or the class is unknown, the thing could be anything, so the condition
  *              counts as matched; the effect says so (deny_uncertain) and the why says the
@@ -88,7 +95,7 @@ typedef struct {
 
 typedef struct {
     uint8_t  verb;                     /* wfs_rule_verb_e             */
-    uint8_t  op;                       /* wfs_rule_op_e (deny)        */
+    uint8_t  op;                       /* wfs_rule_op_e (deny): a label, see the top */
     uint8_t  unless_kind;              /* wfs_rule_unless_e           */
     uint8_t  when_hand;                /* zone: closed only while a hand is present */
     uint8_t  upright;                  /* keep                        */
