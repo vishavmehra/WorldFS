@@ -446,16 +446,30 @@ def test_tt5_and_tt7_need_their_hooks_and_tt5_needs_qnx(stand_in):
 class Ticker(threading.Thread):
     """Rewrites the stand-in timing file the way a running loop would: more ticks every interval."""
 
-    def __init__(self, path, step, every=0.05, overruns=lambda n: 0, restart_at=None):
+    def __init__(self, path, step, every=0.05, overruns=lambda n: 0, restart_at=None, restart_after_poll_in=None):
         super().__init__(daemon=True)
         self.path, self.step, self.every, self.overruns, self.restart_at = path, step, every, overruns, restart_at
+        self.poll_dir = restart_after_poll_in
         self.stop = threading.Event()
+
+    def _polled(self):
+        """True once the collector has logged its first poll (always, when not gated). Under load the
+        shell can start later than a fixed tick count, and a restart before poll 1 is invisible."""
+        if self.poll_dir is None:
+            return True
+        for p in self.poll_dir.glob("*.polls"):     # a header line, then one line per poll
+            try:
+                if p.read_text().count("\n") >= 2:
+                    return True
+            except OSError:                         # the shell has it open (Windows): try next round
+                pass
+        return False
 
     def run(self):
         n = 5000
         while not self.stop.is_set():
             n += self.step
-            if self.restart_at and n > self.restart_at:
+            if self.restart_at and n > self.restart_at and self._polled():
                 n = 100
                 self.restart_at = None
             tmp = self.path.with_name("timing.new")
@@ -500,7 +514,8 @@ def test_lateness_collector_fails_on_a_gap_and_on_a_restart(stand_in):
         t.join()
     assert p.returncode == 1 and "gap" in p.stdout and "ticks were missed" in p.stdout, p.stdout
     shutil.rmtree(res)
-    t = Ticker(w / ".wfs" / "timing", step=100, restart_at=12000)      # reached after poll 1 and before poll 2: the counter goes back
+    t = Ticker(w / ".wfs" / "timing", step=100, restart_at=12000,       # after poll 1 and before poll 2: the counter goes back
+               restart_after_poll_in=res / "raw")
     t.start()
     try:
         p = sh_run(TM / "tt_loop_lateness.sh", env=e)
