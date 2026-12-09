@@ -18,6 +18,13 @@ int frame_check_dims(int w, int h, int rgb_stride) {
     return WFS_FRAME_OK;
 }
 
+/* A focal length in range and a principal point inside the image; NaN fails every test. */
+static int intrinsics_ok(const wfs_intrinsics_t *k, int w, int h) {
+    return k->fx >= WFS_FRAME_FOCAL_MIN_PX && k->fx <= WFS_FRAME_FOCAL_MAX_PX &&
+           k->fy >= WFS_FRAME_FOCAL_MIN_PX && k->fy <= WFS_FRAME_FOCAL_MAX_PX &&
+           k->cx >= 0.0 && k->cx <= (double)w && k->cy >= 0.0 && k->cy <= (double)h;
+}
+
 int frame_arm_capsules(const double q[WFS_ARM_NJOINTS], wfs_capsule_t *caps, int cap) {
     if (q == NULL || caps == NULL || cap < WFS_FRAME_ARM_NCAPS) {
         return 0;
@@ -46,11 +53,13 @@ static void box_of_points(const wfs_pt_t *pts, uint32_t n, const wfs_frame_in_t 
         if (!(pc[2] > 0.0)) {
             continue;
         }
-        const int u = (int)floor(in->k.fx * pc[0] / pc[2] + in->k.cx + 0.5);
-        const int v = (int)floor(in->k.fy * pc[1] / pc[2] + in->k.cy + 0.5);
-        if (u < 0 || v < 0 || u >= in->w || v >= in->h) {
+        /* Range-check in double, then cast: a double outside int's range is undefined (SEC-58). */
+        const double uf = floor(in->k.fx * pc[0] / pc[2] + in->k.cx + 0.5);
+        const double vf = floor(in->k.fy * pc[1] / pc[2] + in->k.cy + 0.5);
+        if (!(uf >= 0.0 && vf >= 0.0 && uf < (double)in->w && vf < (double)in->h)) {
             continue;
         }
+        const int u = (int)uf, v = (int)vf;
         x0 = u < x0 ? u : x0; x1 = u > x1 ? u : x1;
         y0 = v < y0 ? v : y0; y1 = v > y1 ? v : y1;
     }
@@ -127,7 +136,8 @@ int frame_find_objects(const wfs_frame_in_t *in, wfs_frame_scratch_t *scratch,
     }
     memset(out, 0, sizeof *out);
     if (in == NULL || scratch == NULL || in->depth_mm == NULL ||
-        frame_check_dims(in->w, in->h, in->rgb_stride) != WFS_FRAME_OK) {
+        frame_check_dims(in->w, in->h, in->rgb_stride) != WFS_FRAME_OK ||
+        !intrinsics_ok(&in->k, in->w, in->h)) {
         return WFS_FRAME_ERR_ARGS;
     }
     wfs_cluster_t cl[WFS_FRAME_MAX_DETS];

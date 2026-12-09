@@ -17,6 +17,17 @@
 /* WFS_FRAME_VOX_CAP, the voxel table size, is in config.h section 4. */
 #define WFS_FRAME_ARM_NCAPS  11                       /* = WFS_ARM_NCAPSULES; frame.c asserts it */
 
+/* Focal lengths a 640 x 480 depth camera can have, in pixels: a 5 degree field of view is about
+ * 3700 px across the width and a 170 degree one about 28. 10 to 20000 leaves room either side and
+ * keeps (u - cx) / fx * z finite (SEC-57: a focal length of 4e-7 sent every point to 1e9 m).
+ * CONFIG-REQUEST: both into config.h section 4; the principal point must lie inside the image. */
+#ifndef WFS_FRAME_FOCAL_MIN_PX
+#define WFS_FRAME_FOCAL_MIN_PX 10.0
+#endif
+#ifndef WFS_FRAME_FOCAL_MAX_PX
+#define WFS_FRAME_FOCAL_MAX_PX 20000.0
+#endif
+
 #define WFS_FRAME_OK          0
 #define WFS_FRAME_ERR_ARGS   (-1)    /* null pointer, bad size, or a frame over the camera size */
 #define WFS_FRAME_ERR_VOXELS (-2)    /* the voxel table filled up: too many occupied voxels      */

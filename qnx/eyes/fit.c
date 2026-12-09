@@ -71,6 +71,11 @@ static uint32_t hist_median(const uint32_t *hist, uint32_t total) {
     return b;
 }
 
+/* Bin of v in [0, nb): clamped in double, then cast; NaN and negatives go to bin 0 (SEC-58). */
+static int bin_of(double v, int nb) {
+    return !(v > 0.0) ? 0 : (v >= (double)nb ? nb - 1 : (int)v);
+}
+
 static double band_height_noise(const wfs_pt_t *pts, uint32_t n, const frame_t *f, double hmax,
                                 double *height) {
     uint32_t hist[HBINS] = { 0 }, dev[HBINS] = { 0 }, total = 0;
@@ -79,8 +84,7 @@ static double band_height_noise(const wfs_pt_t *pts, uint32_t n, const frame_t *
     for (uint32_t i = 0; i < n; i++) {
         to_local(f, &pts[i], l);
         if (l[2] >= hmax - WFS_PLANE_TOL_M) {
-            const int b = (int)((hmax - l[2]) / bw);
-            hist[b < HBINS ? b : HBINS - 1]++;
+            hist[bin_of((hmax - l[2]) / bw, HBINS)]++;
             total++;
         }
     }
@@ -89,8 +93,7 @@ static double band_height_noise(const wfs_pt_t *pts, uint32_t n, const frame_t *
     for (uint32_t i = 0; i < n; i++) {
         to_local(f, &pts[i], l);
         if (l[2] >= hmax - WFS_PLANE_TOL_M) {
-            const int b = (int)(fabs(l[2] - *height) / bw);
-            dev[b < HBINS ? b : HBINS - 1]++;
+            dev[bin_of(fabs(l[2] - *height) / bw, HBINS)]++;
         }
     }
     return 1.4826 * (hist_median(dev, total) + 0.5) * bw;
@@ -129,8 +132,8 @@ static void find_rim(const wfs_pt_t *pts, uint32_t n, const frame_t *f, const to
             continue;
         }
         double dx = l[0] - t->cx, dy = l[1] - t->cy;
-        int b = (int)((atan2(dy, dx) + WFS_GEOM_PI) / (2.0 * WFS_GEOM_PI) * WFS_FIT_RIM_BINS);
-        b = b < 0 ? 0 : (b >= WFS_FIT_RIM_BINS ? WFS_FIT_RIM_BINS - 1 : b);
+        const int b = bin_of((atan2(dy, dx) + WFS_GEOM_PI) / (2.0 * WFS_GEOM_PI) * WFS_FIT_RIM_BINS,
+                             WFS_FIT_RIM_BINS);
         if (dx * dx + dy * dy > r2[b]) {
             r2[b] = dx * dx + dy * dy; bx[b] = l[0]; by[b] = l[1];
         }

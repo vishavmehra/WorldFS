@@ -113,6 +113,7 @@ static int ransac_best(const wfs_pt_t *pts, size_t n, uint64_t *rng, wfs_plane_t
         do { j = rng_next(rng) % n; } while (j == i);
         do { k = rng_next(rng) % n; } while (k == i || k == j);
         wfs_plane_t c;
+        memset(&c, 0, sizeof c);                      /* every byte defined (SEC-61) */
         if (plane_from_points(&pts[i], &pts[j], &pts[k], cos_max, &c) != 0) {
             continue;
         }
@@ -178,11 +179,13 @@ static int has_support_area(const wfs_pt_t *pts, size_t n, const wfs_plane_t *pl
         if (fabs(plane_get_height(pl, &pts[i])) > WFS_PLANE_TOL_M) {
             continue;
         }
-        /* x - x0 and y - y0 are >= 0, so truncating is flooring */
-        int cx = (int)((pts[i].x - x0) / WFS_PLANE_CELL_M);
-        int cy = (int)((pts[i].y - y0) / WFS_PLANE_CELL_M);
-        if (cx < GRID_N && cy < GRID_N) {               /* beyond 3.2 m is ignored */
-            occ[cy][cx] = 1;
+        /* Range-check in double, then cast: a double outside int's range is undefined when cast,
+         * and on x86-64 it comes out as INT_MIN, which an upper-bound test lets through (SEC-57).
+         * NaN fails both comparisons. Beyond 3.2 m is ignored. */
+        const double gx = floor(((double)pts[i].x - x0) / WFS_PLANE_CELL_M);
+        const double gy = floor(((double)pts[i].y - y0) / WFS_PLANE_CELL_M);
+        if (gx >= 0.0 && gx < (double)GRID_N && gy >= 0.0 && gy < (double)GRID_N) {
+            occ[(int)gy][(int)gx] = 1;
         }
     }
     for (int j = 0; j <= GRID_N; j++) {                  /* integral image of the cells */
@@ -226,6 +229,7 @@ int plane_find_supports(wfs_pt_t *pts, size_t *n, uint64_t seed,
     int found = 0;
     while (found < max_planes && *n >= WFS_PLANE_MIN_PTS) {
         wfs_plane_t pl;
+        memset(&pl, 0, sizeof pl);            /* same input, same bytes in planes[] (SEC-61) */
         if (ransac_best(pts, *n, &rng, &pl) != 0) {
             break;
         }
@@ -358,10 +362,11 @@ static void measure_fixture(const wfs_pt_t *pts, size_t n, size_t step, fixture_
         }
         cnt++;
         ss += h * h;
-        const int cx = (int)(((double)pts[i].x - x0) / WFS_KNOWN_CELL_M);
-        const int cy = (int)(((double)pts[i].y - y0) / WFS_KNOWN_CELL_M);
-        if (cx >= 0 && cy >= 0 && cx < KNOWN_GRID && cy < KNOWN_GRID && !occ[cy][cx]) {
-            occ[cy][cx] = 1;
+        const double gx = floor(((double)pts[i].x - x0) / WFS_KNOWN_CELL_M);   /* double first */
+        const double gy = floor(((double)pts[i].y - y0) / WFS_KNOWN_CELL_M);   /* (SEC-57)    */
+        if (gx >= 0.0 && gy >= 0.0 && gx < (double)KNOWN_GRID && gy < (double)KNOWN_GRID &&
+            !occ[(int)gy][(int)gx]) {
+            occ[(int)gy][(int)gx] = 1;
             cells++;
         }
     }

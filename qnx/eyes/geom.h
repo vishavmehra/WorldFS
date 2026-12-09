@@ -129,6 +129,8 @@ typedef struct {
     uint32_t bounded;
     double   lo[2], hi[2];
 } wfs_plane_t;
+/* No padding: the planes a call returns are compared byte for byte (SEC-61). */
+_Static_assert(sizeof(wfs_plane_t) == 9 * sizeof(double), "wfs_plane_t must have no padding");
 
 /* One cluster of the output point array: out[first .. first + count). lo/hi: bounding box. */
 typedef struct { uint32_t first; uint32_t count; float lo[3]; float hi[3]; } wfs_cluster_t;
