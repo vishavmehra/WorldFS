@@ -242,7 +242,7 @@ static void test_bad_input(void) {
     g_scene.objects[0].pose.p[1] = 0.10;
     CHECK_EQ_INT(thumb_find_object_id(&g_scene, &d), 1);
 
-    /* n_objects beyond the array is clamped: the last real slot is found, nothing past it is read */
+    /* n_objects beyond the array is clamped: the last slot is found, nothing past it is read */
     scene_reset();
     g_scene.n_objects = 0xFFFFFFFFu;
     wfs_object_t *last = &g_scene.objects[WFS_MAX_OBJECTS - 1];
