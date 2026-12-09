@@ -499,8 +499,14 @@ Third-party assets
   Model licence: [as stated in the model's LICENSE file].
 - Physics: MuJoCo, Google DeepMind. Licence: [as stated in the repository].
 - Scanned household objects: Google Scanned Objects, Google Research,
-  via the MuJoCo conversion by Kevin Zakka. Licence: [exact Creative Commons variant].
-  Objects used: [list of folder names].
+  via the MuJoCo conversion by Kevin Zakka (kevinzakka/mujoco_scanned_objects,
+  not affiliated with Google Research). Licence: CC BY 4.0 for the assets;
+  MIT for the conversion. Objects used: gear and tray.
+  Two visual meshes (a gear and a tray) are derived from 3D models in the Google
+  Scanned Objects dataset by Google Research, licensed CC BY 4.0, obtained through
+  kevinzakka/mujoco_scanned_objects. Changes: part cut out, re-scaled, tray walls
+  straightened, texture and UV dropped.
+  VERIFY before submission: check Google's per-model licence page for each object.
 - Vision models used at run time: [model name and publisher], [licence].
   Used through [hosted API / local weights]. No model was trained or fine-tuned.
 All other 3D parts, scenes, rules and data files were made for this project

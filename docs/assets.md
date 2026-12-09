@@ -138,6 +138,9 @@ One row per asset or asset group. **Nothing is committed without a row.**
 | AS-025 | Dashboard | K | Us | MIT | None | Hand-written | Yes | ⏳ |
 | AS-026 | Results | L | Generated | Ours | None | `make test` | Yes | ⏳ |
 | AS-027 | Order CSV for scene 5 | E | Us | MIT | Invented part and order numbers only | Hand-written | Yes | ⏳ |
+| AS-028 | `gso_gear.obj` (visual mesh of the gear) | B | Derived | CC BY 4.0 (source), MIT (conversion) | Geometry only; texture and UV dropped (they carry brand text). Part cut out, re-scaled | `make_gso.py` from kevinzakka/mujoco_scanned_objects | Yes | ⏳ |
+| AS-029 | `gso_tray_34x34x3.obj` (visual mesh of the tray) | B | Derived | CC BY 4.0 (source), MIT (conversion) | Geometry only; texture and UV dropped. Tray walls straightened | `make_gso.py` from kevinzakka/mujoco_scanned_objects | Yes | ⏳ |
+| AS-030 | `make_gso.py` (conversion script) | E | Us | MIT | None | Hand-written | Yes | ⏳ |
 
 Status: ⏳ planned · ✅ in place and checked · ❌ dropped.
 
