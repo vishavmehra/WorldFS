@@ -1,6 +1,6 @@
 // SOURCES: qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c
 // SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/referee/rules_form.c
-// SOURCES: qnx/referee/payload.c qnx/referee/upright.c qnx/plan/kin.c qnx/plan/ik.c
+// SOURCES: qnx/referee/payload.c qnx/referee/upright.c qnx/referee/inputs.c qnx/plan/kin.c qnx/plan/ik.c
 // SOURCES: qnx/common/math3d.c qnx/common/matn.c
 /* tests/unit/test_referee_upright.c -- `keep <subject> upright` (design-doc 11.3). It used to set
  * a flag that nothing read. Now the rules check refuses to move a matching object that is tilted
@@ -171,16 +171,16 @@ static void test_an_attitude_that_cannot_be_read_is_not_upright(void) {
     memset(o->pose.q, 0, sizeof o->pose.q);                   /* zero: not a rotation */
     go();
     refused(1, "keep class=vial upright");
-    o->pose.q[0] = NAN;
-    go();
-    refused(1, "keep class=vial upright");
-    o->pose.q[0] = 1.0;
-    o->pose.q[1] = INFINITY;
-    go();
-    refused(1, "keep class=vial upright");
-    o->pose.q[1] = 0.0;
     o->pose.q[0] = 2.0;                                       /* not unit, still upright */
     CHECK_EQ_INT(go(), 0);
+    /* NaN or infinity is stopped before any rule is read, as an unsettled position
+     * (inputs.h, test_nan_closed.c); upright_ok refuses them too, tested below. */
+    o->pose.q[0] = NAN;
+    CHECK_EQ_INT(go(), ESTALE);
+    o->pose.q[0] = 1.0;
+    o->pose.q[1] = INFINITY;
+    CHECK_EQ_INT(go(), ESTALE);
+    o->pose.q[1] = 0.0;
     memset(&g_rules, 0, sizeof g_rules);                      /* no rule: not asked */
     memset(o->pose.q, 0, sizeof o->pose.q);
     (void)go();                                               /* (judged by the other checks) */
@@ -232,6 +232,9 @@ static void test_upright_ok(void) {
     double tiny[4] = {1e-8, 0, 0, 0};                         /* too small to read */
     CHECK(!upright_ok(tiny, lim));
     CHECK(!upright_ok(q, NAN));
+    double nan_q[4] = {NAN, 0, 0, 0}, inf_q[4] = {1, INFINITY, 0, 0};
+    CHECK(!upright_ok(nan_q, lim));
+    CHECK(!upright_ok(inf_q, lim));
 }
 
 int main(void) {

@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "config.h"
+#include "inputs.h"
 #include "judge.h"
 #include "math3d.h"
 #include "payload.h"
@@ -179,10 +180,9 @@ static int chk_fresh(judge_t *j, referee_verdict_t *v) {
                         ob[i]->name, secs(age));
         }
     }
-    for (int i = 0; i < 2; i++) {
-        if (ob[i] && ob[i]->pos_var > WFS_POSVAR_MAX_M2) {
-            return FAIL(v, WFS_CHECK_FRESHNESS, ESTALE, 0, why_format_pos_uncertain, ob[i]->name);
-        }
+    const char *bad = inputs_unsettled(j);      /* NaN, infinity, a negative size or mass */
+    if (bad != NULL) {
+        return FAIL(v, WFS_CHECK_FRESHNESS, ESTALE, 0, why_format_pos_uncertain, bad);
     }
     return 0;
 }

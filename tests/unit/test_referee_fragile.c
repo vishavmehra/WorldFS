@@ -1,5 +1,5 @@
 // SOURCES: qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c
-// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/referee/rules_form.c qnx/referee/upright.c
+// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/referee/rules_form.c qnx/referee/upright.c qnx/referee/inputs.c
 // SOURCES: qnx/referee/payload.c qnx/plan/kin.c qnx/plan/ik.c
 // SOURCES: qnx/common/math3d.c qnx/common/matn.c
 /* tests/unit/test_referee_fragile.c -- D-119, D-122 (OP-12), FS-110, FS-126: a fragile object
@@ -124,13 +124,18 @@ static void test_the_edge_and_the_margin(void) {
     CHECK_EQ_INT(go(), 0);                                    /* the 18 g vial of the demo */
 }
 
+/* NaN and infinity are stopped before the payload check now: the referee reads its inputs first
+ * and refuses a mass it cannot read as an unsettled position (ESTALE, check 4; inputs.h,
+ * test_nan_closed.c). Until then they reached this check and were refused here (EFBIG): the
+ * refusal stays, the check that makes it is earlier. */
 static void test_a_mass_that_is_not_a_number_is_refused(void) {
     world(NAN, MASS_MEASURED, 1, 0.04);
-    CHECK_EQ_INT(go(), EFBIG);                                /* fail closed */
-    CHECK_STR_EQ(g_v.check, "payload");
-    CHECK(strstr(g_v.why, "vial is fragile and weighs about ? g;") != NULL);
+    CHECK_EQ_INT(go(), ESTALE);
+    CHECK_STR_EQ(g_v.check, "freshness");
     world(INFINITY, MASS_MEASURED, 1, 0.04);
-    CHECK_EQ_INT(go(), EFBIG);
+    CHECK_EQ_INT(go(), ESTALE);
+    world(-0.5, MASS_MEASURED, 1, 0.04);                      /* and a negative one */
+    CHECK_EQ_INT(go(), ESTALE);
 }
 
 /* FS-110: payload limit, then fragile mass, then graspable, then clear to lift. */
