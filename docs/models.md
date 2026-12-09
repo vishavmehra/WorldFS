@@ -337,6 +337,9 @@ One row per merged change. Haiku writes it; the facts come from the end-of-task 
 | 2026-12-09 | L12 chain test 6 (the referee judges the scene the chain produced) and four RED chain tests | `tests/unit/` | — | Sonnet | Opus | merged bfc9b10 | 5 files, +351. How the RED tests are gated was not checked. No result file |
 | 2026-12-09 | L10 records through 3d611af: D-116 to D-122, OP-9 to OP-12, FS-124 to FS-126, BUG-030 and BUG-031, handover, diff entries, attribution rows | `docs/`, `MORNING.md` | — | Sonnet | Opus | merged d9e6302 | 19 files, +820 -119. Documents only |
 | 2026-12-09 | L10 records: OP-13, BUG-032 to BUG-034, user to-do 7 in MORNING.md, merge entries for a697d3e, bfc9b10 and d9e6302 | `docs/`, `MORNING.md` | — | Sonnet | Opus (pending) | the commit holding this row, on lane/L10 (after 3d611af) | Written by Sonnet (lane L10b). Nothing was run |
+| 2026-12-09 | L4 `coproc_sizes_from_shape` fails when a doubled radius is not finite (SEC-46) | `qnx/eyes/coproc_label.c`, `coproc_proto.h`, `tests/unit/test_coproc_proto.c` | — | Sonnet | Opus | merged d4600df | 3 files, +47 -6. No result file |
+| 2026-12-09 | L12 chain test 6 and four RED chain tests: merge bfc9b10 reverted | `tests/unit/` | — | Sonnet | Opus | reverted by 5b1ec08 | The RED tests came in under chain test 6 and `chain_referee` fails to link without `rules_match.c`. L12 re-lands them with the link fix by reverting the revert |
+| 2026-12-09 | L10 records: SEC-58 to SEC-60 text and the `wfs_plane_t` padding, D-123 (fovy 55), dependencies 2.1 rows (`devctl.h`, `sys/poll.h`), the revert 5b1ec08, merge d4600df | `docs/`, `MORNING.md` | — | Sonnet | Opus (pending) | the commit holding this row, on lane/L10 (after 0f38d36) | Written by Sonnet (lane L10b). Nothing was run |
 Template:
 
 ```

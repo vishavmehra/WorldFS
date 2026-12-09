@@ -1082,7 +1082,7 @@ Happens: 3 of 3 runs
 
 | Field | Value |
 | --- | --- |
-| Found | 2026-12-09, SEC-57 from the security findings the coordinator relayed (the report itself was not read by L10) |
+| Found | 2026-12-09, SEC-57 from the security findings the coordinator relayed (the report itself was not read by L10; found on a host build; none of SEC-57 to SEC-62 was run on QNX) |
 | Severity | S2 (medium, as relayed) |
 | Status | open, fix assigned to L3 |
 | Area | eyes |
@@ -1098,25 +1098,27 @@ Happens: 3 of 3 runs
 
 **Guard.** none yet. A host test that reaches the write and a build with the address sanitiser would be the first thing to add; that is a suggestion, not part of the relay.
 
+**Info only, no bug number.** SEC-58 (L3): double-to-int casts of an out-of-range or NaN value in `cluster.c:33-35` (`point_key`), `fit.c:117` (`find_rim`) and `frame.c:40-41` are undefined behaviour in C11. Each is range-checked right after, so nothing breaks today. Fix: compare in double, then cast. (File and line numbers as relayed.)
+
 ---
 
 ## BUG-033 — SEC-61: A padding leak
 
 | Field | Value |
 | --- | --- |
-| Found | 2026-12-09, SEC-61 from the security findings the coordinator relayed (the report itself was not read by L10) |
+| Found | 2026-12-09, SEC-61 from the security findings the coordinator relayed (the report itself was not read by L10; found on a host build; none of SEC-57 to SEC-62 was run on QNX) |
 | Severity | S3 (low, as relayed) |
 | Status | open, fix assigned to L3 |
 | Area | eyes |
 | Commit seen on | not recorded in the relay |
 | Test | none yet |
 | Tag | security |
-| File | not stated in the relay |
+| File | `qnx/eyes/plane.c` (`plane_find_supports`); the struct is `wfs_plane_t` in `qnx/eyes/geom.h` (the relay says `plane_t`) |
 | Owner | L3 |
 
 **Expected.** Bytes that are padding between struct fields are zeroed before a struct leaves its module.
 
-**Actual.** The relay says only "the padding leak". Which struct and which output was not relayed; this entry must be completed from the report.
+**Actual.** `wfs_plane_t` is `{ double n[3]; double d; uint32_t inliers; }`. Bytes 36 to 39 of it are padding, and `plane_find_supports` copies the struct out with those bytes as they were. The offsets are the relay's; they agree with the layout above (24 + 8 + 4 = 36, rounded up to 40 by the alignment of `double`), which is my arithmetic, not a measurement.
 
 **Guard.** none yet.
 
@@ -1126,7 +1128,7 @@ Happens: 3 of 3 runs
 
 | Field | Value |
 | --- | --- |
-| Found | 2026-12-09, SEC-62 from the security findings the coordinator relayed (the report itself was not read by L10) |
+| Found | 2026-12-09, SEC-62 from the security findings the coordinator relayed (the report itself was not read by L10; found on a host build; none of SEC-57 to SEC-62 was run on QNX) |
 | Severity | S3 (low, as relayed) |
 | Status | open, fix assigned to L14 |
 | Area | eyes |
@@ -1142,10 +1144,9 @@ Happens: 3 of 3 runs
 
 **Guard.** none yet.
 
-**Info only, no bug numbers.** The same relay lists three findings that need no fix. Their text was not given to L10, so each line is a placeholder to complete from the report.
-- SEC-58: info only.
-- SEC-59: info only.
-- SEC-60: info only.
+**Info only, no bug numbers.** Both are in `qnx/eyes/plane_ray.c` and are classed info only.
+- SEC-59 (L14): `plane_box_footprint` returns `PLANE_OK` with `width_m = inf` when the camera is about 1e155 m up, because the squared coordinates overflow.
+- SEC-60 (L14): `plane_pixel_ray` with a quaternion of about 3e-162 underflows and returns a ray of length 0.915, not a unit ray.
 
 ---
 
