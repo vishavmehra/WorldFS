@@ -350,7 +350,7 @@ ls "$TMPDIR" > "$OUT/tmp.left"
 CSV=$B/orders.csv
 mkworld; mkdir "$W/shelf/upper/gear.3"
 cat > "$CSV" <<'EOT'
-order,item
+order,part
 1043,gear
 1043,gear
 1044,gear
@@ -401,12 +401,19 @@ mkworld; echo "9999,gear" > "$CSV"; run pk_no_tote pk "$CSV"; snap pk_no_tote
 
 mkworld
 cat > "$CSV" <<'EOT'
-order,item
+order,part
 
 # a comment
 1043,gear
 EOT
 run pk_header pk "$CSV"; snap pk_header
+
+# data/orders.csv as shipped (copied into the kit): pack.sh and the cookbook's pack_orders.sh
+mkworld; run pk_demo_csv pk "$B/demo_orders.csv"; snap pk_demo_csv
+mkworld; mkdir "$W/shelf/gear" "$W/shelf/bracket" "$W/shelf/sensor-box"
+sed "s|/world|$W|g" "$B/tools/pack_orders.sh" > "$B/pack_orders_here.sh"
+( cd "$B" && cp "$B/demo_orders.csv" orders.csv && run po_demo $SUT "$B/pack_orders_here.sh" )
+ls "$W/orders/1043" > "$OUT/po_demo.tote"
 
 mkworld; run pk_noargs pk
 mkworld; run pk_nofile pk "$B/no-such-file.csv"
@@ -461,8 +468,9 @@ def write_kit(d, sut, b):
     (d / "bin").mkdir(parents=True)
     (d / "tools").mkdir()
     (d / "out").mkdir()
-    for name in ("wfs", "pack.sh"):
-        (d / "tools" / name).write_bytes((TOOLS / name).read_bytes())
+    for name in ("wfs", "pack.sh", "cookbook/pack_orders.sh"):
+        (d / "tools" / Path(name).name).write_bytes((TOOLS / name).read_bytes())
+    (d / "demo_orders.csv").write_bytes((ROOT / "data" / "orders.csv").read_bytes())
     (d / "bin" / "mv").write_bytes(MV_STUB.encode())
     (d / "bin" / "wfs").write_bytes(WFS_WRAPPER.encode())
     (d / "askbin").mkdir()
@@ -927,6 +935,29 @@ def test_pack_into_a_tote_that_is_not_there_is_not_packed(res):
 def test_pack_skips_the_header_a_blank_line_and_a_comment(res):
     assert res.rc("pk_header") == 0
     assert picks(res, "pk_header") == ["1043 gear: packed shelf/upper/gear"]
+
+
+def test_the_shipped_order_file_has_the_spec_header_and_one_part_per_line():
+    # content.md 10, worldfs(7), the cookbook and user-testing T4 all say "order,part".
+    lines = (ROOT / "data" / "orders.csv").read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "order,part"
+    assert len(lines) > 1 and all(re.fullmatch(r"[0-9]+,[a-z][a-z0-9.-]*", ln) for ln in lines[1:])
+
+
+def test_pack_sh_packs_the_lines_of_the_shipped_order_file_and_skips_its_header(res):
+    assert res.rc("pk_demo_csv") == 0
+    assert picks(res, "pk_demo_csv") == ["1043 gear: packed shelf/upper/gear",
+                                         "1043 bracket: packed shelf/upper/bracket",
+                                         "1043 sensor-box: packed shelf/upper/sensor-box"]
+
+
+def test_the_cookbook_script_skips_the_header_of_the_shipped_order_file(res):
+    # Run with /world swapped for the fake one. Without the skip, the header line would be tried as a
+    # move of shelf/part into orders/order and print a "not packed" line.
+    assert res.rc("po_demo") == 0
+    assert res.out("po_demo") == ""
+    assert res.err("po_demo") == ""
+    assert sorted(res.text("po_demo.tote").split()) == ["bracket", "gear", "sensor-box"]
 
 
 def test_pack_a_line_with_no_class_is_one_failed_row(res):
