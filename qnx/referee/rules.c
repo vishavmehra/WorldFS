@@ -415,8 +415,14 @@ int rules_parse(const char *text, size_t len, wfs_rules_t *out, wfs_rules_error_
         code = parse_line(text + pos, code_end - pos, lineno, out);
         pos = end + 1;
     }
+    /* SEC-64: a file with no rule in it (empty, blank, or only comments) is how a file cut short or
+     * emptied by a failed write looks, and "no rules" would let a solvent move go. It is not a
+     * valid rule set: fail closed, the whole file at fault (line 0). */
+    if (code == RULES_OK && out->n == 0) {
+        code = RULES_ERR_EMPTY;
+    }
     if (code != RULES_OK) {
-        uint32_t bad_line = (code == RULES_ERR_TOO_BIG) ? 0 : lineno;
+        uint32_t bad_line = (code == RULES_ERR_TOO_BIG || code == RULES_ERR_EMPTY) ? 0 : lineno;
         if (err != NULL) {
             err->line = bad_line;
             err->code = code;
@@ -475,6 +481,7 @@ const char *rules_error_text(int code) {
     case RULES_ERR_TOO_BIG:   return "rules text too big";
     case RULES_ERR_FORM:      return "value can never match; write it like bench/left";
     case RULES_ERR_UNREADABLE: return "the file could not be read";
+    case RULES_ERR_EMPTY:     return "the file holds no rules, so it may have been cut short";
     default:                  return "unknown error";
     }
 }

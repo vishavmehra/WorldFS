@@ -207,9 +207,22 @@ static void test_a_failed_load_refuses_every_move(void) {
     CHECK_EQ_INT(judge(&unreadable, GEAR), EACCES);
     CHECK_STR_EQ(g_v.why, "The site rules in /world/.wfs/rules did not load: the file could not "
                           "be read. Every move is refused until the file is fixed.\n");
-    /* A valid file with no rules is not a failure: it is an empty rule set, and moves go ahead. */
-    CHECK_EQ_INT(rules_load("/world/.wfs/rules", "# nothing yet\n", 14, &empty), 0);
-    CHECK_EQ_INT(judge(&empty, GEAR), 0);
+    /* SEC-64 (reverses this test's first form, which let a file with no rule in it go ahead as
+     * "an empty rule set"): such a file is how a cut-short or emptied file looks, so it is a
+     * failed load and every move is refused, a solvent and a gear alike. */
+    CHECK_EQ_INT(rules_load("/world/.wfs/rules", "# nothing yet\n", 14, &empty), -1);
+    for (uint32_t obj = GEAR; obj <= SOLVENT; obj++) {
+        CHECK_EQ_INT(judge(&empty, obj), EACCES);
+        CHECK_STR_EQ(g_v.check, "rules");
+        CHECK_STR_EQ(g_v.why, "The site rules in /world/.wfs/rules did not load: the file holds "
+                              "no rules, so it may have been cut short. Every move is refused "
+                              "until the file is fixed.\n");
+    }
+    CHECK_EQ_INT(rules_load("/world/.wfs/rules", "", 0, &empty), -1);
+    CHECK_EQ_INT(judge(&empty, SOLVENT), EACCES);
+    /* One rule that matches nothing here is a real rule set: the gear goes. */
+    load("deny move class=solvent\n");
+    CHECK_EQ_INT(judge(&g_rules, GEAR), 0);
     /* The earlier checks keep their own reasons: a stopped world is ECANCELED, not "rules". */
     judge(&failed, GEAR);
     g_rq.world.stopped = 1;

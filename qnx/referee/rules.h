@@ -32,7 +32,9 @@
  *
  * A parse error leaves nothing half-loaded for the caller: parse into a scratch table and
  * swap it in only on success, so the old rules stay active (technical-doc 5.17). At boot there
- * are no old rules: call rules_load(), which never yields "no rules" (SEC-06, see below).
+ * are no old rules: call rules_load(), which never yields "no rules" (SEC-06, see below). A file
+ * that holds no rule at all (empty, blank, or only comments) is a failed load too (SEC-64): it is
+ * what a file cut short or emptied by a failed write looks like.
  */
 #ifndef WFS_RULES_H
 #define WFS_RULES_H
@@ -73,7 +75,8 @@ typedef enum {
     RULES_ERR_CHAR,        /* a control or non-ASCII character           */
     RULES_ERR_TOO_BIG,     /* text longer than WFS_RULES_MAX_BYTES       */
     RULES_ERR_FORM,        /* a value that could never match: see the top */
-    RULES_ERR_UNREADABLE   /* the file could not be read at all          */
+    RULES_ERR_UNREADABLE,  /* the file could not be read at all          */
+    RULES_ERR_EMPTY        /* the file holds no rule at all (SEC-64)     */
 } wfs_rules_err_e;
 
 typedef struct {
@@ -119,7 +122,7 @@ typedef struct {
 } wfs_rules_error_t;
 
 /* Parses len bytes of text into *out (cleared first). Returns 0, or -1 with *err (may be
- * NULL) naming the first bad line. On -1 *out is a failed table (failed = 1, n = 0): a caller
+ * NULL) naming the first bad line, or line 0 when the whole file is at fault (too big, or no rule in it). On -1 *out is a failed table (failed = 1, n = 0): a caller
  * that keeps old rules on a bad reload throws it away; one that uses it refuses every move. */
 int rules_parse(const char *text, size_t len, wfs_rules_t *out, wfs_rules_error_t *err);
 
