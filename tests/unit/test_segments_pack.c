@@ -265,8 +265,177 @@ static void test_demo_first_move_plans(void) {
     g_req = 7;
 }
 
+/* ---- The demo script, move by move, audited at every sample ----------------------------------
+ * The moves of docs/demo.md that the referee lets through, in script order, each with the
+ * objects the earlier ones put where the referee's placement search says (placement.c, the same
+ * inputs as wfs-referee). Every planned trajectory is then checked again at EVERY 1 kHz sample,
+ * not every 20th as the bench does, with the bench audit's own distance function
+ * (collide_check_arm_with) and its rules: the two supports are contact surfaces and left out, the
+ * object in the hand is a capsule (a bounding box from the hover above the place to the
+ * retreat, with WFS_SEG_PLACE_MARGIN_M), the object once down is a box for the way home. The
+ * margins are the planner's own; the straight stages keep them by a slack worked out from their
+ * sample spacing (seg_check_straight), the RRT stages by WFS_SEG_CHECK_SLACK_M.
+ *
+ * Two steps do not plan, with this planner or the one before the derived slack (ce5b276: same
+ * error, same step), and they are listed with must = 0: they are audited if they
+ * ever do plan, and the objects stay where they are if not, as on the plant.
+ *   5.6  the vial after the oil-bottle: the hand over a 60 mm vial meets the 100 mm bottle and
+ *        the tote wall (error BLOCKED at the lowering). Planned before the oil-bottle it is fine.
+ *   8b   gear.2 out of tote 1043, packed 10 mm (WFS_CLEARANCE_M) from the bracket and the
+ *        sensor-box: BLOCKED at the descent to the grasp for all 8 grasps (on the plant a finger
+ *        is 18.5 mm inside the bracket at the grasp pose). The referee's gap is smaller than a
+ *        finger, so a part the referee packed cannot be picked out again. */
+#define N_SCRIPT 10
+typedef struct { const char *id; int src; int dest; int must; } script_step_t;
+static const script_step_t SCRIPT[N_SCRIPT] = {
+    {"3", 0, 3, 1},   {"5.1", 1, 4, 1}, {"5.2", 3, 4, 1}, {"5.3", 4, 4, 1}, {"5.4", 2, 5, 1},
+    {"5.5", 5, 5, 1}, {"5.6", 6, 5, 0}, {"6", 10, 7, 1},  {"7f", 7, 4, 1},  {"8b", 1, 5, 0},
+};
+
+static wfs_object_t g_cur[BS_N_OBJECTS];        /* where every object stands now */
+static int          g_cur_place[BS_N_OBJECTS];
+
+static void script_reset(void) {
+    for (int i = 0; i < BS_N_OBJECTS; i++) {
+        const bs_object_t *b = &BS_OBJECTS[i];
+        make_object(&g_cur[i], (uint32_t)(100 + i), b, b->x, b->y, b->yaw);
+        g_cur_place[i] = b->place;
+    }
+}
+
+/* Where the referee puts object src in tote dest, given everything now standing in it. */
+static int script_spot(int src, int dest, wfs_pose_t *pose) {
+    const bs_place_t *c = &BS_PLACES[dest];
+    const bs_object_t *b = &BS_OBJECTS[src];
+    wfs_pose_t surf = {{c->x, c->y, place_top(c)}, {1, 0, 0, 0}};
+    placement_region_t reg = {{c->dx - 2 * BS_FLOOR_T, c->dy - 2 * BS_FLOOR_T},
+                              WFS_CONTAINER_RIM_M, WFS_CLEARANCE_M};
+    wfs_object_t probe;
+    make_object(&probe, 1, b, 0, 0, 0);
+    placement_foot_t foot;
+    placement_foot_of(&probe, &foot);
+    placement_rect_t obst[BS_N_OBJECTS];
+    uint32_t n = 0;
+    for (int i = 0; i < BS_N_OBJECTS; i++) {
+        if (i != src && g_cur_place[i] == dest) {
+            placement_rect_of(&g_cur[i], &surf, &obst[n++]);
+        }
+    }
+    placement_pose_t pp;
+    if (placement_find(&g_grid, &reg, obst, n, &foot, &pp) != 0) {
+        return -1;
+    }
+    double half_h = b->shape == SHAPE_SPHERE ? b->size[0] : 0.5 * b->size[2];
+    placement_to_world(&surf, pp.cx, pp.cy, half_h + 0.0005, pp.yaw_rad, pose);
+    return 0;
+}
+
+static void script_req(req_t *r, int src, int dest, const wfs_pose_t *at) {
+    memset(r, 0, sizeof *r);
+    r->obj = g_cur[src];
+    add_places(r->obs, &r->n);
+    for (int i = 0; i < BS_N_OBJECTS; i++) {
+        if (i != src) {
+            add_object_box(r->obs, &r->n, &g_cur[i]);
+        }
+    }
+    wfs_move_req_t *rq = &r->rq;
+    rq->req_id = g_req;
+    rq->dest_id = (uint32_t)(3 + dest);
+    rq->obj = &r->obj;
+    rq->dest = *at;
+    rq->obstacles = r->obs;
+    rq->n_obstacles = r->n;
+    rq->pick_support = g_support[g_cur_place[src]];
+    rq->place_support = g_support[dest];
+    rq->speed_frac = 1.0;
+    rq->now_ms = fake_ms;
+    rq->clock_ctx = &r->clock;
+    memcpy(rq->q_start, WFS_ARM_PARK_Q, sizeof WFS_ARM_PARK_Q);
+}
+
+/* The smallest clearance over every sample, outside and inside the place window, and how many
+ * samples are not clear by their margin. */
+typedef struct { double free_m, place_m; int bad; } audit_t;
+
+static void audit_every_sample(const req_t *r, const wfs_move_plan_t *pl, int n, audit_t *a) {
+    wfs_obb_t others[WFS_SEG_MAX_OBSTACLES + 1];
+    int m = 0;
+    for (int i = 0; i < r->n; i++) {
+        if (i != r->rq.pick_support && i != r->rq.place_support) {
+            others[m++] = r->obs[i];
+        }
+    }
+    wfs_capsule_t held;
+    wfs_held_box_t held_box;
+    wfs_pose_t inv_pick, in_hand, at_place;
+    wfs_obb_t placed;
+    CHECK_EQ_INT(collide_make_held_capsule(&r->obj, &pl->tool_pick, &held), 0);
+    CHECK_EQ_INT(collide_make_held_box(&r->obj, &pl->tool_pick, &held_box), 0);
+    math3d_invert_pose(&pl->tool_pick, &inv_pick);
+    math3d_compose_pose(&inv_pick, &r->obj.pose, &in_hand);
+    math3d_compose_pose(&pl->tool_place, &in_hand, &at_place);
+    seg_object_box(&r->obj, &at_place, &placed);
+    a->free_m = a->place_m = 1e9;
+    a->bad = 0;
+    for (int k = 0; k < n; k++) {
+        wfs_pose_t f[WFS_KIN_NFRAMES];
+        kin_compute_frames(g_out[k].q, f);
+        int carrying = k >= pl->idx_grasped && k < pl->idx_released;
+        int place = k >= pl->idx_place_app && k <= pl->idx_home;
+        int cnt = m;
+        if (k > pl->idx_home) {
+            others[cnt++] = placed;
+        }
+        double clear = 1e9;
+        int e = collide_check_arm_with(f, carrying && !place ? &held : NULL,
+                                       carrying && place ? &held_box : NULL, others, cnt, NULL,
+                                       place ? WFS_SEG_PLACE_MARGIN_M : WFS_COLLISION_MARGIN_M,
+                                       &clear);
+        if (place) {
+            a->place_m = fmin(a->place_m, clear);
+        } else {
+            a->free_m = fmin(a->free_m, clear);
+        }
+        a->bad += e != 0;
+    }
+}
+
+static void test_demo_script_keeps_the_margin_at_every_sample(void) {
+    static req_t r;
+    int planned = 0;
+    script_reset();
+    for (int i = 0; i < N_SCRIPT; i++) {
+        const script_step_t *st = &SCRIPT[i];
+        wfs_pose_t dest;
+        CHECK_EQ_INT(script_spot(st->src, st->dest, &dest), 0);
+        script_req(&r, st->src, st->dest, &dest);
+        wfs_move_plan_t pl;
+        int ns = segments_plan_move(&r.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl);
+        if (ns <= 0) {
+            printf("script %-4s %-10s -> %-11s not planned: error %d at step %d%s\n", st->id,
+                   BS_OBJECTS[st->src].name, BS_PLACES[st->dest].name, ns, pl.fail_step,
+                   st->must ? "" : " (known)");
+            CHECK(!st->must);
+            continue;                           /* the objects stay where they were */
+        }
+        CHECK(ns > 1000);
+        planned++;
+        audit_t a;
+        audit_every_sample(&r, &pl, ns, &a);
+        printf("script %-4s %-10s -> %-11s %5d samples, clear %.1f mm (free) %.1f mm (place), "
+               "%d samples inside the margin\n", st->id, BS_OBJECTS[st->src].name,
+               BS_PLACES[st->dest].name, ns, 1000.0 * a.free_m, 1000.0 * a.place_m, a.bad);
+        CHECK_EQ_INT(a.bad, 0);
+        g_cur[st->src].pose = dest;
+        g_cur_place[st->src] = st->dest;
+    }
+    CHECK(planned >= 8);                        /* the eight that must plan */
+}
+
 int main(void) {
     test_demo_first_move_plans();
+    test_demo_script_keeps_the_margin_at_every_sample();
     test_demo_order_packs_three_objects();
     test_two_gears_side_by_side();
     test_box_first_then_the_others();

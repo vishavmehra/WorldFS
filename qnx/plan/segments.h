@@ -69,24 +69,40 @@
  * request the straight stages let through but the RRT cannot solve. CONFIG-REQUEST. */
 #define WFS_SEG_RRT_RUNS       6      /* CONFIG-REQUEST: move to config.h */
 
-/* Every obstacle is checked this much bigger than it is. The collision checks run at joint-space
- * samples WFS_PATH_CHECK_RAD apart, and a trajectory is sampled at 1 kHz, so between two checked
- * samples the arm can come a hair inside WFS_COLLISION_MARGIN_M (the bench audits planned moves
- * every 20 ms: 0.1 mm inside with 1 mm of slack, 0.8 mm on a long fragile carry with 2 mm, none
- * with 3 mm in the first 40 requests; before the tool point moved, one of the 529 moves of the
- * 600-request bench still dipped 0.3 mm with 3 mm, and 4 mm would have cleared it but costs plans
- * in a tight tote). This keeps that dip inside the margin: it adds to the margin for the
- * obstacles, it takes none away. CONFIG-REQUEST. */
+/* Every obstacle is checked this much bigger than it is on the stages that are not straight
+ * lines in joint space cut finely: the RRT paths, the carry, the way home, a single pose. Those
+ * are checked at joint-space samples WFS_PATH_CHECK_RAD apart, and a trajectory is sampled at
+ * 1 kHz, so between two checked samples the arm can come a hair inside WFS_COLLISION_MARGIN_M
+ * (the bench audits planned moves every 20 ms: 0.1 mm inside with 1 mm of slack, 0.8 mm on a
+ * long fragile carry with 2 mm, none with 3 mm in the first 40 requests; before the tool point
+ * moved, one of the 529 moves of the 600-request bench still dipped 0.3 mm with 3 mm). This
+ * keeps that dip inside the margin: it adds to the margin for the obstacles, it takes none
+ * away. It is a fixed number because those paths have no spacing to derive it from. The straight
+ * stages do not use it (WFS_SEG_STRAIGHT_STEP_M). CONFIG-REQUEST. */
 #define WFS_SEG_CHECK_SLACK_M  0.003  /* CONFIG-REQUEST: move to config.h */
+
+/* The four straight stages of a move (the descent to the grasp, the rise with the object, the
+ * lowering onto the place, the retreat) are checked with a slack worked out from the check
+ * itself, seg_check_straight (seg_world.h): the line is cut so finely that no point of the arm
+ * or of the object in the hand moves more than this between two neighbouring samples, and half
+ * of the biggest move found is what the margin is raised by. So the slack is at most half of
+ * this (unless a limit below is reached), and the 3 mm above, which cost a plan where a tote is
+ * tight, is not paid there. At most WFS_SEG_STRAIGHT_MAX_STEPS samples a line;
+ * WFS_SEG_STRAIGHT_REFINES times the sampling is made finer while the step is above the limit.
+ * CONFIG-REQUEST. */
+#define WFS_SEG_STRAIGHT_STEP_M    0.002  /* CONFIG-REQUEST: move to config.h */
+#define WFS_SEG_STRAIGHT_MAX_STEPS 2000   /* CONFIG-REQUEST: move to config.h */
+#define WFS_SEG_STRAIGHT_REFINES   8      /* CONFIG-REQUEST: move to config.h */
 
 /* How close the arm and the object in its hand may come to the objects already in a tote (and to
  * its walls) on the last two straight stages of a move: lowering the object to its place, and the
- * retreat. Everywhere else the margin is WFS_COLLISION_MARGIN_M, 15 mm, and every obstacle is
- * checked WFS_SEG_CHECK_SLACK_M bigger on top of that, 18 mm in all. That is more than the referee
- * leaves: it keeps footprints WFS_CLEARANCE_M, 10 mm, apart, so with 18 mm no second or third
- * object could ever be put down beside the first: the held object is within 10 mm of its neighbour
- * at the place whatever the planner does. Here the margin is 5 mm, 8 mm with the slack, under
- * the 10 mm the referee guarantees. The held object is checked as its bounding box, the shape the
+ * retreat. Everywhere else the margin is WFS_COLLISION_MARGIN_M, 15 mm, and on the carry every
+ * obstacle is checked WFS_SEG_CHECK_SLACK_M bigger on top of that, 18 mm in all. That is more than
+ * the referee leaves: it keeps footprints WFS_CLEARANCE_M, 10 mm, apart, so with 18 mm no second
+ * or third object could ever be put down beside the first: the held object is within 10 mm of its
+ * neighbour at the place whatever the planner does. Here the margin is 5 mm plus the slack of
+ * the straight check (half of WFS_SEG_STRAIGHT_STEP_M at most), under the 10 mm the referee
+ * guarantees. The held object is checked as its bounding box, the shape the
  * referee measures, not as a capsule (collide_make_held_box). Not measured on any gripper.
  * CONFIG-REQUEST. */
 #define WFS_SEG_PLACE_MARGIN_M 0.005  /* CONFIG-REQUEST: move to config.h */

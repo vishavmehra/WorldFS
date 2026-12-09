@@ -132,6 +132,10 @@ typedef struct {
     int       upright;
 } wfs_held_box_t;
 
+/* The held box in the bench frame for the tool pose `tool`: its centre carried with the tool,
+ * its orientation the tool's turned by the box's own, or the bench axes when h->upright. */
+void collide_place_held_box(const wfs_pose_t *tool, const wfs_held_box_t *h, wfs_obb_t *out);
+
 /* Builds it from the object and the tool pose at the moment of the grasp, as
  * collide_make_held_capsule does. Returns 0, or -1 for a null pointer, an unknown shape or a
  * non-positive size. */

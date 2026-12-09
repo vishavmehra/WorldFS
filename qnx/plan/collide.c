@@ -264,7 +264,7 @@ int collide_check_self(const wfs_pose_t frames[WFS_KIN_NFRAMES], double *min_dis
 }
 
 /* The held box in the bench frame, for the tool pose `tool`. */
-static void place_held_box(const wfs_pose_t *tool, const wfs_held_box_t *h, wfs_obb_t *out) {
+void collide_place_held_box(const wfs_pose_t *tool, const wfs_held_box_t *h, wfs_obb_t *out) {
     math3d_apply_pose(tool, h->box.pose.p, out->pose.p);
     if (h->upright) {
         math3d_identity_quat(out->pose.q);
@@ -315,7 +315,7 @@ int collide_check_arm_with(const wfs_pose_t frames[WFS_KIN_NFRAMES], const wfs_c
     }
     if (held_box) {
         wfs_obb_t hb;
-        place_held_box(tool, held_box, &hb);
+        collide_place_held_box(tool, held_box, &hb);
         best = min_gap_obstacles(&hb, obstacles, n, best);
     }
     if (min_dist_m) {

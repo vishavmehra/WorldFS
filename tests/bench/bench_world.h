@@ -71,6 +71,12 @@ static void read_scene(void) {
     }
 }
 
+/* Half the height of an object: a sphere has its radius in every size slot (shm.h), so size[2] is
+ * not a height to halve there. */
+static double half_height(const wfs_object_t *o) {
+    return o->shape == SHAPE_SPHERE ? o->size[0] : 0.5 * o->size[2];
+}
+
 /* Object b standing on its place, turned by yaw; (x, y) as given. */
 static void make_object(wfs_object_t *o, uint32_t id, const bs_object_t *b, double x, double y,
                         double yaw) {
@@ -81,7 +87,7 @@ static void make_object(wfs_object_t *o, uint32_t id, const bs_object_t *b, doub
     for (int i = 0; i < 3; i++) {
         o->size[i] = b->size[i];
     }
-    math3d_set_v3(o->pose.p, x, y, place_top(&BS_PLACES[b->place]) + 0.5 * b->size[2] + 0.0005);
+    math3d_set_v3(o->pose.p, x, y, place_top(&BS_PLACES[b->place]) + half_height(o) + 0.0005);
     math3d_make_quat(ez, yaw, o->pose.q);
 }
 
@@ -89,7 +95,7 @@ static void make_object(wfs_object_t *o, uint32_t id, const bs_object_t *b, doub
 static void add_object_box(wfs_obb_t *obs, int *n, const wfs_object_t *o) {
     double hx = o->shape == SHAPE_BOX ? 0.5 * o->size[0] : o->size[0];
     double hy = o->shape == SHAPE_BOX ? 0.5 * o->size[1] : o->size[1];
-    wfs_obb_t b = {o->pose, {hx, hy, 0.5 * o->size[2]}};
+    wfs_obb_t b = {o->pose, {hx, hy, half_height(o)}};
     obs[(*n)++] = b;
 }
 

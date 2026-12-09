@@ -212,10 +212,10 @@ static int try_place(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, seg_stages_
                 world_set(&w, rq, s, -1, &at->held);
                 if (seg_is_free(st->q_papp, &w)) {   /* the carry's goal: not tested below */
                     world_place(&w, rq, s, &at->held_box);   /* lowering onto the place */
-                    if (path_check_segment(st->q_papp, st->q_pl, seg_is_free, &w)) {
+                    if (seg_check_straight(&w, st->q_papp, st->q_pl, NULL)) {
                         r = WFS_SEG_STEP_RETREAT;
                         world_place(&w, rq, s, NULL);                /* retreat: object is down */
-                        if (path_check_segment(st->q_pl, st->q_ret, seg_is_free, &w)) {
+                        if (seg_check_straight(&w, st->q_pl, st->q_ret, NULL)) {
                             best = WFS_SEG_STEP_RETREAT + 1;           /* a seed that works */
                             break;
                         }
@@ -298,11 +298,11 @@ static int pick_stages(const wfs_move_req_t *rq, wfs_seg_scratch_t *s, const wfs
             r = WFS_SEG_STEP_DESCENT;
             world_set(&w, rq, s, -1, NULL);
             if (seg_is_free(st->q_app, &w)) {     /* the straight stage does not test its start */
-                world_set(&w, rq, s, rq->pick_support, NULL);    /* descent: support aside */
-                if (path_check_segment(st->q_app, st->q_gr, seg_is_free, &w)) {
+                world_exact(&w, rq, s, rq->pick_support, NULL);  /* descent: support aside */
+                if (seg_check_straight(&w, st->q_app, st->q_gr, NULL)) {
                     r = WFS_SEG_STEP_RISE;
-                    world_set(&w, rq, s, rq->pick_support, &at->held);  /* object comes along */
-                    if (path_check_segment(st->q_gr, st->q_lift, seg_is_free, &w)) {
+                    world_exact(&w, rq, s, rq->pick_support, &at->held); /* object comes along */
+                    if (seg_check_straight(&w, st->q_gr, st->q_lift, NULL)) {
                         return 0;
                     }
                 }
