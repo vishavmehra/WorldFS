@@ -102,8 +102,8 @@ LIB_SOURCES = [
     "qnx/plan/traj.c", "qnx/plan/kin.c", "qnx/plan/ik.c",
     "qnx/common/math3d.c", "qnx/common/matn.c",
     "qnx/referee/checks.c", "qnx/referee/placement.c", "qnx/referee/stability.c",
-    "qnx/referee/rules.c", "qnx/referee/rules_match.c", "qnx/referee/why.c",
-    "qnx/referee/payload.c",
+    "qnx/referee/rules.c", "qnx/referee/rules_match.c", "qnx/referee/rules_form.c",
+    "qnx/referee/why.c", "qnx/referee/payload.c", "qnx/referee/inputs.c", "qnx/referee/upright.c",
 ]
 LIB_INCLUDES = ["qnx/common", "qnx/plan", "qnx/referee"]
 

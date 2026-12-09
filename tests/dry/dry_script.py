@@ -22,11 +22,13 @@ from dry_native import errno_of
 
 # kind: "mv" goes to the referee; "tree" is decided by wfs-tree alone and is not rehearsed here.
 # src is a glob over `place/name`, as the shell expands it. expect: "ok" or an errno name.
-Step = namedtuple("Step", "id scene cmd kind user src dst expect age_s note",
-                  defaults=(0.05, ""))
+# after: the move needs the world the earlier steps leave (room on a shelf, an object in a bin),
+# so a fresh plant cannot run it on its own; only the sequence pass can judge it.
+Step = namedtuple("Step", "id scene cmd kind user src dst expect age_s note after",
+                  defaults=(0.05, "", False))
 
 PACK = [("1043", "gear"), ("1043", "bracket"), ("1043", "sensor-box"),
-        ("1044", "gear"), ("1044", "oil-bottle"), ("1044", "vial")]    # data/orders.csv, by class
+        ("1044", "gear"), ("1044", "vial"), ("1044", "oil-bottle")]    # data/orders.csv, by class
 
 
 def pack_cmd(order, cls):
@@ -54,12 +56,14 @@ DEMO = [
     _mv("6", "6 file manager", "bench/apple", "bin", "ok"),
     _mv("7f", "7 fallback", "shelf/lower/solvent", "orders/1043", "ok", user="sam",
         note="the fallback of scene 7: sam moves the solvent"),
-    Step("8", "8 vision killed", "mv /world/orders/1043/gear.2 /world/orders/1044/", "mv", "alex",
-         "*/gear.2", "orders/1044", "ESTALE", 30.0,
-         "docs/demo.md does not say which file; gear.2 is the one scene 8 reads (.seen), and by "
-         "then pack.sh has put it in tote 1043. Eyes dead for 30 s."),
-    Step("8b", "8 restarted", "mv /world/orders/1043/gear.2 /world/orders/1044/", "mv", "alex",
-         "*/gear.2", "orders/1044", "ok", 0.05, "the same move once eyes is back"),
+    Step("8", "8 vision killed", "mv /world/bin/apple /world/shelf/upper/", "mv", "alex",
+         "bin/apple", "shelf/upper", "ESTALE", 30.0,
+         "docs/demo.md does not say which file; scene 8 reads its .seen and moves it. Not gear.2: "
+         "pack.sh has put it in tote 1043, 10 mm from the bracket and the sensor-box, and a finger "
+         "does not fit that gap (BLOCKED at the descent for all 8 grasps). The apple, put in the "
+         "bin by scene 6, has room all round. Eyes dead for 30 s."),
+    Step("8b", "8 restarted", "mv /world/bin/apple /world/shelf/upper/", "mv", "alex",
+         "bin/apple", "shelf/upper", "ok", 0.05, "the same move once eyes is back", True),
 ]
 # pack.sh packs the first free instance of the class: the first name, in natural order (<class>,
 # <class>.2, <class>.3, ... <class>.10), of the form <class> or <class>.<n> that is still on a
@@ -190,7 +194,7 @@ def sequence(steps, out_dir=None):
     return out
 
 
-def judge_step(st, paper, rs, noisy):
+def judge_step(st, paper, rs, noisy, seq=None):
     """PASS, FAIL or a note, from what the script promises and what the three passes found."""
     if st.kind != "mv":
         return "NOT REHEARSED (tree-side)"
@@ -200,6 +204,9 @@ def judge_step(st, paper, rs, noisy):
             f"{'approved' if paper['state'] == 'approved' else paper['err']})")
     if paper["state"] != "approved":
         return f"FAIL (script says ok, the move is refused: {paper['err']})"
+    if st.after and seq is not None:
+        return "PASS (in sequence only)" if seq["success"] else (
+            f"FAIL (in sequence: {seq['fail']})")
     if not rs:
         return "PASS (referee only)"
     if any(r["stage"] == "plan" for r in rs):
@@ -218,9 +225,9 @@ def run_script(steps, runs=3, noise_seed=1, out_dir=None, do_sequence=True, pape
     rows = []
     for st, pp in zip(steps, paper):
         row = {"step": st, "paper": pp, "runs": [], "noisy": None, "seq": seq.get(st.id)}
-        if pp["state"] == "approved" and not paper_only:
+        if pp["state"] == "approved" and not paper_only and not st.after:
             row["runs"], row["noisy"] = isolated(st, pp["object"], runs, noise_seed, out_dir)
-        row["verdict"] = judge_step(st, pp, row["runs"], row["noisy"])
+        row["verdict"] = judge_step(st, pp, row["runs"], row["noisy"], row["seq"])
         rows.append(row)
     return rows
 
