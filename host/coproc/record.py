@@ -253,6 +253,8 @@ def main(argv=None, make_model=None):
     ap.add_argument("--scenes", required=True, type=Path)
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--out-dir", type=Path, default=None)
+    ap.add_argument("--allow-base", action="store_true",
+                    help="accept a WFS_*_BASE_URL on a host other than the provider's own (SEC-77)")
     args = ap.parse_args(argv)
     hosted.load_dotenv(ROOT / ".env")
     if os.environ.get("WFS_CACHE_WRITE") != "1":
@@ -265,7 +267,7 @@ def main(argv=None, make_model=None):
         print("refused: record.py makes real calls and never runs inside a test")
         return 2
     try:
-        cfg = hosted.Config.from_env()
+        cfg = hosted.Config.from_env(allow_base=args.allow_base)
         for line in cfg.key_lines():
             print(line)
         problems = cfg.problems()

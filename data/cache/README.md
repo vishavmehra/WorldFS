@@ -50,7 +50,8 @@ real recording is keyed on the sha256 of the crop (`docs/assets.md` 4.4) and win
 Rules the server enforces when it starts, so a bad file stops it instead of giving a bad answer:
 
 - `"v"` is 1, and `"stub"` is present.
-- `_meta.prompt_version` equals the version in `host/coproc/prompts.py` (rule R-7).
+- `_meta.prompt_version` is a whole number from 1 up to the version in `host/coproc/prompts.py`
+  (rule R-7). An older one is read, with one line on stderr; a newer one stops the server.
 - Every label is a plain noun (`a-z` and hyphens, at most `WFS_LABEL_MAX` characters).
 - Every command is one of the four whitelisted forms of `docs/prompts.md` 1.3, at most
   `WFS_ASK_MAX_CMDS` of them.

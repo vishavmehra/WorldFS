@@ -30,7 +30,7 @@ import re
 from pathlib import Path
 
 from prompts import DETECT_VERSION      # of the prompt and of detect.json
-from replay import CacheError, config_int
+from replay import CacheError, check_recording_version, config_int
 
 MAX_DETS = 16
 MAX_DIM = 4096
@@ -39,6 +39,8 @@ JPEG_MAGIC = b"\xff\xd8\xff"
 MAX_TEXT = 1 << 14             # bytes of model text looked at
 MAX_ITEMS = 64                 # entries of the model's list looked at
 DEFAULT_CONF = 0.5
+UNKNOWN_CONF = 0.3             # most conf left to a label the class table does not know (the QNX
+                               # side applies a label only from WFS_LABEL_CONF_MIN, 0.5, upward)
 LABEL_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*\Z")
 SHA_RE = re.compile(r"^[0-9a-f]{64}\Z")
 
@@ -163,10 +165,10 @@ class DetectCache:
             raise CacheError(f"detect.json: cannot read: {type(e).__name__}") from None
         meta = doc.get("_meta") if isinstance(doc, dict) else None
         if (not isinstance(doc, dict) or doc.get("v") != 1 or not isinstance(doc.get("stub"), bool)
-                or not isinstance(meta, dict) or meta.get("prompt_version") != DETECT_VERSION
-                or not isinstance(doc.get("entries"), dict)):
-            raise CacheError(f'detect.json: needs "v": 1, "stub", "_meta" with prompt_version '
-                             f"{DETECT_VERSION}, and entries")
+                or not isinstance(meta, dict) or not isinstance(doc.get("entries"), dict)):
+            raise CacheError('detect.json: needs "v": 1, "stub", "_meta" with prompt_version, '
+                             "and entries")
+        check_recording_version("detect.json", meta.get("prompt_version"), DETECT_VERSION)
         for key, e in doc["entries"].items():
             if not SHA_RE.match(key) or not self._good(e):
                 raise CacheError(f"detect.json: bad entry {key[:16]!r}")

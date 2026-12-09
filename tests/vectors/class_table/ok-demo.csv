@@ -1,0 +1,7 @@
+# expect: accept
+# why: the shape of data/class_properties.csv, all four flags 0 or 1
+class,density_kg_m3,fill_factor,fragile,container,graspable,stack_on,notes
+vial,2500,0.24,1,0,1,0,glass
+gear,7800,0.70,0,0,1,1,steel
+tote,950,0.08,0,1,1,0,open box
+unknown,1000,0.50,1,0,1,0,conservative default

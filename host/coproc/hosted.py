@@ -45,13 +45,16 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import detect
-from prompts import DETECT_SYSTEM, DETECT_USER, RP1_SYSTEM, RP1_USER, RP3_SYSTEM, RP3_USER
-from replay import LABEL_RE, ROOT, config_int, valid_command
+from prompts import (DETECT_LOOKS, DETECT_SYSTEM, DETECT_USER, RP1_SYSTEM, RP1_USER, RP3_SYSTEM,
+                     RP3_USER)
+from replay import (LABEL_RE, MAX_CMD_CHARS, MAX_REASON_CHARS, ROOT, config_int, listing_lines,
+                    valid_command)
 
 CLASS_TABLE = ROOT / "data" / "class_properties.csv"
 CONFIG_H = ROOT / "qnx" / "common" / "config.h"             # holds WFS_COPROC_MASS_MAX_KG
@@ -85,8 +88,6 @@ DEADLINE_FACTOR = 2                # SEC-20: a whole reply may take 2 x WFS_MODE
 MAX_KEY_FILE = 1 << 16             # bytes read from a key file
 MAX_LABEL_REPLY = 300              # bytes; docs/prompts.md 1.2 "under 300 bytes"
 MAX_ASK_REPLY = 4096
-MAX_CMD_CHARS = 256
-MAX_REASON_CHARS = 100
 MAX_SENTENCE = 300
 MAX_LISTING = 1 << 16
 # A mass goes on the wire as "%.3f", and the C reader refuses 0.000 (coproc_proto.c: mass > 0). So a
@@ -196,11 +197,34 @@ def _key(env, prefix):
     return (direct, src) if direct else ("", "missing")
 
 
-def _base(env, name, default):
+def _base(env, name, default, allow_base=False):
+    """The provider's base URL. SEC-77: it must be the provider's own host, because every call
+    carries a key; a proxy or a test double needs the explicit --allow-base flag."""
     base = env.get(name, "").strip().rstrip("/") or default
     if not base.startswith("https://"):
         raise ConfigError(f"{name} must start with https://")
+    if not allow_base:
+        want = urllib.parse.urlsplit(default).hostname
+        try:
+            u = urllib.parse.urlsplit(base)
+            ok = (u.hostname == want and u.username is None and u.password is None
+                  and u.port in (None, 443) and not (u.path or u.query or u.fragment))
+        except ValueError:
+            ok = False
+        if not ok:
+            raise ConfigError(f"{name} must be https://{want} (another host needs --allow-base)")
     return base
+
+
+def find_ant(which=None):
+    """SEC-77: the `ant` program, found on the PATH but never inside the current folder, where a
+    planted file (or a "." in the PATH) could stand in for it. None if there is none."""
+    found = (which or shutil.which)("ant")
+    if not found:
+        return None
+    here = Path.cwd().resolve()
+    real = Path(found).resolve()
+    return None if real == here or here in real.parents else found
 
 
 @dataclass(frozen=True)
@@ -217,7 +241,7 @@ class Config:
     llm_key_src: str = "missing"
 
     @classmethod
-    def from_env(cls, env=None):
+    def from_env(cls, env=None, allow_base=False):
         env = os.environ if env is None else env
         _provider(env, "WFS_VLM_PROVIDER", "gemini")
         _provider(env, "WFS_LLM_PROVIDER", "anthropic")
@@ -229,8 +253,8 @@ class Config:
         vlm_key, vlm_src = _key(env, "VLM")
         llm_key, llm_src = _key(env, "LLM")
         return cls(vlm_model=vlm_model, llm_model=llm_model,
-                   vlm_base=_base(env, "WFS_VLM_BASE_URL", GEMINI_BASE),
-                   llm_base=_base(env, "WFS_LLM_BASE_URL", ANTHROPIC_BASE),
+                   vlm_base=_base(env, "WFS_VLM_BASE_URL", GEMINI_BASE, allow_base),
+                   llm_base=_base(env, "WFS_LLM_BASE_URL", ANTHROPIC_BASE, allow_base),
                    timeout_s=_number(env, "WFS_MODEL_TIMEOUT_S", 20.0, 1, 120, float),
                    max_per_min=_number(env, "WFS_MODEL_MAX_PER_MIN", 20, 1, 600, int),
                    vlm_key=vlm_key, llm_key=llm_key, vlm_key_src=vlm_src, llm_key_src=llm_src)
@@ -247,11 +271,10 @@ class Config:
 
     def problems(self, which=None):
         """{'gemini': text or None, 'anthropic': text or None}: why a provider cannot be used."""
-        which = which or shutil.which
         gem = cla = None
         if not self.vlm_key:
             gem = "key: missing (set WFS_VLM_API_KEY, or WFS_VLM_KEY_FILE and WFS_VLM_KEY_VAR)"
-        if not self.llm_key and not which("ant"):
+        if not self.llm_key and not find_ant(which):
             cla = ("no Claude credential (set WFS_LLM_API_KEY, or WFS_LLM_KEY_FILE and "
                    "WFS_LLM_KEY_VAR, or sign in with ant)")
         return {"gemini": gem, "anthropic": cla}
@@ -278,30 +301,79 @@ def mass_max_kg(path=None):
     return float(m.group(1))
 
 
+_PLAIN_NUMBER = re.compile(r"[0-9]+(?:\.[0-9]+)?\Z")
+_FLAG_COLUMNS = ("container", "graspable", "stack_on")     # optional; fragile is required
+# SEC-68: a class name in the table: lower-case letters and digits, single hyphens between groups.
+# (LABEL_RE, which a model's label must match, has no digits; no class needs one today.)
+_CLASS_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
+
+
+def _cell(text):
+    """What qnx/scene/mass.c trims from a field: spaces, tabs and a carriage return."""
+    return text.strip(" \t\r")
+
+
+def _table_lines(lines):
+    """The lines of a table that carry data: not blank and not a comment, as mass.c skips them."""
+    for ln in lines:
+        text = _cell(ln.rstrip("\n"))
+        if text and not text.startswith("#"):
+            yield ln
+
+
+def _plain_number(text):
+    """SEC-68: digits with an optional fraction and nothing else. float() alone would take 7_800,
+    inf, nan and 1e3, and the C reader's strtod takes hex and inf: the two must not disagree."""
+    t = _cell(text)
+    if not _PLAIN_NUMBER.match(t):
+        raise ValueError(t)
+    return float(t)
+
+
+def _flag(text):
+    """SEC-68: exactly the string 0 or 1. "true", "1.0" and "01" are errors, not false."""
+    t = _cell(text)
+    if t not in ("0", "1"):
+        raise ValueError(t)
+    return t == "1"
+
+
 def load_classes(path=None):
     """{class name: ClassRow} from data/class_properties.csv. The names are the only labels a
-    model may give; the rows are what its fragile flag and mass are checked against."""
+    model may give; the rows are what its fragile flag and mass are checked against.
+    SEC-68, with tests/vectors/class_table: a flag is 0 or 1, a number is a plain decimal, a class
+    in two rows is an error, a class name is [a-z0-9]+(-[a-z0-9]+)*, and the fragile column is
+    required. Each is refused, never guessed, and a leading byte order mark is skipped, so this
+    reader and qnx/scene/mass.c cannot read one file two ways."""
     path = Path(path or CLASS_TABLE)
     try:
-        with open(path, newline="", encoding="utf-8") as f:
-            rows = [r for r in csv.reader(ln for ln in f if ln.strip() and not ln.startswith("#"))]
+        with open(path, newline="", encoding="utf-8-sig") as f:      # -sig: skip a leading BOM
+            # QUOTE_NONE: split on commas only, as mass.c does; a quote stays in the field
+            rows = list(csv.reader(_table_lines(f), quoting=csv.QUOTE_NONE))
     except (OSError, ValueError, csv.Error) as e:
         raise ConfigError(f"cannot read {path.name}: {type(e).__name__}") from None
-    if not rows or rows[0][:1] != ["class"]:
+    if not rows or _cell(rows[0][0]) != "class":
         raise ConfigError(f"{path.name}: header must start with class")
-    head = [h.strip() for h in rows[0]]
+    head = [_cell(h) for h in rows[0]]
     need = ("density_kg_m3", "fill_factor", "fragile")
     if any(h not in head for h in need):
         raise ConfigError(f"{path.name}: columns {', '.join(need)} are required")
     col = {h: head.index(h) for h in need}
+    flags = [head.index(h) for h in _FLAG_COLUMNS if h in head]
     classes = {}
     for r in rows[1:]:
-        name = r[0].strip() if r else ""
-        if not LABEL_RE.match(name):
-            continue
+        name = _cell(r[0]) if r else ""
+        if not _CLASS_NAME.match(name):
+            raise ConfigError(f"{path.name}: a class name is lower case letters, digits and "
+                              f"single hyphens")
+        if name in classes:
+            raise ConfigError(f"{path.name}: {name} is in more than one row")
         try:
-            row = ClassRow(float(r[col["density_kg_m3"]]), float(r[col["fill_factor"]]),
-                           r[col["fragile"]].strip() == "1")
+            row = ClassRow(_plain_number(r[col["density_kg_m3"]]),
+                           _plain_number(r[col["fill_factor"]]), _flag(r[col["fragile"]]))
+            for i in flags:             # a short row leaves the optional flag at its default
+                if i < len(r):
+                    _flag(r[i])
         except (ValueError, IndexError):
             raise ConfigError(f"{path.name}: bad row for {name}") from None
         if not (math.isfinite(row.density) and row.density > 0 and 0 < row.fill <= 1):
@@ -419,15 +491,21 @@ def gemini_request(cfg, png, shape, sizes, color):
     return url, {"x-goog-api-key": cfg.vlm_key, "Content-Type": "application/json"}, body
 
 
+def class_lines(classes):
+    """The {classes} of the DETECT prompt: "- name: look" for each class of the table but unknown,
+    in table order. A class with no look is listed by name only."""
+    return "\n".join(f"- {c}: {DETECT_LOOKS[c]}" if c in DETECT_LOOKS else f"- {c}"
+                     for c in classes if c != "unknown")
+
+
 def detect_request(cfg, jpeg, classes):
     """(url, headers, body) for one DETECT: one inline JPEG, the detection prompt (RP-5) and the
-    class names the model must pick from."""
-    names = ", ".join(c for c in classes if c != "unknown")
+    classes, each with its look, that the model must pick from."""
     body = {
         "systemInstruction": {"parts": [{"text": DETECT_SYSTEM}]},
         "contents": [{"parts": [
             {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(jpeg).decode()}},
-            {"text": DETECT_USER.format(classes=names)}]}],
+            {"text": DETECT_USER.format(classes=class_lines(classes))}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0,
                              "maxOutputTokens": GEMINI_MAX_TOKENS}}
     url = f"{cfg.vlm_base}/v1beta/models/{cfg.vlm_model}:generateContent"
@@ -449,10 +527,10 @@ def claude_request(cfg, auth, user, groups, listing, sentence, max_cmds):
 
 def claude_auth(cfg, which=None, run=None):
     """The credential header: WFS_LLM_API_KEY, else the `ant` sign-in, else ModelError."""
-    which, run = which or shutil.which, run or subprocess.run   # looked up late: tests patch them
+    run = run or subprocess.run     # looked up late: tests patch it, and shutil.which
     if cfg.llm_key:
         return {"x-api-key": cfg.llm_key}
-    ant = which("ant")
+    ant = find_ant(which)
     if ant:
         try:
             # cwd is a neutral folder: another program called "ant" must not find a build file.
@@ -565,6 +643,12 @@ def clean_reason(text):
     return s or "the request cannot be done with these commands"
 
 
+def clean_listing(text):
+    """SEC-72: of a tree listing, only the lines that are /world paths reach the model (see
+    replay.listing_lines). Any other line is dropped, so a name cannot carry a sentence."""
+    return "\n".join(listing_lines(text))
+
+
 def parse_ask(provider, text, max_cmds):
     """RP-3 reply text -> {"cmds": [...]} or {"cannot": "..."}, or ModelError("invalid").
     Every command line must be one of the four whitelisted forms or the whole reply is thrown
@@ -643,11 +727,15 @@ class Hosted:
         except detect.BadReply:
             raise ModelError("gemini", "invalid") from None
         for d in dets:                  # the same table guard as LABEL: any other label is unknown
-            d["label"] = class_label(d["label"], self.classes)
+            label = class_label(d["label"], self.classes)
+            if label != d["label"] and label == "unknown":
+                d["conf"] = min(d["conf"], detect.UNKNOWN_CONF)   # said little about the object
+            d["label"] = label
+        dets.sort(key=lambda d: -d["conf"])      # stable; the reply is most confident first
         return dets
 
     def ask(self, sentence, user="alex", groups="mover", listing=""):
-        sentence, listing = _ascii(sentence).strip(), _ascii(listing).strip()
+        sentence, listing = _ascii(sentence).strip(), clean_listing(_ascii(listing))
         if not sentence or len(sentence) > MAX_SENTENCE or len(listing) > MAX_LISTING:
             raise ModelError("anthropic", "invalid")
         auth = claude_auth(self.cfg)

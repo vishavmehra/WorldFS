@@ -1,0 +1,4 @@
+CMDS 3
+mv /world/shelf/upper/gear.3 /world/orders/1044/
+mv /world/shelf/lower/oil-bottle /world/orders/1044/
+mv /world/shelf/lower/vial /world/orders/1044/

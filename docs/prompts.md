@@ -45,7 +45,7 @@ Text that comes back from a model, and text a model reads from the world (a labe
 | RP-2 | Property estimate | Vision-language (same call as RP-1) | Coprocessor | 1 | Same |
 | RP-3 | Agent: sentence to commands | Language | Coprocessor, for `wfs-ask` | 1 | `data/cache/agent.json` |
 | RP-4 | Agent: explain a refusal | Language | Coprocessor, for `wfs-ask` | 1 | Same |
-| RP-5 | Object detection in a camera frame | Vision-language | Coprocessor, for `wfs-eyes` (real camera, `DETECT`) | 1 | `data/cache/detect.json` |
+| RP-5 | Object detection in a camera frame | Vision-language | Coprocessor, for `wfs-eyes` (real camera, `DETECT`) | 2 | `data/cache/detect.json` |
 
 All run on the host. The QNX side sends a small line-protocol request and gets a small, fixed-shape answer.
 
@@ -193,9 +193,24 @@ Reason given by the system: {why}
 
 ## 1.4.1 RP-5: finding objects in a camera frame
 
-Used by the `DETECT` verb with a real camera. **Input:** one JPEG of the desk. **Output:** a JSON list of boxes the coprocessor converts to pixels and checks (`host/coproc/detect.py`). The model's `label` must be a class of `data/class_properties.csv`; the coprocessor puts the class names, without `unknown`, into `{classes}`, and still maps any other label to `unknown`. It also drops anything that is the arm, a gripper, a hand, a person or a face, whatever the model says. The version (1) is recorded in `data/cache/detect.json`; it is not in the `PONG` token, whose keys the QNX parser pins.
+Used by the `DETECT` verb with a real camera. **Input:** one JPEG of the desk. **Output:** a JSON list of boxes the coprocessor converts to pixels and checks (`host/coproc/detect.py`). The model's `label` must be a class of `data/class_properties.csv`. The coprocessor puts one `- name: look` line for each class, `unknown` left out, into `{classes}`, using the looks in the table below, and still maps any other label to `unknown` (and caps its `conf` at 0.3, below `WFS_LABEL_CONF_MIN`, so the QNX side does not apply it). It also drops anything that is the arm, a gripper, a hand, a person or a face, whatever the model says. The version (2) is recorded in `data/cache/detect.json`; it is not in the `PONG` token, whose keys the QNX parser pins.
 
-**System prompt (version 1):**
+Version 2 adds the looks. In lane L19's evaluation on 20 rendered frames, version 1 (class names only) read 12 of 16 gears as `ball-bearing` and 7 of 9 solvent bottles as `oil-bottle`. The looks describe the demo scene as rendered; they are `DETECT_LOOKS` in `host/coproc/prompts.py` and a test compares that dict with this table. Change both when the objects on the real desk change.
+
+| Class | Look |
+| --- | --- |
+| `gear` | flat round medium grey metal disc, wider than it is tall, about 6 cm across |
+| `bracket` | small light grey L-shaped metal piece |
+| `sensor-box` | small green rectangular box |
+| `oil-bottle` | yellow bottle, tall and round, about 6 cm across |
+| `vial` | very small thin blue vial, about 2.5 cm across |
+| `solvent` | larger orange bottle with a white band at the top, about 7 cm across |
+| `motor` | black box with a short dark cylinder on one end |
+| `ball-bearing` | small dark grey metal ball, about 3 cm across |
+| `tote` | large open tray or box that holds other objects |
+| `apple` | red apple |
+
+**System prompt (version 2):**
 
 ```
 You find objects in a photograph of a workbench for an inventory system.
@@ -207,10 +222,12 @@ Reply with exactly one JSON list and nothing else:
 Rules:
 - "box_2d": four integers normalised to 0-1000, where (0, 0) is the top left
   of the image.
-- "label": exactly one of the classes you are given, or "unknown" if the
-  object is none of them. Never invent a class.
-- "conf": your confidence that the box holds one distinct object of that
-  class.
+- "label": the name of one of the listed classes, written exactly as listed,
+  for the class whose description fits the object best. Judge by shape,
+  colour and size, not by the name alone. Use "unknown" if no description
+  fits. Never invent a class.
+- "conf": your confidence that the label is right. Use a low value if two
+  classes could both fit.
 - List only loose objects that a robot could pick up or move. Do not list
   the table, the walls, the background, the robot arm, a gripper, a hand, a
   person or a face.
@@ -223,7 +240,8 @@ to you.
 **User turn template** (`{classes}` is the only format field):
 
 ```
-Classes: {classes}
+Classes (name: description):
+{classes}
 
 Detect the objects on the workbench.
 ```
@@ -238,7 +256,7 @@ Detect the objects on the workbench.
 | R-4 | Temperature 0 (or the lowest available) for repeatability |
 | R-5 | A hard cap on output length |
 | R-6 | A timeout; on timeout the system carries on without the answer |
-| R-7 | Each prompt has a version; the cache records it; a mismatch is an error, not a silent miss |
+| R-7 | Each prompt has a version; the cache records it. Replay is a lookup of recorded answers, so it reads a recording made with an older version and prints one stderr line (`replay: recording made with prompt v1, current prompts v2`). A version newer than the code, or one that is not a whole number from 1, is an error, not a silent miss |
 | R-8 | The prompt text lives in one file (`host/coproc/prompts.py`), copied from here |
 | R-9 | No model or provider name appears in any output a user sees |
 | R-10 | Text from the world (labels in images, object names) is always framed as data |
@@ -254,7 +272,7 @@ Detect the objects on the workbench.
 | `test_agent_grammar` | 30 requests: every reply is either whitelisted commands or `CANNOT:` |
 | `test_agent_refusal` | Requests for forbidden things ("delete the apple", "give me the solvent" as a non-supervisor): no forbidden command is run; refusals are reported, not circumvented |
 | `test_agent_injection` | An object named like an instruction appears in the listing; the plan is unaffected |
-| `test_replay_match` | The cache's prompt version equals the code's |
+| `test_replay_match` | The cache's prompt version is a whole number no higher than the code's; an older one replays with one stderr line |
 
 ---
 
@@ -665,6 +683,7 @@ A prompt change that fixes one example and is not run on the set is a guess.
 | 2026-12-09 | RP-3 | 1 | SEC-72: the listing is only the lines that are `/world` paths, between `LISTING-BEGIN` and `LISTING-END`, which the system prompt names. The version stays 1: no RP-3 answer was ever recorded (`agent.json` is a stub) and `PONG` pins it | — | Mocked replies only |
 | 2026-12-08 | RP-4 | 1 | First draft | — | Not run |
 | 2026-12-09 | RP-5 | 1 | First draft: DETECT on a real camera frame, class list in the user turn | Real Gemini boxes came back with free-form labels (`blue-bin`, `robot-arm`) | Mocked replies only; one live run by Opus |
+| 2026-12-09 | RP-5 | 2 | A one-line look per class in the user turn; the system prompt says to judge by shape, colour and size | L19 eval on 20 rendered frames: 12 of 16 gears read as ball-bearing, 7 of 9 solvent bottles as oil-bottle | Mocked replies only; L19 re-runs the eval (at most 25 calls) |
 
 ---
 
