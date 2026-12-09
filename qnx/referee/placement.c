@@ -76,25 +76,33 @@ void placement_rect_of(const wfs_object_t *o, const wfs_pose_t *surface, placeme
                        &r->hx, &r->hy);
 }
 
+/* A length that can be read: a real number, not below zero. */
+static int plain(double x) {
+    return isfinite(x) && x >= 0.0;
+}
+
 /* Cell range a rectangle [lo, hi] (surface frame, relative to the region's low corner)
- * covers, rounded outward. Returns 0 if it misses the grid entirely. */
+ * covers, rounded outward. Returns 0 if it misses the grid entirely. The bounds are clamped as
+ * doubles first: a far or huge rectangle must not be cast to an int out of range. lo and hi are
+ * finite here; a NaN would read as a miss, so callers rule it out first. */
 static int cell_span(double lo, double hi, double cell, int n, int *c0, int *c1) {
-    int a = (int)floor(lo / cell + PL_EPS);
-    int b = (int)ceil(hi / cell - PL_EPS) - 1;
-    if (a < 0) {
-        a = 0;
+    double a = floor(lo / cell + PL_EPS);
+    double b = ceil(hi / cell - PL_EPS) - 1.0;
+    if (!(a <= n - 1) || !(b >= 0.0)) {
+        return 0;
     }
-    if (b > n - 1) {
-        b = n - 1;
-    }
-    *c0 = a;
-    *c1 = b;
-    return b >= a;
+    *c0 = a < 0.0 ? 0 : (int)a;
+    *c1 = b > n - 1 ? n - 1 : (int)b;
+    return *c1 >= *c0;
 }
 
 static void mark_obstacle(placement_grid_t *g, int nx, int ny, double cell, double w, double d,
                           const placement_rect_t *o, double clear) {
     int x0, x1, y0, y1;
+    if (!(isfinite(o->cx) && isfinite(o->cy) && plain(o->hx) && plain(o->hy))) {
+        memset(g->occ, 1, (size_t)(nx * ny));      /* it may be anywhere: the whole region */
+        return;
+    }
     if (!cell_span(o->cx - o->hx - clear + 0.5 * w, o->cx + o->hx + clear + 0.5 * w, cell, nx,
                    &x0, &x1) ||
         !cell_span(o->cy - o->hy - clear + 0.5 * d, o->cy + o->hy + clear + 0.5 * d, cell, ny,
@@ -133,7 +141,10 @@ int placement_find(placement_grid_t *g, const placement_region_t *reg,
         return -2;
     }
     double w = reg->extent[0], d = reg->extent[1];
-    if (!(w > 0.0 && d > 0.0)) {
+    /* A number that cannot be read leaves no room: NaN fails every comparison below, and an
+     * infinite or negative one would be cast to an int out of range. */
+    if (!(isfinite(w) && isfinite(d) && w > 0.0 && d > 0.0 && plain(reg->edge_margin_m) &&
+          plain(reg->clearance_m) && plain(foot->hx) && plain(foot->hy))) {
         return -1;
     }
     double cell = WFS_GRID_M;

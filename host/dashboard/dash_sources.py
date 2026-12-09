@@ -140,7 +140,7 @@ class WorldSource:
 FRAME_HDR = struct.Struct("<IHHHHIQII4f7d")
 FRAME_MAGIC = 0x46534657
 ENC_JPEG = 0x1
-MAX_COLOR = 4 << 20
+MAX_COLOR = 2 << 20                  # 2 MiB, the same cap as the camera source (SEC-43)
 MAX_DEPTH_BYTES = 8 << 20
 assert FRAME_HDR.size == 104
 

@@ -17,6 +17,10 @@ WHY=$CTL/why
 PLAN=$CTL/plan
 EVENTS=$CTL/events
 TIMING=$CTL/timing
+LOG=$CTL/log
+
+# The directory of order totes (feature W1); "wfs report" asks each one for its .status.
+ORDERS=orders
 
 # Where "wfs mv" keeps two scratch files while a move runs, and how long it waits after a failed
 # move for the events that move produced to arrive.
@@ -55,6 +59,10 @@ usage: wfs <command> [args]
   mv <object> <place>    move an object; waits until the camera confirms
   rm <object>            discard an object: a move to the bin
   plan <object> <place>  check a move without doing it
+  dry mv|rm <args>       the same, as a command: dry mv <object> <place>, dry rm <object>
+  undo                   move the last object back, from its .history
+  inventory              every object as CSV, mass in grams
+  report today           moves, refusals and finished orders per user, from the log
   why                    reason for the last refusal
   ask <sentence>         ask in plain words; the same rules apply
   watch                  follow events
@@ -119,18 +127,45 @@ w_why() {
     w_why_line
 }
 
-w_plan() {
-    if [ $# -ne 2 ]; then w_usage "wfs plan <object> <place>"; fi
-    w_need_mount
-    w_ps=$(w_rel "$1")
-    w_pd=$(w_rel "$2")
-    { echo "mv $w_ps $w_pd" > "$PLAN"; } 2>/dev/null || {
+# w_plan_line LINE: write one command to the plan file and print what the file then holds. The tree
+# answers a dry run per caller (FS-83); it takes "mv <src> <dst>" or "rm <path>" (filesystem-spec 6).
+w_plan_line() {
+    { echo "$1" > "$PLAN"; } 2>/dev/null || {
         echo "wfs: the plan was refused" >&2
         w_why_line
         exit 1
     }
     cat "$PLAN"
     if grep "^would be refused" "$PLAN" > /dev/null 2>&1; then exit 1; fi
+}
+
+w_plan() {
+    if [ $# -ne 2 ]; then w_usage "wfs plan <object> <place>"; fi
+    w_need_mount
+    w_ps=$(w_rel "$1")
+    w_pd=$(w_rel "$2")
+    w_plan_line "mv $w_ps $w_pd"
+}
+
+# wfs dry mv <object> <place> | wfs dry rm <object> (design-doc 21.2): the dry run written as the
+# command it stands for. Same answer, same status as wfs plan: 1 when it would be refused.
+w_dry() {
+    case ${1:-} in
+        mv)
+            if [ $# -ne 3 ]; then w_usage "wfs dry mv <object> <place>"; fi
+            w_need_mount
+            w_ps=$(w_rel "$2")
+            w_pd=$(w_rel "$3")
+            w_plan_line "mv $w_ps $w_pd"
+            ;;
+        rm)
+            if [ $# -ne 2 ]; then w_usage "wfs dry rm <object>"; fi
+            w_need_mount
+            w_ps=$(w_rel "$2")
+            w_plan_line "rm $w_ps"
+            ;;
+        *) w_usage "wfs dry mv <object> <place> | wfs dry rm <object>" ;;
+    esac
 }
 
 # After a move that did not return 0, the events that arrived while it ran tell a refusal (nothing
@@ -155,7 +190,9 @@ w_mv() {
     w_ev=$TMPD/wfs.$$.events
     w_er=$TMPD/wfs.$$.err
     w_tp=
-    trap 'kill $w_tp 2>/dev/null; rm -f "$w_ev" "$w_er"' EXIT
+    # The follower opens $w_ev itself, a moment after it starts; wait for it to be gone before the
+    # file is removed, or a follower killed in that moment can create the file again.
+    trap 'kill $w_tp 2>/dev/null; { wait $w_tp; } 2>/dev/null; rm -f "$w_ev" "$w_er"' EXIT
     trap 'exit 130' INT TERM HUP
     : > "$w_ev"
 
@@ -242,6 +279,226 @@ w_rm() {
     w_mv "$w_o" bin
 }
 
+# w_need_log: status 4 when the audit log cannot be read. The tree serves it 0440, to operator and
+# supervisor only (filesystem-spec 6), so for anyone else this is the answer, not a fault.
+w_need_log() {
+    if [ -f "$LOG" ] && [ -r "$LOG" ]; then return 0; fi
+    echo "wfs: cannot read $LOG" >&2
+    exit 4
+}
+
+# w_walk DIR: print every object directory below DIR, one per line. An object is a directory that
+# holds a .class property (filesystem-spec 5.2); any other directory is a place and is entered. The
+# glob skips dot-names, so .wfs is never entered. A link is not followed: no loop can trap the walk.
+w_walk() {
+    for w_e in "$1"/*; do
+        if [ -L "$w_e" ] || [ ! -d "$w_e" ]; then continue; fi
+        if [ -f "$w_e/.class" ]; then echo "$w_e"; else w_walk "$w_e"; fi
+    done
+}
+
+# w_hist_newest: look at the last line of every object's .history and print the newest of them, one
+# field to a line: BEST, the time, the object's path, its source, its destination, the uid, and the
+# line itself. The line is "<time> <src> -> <dst> uid=<n>" (filesystem-spec 5.2). Or one word where
+# there is no answer: NONE (no object has moved), TIE (the newest time belongs to two objects, so
+# "the last object" is not one), or BAD and then the object whose last line is not a move. An object
+# whose file is empty or missing has never moved and is passed over. The times are UTC and fixed
+# width, so a plain string compare puts them in order.
+w_hist_newest() {
+    w_walk "${ROOT%/}" | awk '
+        {
+            obj = $0; f = obj "/.history"; last = ""
+            while ((getline line < f) > 0) if (line != "") last = line
+            close(f)
+            if (last == "") next
+            n = split(last, p, " ")
+            if (n != 5 || p[3] != "->" || p[5] !~ /^uid=[0-9]+$/ ||
+                p[1] !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z$/) {
+                if (bad == "") bad = obj
+                next
+            }
+            if (p[1] > best) { best = p[1]; ties = 1; bobj = obj; bsrc = p[2]; bdst = p[4]; buid = substr(p[5], 5); bline = last }
+            else if (p[1] == best) ties++
+        }
+        END {
+            if (bad != "") { print "BAD"; print bad }
+            else if (best == "") print "NONE"
+            else if (ties > 1) { print "TIE"; print best }
+            else { print "BEST"; print best; print bobj; print bsrc; print bdst; print buid; print bline }
+        }
+    '
+}
+
+# w_same_path HISTORY REAL: is REAL the path that a .history line shows as HISTORY? The tree writes
+# each path with a byte below 0x21 as ?, and a path over 72 characters as ... and its end.
+w_same_path() {
+    w_sp=$(echo "$2" | sed 's/ /?/g')
+    case $1 in
+        ...*) w_stail=${1#...}; case $w_sp in *"$w_stail") return 0 ;; esac; return 1 ;;
+    esac
+    test "$1" = "$w_sp"
+}
+
+# w_undo_refuse TEXT: wfs undo has nothing to ask of the tree.
+w_undo_refuse() {
+    echo "wfs: undo: $1" >&2
+    exit 1
+}
+
+# wfs undo (design-doc 21.2, features C3, filesystem-spec 5.2): "move the last object back, using
+# .history". It takes no argument. The last object is the one whose .history ends in the newest
+# line, whoever moved it; its last move is reversed, and that is an ordinary move, which the tree may
+# refuse. The reverse move is a move too, so a second wfs undo moves the object forward again.
+# The line names its two ends as places (the spec's example) or as full paths; both are met. The
+# object itself is found by where its .history is, so a name with a space is whole.
+# VERIFY IN QNX 8.0: what the tree puts in the line (places or full paths), that an object's
+# .history moves with it, and that awk can read it with getline.
+w_undo() {
+    if [ $# -ne 0 ]; then w_usage "wfs undo"; fi
+    w_need_mount
+    w_found=$(w_hist_newest)
+    w_tag=$(echo "$w_found" | sed -n '1p')
+    case $w_tag in
+        BEST) ;;
+        BAD) w_bad=$(echo "$w_found" | sed -n '2p')
+            w_undo_refuse "the .history of ${w_bad#"${ROOT%/}"/} ends in a line that is not a move" ;;
+        TIE) w_undo_refuse "two objects moved at $(echo "$w_found" | sed -n '2p'); the last one cannot be told" ;;
+        *) w_undo_refuse "no object has a move in its .history" ;;
+    esac
+    w_obj=$(echo "$w_found" | sed -n '3p')
+    w_us=$(echo "$w_found" | sed -n '4p')
+    w_ud=$(echo "$w_found" | sed -n '5p')
+    w_line=$(echo "$w_found" | sed -n '7p')
+    w_cur=${w_obj#"${ROOT%/}"/}
+    w_name=${w_cur##*/}
+    case $w_cur in */*) w_par=${w_cur%/*} ;; *) w_par= ;; esac
+    # The line must still describe where the object is; if not, something moved it unrecorded.
+    if ! w_same_path "$w_ud" "$w_cur" && ! w_same_path "$w_ud" "$w_par"; then
+        w_undo_refuse "$w_name was last moved to $w_ud but is in ${w_par:-the top level}; nothing is changed"
+    fi
+    case $w_us in
+        ...*|*\?*) w_undo_refuse "the old place $w_us was cut short or had a character the history cannot keep" ;;
+    esac
+    if [ -e "$ROOT/$w_us" ] || [ -L "$ROOT/$w_us" ]; then
+        # Something is there: a place takes the object back under its own name; an object or a file
+        # in the way is not ours to move.
+        if [ ! -d "$ROOT/$w_us" ] || [ -f "$ROOT/$w_us/.class" ] || [ -L "$ROOT/$w_us" ]; then
+            w_undo_refuse "$w_us is taken by something that is not a place; nothing is changed"
+        fi
+        w_back=$w_us
+    else
+        # Nothing is there: the line gave the old full path. A move that kept the name goes back
+        # into its old place; one that renamed goes back to the old full path.
+        case $w_us in */*) w_upar=${w_us%/*} ;; *) w_upar= ;; esac
+        if [ -n "$w_upar" ] && [ ! -d "$ROOT/$w_upar" ]; then
+            w_undo_refuse "there is no place $w_upar to put $w_name back in; nothing is changed"
+        fi
+        w_back=$w_us
+        if [ "${w_us##*/}" = "$w_name" ]; then w_back=$w_upar; fi
+    fi
+    w_show=$w_back
+    if [ -z "$w_show" ]; then w_show="the top level"; fi
+    echo "undo        $w_cur -> $w_show"
+    echo "reverses    $w_line"
+    w_mv "$w_cur" "$w_back"
+}
+
+# wfs inventory (H4): one CSV row per object, header first, sorted. The columns are mine: no document
+# lists them. Mass is whole grams (spec 11: "wfs inventory gives exact grams"); a position is blank
+# when the file is missing and `unknown` when the camera could not measure the height (FS-124).
+# The awk reads each property itself, so a name with a space or a comma needs no shell quoting. A
+# text field that starts with = + - or @ gets a leading ' so a spreadsheet does not run it as a
+# formula: a class is a model's word or an operator's, not ours.
+w_inventory() {
+    if [ $# -ne 0 ]; then w_usage "wfs inventory"; fi
+    w_need_mount
+    echo "place,name,class,mass_g,state,x_m,y_m,z_m"
+    w_walk "${ROOT%/}" | WFS_INV_ROOT=${ROOT%/} awk '
+        function prop(dir, file,    f, v) {
+            f = dir "/" file; v = ""
+            if ((getline v < f) < 0) v = ""
+            close(f)
+            return v
+        }
+        function text(s) {
+            if (s ~ /^[-=+@]/) s = "\047" s
+            if (s ~ /[,"]/ || s ~ /^ / || s ~ / $/) { gsub(/"/, "\"\"", s); s = "\"" s "\"" }
+            return s
+        }
+        function num(s) { return (s ~ /^-?[0-9]+(\.[0-9]+)?$/ || s == "unknown") ? s : "" }
+        BEGIN { root = ENVIRON["WFS_INV_ROOT"] }
+        {
+            rel = substr($0, length(root) + 2)
+            n = split(rel, part, "/")
+            name = part[n]
+            place = substr(rel, 1, length(rel) - length(name) - 1)
+            split(prop($0, ".mass"), mass, " ")
+            grams = (mass[1] ~ /^[0-9]+(\.[0-9]+)?$/) ? int(mass[1] * 1000 + 0.5) : ""
+            split(prop($0, ".pos"), pos, " ")
+            print text(place) "," text(name) "," text(prop($0, ".class")) "," grams "," \
+                text(prop($0, ".state")) "," num(pos[1]) "," num(pos[2]) "," num(pos[3])
+        }
+    ' | LC_ALL=C sort
+}
+
+# wfs report today (W5, design-doc 16.3): moves, refusals and finished orders per user, counted from
+# the audit log lines that carry today's date. No document gives the layout; this one is mine.
+#   moves     ok lines of mv or rm
+#   refused   refused lines of any op;  failed   failed lines of any op
+#   orders    orders whose .status reads complete and whose last ok move today into orders/<id> was
+#             this user's: the user who put the last part in
+# VERIFY IN QNX 8.0: that `date +%Y-%m-%d` prints the local date, which is the date the log carries.
+w_report() {
+    if [ $# -ne 1 ] || [ "$1" != today ]; then w_usage "wfs report today"; fi
+    w_need_mount
+    w_need_log
+    w_day=$(date +%Y-%m-%d)
+    WFS_DAY=$w_day WFS_REPORT_ROOT=${ROOT%/} WFS_ORDERS=$ORDERS awk '
+        BEGIN { day = ENVIRON["WFS_DAY"]; root = ENVIRON["WFS_REPORT_ROOT"]; od = ENVIRON["WFS_ORDERS"] }
+        NF == 0 { next }
+        $1 !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T/ || NF < 4 { bad++; next }
+        substr($1, 1, 10) != day { next }
+        {
+            u = $2 ""
+            if (!(u in seen)) { seen[u] = 1; names[++n] = u }
+            if ($3 == "ok" && ($4 == "mv" || $4 == "rm")) moves[u]++
+            if ($3 == "refused") refused[u]++
+            if ($3 == "failed") failed[u]++
+            i = index($0, " -> ")
+            if ($3 == "ok" && $4 == "mv" && i) {
+                dst = substr($0, i + 4)
+                if (match(dst, "^" od "/[^/ ]+")) last[substr(dst, length(od) + 2, RLENGTH - length(od) - 1)] = u
+            }
+        }
+        function row(a, b, c, d, e) { return sprintf("%-8s %5s %8s %7s %7s", a, b, c, d, e) }
+        END {
+            print "WorldFS report for " day
+            if (n == 0) print "no entries in the log for this day"
+            else {
+                for (id in last) {
+                    f = root "/" od "/" id "/.status"; v = ""
+                    if ((getline v < f) < 0) v = ""
+                    close(f)
+                    if (v == "complete") done[last[id]]++
+                }
+                for (a = 2; a <= n; a++) {            # insertion sort: no sort program, no pipe
+                    v = names[a]
+                    for (b = a - 1; b > 0 && names[b] > v; b--) names[b + 1] = names[b]
+                    names[b + 1] = v
+                }
+                print row("user", "moves", "refused", "failed", "orders")
+                for (a = 1; a <= n; a++) {
+                    u = names[a]
+                    print row(u, moves[u] + 0, refused[u] + 0, failed[u] + 0, done[u] + 0)
+                    tm += moves[u]; tr += refused[u]; tf += failed[u]; td += done[u]
+                }
+                print row("total", tm + 0, tr + 0, tf + 0, td + 0)
+            }
+            if (bad) print "note: " bad " line(s) of the log were not understood"
+        }
+    ' "$LOG"
+}
+
 w_mode() {
     w_need_mount
     w_was=$(cat "$MODE" 2>/dev/null)
@@ -322,6 +579,10 @@ case $w_cmd in
     mv) w_mv "$@" ;;
     rm) w_rm "$@" ;;
     plan) w_plan "$@" ;;
+    dry) w_dry "$@" ;;
+    undo) w_undo "$@" ;;
+    inventory) w_inventory "$@" ;;
+    report) w_report "$@" ;;
     why) w_why ;;
     watch) w_watch ;;
     ask) w_ask "$@" ;;

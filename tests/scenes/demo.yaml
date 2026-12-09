@@ -13,6 +13,9 @@ seed: 0
 # look: meshes, materials, lights and shadows on top of the same collision shapes (scene.py).
 # `visual` names the mesh family of a place. A scene without `look` is plain primitives.
 look: realistic
+# Google Scanned Objects meshes (geometry only, CC BY 4.0, host/plant/assets/CREDITS-gso.md): the gear
+# class and the shallow inbox tray. Same collision shapes, masses and sizes.
+scanned: [gear]
 places:
   - {name: bench,        kind: surface,   origin: [0.31,  0.00, 0.00], size: [1.02, 1.4], visual: bench}
   - {name: shelf/lower,  kind: surface,   origin: [0.61,  0.00, 0.05], size: [0.12, 0.76], visual: shelf}
@@ -20,7 +23,7 @@ places:
   - {name: orders/1042,  kind: container, origin: [0.36,  0.36, 0.00], size: [0.34, 0.34, 0.12], visual: tote}
   - {name: orders/1043,  kind: container, origin: [0.36,  0.00, 0.00], size: [0.34, 0.34, 0.12], visual: tote}
   - {name: orders/1044,  kind: container, origin: [0.36, -0.36, 0.00], size: [0.34, 0.34, 0.12], visual: tote}
-  - {name: inbox,        kind: container, origin: [0.0,  0.45, 0.00], size: [0.34, 0.34, 0.03], rgba: [0.90, 0.50, 0.20, 1], visual: tote}
+  - {name: inbox,        kind: container, origin: [0.0,  0.45, 0.00], size: [0.34, 0.34, 0.03], rgba: [0.90, 0.50, 0.20, 1], visual: tray}
   - {name: bin,          kind: container, origin: [0.0, -0.45, 0.00], size: [0.34, 0.34, 0.12], rgba: [0.22, 0.22, 0.25, 1], visual: tote}
   - {name: bench/left,   kind: zone,      origin: [0.55,  0.60, 0.00], size: [0.20, 0.12]}
 objects:

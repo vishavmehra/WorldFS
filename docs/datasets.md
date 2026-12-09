@@ -91,7 +91,7 @@ WorldFS needs four kinds of outside material: 3D objects for the simulated scene
 | --- | --- |
 | What | Franka Panda: 7 joints, two-finger gripper |
 | Where | MuJoCo Menagerie, `github.com/google-deepmind/mujoco_menagerie`, folder `franka_emika_panda` |
-| Licence | BSD-3-Clause for that model, per the Menagerie table. Each model in Menagerie has its own licence file; read it |
+| Licence | Apache-2.0. The LICENSE file of the pinned Menagerie commit, vendored at `assets/LICENSES/franka_emika_panda-LICENSE`, is the Apache-2.0 text. An earlier note said BSD-3-Clause; that was wrong (D-128). Each Menagerie model has its own licence file; read it |
 | Why this arm | Seven joints give one spare degree of freedom for avoiding obstacles; it is the most widely used research arm, so its model is well tuned |
 | How to get it | `git clone` the Menagerie repository on the host; copy only the Panda folder and its licence into `host/plant/models/` |
 | Alternative | UR5e (6 joints) from the same collection if the Panda model gives trouble |
@@ -160,7 +160,7 @@ The demo is a kitting bench. The stock items are best made by us, because they a
 
 | Item | How to make | Size | Mass |
 | --- | --- | --- | --- |
-| Gear | Cylinder primitive with a texture, or a Blender mesh | 6 cm across, 1.5 cm thick | 140 g |
+| Gear | Cylinder primitive with a texture, or a Blender mesh | 6 cm across, 1.5 cm thick | 310 g (the scene and assets.md) |
 | Bracket | Box primitive, or an L-shaped mesh | 7 × 4 × 3 cm | 90 g |
 | Sensor box | Box primitive | 6 × 6 × 4 cm | 120 g |
 | Oil bottle | Cylinder, plain | 4 cm across, 10 cm tall | 180 g |
@@ -364,7 +364,7 @@ unknown,1000,0.50,1,0,1,0,conservative default
 `data/orders.csv`. One order (1043), plain text, as an ordinary order system would export. Order 1044 is not in the file: scene 7 packs it from its `.picklist` (D-121).
 
 ```
-order,item
+order,part
 1043,gear
 1043,bracket
 1043,sensor-box
@@ -499,8 +499,14 @@ Third-party assets
   Model licence: [as stated in the model's LICENSE file].
 - Physics: MuJoCo, Google DeepMind. Licence: [as stated in the repository].
 - Scanned household objects: Google Scanned Objects, Google Research,
-  via the MuJoCo conversion by Kevin Zakka. Licence: [exact Creative Commons variant].
-  Objects used: [list of folder names].
+  via the MuJoCo conversion by Kevin Zakka (kevinzakka/mujoco_scanned_objects,
+  not affiliated with Google Research). Licence: CC BY 4.0 for the assets;
+  MIT for the conversion. Objects used: gear and tray.
+  Two visual meshes (a gear and a tray) are derived from 3D models in the Google
+  Scanned Objects dataset by Google Research, licensed CC BY 4.0, obtained through
+  kevinzakka/mujoco_scanned_objects. Changes: part cut out, re-scaled, tray walls
+  straightened, texture and UV dropped.
+  VERIFY before submission: check Google's per-model licence page for each object.
 - Vision models used at run time: [model name and publisher], [licence].
   Used through [hosted API / local weights]. No model was trained or fine-tuned.
 All other 3D parts, scenes, rules and data files were made for this project

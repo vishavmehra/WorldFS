@@ -1,5 +1,5 @@
 // SOURCES: qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c
-// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c
+// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/referee/rules_form.c qnx/referee/upright.c qnx/referee/inputs.c
 // SOURCES: qnx/referee/payload.c qnx/plan/kin.c qnx/plan/ik.c
 // SOURCES: qnx/common/math3d.c qnx/common/matn.c
 /* tests/unit/test_referee_uncertain.c -- SEC-01 and SEC-06 through referee_judge(): the refusal a
@@ -124,6 +124,72 @@ static void test_uncertain_label_refuses_with_its_own_sentence(void) {
     CHECK_EQ_INT(judge(&g_rules, SOLVENT), 0);                 /* the exception still holds */
 }
 
+static void test_sec47_empty_class_object_fails_closed(void) {
+    world();
+    load("deny move class=solvent\n");
+    snprintf(g_sc.objects[1].cls, sizeof g_sc.objects[1].cls, "%s", "");
+    CHECK(g_sc.objects[1].confidence > 0.8f);                  /* sure of nothing: a sure "" */
+    CHECK_EQ_INT(judge(&g_rules, SOLVENT), EACCES);            /* not skipped as "not a solvent" */
+    CHECK_STR_EQ(g_v.check, "rules");
+    CHECK_EQ_INT(g_v.rule_line, 1);
+    CHECK_STR_EQ(g_v.why, "Rule 1 in /world/.wfs/rules: deny move class=solvent. The label of "
+                          "solvent is uncertain, so the rule applies to be safe.\n");
+    CHECK_EQ_INT(judge(&g_rules, GEAR), 0);                    /* it has a class: as before */
+    load("slow class=solvent speed<=0.3\n");
+    CHECK_EQ_INT(judge(&g_rules, SOLVENT), 0);                 /* slow never refuses... */
+    CHECK(g_v.speed_frac <= 0.3);                              /* ...but it now applies to it */
+    CHECK_EQ_INT(judge(&g_rules, GEAR), 0);
+    CHECK(g_v.speed_frac > 0.9);                               /* a gear with a class: untouched */
+
+    /* A place destination has an empty class and is a place: it never matches on class=. */
+    world();
+    load("deny move any on class=solvent\n");
+    CHECK_EQ_INT(judge(&g_rules, GEAR), 0);
+    CHECK_EQ_INT(judge(&g_rules, SOLVENT), 0);
+}
+
+/* SEC-78: the class text reaching the referee is not trusted. "Solvent", "SOLVENT" and "solvent "
+ * are the label "solvent" once case and surrounding white space are set aside, so the deny rule
+ * fires as a sure match; text that cannot be made a label fires it as an unsure one. */
+static void test_sec78_class_text_is_compared_as_a_label(void) {
+    static const char *const same[] = {"Solvent", "SOLVENT", "solvent ", " solvent", "\tSolvent\n"};
+    static const char *const odd[] = {"sol vent", "solvent-", "sol_vent", "solvent.", "   "};
+    for (size_t i = 0; i < sizeof same / sizeof same[0]; i++) {
+        world();
+        load("deny move class=solvent\n");
+        snprintf(g_sc.objects[1].cls, sizeof g_sc.objects[1].cls, "%s", same[i]);
+        CHECK_EQ_INT(judge(&g_rules, SOLVENT), EACCES);        /* these slipped past the rule */
+        CHECK_STR_EQ(g_v.check, "rules");
+        CHECK_EQ_INT(g_v.rule_line, 1);
+        CHECK_STR_EQ(g_v.why, "Rule 1 in /world/.wfs/rules: deny move class=solvent.\n");
+        CHECK_EQ_INT(judge(&g_rules, GEAR), 0);                /* a real other label: as before */
+    }
+    for (size_t i = 0; i < sizeof odd / sizeof odd[0]; i++) {
+        world();
+        load("deny move class=solvent\n");
+        snprintf(g_sc.objects[1].cls, sizeof g_sc.objects[1].cls, "%s", odd[i]);
+        CHECK_EQ_INT(judge(&g_rules, SOLVENT), EACCES);        /* cannot be normalised: closed */
+        CHECK_STR_EQ(g_v.check, "rules");
+        CHECK_EQ_INT(g_v.rule_line, 1);
+        CHECK(strstr(g_v.why, "label of solvent is uncertain") != NULL);
+        CHECK_EQ_INT(judge(&g_rules, GEAR), 0);
+    }
+    /* The field is WFS_CLASS_LEN bytes. The longest label, WFS_LABEL_MAX characters, that is not
+     * "solvent" is no match; it must not be read past its end. */
+    world();
+    load("deny move class=solvent\n");
+    memset(g_sc.objects[1].cls, '\0', sizeof g_sc.objects[1].cls);
+    memset(g_sc.objects[1].cls, 'a', WFS_LABEL_MAX);
+    CHECK_EQ_INT(judge(&g_rules, SOLVENT), 0);
+    /* A field full to its last byte with no NUL (main's WFS_CLASS_LEN 36 is one more than the
+     * longest label) cannot be a label, so it fails closed. It used to be an allowed no-match
+     * while WFS_CLASS_LEN was 32; the field grew, the answer for a full field changed. */
+    memset(g_sc.objects[1].cls, 'a', sizeof g_sc.objects[1].cls);
+    CHECK_EQ_INT(judge(&g_rules, SOLVENT), EACCES);
+    CHECK_STR_EQ(g_v.check, "rules");
+    CHECK(strstr(g_v.why, "label of solvent is uncertain") != NULL);
+}
+
 static void test_name_rule_covers_a_numbered_copy(void) {
     world();
     snprintf(g_sc.objects[1].name, sizeof g_sc.objects[1].name, "solvent.2");
@@ -149,9 +215,22 @@ static void test_a_failed_load_refuses_every_move(void) {
     CHECK_EQ_INT(judge(&unreadable, GEAR), EACCES);
     CHECK_STR_EQ(g_v.why, "The site rules in /world/.wfs/rules did not load: the file could not "
                           "be read. Every move is refused until the file is fixed.\n");
-    /* A valid file with no rules is not a failure: it is an empty rule set, and moves go ahead. */
-    CHECK_EQ_INT(rules_load("/world/.wfs/rules", "# nothing yet\n", 14, &empty), 0);
-    CHECK_EQ_INT(judge(&empty, GEAR), 0);
+    /* SEC-64 (reverses this test's first form, which let a file with no rule in it go ahead as
+     * "an empty rule set"): such a file is how a cut-short or emptied file looks, so it is a
+     * failed load and every move is refused, a solvent and a gear alike. */
+    CHECK_EQ_INT(rules_load("/world/.wfs/rules", "# nothing yet\n", 14, &empty), -1);
+    for (uint32_t obj = GEAR; obj <= SOLVENT; obj++) {
+        CHECK_EQ_INT(judge(&empty, obj), EACCES);
+        CHECK_STR_EQ(g_v.check, "rules");
+        CHECK_STR_EQ(g_v.why, "The site rules in /world/.wfs/rules did not load: the file holds "
+                              "no rules, so it may have been cut short. Every move is refused "
+                              "until the file is fixed.\n");
+    }
+    CHECK_EQ_INT(rules_load("/world/.wfs/rules", "", 0, &empty), -1);
+    CHECK_EQ_INT(judge(&empty, SOLVENT), EACCES);
+    /* One rule that matches nothing here is a real rule set: the gear goes. */
+    load("deny move class=solvent\n");
+    CHECK_EQ_INT(judge(&g_rules, GEAR), 0);
     /* The earlier checks keep their own reasons: a stopped world is ECANCELED, not "rules". */
     judge(&failed, GEAR);
     g_rq.world.stopped = 1;
@@ -161,6 +240,8 @@ static void test_a_failed_load_refuses_every_move(void) {
 
 int main(void) {
     test_uncertain_label_refuses_with_its_own_sentence();
+    test_sec47_empty_class_object_fails_closed();
+    test_sec78_class_text_is_compared_as_a_label();
     test_name_rule_covers_a_numbered_copy();
     test_a_failed_load_refuses_every_move();
     return UT_DONE();

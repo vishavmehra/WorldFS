@@ -29,7 +29,10 @@ def test_generated_header_is_current(entries):
 
 def test_every_refusal_is_a_motionless_refusal(entries):
     refusals = [e for e in entries if e["expect"] != "ok"]
-    assert len(refusals) == 80 and all(e["no_motion"] is True for e in refusals)
+    core = [e for e in refusals if e["group"] not in gen.EXTRA["refuse"]]
+    assert len(core) == 80, "testing.md 7: 80 should-refuse"
+    assert len(refusals) == 80 + sum(gen.EXTRA["refuse"].values())      # D-117 adds three
+    assert all(e["no_motion"] is True for e in refusals)
 
 
 def _errors_for(entries, entry_id, **changes):
