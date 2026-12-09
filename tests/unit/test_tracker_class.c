@@ -97,7 +97,9 @@ static void test_spellings_become_the_class(void) {
 
 /* Text that is not a name at all leaves no class and no confidence, never a hostile string. */
 static void test_unusable_text_is_no_class(void) {
-    static const char *const bad[] = { "", " ", "///", "../", "..", "\x1b\x1b", "\xff\xfe", "-", "." };
+    static const char *const bad[] = {
+        "", " ", "///", "../", "..", "\x1b\x1b", "\xff\xfe", "-", ".",
+    };
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
         const wfs_track_t *t = confirm_one(bad[i], strlen(bad[i]));
         CHECK(t != NULL);
