@@ -11,7 +11,7 @@ Status: 2026-12-09 12:25 IST. Main a981852 or later. Lanes L1 to L19 running. Cl
 
 ## WRITTEN BUT NOT VERIFIED
 - The demo move FAILS in physics as of 02:35 IST: the planner refuses it (BUG-026, L16's dry run). Fixes are in flight in L7 and L2; L16 re-checks. The paper rehearsal of the script against the referee (D-114) does not show it works.
-- All of `qnx/` compiles on the host only. No QNX build (no `qcc`, SDP 8.0 not installed). L11 scripts have never run. Glue is on draft/qnx-unverified (L8).
+- All of `qnx/` compiles on the host only. The first `qcc` build failed (see SKIPPED). L11 scripts have never run. Glue is on draft/qnx-unverified (L8).
 
 ## PLACEHOLDERS
 - `qnx/common/arm_limits.gen.h`: QD/QDD/QDDD max and WFS_ARM_CMD_RATE_FRAC are not in the arm model file. Replace with confirmed limits.
@@ -19,13 +19,13 @@ Status: 2026-12-09 12:25 IST. Main a981852 or later. Lanes L1 to L19 running. Cl
 - `data/cache`: stub answers, invented colour words and confidences (`"stub": true`). Replace with recorded real answers (`"stub": false`). Its "pack order 1044" entry names `gear.2`; D-121 needs `gear.3`.
 
 ## SKIPPED or BLOCKED
-- QNX build and QEMU run: no SDP 8.0 yet (user step). No cloud resource exists yet: L18 waits for Opus to approve its resource list.
+- QNX SDP 8.0 installed 2026-12-09. First `qcc` build: main 16 errors, draft 353. Not a pass; QEMU not yet run. No cloud resource exists yet.
 
 ## DECISIONS made on your behalf
 D-32 to D-123, see docs/decisions.md. New today: cloud mirror (D-101, no bucket D-112), Gemini direct (D-102), keys by reference (D-103), real camera (D-104), operator-only .class (D-105), UI gate (D-106), rules fail closed (D-110), rehearsed demo script (D-114), spec and content.md reconciled (D-115), scenes 5 and 7 agree (D-121), `EFBIG` for a heavy fragile part (D-122).
 
 ## User to-do
-- (1) Sign in at the QNX download page and get the Linux QNX Software Center installer (into Windows Downloads).
+- (1) Done: QNX SDP 8.0 installed 2026-12-09 (see SKIPPED or BLOCKED).
 - (2) Create a non-root user in WSL Ubuntu-24.04. The default user is root.
 - (3) Rotate the service-account key and the Claude user token you pasted in chat.
 - (4) Approve or decline the Firebase resources: database `worldfs` and hosting site `worldfs-qnx`, both new, touching nothing existing.
@@ -71,7 +71,7 @@ D-32 to D-123, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 `git -C "D:/Development/AI ML/WorldFS" log --oneline -10`, then `mingw32-make host-test` there, then `cat results/host/*.txt`.
 
 ## Doc nits
-- datasets.md (arm licence BSD-3-Clause vs Apache-2.0, D-48); glossary 12 (D-55); technical-doc 4.2 (D-36); trapezoid vs quintic (D-50). Waiting for you: the demo-scene facts in D-66; the colour list and suffix in D-72 and D-73.
+- glossary 12 (D-55); the arm licence is Apache-2.0 (D-128, corrects D-48); technical-doc 4.2 (D-36); trapezoid vs quintic (D-50). Waiting for you: the demo-scene facts in D-66; the colour list and suffix in D-72 and D-73.
 
 ## Progress log
 - 2026-12-08 22:30 IST: Phase 0 done (62b6d19, e643432; tag phase0). Ten lanes dispatched.
