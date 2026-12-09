@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/bugs.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active log. As of 2026-12-09: BUG-001 to BUG-005 and BUG-024 come from tests and lane reports; BUG-006 to BUG-023 are the security findings of lane L13 (tag `security`); BUG-025 is a tooling incident; BUG-026 is the demo move failing in physics; BUG-027 is a tooling incident (a lane killed every host-test); BUG-028 is a missing event kind; BUG-029 is `.class` serving the shape word. Section 4 holds **anticipated** problems, clearly marked as predictions |
+| Status | Active log. As of 2026-12-09: BUG-001 to BUG-005 come from tests and lane reports; BUG-024 is reopened (recurred under load, lane L32); BUG-006 to BUG-023 are the security findings of lane L13 (tag `security`); BUG-025 is a tooling incident; BUG-026 is the demo move failing in physics; BUG-027 is a tooling incident (a lane killed every host-test); BUG-028 is a missing event kind; BUG-029 is `.class` serving the shape word. Section 4 holds **anticipated** problems, clearly marked as predictions |
 | Owner / authority | Whoever finds a bug logs it. The user sets severity when in doubt |
 | Edit policy | Append-only for entries. Never delete an entry; change its status. Fix the cause, then record what the cause was |
 | Related | `testing.md`, `checklist.md`, `diff.md`, `git-recovery.md`, `handover.md`, `CLAUDE.md` section 5.1 (when to escalate to Opus) |
@@ -856,7 +856,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 | --- | --- |
 | Found | 2026-12-09 by Opus (orchestrator), after the merge of lane L7's render process |
 | Severity | S2 |
-| Status | fix-pending-review (fix merged as 871197f; no py-test result recorded on main since) |
+| Status | reopened (2026-12-09: recurred 3 times under heavy host load, about 17 agents; 871197f was not sufficient). Under investigation by lane L32 |
 | Area | plant |
 | Commit seen on | 4d46d80 (merge: lane L7 render process out of the physics loop) |
 | Test | `tests/py/test_plant_realtime.py::test_frame_client_cannot_stall_the_state_replies[read]` |
@@ -881,6 +881,8 @@ Happens: 3 of 3 runs
 **Same bug, other name.** The orchestrator also calls this "the flaky `test_plant_realtime [read]` frame-client start". It is this entry, not a second one: one test, one cause, one fix (2d0dc52). No separate entry is made.
 
 **Fix.** 2d0dc52 (lane L7), merged as 871197f. Close this entry when a py-test run on main is green and recorded in `results/host/`.
+
+**Recurrence (2026-12-09, reopened).** The test failed three times on 2026-12-09 under heavy host load (about 17 agents). Each time the `[read]` frames were (1,0) while the state path was fine (max gap 101.8 ms). The test passes when run alone. So the fixed wait was not the whole cause, and 871197f did not cover the load case. Under investigation by lane L32. Do not loosen the test; the state path numbers are the evidence to keep.
 
 **Guard.** The test itself, which now waits for the client's "connected" line instead of a sleep. It must not be loosened or skipped.
 
@@ -1344,7 +1346,7 @@ Keep this table in step with section 6.
 | BUG-021 | SEC-16: int overflow at absurd image widths | S4 | open, fix assigned | eyes | 2026-12-09 | — |
 | BUG-022 | SEC-17: Coprocessor labels are untrusted | S4 | open, fix assigned | coproc | 2026-12-09 | — |
 | BUG-023 | SEC-18: The dashboard keeps bidi and zero-width characters; fake mode raises; no CORP header | S4 | open, fix assigned | dashboard | 2026-12-09 | — |
-| BUG-024 | main py-test is red: the frame client gets 0 frames after the render-process merge | S2 | fix-pending-review | plant | 2026-12-09 | 871197f (unconfirmed) |
+| BUG-024 | main py-test is red: the frame client gets 0 frames after the render-process merge | S2 | reopened (recurred 3x under load; L32) | plant | 2026-12-09 | 871197f (not sufficient under load) |
 | BUG-025 | The session crashed when VS Code closed, and every lane had to be resumed | S4 | fixed | build | 2026-12-09 | — |
 | BUG-026 | The demo move fails in physics: the planner refuses it | S1 | open, fixes in flight | plan | 2026-12-09 | — |
 | BUG-027 | A lane killed every host-test on the machine and broke the merge gate on main | S2 | fixed | build | 2026-12-09 | the no-kill rule in BRIEF-COMMON.md |
