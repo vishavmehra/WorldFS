@@ -223,6 +223,11 @@ A nudge by a person moves an object a few centimetres between frames at most. Ei
 | `WFS_MASS_UNKNOWN_DENSITY` | 1000.0 kg/m^3 | not measured | Density in the conservative row for an unknown class, used when the table has no row named "unknown" | — | — |
 | `WFS_MASS_UNKNOWN_FILL` | 0.50 | not measured | Fraction of the bounding box that is solid, in the same row | — | — |
 | `WFS_MASS_UNKNOWN_FRAGILE` | 1 | not measured | 1: an unknown thing is treated as fragile | — | — |
+| `WFS_MASS_DENSITY_MIN_KG_M3` | 1.0 kg/m^3 | not measured | Lowest density a class-table row may have (SEC-69). Below it the row is a typo or an attack | A density of 1e-320 gives a prior mass of 0 kg, so the payload check never fails | Lightest real foam refused |
+| `WFS_MASS_DENSITY_MAX_KG_M3` | 30000.0 kg/m^3 | not measured | Highest density a class-table row may have (SEC-69). Above osmium (22600) | A density of 1e308 gives a mass no arm can lift | No real part refused |
+| `WFS_MASS_FILL_MIN` | 0.01 | not measured | Smallest solid fraction of a bounding box a row may have (SEC-69): a very thin shell | A near-zero fill gives a near-zero mass | Thin parts refused |
+| `WFS_MASS_FILL_MAX` | 1.0 | not measured | Largest solid fraction (SEC-69): a solid block | Above 1 the mass is over the box's own volume | — |
+| `WFS_MASS_HEADER_MAX_FIELDS` | 16 | not measured | Columns of a class table's header that are read. A wider header is refused, because the reader would never see some columns (SEC-69) | Columns silently ignored | Real tables refused |
 | `WFS_RULE_TEXT_LEN` | 256 | not measured | Bytes of one site rule's text, kept for the sentence that quotes it (D-110). `WFS_RULE_LINE_MAX` is 255 | A longer line would be cut in the sentence | Long rules cut short |
 
 **Low-confidence labels (D-110, security finding SEC-01).** Until now a `class=` rule skipped an object whose label confidence was below `WFS_LABEL_CONF_MIN`, so a solvent with a low-confidence label escaped "deny move class=solvent". D-110 reverses that: an uncertain or NaN label fails closed for deny, limit and slow rules. The change is in lane L5 (BUG-006); `qnx/referee/rules.c` on main still skips the rule (line 404 at d4726df). Expect some legitimate moves to be refused until the label is confirmed; that is the intended trade. If refusals make the demo unusable, raise the label's confidence, not the rule's tolerance.
@@ -280,7 +285,7 @@ The class table's fill factors are tuned to within about 20% on known demo objec
 | `WFS_SEG_GRIP_SQUEEZE_M` | 0.010 | not measured | How much narrower than the object the gripper is told to close. Large enough that a force-limited gripper saturates at its limit while it holds, and a missed grasp shows as an opening below width minus tolerance (L2; was 0.002). PLACEHOLDER | — | — |
 | `WFS_SEG_LOCAL_MAX_RAD` | 0.6 | not measured | Largest change of one joint in a straight stage; more means the IK jumped to another arm configuration | — | — |
 | `WFS_TRAJ_GRIP_DWELL_MS` | 400 | not measured | How long the arm stands still while the gripper opens or closes. PLACEHOLDER, not measured | — | — |
-| `WFS_ARM_PARK_Q` | -0.563, -1.224, -0.851, -2.753, -0.788, 1.650, -0.067 rad | not measured | The arm's rest pose between moves: IK for the tool at (0, -0.30, 0.30), pointing down. 0 of 15 demo objects hidden from the camera there, 12 of 15 at HOME_Q (L12). `test_arm_park_pose.c` keeps it inside the limits | — | — |
+| `WFS_ARM_PARK_Q` | PARK_A: -1.636, -0.804, 0.063, -2.823, 0.050, 2.021, -0.067 rad | 22.55 mm (host): closest link pair (link2, link5), against a 20 mm margin plus 5 mm slack. The old pose was 1.6 mm, inside the margin (PARK 1.57 mm) | The arm's rest pose between moves: IK for the tool at (0, -0.30, 0.30) in the bench frame, pointing down. 0 of 15 demo objects are hidden from the camera there, against 12 of 15 at HOME_Q (L12). Inside every joint limit by 0.1 rad or more (`test_arm_park_pose.c`, `tests/py/test_park_clearance.py`). Replaces the earlier pose (D-127 notes the change) | — | — |
 
 ## 7.1 Reasoning: speed fraction and the first move
 
@@ -393,6 +398,8 @@ Every change to a value. Append only.
 | 2026-12-08 | all | — | initial | First draft; starting guesses | — | — | Opus | — |
 | 2026-12-09 | 44 names in sections 1, 3, 4, 6, 7, 9 and 9b | defined in 13 module headers | defined in `qnx/common/config.h` | CONFIG-REQUEST batch (lane L1, 9cdcd95): same names and values; the IK value on main won | — | — | Sonnet (lane L1) | merged as d4726df |
 | 2026-12-09 | `WFS_SEG_GRIP_SQUEEZE_M`, `WFS_RULE_TEXT_LEN`, `WFS_FRAGILE_MASS_MAX_KG`, `WFS_ARM_PARK_Q` | 0.002; 96 in `rules.h`; —; — | 0.010; 256 in `config.h`; 0.5; the park pose | The squeeze is L2's value so a force-limited gripper saturates while it holds; the rule text length is D-110; the fragile cap is D-119; the park pose keeps the arm out of the camera's view (L12) | not measured | not measured | lane L1 (6672ddb; lands on main with post8) | Opus (pending) |
+| 2026-12-09 | `WFS_ARM_PARK_Q` | -0.563, -1.224, -0.851, -2.753, -0.788, 1.650, -0.067 rad (old park pose) | PARK_A: -1.636, -0.804, 0.063, -2.823, 0.050, 2.021, -0.067 rad | The old pose had link1 and link5 1.6 mm apart, inside the collision margin; PARK_A has its closest pair 22.55 mm apart on the host (lane L1, merged 9e7f88d) | not measured (old pose 1.57 mm) | 22.55 mm (host) | lane L1 (9e7f88d) | Opus |
+| 2026-12-09 | `WFS_MASS_DENSITY_MIN_KG_M3`, `WFS_MASS_DENSITY_MAX_KG_M3`, `WFS_MASS_FILL_MIN`, `WFS_MASS_FILL_MAX`, `WFS_MASS_HEADER_MAX_FIELDS` | — (new) | 1.0; 30000.0; 0.01; 1.0; 16 | Class-table bounds (SEC-69): a row outside the density and fill ranges, or a header wider than 16 columns, is refused | not measured | not measured | lane L1 (9e7f88d) | Opus |
 
 Template:
 
