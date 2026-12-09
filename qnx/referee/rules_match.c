@@ -2,6 +2,7 @@
 #include <ctype.h>
 #include <string.h>
 
+#include "../eyes/sanitize.h"
 #include "config.h"
 #include "rules.h"
 
@@ -37,17 +38,67 @@ static int name_is(const char *name, const char *want) {
     return strlen(want) == i - 1 && strncmp(name, want, i - 1) == 0;
 }
 
+static int is_space(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r';
+}
+
+/* SEC-78: the class text as the label a rule is written in. Lower-cases it and ignores white
+ * space around it, so "Solvent", "SOLVENT" and "solvent " are the label "solvent". Writes the
+ * label to out (WFS_LABEL_MAX + 1 bytes) and returns its length. Returns 0 when the text cannot be
+ * made a label exactly as sanitize_label() writes one (a-z, 0-9, single inner hyphens, 1 to
+ * WFS_LABEL_MAX characters): "sol vent", "solvent-", 33 characters, no end. The caller then fails
+ * closed. Reads at most WFS_LABEL_MAX + 1 bytes, so a field with no NUL is not read on. */
+static size_t class_as_label(const char *cls, char *out) {
+    char again[WFS_LABEL_MAX + 1];
+    size_t len = 0, b = 0, e, n;
+
+    while (len <= WFS_LABEL_MAX && cls[len] != '\0') {
+        len++;
+    }
+    if (len > WFS_LABEL_MAX) {
+        return 0;
+    }
+    e = len;
+    while (b < e && is_space(cls[b])) {
+        b++;
+    }
+    while (e > b && is_space(cls[e - 1])) {
+        e--;
+    }
+    n = e - b;
+    for (size_t i = 0; i < n; i++) {
+        char ch = cls[b + i];
+        out[i] = (ch >= 'A' && ch <= 'Z') ? (char)(ch - 'A' + 'a') : ch;
+    }
+    out[n] = '\0';
+    if (n == 0 || sanitize_label(out, n, again, sizeof again) != n || memcmp(again, out, n) != 0) {
+        return 0;
+    }
+    return n;
+}
+
 static int cond_match(const wfs_rule_cond_t *c, const wfs_rules_thing_t *x) {
     switch (c->key) {
     case RULE_KEY_ANY:
         return M_YES;
-    case RULE_KEY_CLASS:
+    case RULE_KEY_CLASS: {
+        char label[WFS_LABEL_MAX + 1];
         /* Fail closed (SEC-01): below WFS_LABEL_CONF_MIN, NaN (the comparison is false) or no
          * class at all, the thing might be of this class, so the rule applies. */
         if (!(x->confidence >= WFS_LABEL_CONF_MIN) || x->cls == NULL) {
             return M_UNSURE;
         }
-        return strcmp(x->cls, c->val) == 0 ? M_YES : M_NO;
+        /* Empty is how a place says it has no class (a destination); a moved object's empty
+         * class is made unsure by its caller (SEC-47, confidence 0). */
+        if (x->cls[0] == '\0') {
+            return M_NO;
+        }
+        /* SEC-78: compare the label, not the raw text; text that is no label is unsure too. */
+        if (class_as_label(x->cls, label) == 0) {
+            return M_UNSURE;
+        }
+        return strcmp(label, c->val) == 0 ? M_YES : M_NO;
+    }
     case RULE_KEY_NAME:
         return name_is(x->name, c->val) ? M_YES : M_NO;
     case RULE_KEY_FRAGILE:

@@ -32,6 +32,8 @@ typedef struct {
     const wfs_object_t *obj;
     dest_t d;
     char spath[PATH_LEN];         /* the place that holds the object now */
+    char ocls[WFS_CLASS_LEN + 1]; /* class texts with a NUL: the shm field may fill all of it */
+    char dcls[WFS_CLASS_LEN + 1];
     wfs_rules_effect_t eff;
     placement_foot_t foot;
     placement_pose_t pose;

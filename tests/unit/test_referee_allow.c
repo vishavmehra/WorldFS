@@ -1,5 +1,5 @@
 // SOURCES: qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c
-// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c
+// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/eyes/sanitize.c
 // SOURCES: qnx/referee/payload.c qnx/plan/kin.c qnx/plan/ik.c
 // SOURCES: qnx/common/math3d.c qnx/common/matn.c
 /* tests/unit/test_referee_allow.c -- moves the referee must approve: the verdict, where the

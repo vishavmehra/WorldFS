@@ -1,5 +1,5 @@
 // SOURCES: qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c
-// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/referee/payload.c
+// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/referee/payload.c qnx/eyes/sanitize.c
 // SOURCES: qnx/plan/kin.c qnx/plan/ik.c qnx/common/math3d.c qnx/common/matn.c
 // SOURCES: qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c
 /* tests/bench/bench_referee.c -- how long does referee_judge() take over the 200-entry move set.
