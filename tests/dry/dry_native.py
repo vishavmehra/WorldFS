@@ -31,12 +31,12 @@ class Pose(Structure):
 
 class Object(Structure):
     _fields_ = [("id", c_uint32), ("parent_id", c_uint32), ("name", c_char * 48),
-                ("cls", c_char * 32), ("shape", c_uint32), ("_pad0", c_uint32),
+                ("cls", c_char * 36), ("shape", c_uint32),
                 ("size", c_double * 3), ("pose", Pose), ("pos_var", c_double),
                 ("mass_kg", c_double), ("mass_src", c_uint32), ("confidence", c_float),
                 ("color_rgb", c_uint8 * 3), ("fragile", c_uint8), ("container", c_uint8),
-                ("_pad1", c_uint8 * 3), ("state", c_uint32), ("uid", c_uint32),
-                ("gid", c_uint32), ("mode", c_uint32), ("t_first_ns", c_uint64),
+                ("height_unknown", c_uint8), ("_pad1", c_uint8 * 2), ("state", c_uint32),
+                ("uid", c_uint32), ("gid", c_uint32), ("mode", c_uint32), ("t_first_ns", c_uint64),
                 ("t_seen_ns", c_uint64), ("t_moved_ns", c_uint64), ("locked_by_pid", c_uint32),
                 ("_pad2", c_uint32)]
 
@@ -73,13 +73,15 @@ class MoveReq(Structure):
     _fields_ = [("req_id", c_uint32), ("dest_id", c_uint32), ("obj", c_void_p), ("dest", Pose),
                 ("obstacles", c_void_p), ("n_obstacles", c_int), ("pick_support", c_int),
                 ("place_support", c_int), ("q_start", c_double * NJ), ("speed_frac", c_double),
-                ("now_ms", c_void_p), ("clock_ctx", c_void_p)]
+                ("now_ms", c_void_p), ("clock_ctx", c_void_p), ("place_top_unknown", c_int)]
 
 
 class MovePlan(Structure):
     _fields_ = [("n_samples", c_int), ("n_wp", c_int), ("n_transit_wp", c_int),
                 ("grasp_index", c_int), ("idx_grasped", c_int), ("idx_released", c_int),
-                ("tool_pick", Pose), ("tool_place", Pose)]
+                ("tool_pick", Pose), ("tool_place", Pose), ("place_index", c_int),
+                ("place_yaw_rad", c_double), ("grip_hold_m", c_double), ("grip_close_m", c_double),
+                ("fail_step", c_int), ("idx_home", c_int), ("idx_place_app", c_int)]
 
 
 class Attempt(Structure):                 # dry_attempt_t in tests/dry/dry_shim.c
@@ -100,7 +102,8 @@ LIB_SOURCES = [
     "qnx/plan/traj.c", "qnx/plan/kin.c", "qnx/plan/ik.c",
     "qnx/common/math3d.c", "qnx/common/matn.c",
     "qnx/referee/checks.c", "qnx/referee/placement.c", "qnx/referee/stability.c",
-    "qnx/referee/rules.c", "qnx/referee/why.c", "qnx/referee/payload.c",
+    "qnx/referee/rules.c", "qnx/referee/rules_match.c", "qnx/referee/why.c",
+    "qnx/referee/payload.c",
 ]
 LIB_INCLUDES = ["qnx/common", "qnx/plan", "qnx/referee"]
 
