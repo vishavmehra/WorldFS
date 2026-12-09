@@ -30,20 +30,10 @@
 #include "../../qnx/tree/control_logic.h"
 #include "config.h"
 #include "ut.h"
+#include "ref_world.h"
 
-#define SEC    1000000000ULL
-#define NOW_NS (100ULL * SEC)
 #define PERIOD_NS ((uint64_t)WFS_CTRL_HEARTBEAT_TICKS * WFS_CTRL_PERIOD_US * 1000ULL)
 #define OP     WFS_GID_OPERATOR
-
-enum { SHELF = 1, ORDERS, TOTE };
-enum { GEAR = 10 };
-
-static wfs_scene_t g_sc;
-static placement_grid_t g_grid;
-static wfs_rules_t g_rules;
-static referee_request_t g_rq;
-static referee_verdict_t g_v;
 
 static safety_core_t g_core;
 static uint64_t g_t;
@@ -55,47 +45,9 @@ static const wfs_cred_t OPER_GID = { 2002, OP, 0, { 0 } };        /* operator by
 static const wfs_cred_t PLAIN = { 2003, 200, 2, { 200, 300 } };
 static const wfs_cred_t NOBODY = { 65534, 65534, 0, { 0 } };
 
-/* ---- the world: a shelf with a gear, a tote (as in test_referee_allow.c) --------------------- */
-
-static void world(void) {
-    memset(&g_sc, 0, sizeof g_sc);
-    memset(&g_rules, 0, sizeof g_rules);
-    g_sc.version = WFS_SCENE_VERSION;
-    g_sc.t_frame_ns = NOW_NS - SEC / 10;
-    wfs_place_t *p = &g_sc.places[g_sc.n_places++];
-    p->id = SHELF; snprintf(p->name, sizeof p->name, "shelf");
-    p->pose.p[0] = 0.30; p->pose.p[1] = 0.20; p->pose.p[2] = 0.40; p->pose.q[0] = 1.0;
-    p->extent[0] = 0.40; p->extent[1] = 0.30;
-    p = &g_sc.places[g_sc.n_places++];
-    p->id = ORDERS; snprintf(p->name, sizeof p->name, "orders");
-    p->pose.p[0] = 0.20; p->pose.p[1] = -0.30; p->pose.p[2] = 0.30; p->pose.q[0] = 1.0;
-    p->extent[0] = 0.60; p->extent[1] = 0.40;
-    p = &g_sc.places[g_sc.n_places++];
-    p->id = TOTE; p->parent_id = ORDERS; snprintf(p->name, sizeof p->name, "1042");
-    p->pose.p[0] = 0.20; p->pose.p[1] = -0.30; p->pose.p[2] = 0.30; p->pose.q[0] = 1.0;
-    p->extent[0] = 0.30; p->extent[1] = 0.20;
-    p->is_container = 1;
-    p->opening[0] = 0.30; p->opening[1] = 0.20; p->opening[2] = 0.10;
-    p->load_limit_kg = 2.0;
-    wfs_object_t *o = &g_sc.objects[g_sc.n_objects++];
-    o->id = GEAR; o->parent_id = SHELF;
-    snprintf(o->name, sizeof o->name, "gear"); snprintf(o->cls, sizeof o->cls, "gear");
-    o->shape = SHAPE_BOX;
-    o->size[0] = 0.06; o->size[1] = 0.06; o->size[2] = 0.04;
-    o->pose.p[0] = 0.30; o->pose.p[1] = 0.20; o->pose.p[2] = 0.42; o->pose.q[0] = 1.0;
-    o->pos_var = 1e-6; o->mass_kg = 0.2; o->mass_src = MASS_MEASURED; o->confidence = 0.9f;
-    o->state = ST_RESTING;
-    o->t_first_ns = o->t_seen_ns = NOW_NS - SEC / 5;
-}
-
 /* A mv /world/shelf/gear /world/orders/1042, judged with the latch the safety core holds. */
 static int try_move(void) {
-    memset(&g_rq, 0, sizeof g_rq);
-    g_rq.msg.object_id = GEAR;
-    g_rq.msg.dst_id = TOTE;
-    g_rq.world.act = 1;
-    g_rq.world.stopped = (uint32_t)g_core.estop.latched;
-    return referee_judge(&g_sc, &g_rq, NOW_NS, &g_rules, &g_grid, &g_v);
+    return rw_judge_move(2003, 200, 0, NULL, (uint32_t)g_core.estop.latched, RW_NOW_NS);
 }
 
 /* ---- the arm and the controller: healthy, or not -------------------------------------------- */
@@ -163,15 +115,15 @@ static int rearm_direct(const wfs_cred_t *who) {      /* the tree bypassed: stra
 static void expect_world_stopped(void) {
     CHECK_EQ_INT(g_core.estop.latched, 1);
     CHECK_EQ_INT(try_move(), ECANCELED);
-    CHECK_EQ_INT(g_v.err, ECANCELED);
-    CHECK_EQ_INT(g_v.check_id, WFS_CHECK_MODE);
-    CHECK_STR_EQ(g_v.check, "mode");
-    CHECK(g_v.why[0] != '\0');                            /* it says why */
+    CHECK_EQ_INT(rw_v.err, ECANCELED);
+    CHECK_EQ_INT(rw_v.check_id, WFS_CHECK_MODE);
+    CHECK_STR_EQ(rw_v.check, "mode");
+    CHECK(rw_v.why[0] != '\0');                            /* it says why */
 }
 
 /* Nothing moves before an operator arms the world (technical-doc 7.3 step 2). */
 static void test_start_latched(void) {
-    world();
+    rw_world();
     boot();
     expect_world_stopped();
     CHECK_EQ_INT(g_core.estop.reason, ESTOP_STARTUP);
@@ -183,7 +135,7 @@ static void test_stop_then_non_operator_rearm(void) {
     int es;
 
     for (size_t i = 0; i < sizeof non_ops / sizeof non_ops[0]; i++) {
-        world();
+        rw_world();
         boot();
         CHECK_EQ_INT(write_estop(&OPER, "0", 1, &es), 0);           /* an operator arms the world */
         CHECK_EQ_INT(g_core.estop.latched, 0);
@@ -201,7 +153,7 @@ static void test_stop_then_non_operator_rearm(void) {
         CHECK_EQ_INT(write_estop(&OPER_GID, "0", 1, &es), 0);       /* only an operator clears it */
         CHECK_EQ_INT(g_core.estop.latched, 0);
         CHECK_EQ_INT(try_move(), 0);
-        CHECK_EQ_INT(g_v.check_id, WFS_CHECK_NONE);
+        CHECK_EQ_INT(rw_v.check_id, WFS_CHECK_NONE);
     }
 }
 
@@ -216,7 +168,7 @@ static void test_who_is_an_operator(void) {
         big[i] = 300 + (uint32_t)i;
     }
     big[WFS_IPC_MAX_GROUPS + 1] = OP;                        /* the operator group, too far out */
-    world();
+    rw_world();
     boot();
     CHECK_EQ_INT(safety_rearm(&g_core, &s, 2010, 200, big, WFS_IPC_MAX_GROUPS + 4, g_t, &enable),
                  EPERM);
@@ -225,7 +177,7 @@ static void test_who_is_an_operator(void) {
     CHECK_EQ_INT(safety_rearm(&g_core, &s, 2010, 200, big, WFS_IPC_MAX_GROUPS + 4, g_t, &enable),
                  0);
     CHECK_EQ_INT(enable, 1);
-    world();
+    rw_world();
     boot();
     CHECK_EQ_INT(write_estop(&ROOT, "0", 1, &es), 0);
     CHECK_EQ_INT(g_core.estop.latched, 0);
@@ -239,7 +191,7 @@ static void test_who_is_an_operator(void) {
 static void test_operator_needs_healthy_arm(void) {
     int es;
 
-    world();
+    rw_world();
     boot();
     CHECK_EQ_INT(write_estop(&OPER, "0", 0, &es), EBUSY);           /* driver fault: refused */
     CHECK_EQ_INT(es, EBUSY);
@@ -264,7 +216,7 @@ static void test_operator_needs_healthy_arm(void) {
 
 /* Nothing clears the latch by itself, however long the arm is healthy. */
 static void test_never_clears_alone(void) {
-    world();
+    rw_world();
     boot();
     for (int n = 0; n < 20000; n++) {
         tick(1);
@@ -286,7 +238,7 @@ static void test_fuzz_non_operators(void) {
     static const char ALPHA[] = "01 \n\t";
     int es;
 
-    world();
+    rw_world();
     boot();
     for (int n = 0; n < 20000; n++) {
         wfs_cred_t c;
