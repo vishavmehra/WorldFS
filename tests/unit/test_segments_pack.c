@@ -19,7 +19,8 @@
 #include "../../qnx/referee/placement.h"
 #include "math3d.h"
 
-#define TOTE 4                                  /* orders/1043, where the demo packs */
+static int      g_dest = 4;                     /* the tote: 4 is orders/1043, the demo's */
+static uint32_t g_req = 7;                      /* the request id, which seeds the RRT */
 
 static wfs_seg_scratch_t g_scratch;
 static wfs_traj_sample_t g_out[WFS_TRAJ_MAX_SAMPLES];
@@ -70,20 +71,20 @@ static void build_req(req_t *r, int src, const wfs_pose_t *dest) {
     for (int k = 0; k < g_packed_n; k++) {
         wfs_object_t o;
         bs_object_t at = BS_OBJECTS[g_packed_obj[k]];
-        at.place = TOTE;
+        at.place = g_dest;
         make_object(&o, (uint32_t)(300 + k), &at, 0, 0, 0);
         o.pose = g_packed_pose[k];
         add_object_box(r->obs, &r->n, &o);
     }
     wfs_move_req_t *rq = &r->rq;
-    rq->req_id = 7;
-    rq->dest_id = (uint32_t)(3 + TOTE);
+    rq->req_id = g_req;
+    rq->dest_id = (uint32_t)(3 + g_dest);
     rq->obj = &r->obj;
     rq->dest = *dest;
     rq->obstacles = r->obs;
     rq->n_obstacles = r->n;
     rq->pick_support = g_support[b->place];
-    rq->place_support = g_support[TOTE];
+    rq->place_support = g_support[g_dest];
     rq->speed_frac = 1.0;
     rq->now_ms = fake_ms;
     rq->clock_ctx = &r->clock;
@@ -93,7 +94,7 @@ static void build_req(req_t *r, int src, const wfs_pose_t *dest) {
 /* Where the referee puts object `src` in the tote: placement.c on the tote floor with the packed
  * objects as obstacles, the same inputs as wfs-referee. */
 static int referee_spot(int src, wfs_pose_t *dest) {
-    const bs_place_t *c = &BS_PLACES[TOTE];
+    const bs_place_t *c = &BS_PLACES[g_dest];
     const bs_object_t *b = &BS_OBJECTS[src];
     wfs_pose_t surf = {{c->x, c->y, place_top(c)}, {1, 0, 0, 0}};
     placement_region_t reg = {{c->dx - 2 * BS_FLOOR_T, c->dy - 2 * BS_FLOOR_T},
@@ -106,7 +107,7 @@ static int referee_spot(int src, wfs_pose_t *dest) {
     for (int k = 0; k < g_packed_n; k++) {
         wfs_object_t o;
         bs_object_t at = BS_OBJECTS[g_packed_obj[k]];
-        at.place = TOTE;
+        at.place = g_dest;
         make_object(&o, 9, &at, 0, 0, 0);
         o.pose = g_packed_pose[k];
         placement_rect_of(&o, &surf, &obst[k]);
@@ -168,7 +169,7 @@ static void pack(const int *order, int n) {
         CHECK(pl.idx_released <= pl.idx_home);
         CHECK_EQ_INT(place_stages_blocked(&r, &pl, ns), 0);
         printf("pack step %d: %s at (%.3f, %.3f), %d samples, grasp %d, place yaw %d\n", step,
-               name, dest.p[0] - BS_PLACES[TOTE].x, dest.p[1] - BS_PLACES[TOTE].y, ns,
+               name, dest.p[0] - BS_PLACES[g_dest].x, dest.p[1] - BS_PLACES[g_dest].y, ns,
                pl.grasp_index, pl.place_index);
         g_packed_obj[g_packed_n] = order[step];
         g_packed_pose[g_packed_n] = dest;
@@ -243,7 +244,29 @@ static void test_overflow_tries_the_next_grasp(void) {
     CHECK(recovered >= 1);
 }
 
+/* The demo's first move, `mv /world/shelf/upper/gear /world/orders/1042/` (docs/demo.md), from
+ * the park pose, in the demo scene, for several request ids (each seeds the RRT differently, so a
+ * move that plans for one id only is luck). BUG-026: the dry run saw this move refused (BLOCKED,
+ * mostly at the descent to the grasp, the rest in the carry past the tote's walls, 0.3 to 5.5 mm
+ * from the neighbours and the walls against a margin of 15 mm). The planner was not the cause,
+ * the scene was: tote 1042 was 0.20 x 0.30 m and the gears 100 mm apart. The planner's code is
+ * the same before and after ed72c76, which made the totes 0.34 m square and every object on a
+ * place at least 150 mm from the next. With the old tote size in bench_scene.gen.h this test
+ * refuses the move at all 8 ids, so it fails if the tote or the row is shrunk again, or if the
+ * planner stops finding a grasp in the scene. */
+static void test_demo_first_move_plans(void) {
+    g_dest = 3;                                 /* orders/1042 */
+    for (uint32_t id = 1; id <= 8; id++) {
+        g_req = id;
+        const int order[1] = {0};               /* gear */
+        pack(order, 1);
+    }
+    g_dest = 4;
+    g_req = 7;
+}
+
 int main(void) {
+    test_demo_first_move_plans();
     test_demo_order_packs_three_objects();
     test_two_gears_side_by_side();
     test_box_first_then_the_others();
