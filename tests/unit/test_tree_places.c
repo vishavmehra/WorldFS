@@ -9,21 +9,24 @@
 #include "../../qnx/tree/places.h"
 #include "ut.h"
 
-/* The demo layout, measured from data/demo_scene.xml (metres, base frame). */
-static const char DEMO[] =
-    "# WorldFS demo site\r\n"
-    "place bench   -        surface x=0.31 y=0 z=0    w=1.02 d=1.4\r\n"
-    "place shelf   -        surface x=0.67 y=0 z=0    w=0.24 d=0.76   # holds both levels\n"
-    "place lower   shelf    surface x=0.61 y=0 z=0.05 w=0.12 d=0.76\n"
-    "place upper   shelf    surface x=0.73 y=0 z=0.10 w=0.12 d=0.76\n"
-    "\n"
-    "place orders  -        surface x=0.36 y=0 z=0 w=0.34 d=1.06 mode=0775\n"
-    "place 1042    orders   container x=0.36 y=0.36  z=0.12 w=0.34 d=0.34 open=0.32,0.32,0.11\n"
-    "place 1043    orders   container x=0.36 y=0     z=0.12 w=0.34 d=0.34 open=0.32,0.32,0.11\n"
-    "place 1044    orders   container x=0.36 y=-0.36 z=0.12 w=0.34 d=0.34 open=0.32,0.32,0.11\n"
-    "place inbox   -        container x=0 y=0.45  z=0.04 w=0.34 d=0.34 open=0.32,0.32,0.03\n"
-    "place bin     -        container x=0 y=-0.45 z=0.12 w=0.34 d=0.34 open=0.32,0.32,0.11 "
-    "load=5 uid=0 gid=100 mode=0770\n";
+/* The demo layout is the shipped file, data/worldfs.places, measured from data/demo_scene.xml.
+ * The tests run from the repository root; build/host is tried too. */
+static char DEMO[4096];
+
+static void load_demo(void) {
+    static const char *const paths[] = { "data/worldfs.places", "../../data/worldfs.places" };
+
+    for (size_t i = 0; i < sizeof paths / sizeof paths[0]; i++) {
+        FILE *f = fopen(paths[i], "rb");
+        if (f != NULL) {
+            size_t n = fread(DEMO, 1, sizeof DEMO - 1, f);
+            DEMO[n] = '\0';
+            fclose(f);
+            return;
+        }
+    }
+    CHECK(!"data/worldfs.places not found");
+}
 
 #define G "x=0 y=0 z=0 w=1 d=1"        /* a good geometry */
 
@@ -103,6 +106,17 @@ static void test_stable(void) {          /* FS-4: the same file, the same places
     }
     memset(b, 0, sizeof b);
     CHECK_EQ_INT(places_parse(plain, (size_t)w, &DEF, b, WFS_MAX_PLACES, NULL, 0), 10);
+    CHECK(memcmp(a, b, 10 * sizeof a[0]) == 0);
+    static char crlf[2 * sizeof DEMO];                      /* Windows line ends: the same file */
+    size_t c = 0;
+    for (size_t i = 0; DEMO[i] != '\0'; i++) {
+        if (DEMO[i] == '\n') {
+            crlf[c++] = '\r';
+        }
+        crlf[c++] = DEMO[i];
+    }
+    memset(b, 0, sizeof b);
+    CHECK_EQ_INT(places_parse(crlf, c, &DEF, b, WFS_MAX_PLACES, NULL, 0), 10);
     CHECK(memcmp(a, b, 10 * sizeof a[0]) == 0);
 }
 
@@ -281,6 +295,7 @@ static void test_format(void) {          /* the zones survive a restart through 
 }
 
 int main(void) {
+    load_demo();
     test_demo();
     test_stable();
     test_defaults_and_pins();
