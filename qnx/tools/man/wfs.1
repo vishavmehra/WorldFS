@@ -47,14 +47,18 @@ Like
 it exits 1 when the move would be refused.
 .TP
 .B undo
-Move your last object back.
-It reads your last successful
-.B mv
-in the audit log and issues the reverse move, an ordinary move that can be refused like any other.
-Because the undo is logged too, a second
+Move the last object back.
+It takes no argument.
+It reads the
+.I .history
+file of every object, takes the newest last line of all, whoever made that move, and issues the
+reverse move: an ordinary move that can be refused like any other.
+Because the undo is recorded too, a second
 .B undo
 moves the object forward again.
-It needs the audit log, which only operator and supervisor may read.
+It stops, and moves nothing, when two objects moved in the same second, when an object's last
+history line is not a move, or when the object is no longer where its history says.
+It does not need the audit log.
 .TP
 .B inventory
 Print every object as CSV, one row each, sorted, after the header

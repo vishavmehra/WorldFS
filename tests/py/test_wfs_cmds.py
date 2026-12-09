@@ -1,7 +1,8 @@
 """The rest of the wfs helper (dry, undo, inventory, report) and the cookbook recipes for H2 and H7.
 
 What is checked, and where it ran:
-  1. The four commands run against a fake /world made of plain directories, with a sample audit log.
+  1. The four commands run against a fake /world made of plain directories, with a sample audit log
+     (and, for undo, the objects' .history files).
      The same cases run under each shell found: the sh on PATH (MinGW or Git), bash --posix and dash
      inside WSL Ubuntu-24.04 (the harness of test_wfs_tools.py). A shell that is not there is skipped.
   2. The three H2 examples (shell, Python, C) and the H7 recipe run on the same kind of directory tree.
@@ -9,8 +10,8 @@ What is checked, and where it ran:
 
 A pass here says the commands behave on a plain directory tree. It says nothing about QNX: nothing
 here ran on QNX, against wfs-tree, or under QNX's ksh (none is installed here). Where the tree would
-give a different answer (a real refusal, the log line it really writes, who may read the log) the
-test uses a stand-in and says so.
+give a different answer (a real refusal, the log line and the .history line it really writes, who may
+read the log) the test uses a stand-in and says so.
 """
 import os
 import re
@@ -61,9 +62,7 @@ TMPDIR=$B/tmp
 export WFS_ROOT WFS_SETTLE_S TMPDIR
 mkdir -p "$OUT" "$TMPDIR"
 TODAY=$(date +%Y-%m-%d)
-ME=$(id -un)
 echo "$TODAY" > "$OUT/today"
-echo "$ME" > "$OUT/me"
 for f in wfs any_language.sh snapshot_compare.sh; do
     if [ -f "$B/tools/$f" ]; then $SUT -n "$B/tools/$f"; echo $? > "$OUT/syntax_$f.rc"; fi
 done
@@ -167,42 +166,79 @@ mkworld; mklog; run rep_week w report week
 mkworld; mklog; run rep_extra w report today now
 mkworld; mklog; ( WFS_ROOT=$B/nomount; export WFS_ROOT; run rep_nomount w report today )
 
-# ---- wfs undo (the log lines are written with the caller's own login name)
-mklog_me() {   # mklog_me DST: the caller's last ok move took shelf/upper/gear to DST
-cat > "$W/.wfs/log" <<EOT
-${TODAY}T09:00:00+05:30 alex   ok      mv shelf/lower/vial -> bench 8.0 s
-${TODAY}T10:41:07+05:30 $ME ok      mv shelf/upper/gear -> $1 8.2 s
-${TODAY}T10:42:19+05:30 $ME refused mv bench/motor -> shelf/top EFBIG
-${TODAY}T10:50:00+05:30 alex   ok      mv bench/vial -> orders/1043 8.0 s
-EOT
+# ---- wfs undo (it reads the objects' .history files; there is no audit log in any of these worlds)
+T1=2026-12-14T10:22:31Z
+T0=2026-12-14T09:00:00Z
+hist() {   # hist OBJDIR TIME SRC DST UID: one more line at the end of that object's .history
+    echo "$2 $3 -> $4 uid=$5" >> "$W/$1/.history"
 }
-mkworld; "$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1042/"; mklog_me orders/1042
+# gear moves from shelf/upper to the tote at T1; vial had moved earlier; gear had moved once before
+older() {
+    hist shelf/lower/vial $T0 bench shelf/lower 1002
+    hist shelf/upper/gear.2 2026-12-14T08:00:00Z bench shelf/upper 1002
+}
+mkworld; older; hist shelf/upper/gear 2026-12-14T09:30:00Z bench shelf/upper 1001
+hist shelf/upper/gear $T1 shelf/upper orders/1042 1001
+"$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1042/"
 run undo_place w undo; snap undo_place
-mkworld; "$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1042/"; mklog_me orders/1042/gear
+mkworld; older; hist shelf/upper/gear $T1 shelf/upper/gear orders/1042/gear 1001
+"$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1042/"
 run undo_fullpath w undo; snap undo_fullpath
-mkworld; "$REAL_MV" "$W/shelf/upper/gear" "$W/shelf/upper/cog"; mklog_me shelf/upper/cog
+mkworld; older; hist shelf/upper/gear $T1 shelf/upper/gear shelf/upper/cog 1001
+"$REAL_MV" "$W/shelf/upper/gear" "$W/shelf/upper/cog"
 run undo_relabel w undo; snap undo_relabel
-mkworld; obj bench "my part" part 0.100 "" ""; "$REAL_MV" "$W/bench/my part" "$W/orders/1042/"
-echo "${TODAY}T10:41:07+05:30 $ME ok      mv bench/my part -> orders/1042 8.2 s" > "$W/.wfs/log"
+mkworld; obj bench "my part" part 0.100 "" ""; hist "bench/my part" $T1 bench orders/1042 1001
+"$REAL_MV" "$W/bench/my part" "$W/orders/1042/"
 run undo_space w undo; snap undo_space
-mkworld; obj "" loose loose 0.001 "" ""; "$REAL_MV" "$W/loose" "$W/orders/1042/"
-echo "${TODAY}T10:41:07+05:30 $ME ok      mv loose -> orders/1042 8.2 s" > "$W/.wfs/log"
+mkworld; obj bench "my part" part 0.100 "" ""; hist "bench/my part" $T1 "bench/my?part" "orders/1042/my?part" 1001
+"$REAL_MV" "$W/bench/my part" "$W/orders/1042/"
+run undo_space_full w undo; snap undo_space_full
+mkworld; obj "" loose loose 0.001 "" ""; hist loose $T1 loose orders/1042/loose 1001
+"$REAL_MV" "$W/loose" "$W/orders/1042/"
 run undo_toplevel w undo; ls "$W" > "$OUT/undo_toplevel.root"
-mkworld; mklog_me orders/1042; run undo_gone w undo; snap undo_gone
-mkworld; "$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1042/"
-cat > "$W/.wfs/log" <<EOT
-${TODAY}T10:41:07+05:30 alex   ok      mv shelf/upper/gear -> orders/1042 8.2 s
-${TODAY}T10:42:00+05:30 $ME refused mv bench/motor -> shelf/top EFBIG
-${TODAY}T10:43:00+05:30 $ME failed  mv bench/apple -> inbox 3.1 s ECANCELED
-${TODAY}T10:44:00+05:30 $ME ok      chmod shelf/upper
-EOT
-run undo_none w undo; snap undo_none
-mkworld; "$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1042/"; mklog_me orders/1042
+mkworld; older; hist shelf/upper/gear $T1 shelf/upper orders/1042 1001
+"$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1043/"
+run undo_moved w undo; snap undo_moved
+mkworld; older; hist shelf/upper/gear $T1 shelf/upper orders/1042 1001
+"$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1042/"
+run undo_twice_1 w undo
+hist shelf/upper/gear 2026-12-14T10:30:00Z orders/1042 shelf/upper 1001      # what the tree would add
+run undo_twice_2 w undo; snap undo_twice
+mkworld; run undo_none w undo; snap undo_none
+mkworld; : > "$W/shelf/upper/gear/.history"; run undo_empty w undo; snap undo_empty
+mkworld; hist shelf/upper/gear $T1 shelf/upper orders/1042 1001; hist shelf/lower/vial $T1 shelf/lower bench 1002
+run undo_tie w undo; snap undo_tie
+mkworld; hist shelf/upper/gear $T1 shelf/upper orders/1042 1001; echo "gear went for a walk" >> "$W/shelf/lower/vial/.history"
+run undo_bad w undo; snap undo_bad
+mkworld; hist shelf/upper/gear $T1 shelf/upper orders/1042 1001
+"$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1042/"
+echo "this line is not a move" >> "$W/orders/1042/gear/.history"
+run undo_bad_last w undo; snap undo_bad_last
+mkworld; hist shelf/upper/gear $T1 ...pper/gear-with-a-name-that-was-too-long orders/1042 1001
+"$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1042/"
+run undo_cut_src w undo; snap undo_cut_src
+mkworld; hist shelf/upper/gear $T1 shelf/upper ...ers/1042 1001
+"$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1042/"
+run undo_cut_dst w undo; snap undo_cut_dst
+mkworld; hist shelf/upper/gear $T1 shelf/upper ...ers/1043 1001
+"$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1042/"
+run undo_cut_dst_wrong w undo; snap undo_cut_dst_wrong
+mkworld; hist shelf/upper/gear $T1 shelf/upper/gear orders/1042/gear 1001
+"$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1042/"; obj shelf/upper gear gear 0.300 "" ""
+run undo_taken w undo; snap undo_taken
+mkworld; hist shelf/upper/gear $T1 shelf/gone/gear orders/1042/gear 1001
+"$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1042/"
+run undo_noplace w undo; snap undo_noplace
+mkworld; hist shelf/upper/gear $T1 shelf/upper orders/1042 1001
+"$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1042/"
 rule 'gear|refused|EEXIST|File exists|gear is already in shelf/upper.'
 run undo_refused w undo; snap undo_refused
-mkworld; run undo_nolog w undo
-mkworld; mklog_me orders/1042; run undo_args w undo now
-mkworld; mklog_me orders/1042; ( WFS_ROOT=$B/nomount; export WFS_ROOT; run undo_nomount w undo )
+mkworld; hist shelf/upper/gear $T1 shelf/upper orders/1042 1001
+"$REAL_MV" "$W/shelf/upper/gear" "$W/orders/1042/"
+ls -a "$W/.wfs" > "$OUT/undo_nolog.ls"; run undo_nolog w undo; snap undo_nolog
+mkworld; hist shelf/upper/gear $T1 shelf/upper orders/1042 1001; run undo_args w undo now
+mkworld; hist shelf/upper/gear $T1 shelf/upper orders/1042 1001
+( WFS_ROOT=$B/nomount; export WFS_ROOT; run undo_nomount w undo )
 
 # ---- cookbook: any language (shell) and snapshot_compare
 mkworld; run ex_sh ex any_language.sh shelf/upper/gear orders/1042; snap ex_sh
@@ -286,10 +322,6 @@ def res(request, runs):
 
 def today(res):
     return res.text("today").strip()
-
-
-def me(res):
-    return res.text("me").strip()
 
 
 # ---- 1. the scripts as text --------------------------------------------------------------------
@@ -382,6 +414,110 @@ def test_dry_with_the_wrong_arguments_is_a_usage_error(res, case, usage):
 def test_dry_says_it_is_not_mounted_and_exits_4(res):
     assert res.rc("dry_nomount") == 4
     assert re.fullmatch(r"wfs: WorldFS is not mounted at \S+/nomount\n", res.err("dry_nomount"))
+
+
+# ---- 2b. the plan lines the cookbook and wfs write parse the way the tree parses them -----------
+
+def _c_define(path, name):
+    m = re.search(rf"^#define\s+{name}\s+(.+?)\s*(?:/\*.*)?$", path.read_text(encoding="utf-8"), re.M)
+    assert m, f"{name} is not defined in {path}"
+    return m.group(1)
+
+
+def _plan_limits():
+    """The two limits parse_plan uses, read from the C source so that a change there is seen here."""
+    path_max = int(_c_define(ROOT / "qnx" / "common" / "config.h", "WFS_CTL_PATH_MAX"))
+    line_max = _c_define(ROOT / "qnx" / "tree" / "control_logic.c", "LINE_MAX_BYTES")
+    assert line_max == "(2 * WFS_CTL_PATH_MAX + 8)", "parse_plan's line limit changed: update the mirror"
+    return path_max, 2 * path_max + 8
+
+
+def parse_plan(buf):
+    """The rules of parse_plan in qnx/tree/control_logic.c, written again (nothing here links C).
+
+    buf is the bytes of one write. Returns ("mv", src, dst), ("rm", src), or None for EINVAL.
+    """
+    path_max, line_max = _plan_limits()
+    if not buf or len(buf) > line_max:
+        return None
+    while buf and buf[-1:] in (b" ", b"\t", b"\r", b"\n"):
+        buf = buf[:-1]                                    # the newline echo adds, or CR LF
+    toks, i = [], 0
+    while i < len(buf):
+        if buf[i:i + 1] in (b" ", b"\t"):
+            i += 1
+            continue
+        if len(toks) == 3:
+            return None                                   # a fourth token
+        j = i
+        while j < len(buf) and buf[j:j + 1] not in (b" ", b"\t"):
+            if buf[j] < 0x20 or buf[j] == 0x7F:
+                return None                               # a control byte, a newline included
+            j += 1
+        if j - i >= path_max:
+            return None                                   # too long for a path
+        toks.append(buf[i:j].decode("latin-1"))
+        i = j
+    if len(toks) == 3 and toks[0] == "mv":
+        return ("mv", toks[1], toks[2])
+    if len(toks) == 2 and toks[0] == "rm":
+        return ("rm", toks[1])
+    return None
+
+
+@pytest.mark.parametrize("line,want", [
+    (b"mv shelf/upper/gear orders/1042\n", ("mv", "shelf/upper/gear", "orders/1042")),
+    (b"rm shelf/upper/gear\n", ("rm", "shelf/upper/gear")),
+    (b"mv  a\tb \r\n", ("mv", "a", "b")),
+    (b"mv a b", ("mv", "a", "b")),                        # no newline: a write that is not echo's
+    (b"shelf/gear orders/1042\n", None),                  # the old cookbook line: no verb
+    (b"mv a\n", None),
+    (b"mv a b c\n", None),
+    (b"rm a b\n", None),
+    (b"cp a b\n", None),
+    (b"MV a b\n", None),
+    (b"mv a b\nmv c d\n", None),                          # one line only
+    (b"mv a\x01 b\n", None),
+    (b"mv a b c d\n", None),
+    (b"\n", None),
+    (b"", None),
+    (b"mv " + b"a" * 255 + b" b\n", ("mv", "a" * 255, "b")),
+    (b"mv " + b"a" * 256 + b" b\n", None),                # a path of 256 bytes does not fit with its NUL
+    (b"mv a b" + b" " * 600, None),                       # longer than a command line may be
+])
+def test_the_plan_parser_mirror_follows_the_rules_of_parse_plan(line, want):
+    assert parse_plan(line) == want
+
+
+def _plan_writes(text):
+    """The plan lines a shell script writes: the string of each echo ... > .../.wfs/plan."""
+    return re.findall(r'^\s*echo\s+"([^"]*)"\s*>\s*\S*/\.wfs/plan\b', text, re.M)
+
+
+def test_the_dry_run_recipe_writes_a_plan_line_the_tree_would_accept():
+    text = (COOK / "dry_run.sh").read_text(encoding="utf-8")
+    writes = _plan_writes(text)
+    assert len(writes) == 1
+    got = parse_plan((writes[0] + "\n").encode())
+    assert got == ("mv", "shelf/upper/gear", "orders/1042")
+    raw = (COOK / "dry_run.sh").read_bytes()
+    assert b"\r" not in raw and all(b < 128 for b in raw) and b"\t" not in raw
+    assert fsx.scan("dry_run.sh", text, {"cat"}) == []
+
+
+@pytest.mark.parametrize("case,want", [
+    ("dry_mv", ("mv", "shelf/upper/gear", "orders/1043")),
+    ("dry_rm", ("rm", "shelf/upper/gear")),
+    ("dry_abs", ("mv", "shelf/upper/gear", "orders/1043")),
+])
+def test_the_plan_lines_wfs_writes_parse_the_same_way(res, case, want):
+    assert parse_plan(res.text(f"{case}.plan").encode()) == want
+
+
+def test_no_cookbook_script_writes_a_plan_line_in_the_old_form():
+    for f in sorted(COOK.glob("*.sh")):
+        for w in _plan_writes(f.read_text(encoding="utf-8")):
+            assert parse_plan((w + "\n").encode()) is not None, f"{f.name}: {w!r}"
 
 
 # ---- 3. wfs inventory --------------------------------------------------------------------------
@@ -514,16 +650,39 @@ def test_report_says_it_is_not_mounted_and_exits_4(res):
 
 
 # ---- 5. wfs undo -------------------------------------------------------------------------------
+# The world has no audit log in any of these cases: undo reads the objects' .history files
+# (filesystem-spec 5.2, features C3). The lines are the spec's format, and where the tree has not
+# been seen writing one (places or full paths) both forms are given.
 
-@pytest.mark.parametrize("case", ["undo_place", "undo_fullpath"])
-def test_undo_moves_the_callers_last_object_back_whichever_way_the_log_names_the_destination(res, case):
-    assert res.rc(case) == 0
-    lines = res.lines(case)
+REVERSES_PLACE = "reverses    2026-12-14T10:22:31Z shelf/upper -> orders/1042 uid=1001"
+
+
+def test_undo_moves_the_last_object_back_using_its_history(res):
+    assert res.rc("undo_place") == 0
+    lines = res.lines("undo_place")
     assert lines[0] == "undo        orders/1042/gear -> shelf/upper"
+    assert lines[1] == REVERSES_PLACE                        # the last line, not the older bench move
     assert lines[-1] == "done        gear is in shelf/upper"
-    t = res.tree(case)
+    t = res.tree("undo_place")
     assert "gear" in t["shelf/upper"] and "gear" not in t["orders/1042"]
-    assert t["shelf/lower"] == ["vial"]                          # the other user's move was left alone
+    assert t["shelf/lower"] == ["vial"] and t["bench"] == []  # nothing else moved
+
+
+def test_undo_reads_a_destination_given_as_a_full_path_too(res):
+    assert res.rc("undo_fullpath") == 0
+    lines = res.lines("undo_fullpath")
+    assert lines[0] == "undo        orders/1042/gear -> shelf/upper"
+    assert lines[1] == "reverses    2026-12-14T10:22:31Z shelf/upper/gear -> orders/1042/gear uid=1001"
+    t = res.tree("undo_fullpath")
+    assert "gear" in t["shelf/upper"] and "gear" not in t["orders/1042"]
+
+
+def test_undo_picks_the_newest_line_across_all_objects_whoever_moved_it(res):
+    # gear.2 and vial moved earlier (uid 1002); gear's line is the newest of all and says uid 1001.
+    # No uid is asked for: the spec's undo has no "my own moves only" rule.
+    assert res.rc("undo_place") == 0
+    assert "gear.2" in res.tree("undo_place")["shelf/upper"]
+    assert res.lines("undo_place")[1].endswith("uid=1001")
 
 
 def test_undo_puts_a_renamed_object_back_under_its_old_name(res):
@@ -533,11 +692,20 @@ def test_undo_puts_a_renamed_object_back_under_its_old_name(res):
     assert "gear" in t["shelf/upper"] and "cog" not in t["shelf/upper"]
 
 
-def test_undo_keeps_a_name_with_a_space_whole(res):
+def test_undo_keeps_a_name_with_a_space_whole_when_the_line_names_places(res):
     assert res.rc("undo_space") == 0
     assert res.lines("undo_space")[0] == "undo        orders/1042/my part -> bench"
     t = res.tree("undo_space")
     assert "my part" in t["bench"] and "my part" not in t["orders/1042"]
+
+
+def test_undo_will_not_guess_a_path_the_history_wrote_with_a_question_mark(res):
+    # The tree writes a space in a path as ?, so a full path with a space cannot be told from a
+    # name that holds a question mark: the old place is not trusted and nothing is moved.
+    assert res.rc("undo_space_full") == 1
+    assert res.err("undo_space_full") == (
+        "wfs: undo: the old place bench/my?part was cut short or had a character the history cannot keep\n")
+    assert "my part" in res.tree("undo_space_full")["orders/1042"]
 
 
 def test_undo_puts_a_top_level_object_back_at_the_top(res):
@@ -546,17 +714,78 @@ def test_undo_puts_a_top_level_object_back_at_the_top(res):
     assert "loose" in res.text("undo_toplevel.root").split()
 
 
-def test_undo_says_so_when_the_object_has_left_the_place_the_log_names(res):
-    assert res.rc("undo_gone") == 1
-    assert res.err("undo_gone") == "wfs: undo: gear is no longer in orders/1042\n"
-    assert "gear" in res.tree("undo_gone")["shelf/upper"]
+def test_undo_goes_forward_again_when_the_history_records_the_undo(res):
+    # The tree adds a line for every move, an undo included; the test adds it by hand (stand-in).
+    assert res.rc("undo_twice_1") == 0 and res.rc("undo_twice_2") == 0
+    assert res.lines("undo_twice_2")[0] == "undo        shelf/upper/gear -> orders/1042"
+    t = res.tree("undo_twice")
+    assert "gear" in t["orders/1042"] and "gear" not in t["shelf/upper"]
 
 
-def test_undo_with_no_successful_move_by_the_caller_does_nothing(res):
-    # The log holds another user's ok mv and the caller's own refused, failed and non-move lines.
-    assert res.rc("undo_none") == 1
-    assert res.err("undo_none") == f"wfs: undo: the log holds no move by {me(res)} to undo\n"
-    assert "gear" in res.tree("undo_none")["orders/1042"]
+def test_undo_does_not_touch_the_audit_log_and_works_without_one(res):
+    assert res.rc("undo_nolog") == 0
+    assert res.err("undo_nolog") == ""
+    assert "log" not in res.text("undo_nolog.ls").split()
+    assert "gear" in res.tree("undo_nolog")["shelf/upper"]
+
+
+@pytest.mark.parametrize("case", ["undo_none", "undo_empty"])
+def test_undo_with_no_object_that_has_moved_does_nothing(res, case):
+    assert res.rc(case) == 1
+    assert res.err(case) == "wfs: undo: no object has a move in its .history\n"
+    assert res.out(case) == ""
+    assert "gear" in res.tree(case)["shelf/upper"]
+
+
+def test_undo_will_not_choose_between_two_moves_in_the_same_second(res):
+    assert res.rc("undo_tie") == 1
+    assert res.err("undo_tie") == "wfs: undo: two objects moved at 2026-12-14T10:22:31Z; the last one cannot be told\n"
+    t = res.tree("undo_tie")
+    assert "gear" in t["shelf/upper"] and "vial" in t["shelf/lower"]
+
+
+def test_undo_stops_when_an_objects_history_ends_in_something_that_is_not_a_move(res):
+    assert res.rc("undo_bad") == 1
+    assert res.err("undo_bad") == "wfs: undo: the .history of shelf/lower/vial ends in a line that is not a move\n"
+    assert "gear" in res.tree("undo_bad")["shelf/upper"]
+    # Only the last line counts: an older good line behind a bad last one is not used.
+    assert res.rc("undo_bad_last") == 1
+    assert res.err("undo_bad_last") == "wfs: undo: the .history of orders/1042/gear ends in a line that is not a move\n"
+    assert "gear" in res.tree("undo_bad_last")["orders/1042"]
+
+
+def test_undo_stops_when_the_object_is_not_where_its_history_says(res):
+    assert res.rc("undo_moved") == 1
+    assert res.err("undo_moved") == "wfs: undo: gear was last moved to orders/1042 but is in orders/1043; nothing is changed\n"
+    assert "gear" in res.tree("undo_moved")["orders/1043"]
+
+
+def test_undo_reads_a_path_the_tree_cut_short_only_where_it_can_check_it(res):
+    # A destination cut to "...ers/1042" still matches where the object is; a source cut short is
+    # not a place to move anything to.
+    assert res.rc("undo_cut_dst") == 0
+    assert "gear" in res.tree("undo_cut_dst")["shelf/upper"]
+    assert res.rc("undo_cut_dst_wrong") == 1
+    assert res.err("undo_cut_dst_wrong") == (
+        "wfs: undo: gear was last moved to ...ers/1043 but is in orders/1042; nothing is changed\n")
+    assert res.rc("undo_cut_src") == 1
+    assert res.err("undo_cut_src") == (
+        "wfs: undo: the old place ...pper/gear-with-a-name-that-was-too-long was cut short or had a character the history cannot keep\n")
+    assert "gear" in res.tree("undo_cut_src")["orders/1042"]
+
+
+def test_undo_will_not_move_an_object_onto_the_path_of_another(res):
+    assert res.rc("undo_taken") == 1
+    assert res.err("undo_taken") == (
+        "wfs: undo: shelf/upper/gear is taken by something that is not a place; nothing is changed\n")
+    t = res.tree("undo_taken")
+    assert "gear" in t["orders/1042"] and "gear" in t["shelf/upper"]
+
+
+def test_undo_says_so_when_the_old_place_is_gone(res):
+    assert res.rc("undo_noplace") == 1
+    assert res.err("undo_noplace") == "wfs: undo: there is no place shelf/gone to put gear back in; nothing is changed\n"
+    assert "gear" in res.tree("undo_noplace")["orders/1042"]
 
 
 def test_undo_that_the_tree_refuses_is_reported_like_any_refused_move(res):
@@ -564,14 +793,10 @@ def test_undo_that_the_tree_refuses_is_reported_like_any_refused_move(res):
     assert res.rc("undo_refused") == 1
     out = res.lines("undo_refused")
     assert out[0] == "undo        orders/1042/gear -> shelf/upper"
-    assert out[1].startswith("checking    REFUSED   File exists")
-    assert out[2] == "gear is already in shelf/upper."
+    assert out[1] == REVERSES_PLACE
+    assert out[2].startswith("checking    REFUSED   File exists")
+    assert out[3] == "gear is already in shelf/upper."
     assert "gear" in res.tree("undo_refused")["orders/1042"]
-
-
-def test_undo_without_the_log_says_so_and_exits_4(res):
-    assert res.rc("undo_nolog") == 4
-    assert re.fullmatch(r"wfs: cannot read \S+/\.wfs/log\n", res.err("undo_nolog"))
 
 
 def test_undo_takes_no_argument(res):
@@ -582,6 +807,15 @@ def test_undo_takes_no_argument(res):
 def test_undo_says_it_is_not_mounted_and_exits_4(res):
     assert res.rc("undo_nomount") == 4
     assert res.out("undo_nomount") == ""
+
+
+def test_the_undo_code_reads_history_and_neither_the_log_nor_the_login_name():
+    t = (ROOT / "qnx" / "tools" / "wfs").read_text(encoding="utf-8")
+    body = t[t.index("w_hist_newest() {"):t.index("# wfs inventory (H4)")]
+    code = fsx.code_view(body, keep_dq=True)
+    assert ".history" in body
+    assert "$LOG" not in code and "w_need_log" not in code
+    assert not re.search(r"\bid\b\s+-", code)
 
 
 def test_no_scratch_file_is_left_behind(res):

@@ -46,10 +46,9 @@ def test_tool_is_plain_ascii_with_unix_line_ends_and_a_posix_shebang(name):
     assert b"\t" not in raw
 
 
-# The brief's list of utilities has neither of these two, and wfs needs both: "report today" asks the
-# clock for the date and "undo" asks id for the caller's login name. Nothing else is added, and
-# pack.sh gets nothing.
-EXTRA_UTILITIES = {"wfs": {"date", "id"}}
+# The brief's list of utilities has no date, and wfs needs it: "report today" asks the clock for the
+# day. Nothing else is added (undo reads .history and needs no id), and pack.sh gets nothing.
+EXTRA_UTILITIES = {"wfs": {"date"}}
 
 
 @pytest.mark.parametrize("name", ["wfs", "pack.sh"])
@@ -103,7 +102,7 @@ def test_wfs_help_is_the_text_of_ui_design_2_6():
     assert "  rm <object>            discard an object: a move to the bin" in mine.group(1)
     assert "  ask <sentence>         ask in plain words; the same rules apply" in mine.group(1)
     for line in ("  dry mv|rm <args>       the same, as a command: dry mv <object> <place>, dry rm <object>",
-                 "  undo                   move your last object back",
+                 "  undo                   move the last object back, from its .history",
                  "  inventory              every object as CSV, mass in grams",
                  "  report today           moves, refusals and finished orders per user, from the log"):
         assert line in mine.group(1).split("\n")
@@ -867,6 +866,15 @@ def test_wfs_mv_without_a_place_is_a_usage_error(res):
 
 def test_wfs_mv_leaves_no_scratch_file_behind(res):
     assert res.text("tmp.left") == ""
+
+
+def test_wfs_mv_waits_for_its_event_follower_before_it_removes_the_scratch_files():
+    # The follower opens its output file a moment after it starts; one killed in that moment could
+    # create the file again after rm. A leftover wfs.<pid>.events showed this once under load.
+    trap = re.search(r"^\s*trap '([^']*)' EXIT$", text_of("wfs"), re.M)
+    assert trap
+    t = trap.group(1)
+    assert 0 <= t.index("kill $w_tp") < t.index("wait $w_tp") < t.index("rm -f")
 
 
 # ---- pack.sh ----
