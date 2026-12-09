@@ -11,7 +11,9 @@ typedef enum {
     IMG_GRADIENT,   /* smooth: red along x, green along y, blue along x + y     */
     IMG_SOFT,       /* a slope of one level per pixel: smooth at every size     */
     IMG_BLOCKS,     /* hard edges: 8 x 8 cells in two colours per channel       */
-    IMG_NOISE,      /* white noise per channel: the worst case for size         */
+    IMG_NOISE,      /* white noise per channel: uniform 0..255                  */
+    IMG_BINARY,     /* every channel 0 or 255 at random: more energy than IMG_NOISE */
+    IMG_BW,         /* black or white at random, all channels equal: the largest files */
     IMG_BLACK,
     IMG_WHITE,
     IMG_COLOR       /* one flat colour (200, 100, 50)                           */
@@ -43,6 +45,16 @@ static inline void img_fill(img_kind_e kind, uint8_t *rgb, int w, int h) {
                     s = s * 1664525u + 1013904223u;
                     p[c] = (uint8_t)(s >> 24);
                 }
+                break;
+            case IMG_BINARY:
+                for (int c = 0; c < 3; c++) {
+                    s = s * 1664525u + 1013904223u;
+                    p[c] = (s >> 24) & 1u ? 255 : 0;
+                }
+                break;
+            case IMG_BW:
+                s = s * 1664525u + 1013904223u;
+                p[0] = p[1] = p[2] = (s >> 24) & 1u ? 255 : 0;
                 break;
             case IMG_BLACK:
                 p[0] = p[1] = p[2] = 0;
