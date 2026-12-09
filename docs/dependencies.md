@@ -294,7 +294,7 @@ These are not dependencies of WorldFS: nothing in the built product needs them. 
 
 # 7. Licence compatibility
 
-Our licence is Apache-2.0 (D-25).
+Our licence is MIT (D-126; this replaces D-25).
 
 | Dependency licence | Can we depend on it? | Can we vendor it? |
 | --- | --- | --- |
@@ -309,7 +309,7 @@ The QNX SDP is used under its own non-commercial terms; nothing from it is redis
 
 ## 7.1 `NOTICE` and credits
 
-- `LICENSE`: Apache-2.0 text.
+- `LICENSE`: MIT text.
 - `NOTICE`: our name and year; a list of vendored third-party items, each with its licence.
 - README "Credits": the simulator, the arm model's source, any model used for labels. Text only.
 

@@ -504,7 +504,7 @@ Third-party assets
 - Vision models used at run time: [model name and publisher], [licence].
   Used through [hosted API / local weights]. No model was trained or fine-tuned.
 All other 3D parts, scenes, rules and data files were made for this project
-and are released under Apache-2.0 with the rest of the repository.
+and are released under MIT with the rest of the repository.
 ```
 
 ---

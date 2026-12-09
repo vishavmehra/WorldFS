@@ -115,7 +115,7 @@ An update post states that a repository that only mentions QNX in its README doe
 | Project name | — | WorldFS | ⏳ |
 | Category | One of five | Robotics & Medical | ⏳ |
 | Text description | Explains features and functionality | From `submission.md` | ⏳ |
-| **Public code repository** | Public, with a detectable open-source licence | GitHub, Apache-2.0 `LICENSE` at the root | ⏳ |
+| **Public code repository** | Public, with a detectable open-source licence | GitHub, MIT `LICENSE` at the root | ⏳ |
 | **README** | Must state the QNX version, the target and the toolchain; build and run instructions | First screen of the README | ⏳ |
 | **Demo video** | Under three minutes; shows the project running on the intended device; uploaded publicly to YouTube, Vimeo, Facebook Video or Youku; link provided | 2:50; QNX in QEMU on screen; YouTube | ⏳ |
 | Video content limits | No third-party trademarks; no copyrighted music or other material without permission | Unbranded scene; no brand names shown or spoken; no music or licensed music | ⏳ |
@@ -237,7 +237,7 @@ Maximum cash for one project: 10,000 + 3,500 = **13,500**.
 | --- | --- | --- |
 | Ownership | Entrants keep ownership of their submissions | We keep WorldFS |
 | Licence to the sponsor | The sponsor receives a non-exclusive licence to use submissions for judging and, typically, promotion. **VERIFY** the exact scope | Acceptable |
-| Open source | The repository must carry an open-source licence | Apache-2.0 |
+| Open source | The repository must carry an open-source licence | MIT |
 | Third-party material | Must be used within its licence | Ledger in `assets.md` |
 | Originality | The work must be the entrant's own | It is; AI assistance is disclosed in "How we built it" |
 | QNX licence | QNX Everywhere is free for **non-commercial** use | The hackathon entry is non-commercial. A commercial product would need a commercial QNX licence; we say so in the business case |
@@ -251,7 +251,7 @@ Maximum cash for one project: 10,000 + 3,500 = **13,500**.
 | 1 | Eligibility for residents of India confirmed on the official rules page | 2026-12-09 | User | ⏳ |
 | 2 | Registered for this hackathon on Devpost | 2026-12-09 | User | ⏳ |
 | 3 | Public repository created; first commit inside the period | 2026-12-09 | User | ⏳ |
-| 4 | `LICENSE` (Apache-2.0) at the root; the host shows it as detected | 2026-12-09 | Haiku | ⏳ |
+| 4 | `LICENSE` (MIT) at the root; the host shows it as detected | 2026-12-09 | Haiku | ⏳ |
 | 5 | README states QNX SDP 8.0, QEMU x86_64, `qcc` | 2026-12-14 | Haiku | ⏳ |
 | 6 | README has build and run steps that work from a clean clone | 2026-12-14 | Sonnet | ⏳ |
 | 7 | `qnx-evidence.md` complete and accurate | 2026-12-14 | Haiku + user | ⏳ |
@@ -292,7 +292,7 @@ Fill the last column on 2026-12-14.
 | --- | --- |
 | Video over three minutes | Target 2:50; check the final export |
 | Private or missing repository | Open the link in a private window |
-| No licence, or a licence the host does not detect | Standard `LICENSE` file, unmodified Apache-2.0 text |
+| No licence, or a licence the host does not detect | Standard `LICENSE` file, unmodified MIT text |
 | README does not name the QNX version, target and toolchain | Put them in the first ten lines |
 | Trademark in the video | Unbranded scene; generic words; review every frame |
 | Unlicensed music | No music |

@@ -28,7 +28,7 @@ This file prevents all three with one register and a few rules.
 | # | Rule | Why |
 | --- | --- | --- |
 | AS-1 | Every asset has a row in the register before it is committed | No orphans |
-| AS-2 | Every asset has a known licence compatible with Apache-2.0 distribution, or is made by us | A public repository |
+| AS-2 | Every asset has a known licence compatible with MIT distribution, or is made by us | A public repository |
 | AS-3 | Nothing in a video frame shows a third-party trademark | Competition rule |
 | AS-4 | Generated assets are reproducible by a command recorded in the register | A judge can regenerate |
 | AS-5 | Large binaries are not committed unless needed to run `make demo` | Clone size |
@@ -112,32 +112,32 @@ One row per asset or asset group. **Nothing is committed without a row.**
 | ID | Asset | Class | Source | Licence | Trademark risk | Reproduce with | In repo | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | AS-001 | Arm model (7-joint arm with parallel gripper) | A | A public model collection for the simulator (see `datasets.md`) | VERIFY on its page; expected permissive | The maker's name appears in file names and may appear on the mesh. See 4.1 | Download script `host/plant/get_arm.sh` | Vendored with licence, or fetched | ⏳ |
-| AS-002 | Bench | B | Us | Apache-2.0 | None | Hand-written XML | Yes | ⏳ |
-| AS-003 | Shelf, two levels | B | Us | Apache-2.0 | None | Hand-written | Yes | ⏳ |
-| AS-004 | Order tote ×3 | B | Us | Apache-2.0 | None | Hand-written | Yes | ⏳ |
-| AS-005 | Inbox tray | B | Us | Apache-2.0 | None | Hand-written | Yes | ⏳ |
-| AS-006 | Gear (cylinder with a bore) | C | Us | Apache-2.0 | None | Hand-written | Yes | ⏳ |
-| AS-007 | Bearing (short ring) | C | Us | Apache-2.0 | None | Hand-written | Yes | ⏳ |
-| AS-008 | Motor (box plus cylinder, 3.1 kg) | C | Us | Apache-2.0 | None | Hand-written | Yes | ⏳ |
-| AS-009 | Vial (thin cylinder, fragile) | C | Us | Apache-2.0 | None | Hand-written | Yes | ⏳ |
-| AS-010 | Solvent bottle (cylinder, plain label "SOLVENT") | C | Us | Apache-2.0 | None; the label is our own text | Hand-written | Yes | ⏳ |
+| AS-002 | Bench | B | Us | MIT | None | Hand-written XML | Yes | ⏳ |
+| AS-003 | Shelf, two levels | B | Us | MIT | None | Hand-written | Yes | ⏳ |
+| AS-004 | Order tote ×3 | B | Us | MIT | None | Hand-written | Yes | ⏳ |
+| AS-005 | Inbox tray | B | Us | MIT | None | Hand-written | Yes | ⏳ |
+| AS-006 | Gear (cylinder with a bore) | C | Us | MIT | None | Hand-written | Yes | ⏳ |
+| AS-007 | Bearing (short ring) | C | Us | MIT | None | Hand-written | Yes | ⏳ |
+| AS-008 | Motor (box plus cylinder, 3.1 kg) | C | Us | MIT | None | Hand-written | Yes | ⏳ |
+| AS-009 | Vial (thin cylinder, fragile) | C | Us | MIT | None | Hand-written | Yes | ⏳ |
+| AS-010 | Solvent bottle (cylinder, plain label "SOLVENT") | C | Us | MIT | None; the label is our own text | Hand-written | Yes | ⏳ |
 | AS-011 | Apple | C | Us (a sphere with a stem) or one scanned fruit | Ours, or VERIFY | None for fruit | Hand-written, or download | Yes | ⏳ |
-| AS-012 | Scene definitions, 40 | E | Us | Apache-2.0 | None | `tests/gen_scenes.py --seed 1` | Yes | ⏳ |
-| AS-013 | Demo scene | E | Us | Apache-2.0 | None | Hand-written | Yes | ⏳ |
+| AS-012 | Scene definitions, 40 | E | Us | MIT | None | `tests/gen_scenes.py --seed 1` | Yes | ⏳ |
+| AS-013 | Demo scene | E | Us | MIT | None | Hand-written | Yes | ⏳ |
 | AS-014 | Replay frames, demo-small | F | Generated from AS-013 | Ours | Check frames for the arm maker's mark | `make record-replay` | Yes, if under 20 MB | ⏳ |
 | AS-015 | Replay frames, full | F | Generated | Ours | Same | Same | No | ⏳ |
 | AS-016 | Label cache | G | Model output for our own renders | See 4.4 | None | `make cache-labels` | Yes | ⏳ |
 | AS-017 | Agent cache | G | Model output | See 4.4 | None | `make cache-agent` | Yes | ⏳ |
-| AS-018 | Architecture diagram | H | Us | Apache-2.0 | None | Mermaid source | Yes | ⏳ |
-| AS-019 | Move sequence diagram | H | Us | Apache-2.0 | None | Mermaid source | Yes | ⏳ |
-| AS-020 | Safety layers diagram | H | Us | Apache-2.0 | None | Mermaid source | Yes | ⏳ |
+| AS-018 | Architecture diagram | H | Us | MIT | None | Mermaid source | Yes | ⏳ |
+| AS-019 | Move sequence diagram | H | Us | MIT | None | Mermaid source | Yes | ⏳ |
+| AS-020 | Safety layers diagram | H | Us | MIT | None | Mermaid source | Yes | ⏳ |
 | AS-021 | Gallery screenshots ×6 | I | Captured | Ours | Check each | Capture list, section 7 | Yes | ⏳ |
 | AS-022 | README hero loop | I | Captured | Ours | Check | Section 7.3 | Yes | ⏳ |
 | AS-023 | Final video | J | Captured | Ours | Full check, section 8 | `demo.md` | No (hosted) | ⏳ |
 | AS-024 | Captions file | J | Us | Ours | None | From the narration script | Yes | ⏳ |
-| AS-025 | Dashboard | K | Us | Apache-2.0 | None | Hand-written | Yes | ⏳ |
+| AS-025 | Dashboard | K | Us | MIT | None | Hand-written | Yes | ⏳ |
 | AS-026 | Results | L | Generated | Ours | None | `make test` | Yes | ⏳ |
-| AS-027 | Order CSV for scene 5 | E | Us | Apache-2.0 | Invented part and order numbers only | Hand-written | Yes | ⏳ |
+| AS-027 | Order CSV for scene 5 | E | Us | MIT | Invented part and order numbers only | Hand-written | Yes | ⏳ |
 
 Status: ⏳ planned · ✅ in place and checked · ❌ dropped.
 
@@ -325,9 +325,9 @@ If something is found: re-crop, re-record, or cover with a plain block. Do not b
 
 | Asset type | Licence | Where stated |
 | --- | --- | --- |
-| Code | Apache-2.0 | `LICENSE` |
-| Models, scenes, diagrams we made | Apache-2.0 (same as code, for simplicity) | `LICENSE`; a line in the README |
-| Documentation | Apache-2.0 | Same |
+| Code | MIT | `LICENSE` |
+| Models, scenes, diagrams we made | MIT (same as code, for simplicity) | `LICENSE`; a line in the README |
+| Documentation | MIT | Same |
 | Screenshots and video | Ours; shown for the competition | — |
 | Third-party items | Their own; copied into `assets/LICENSES/` | README credits |
 
@@ -403,7 +403,7 @@ Shapes to start from. The simulator's XML details must be checked against its do
 ## An object model: `gear.xml`
 
 ```xml
-<!-- host/plant/models/objects/gear.xml — AS-006. Made by us. Apache-2.0. -->
+<!-- host/plant/models/objects/gear.xml — AS-006. Made by us. MIT. -->
 <mujoco model="gear">
   <worldbody>
     <body name="gear" pos="0 0 0">
@@ -483,7 +483,7 @@ host/plant/models/arm/.fetch/
 
 1. **Do we need a mesh?** A tray is a flat box with four low walls. Five primitives.
 2. **Decision.** Make it from primitives. No licence question, no logo, matches perception.
-3. **Register.** Add row AS-028: "Inbox tray, class B, source us, Apache-2.0, no trademark risk, hand-written, in repo".
+3. **Register.** Add row AS-028: "Inbox tray, class B, source us, MIT, no trademark risk, hand-written, in repo".
 4. **Create** `host/plant/models/scene/inbox-tray.xml`.
 5. **Check** it loads (`make models`), fits the size limits, and has a distinct colour.
 6. **Commit** the model and the register row together.

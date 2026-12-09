@@ -153,7 +153,7 @@ For `why` messages, the manual page, README, docs, Devpost text, narration and o
 | F1 | A fresh clone on a clean directory builds and runs with one command | Do it, on the tagged commit |
 | F2 | It runs with the network off (replay mode) | Disable the network; `make demo` |
 | F3 | The README's first ten lines state QNX SDP 8.0, the target and the toolchain | Read |
-| F4 | `LICENSE` is unmodified Apache-2.0 and the host detects it | Look at the repository page |
+| F4 | `LICENSE` is unmodified MIT and the host detects it | Look at the repository page |
 | F5 | `qnx-evidence.md`: every file and line exists | Open ten rows at random; then all |
 | F6 | The licence ledger covers every third-party file in the repo | Walk `host/plant/models/` |
 | F7 | No key, weight file or large binary in git history | `git log --stat`; a secret scan |

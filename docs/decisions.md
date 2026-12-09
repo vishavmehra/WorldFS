@@ -1643,6 +1643,23 @@ Revisit if: the name table lands and gives unnamed objects real names.
 
 ---
 
+## D-126 — The repository licence is MIT (user, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (user decision)
+Area:      docs, licence
+Context:   D-25 chose Apache-2.0. The user said "we use the MIT license in all the projects".
+Options:   A. Keep Apache-2.0 (D-25). B. MIT (the user's choice). C. GPL (not considered).
+Decision:  The repository is MIT. `LICENSE` is the unmodified MIT text, with the copyright line "Copyright (c) 2026 WorldFS contributors". `NOTICE` is deleted, because MIT needs none. Third-party licences stay in `docs/assets.md`, `docs/datasets.md` and `assets/LICENSES/`. MuJoCo (Apache-2.0) and the arm model (BSD-3-Clause) keep their own licences. Both are compatible with an MIT repository. This supersedes D-25.
+Why:       The user's instruction.
+Consequences:
+ - `docs/constraints.md` lines 84 and 181 still say Apache-2.0. Agents may not edit it; the user must change those two lines (MORNING.md, user to-do 7).
+ - `CLAUDE.md` row "Repository licence" now says MIT. The user's instruction covers that one cell only.
+ - Docs that state our licence now say MIT: `README.md`, `docs/assets.md`, `docs/checklist.md`, `docs/competition-rules.md`, `docs/submission.md`, `docs/datasets.md` (line 507), `docs/dependencies.md`, `docs/technical-doc.md`.
+ - Not verified: GitHub's licence detection of the new `LICENSE`. Check the repository page after the next push.
+Revisit if: the user changes the licence again, or a dependency is found whose licence MIT cannot distribute.
+
+---
+
 # 8. Worked example: recording a decision well
 
 **Situation.** On 2026-12-09 the first loop test shows torque control oscillating in the simulator, and position control working at once.
