@@ -62,7 +62,7 @@ test('the token and the key are registered for redaction as soon as they are kno
   assert.ok(!logs[0].includes(FAKE_TOKEN) && !logs[0].includes(FAKE_SA.private_key_id) && !logs[0].includes(FAKE_SA.private_key.split('\n')[1]));
 });
 
-const ADMIN_SA = { ...FAKE_SA, client_email: 'firebase-adminsdk-fbsvc@omnicult-app.iam.gserviceaccount.com' };
+const ADMIN_SA = { ...FAKE_SA, client_email: 'firebase-adminsdk-fake@example.invalid' };
 
 test('SEC-33: a firebase-adminsdk-* key is refused unless WFS_CLOUD_ALLOW_ADMIN_SA=1, and the override warns loudly', async () => {
   const readFile = () => JSON.stringify(ADMIN_SA);
