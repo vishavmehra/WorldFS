@@ -360,6 +360,37 @@ static void test_fragile_is_required(void) {
     CHECK_EQ_INT(mass_parse_table(&g_t, NOTE, sizeof NOTE - 1), 2);
 }
 
+/* A column named twice is refused: the last one used to win, and the other reader (hosted.py)
+ * could take the first, so a row would read two ways. Whichever is repeated, and wherever. */
+static void test_a_duplicate_header_name_is_refused(void) {
+    static const char BODY[] = "vial,2500,0.24,1,0,1,0,1\nunknown,1000,0.5,1,0,1,0,1\n";
+    static const char *const dup[] = {
+        "class,density_kg_m3,fill_factor,fragile,container,graspable,stack_on,class\n",
+        "class,density_kg_m3,fill_factor,fragile,container,graspable,stack_on,density_kg_m3\n",
+        "class,density_kg_m3,fill_factor,fragile,container,graspable,stack_on,fill_factor\n",
+        "class,density_kg_m3,fill_factor,fragile,container,graspable,stack_on,fragile\n",
+        "class,density_kg_m3,fill_factor,fragile,container,graspable,stack_on,container\n",
+        "class,density_kg_m3,fill_factor,fragile,container,graspable,stack_on,graspable\n",
+        "class,density_kg_m3,fill_factor,fragile,container,graspable,stack_on,stack_on\n",
+        "class,fragile,density_kg_m3,fill_factor,fragile\n",          /* back to back */
+        "class,density_kg_m3,fill_factor,fragile, fragile \n",       /* trimmed, still a repeat */
+    };
+    static char text[512];
+    for (size_t i = 0; i < sizeof dup / sizeof dup[0]; i++) {
+        snprintf(text, sizeof text, "%s%s", dup[i], BODY);
+        expect_header_refused(text, dup[i]);
+    }
+    /* The same names once each, in another order, are fine. */
+    static const char ONCE[] =
+        "stack_on,graspable,container,fragile,fill_factor,density_kg_m3,class\n"
+        "0,1,0,1,0.24,2500,vial\n0,1,0,1,0.5,1000,unknown\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, ONCE, sizeof ONCE - 1), 2);
+    /* A repeated column that is not one of ours (a note) is nobody's business. */
+    static const char NOTES[] = "class,notes,density_kg_m3,fill_factor,fragile,notes\n"
+                                "vial,a,2500,0.24,1,b\nunknown,c,1000,0.5,1,d\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, NOTES, sizeof NOTES - 1), 2);
+}
+
 static void test_table_full(void) {
     static char big[WFS_CLASS_TABLE_MAX * 32 + 400];
     size_t n = (size_t)snprintf(big, sizeof big, "class,density_kg_m3,fill_factor,fragile\n"
@@ -485,6 +516,7 @@ int main(void) {
     test_several_bad_lines();
     test_a_table_without_rows_or_unknown_is_refused();
     test_fragile_is_required();
+    test_a_duplicate_header_name_is_refused();
     test_table_full();
     test_density_and_fill_range();
     test_class_name_length();

@@ -113,19 +113,27 @@ static int parse_flag(field_t f, uint8_t *v) {
     return 0;
 }
 
-/* Header: finds each column by name. Returns -1 if a required one is missing. fragile is
- * required: a typo ("fragil") or a missing column used to leave every class fragile = 0 without
- * a word, and a fragile object would then be gripped at full force. */
+/* Header: finds each column by name. Returns -1 if a required one is missing, or if any column
+ * is named twice: with two "fragile" columns the last used to win without a word, and another
+ * reader may take the first. fragile is required: a typo ("fragil") or a missing column used to
+ * leave every class fragile = 0, and a fragile object would then be gripped at full force. */
 static int read_header(field_t *f, int nf, columns_t *c) {
     c->cls = c->density = c->fill = c->fragile = c->container = c->graspable = c->stack_on = -1;
+    struct { const char *name; int *col; } known[] = {
+        { "class", &c->cls }, { "density_kg_m3", &c->density }, { "fill_factor", &c->fill },
+        { "fragile", &c->fragile }, { "container", &c->container },
+        { "graspable", &c->graspable }, { "stack_on", &c->stack_on },
+    };
     for (int i = 0; i < nf; i++) {
-        if (field_is(f[i], "class")) { c->cls = i; }
-        else if (field_is(f[i], "density_kg_m3")) { c->density = i; }
-        else if (field_is(f[i], "fill_factor")) { c->fill = i; }
-        else if (field_is(f[i], "fragile")) { c->fragile = i; }
-        else if (field_is(f[i], "container")) { c->container = i; }
-        else if (field_is(f[i], "graspable")) { c->graspable = i; }
-        else if (field_is(f[i], "stack_on")) { c->stack_on = i; }
+        for (size_t k = 0; k < sizeof known / sizeof known[0]; k++) {
+            if (!field_is(f[i], known[k].name)) {
+                continue;
+            }
+            if (*known[k].col >= 0) {
+                return -1;
+            }
+            *known[k].col = i;
+        }
     }
     return (c->cls < 0 || c->density < 0 || c->fill < 0 || c->fragile < 0) ? -1 : 0;
 }
