@@ -1,0 +1,178 @@
+/* qnx/tree/tree_ctx.h -- the state of wfs-tree and the calls its pure files share (no QNX header).
+ *
+ * wfs-tree is the filesystem the user sees. What a path means, who may do what and the order of
+ * waiting moves are pure modules (resolve, perm_logic, control_logic, queue_logic, ...). The files
+ * that touch QNX are main.c, io.c, connect.c and queue.c, and their declarations are tree.h. The
+ * files that only hold this process's own logic (ctx.c, control.c, stream.c, state.c, views.c)
+ * include this header instead, so they build and are tested on the host (c_pure_files).
+ *
+ * Calls that need the OS (a clock, a message to another process, the user table) are declared
+ * here and defined in main.c: the pure files call them, and a host test supplies its own.
+ *
+ * Threads: a pool serves requests at the caller's priority (FS-82). A rename blocks its thread
+ * until the arm has finished and the camera has confirmed (FS-48), so the pool is sized for that.
+ * `lock` guards mode, queue, events, texts, waiters, the link, lock and property tables and the
+ * exec result; `audit_lock` guards the audit file.
+ */
+#ifndef WFS_TREE_CTX_H
+#define WFS_TREE_CTX_H
+
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#include "ipc.h"
+#include "logring.h"
+#include "seqlock.h"
+#include "shm.h"
+#include "../ctrl/timing.h"
+#include "../safety/status.h"
+#include "control_logic.h"
+#include "links.h"
+#include "locks.h"
+#include "props_obj.h"
+#include "props_place.h"
+#include "tree_api.h"
+
+#define WFS_TREE_MOUNT        "/world"
+#define WFS_TREE_THREADS_LO   4        /* CONFIG-REQUEST: move to config.h */
+#define WFS_TREE_THREADS_HI   16       /* CONFIG-REQUEST: a blocked rename holds one */
+#define WFS_TREE_VAL_MAX      16384    /* largest rendered file: rules text, WFS_RULES_MAX_BYTES */
+#define WFS_TREE_WAITERS      32       /* blocked streaming reads (FS-77) */
+#define WFS_TREE_STREAM_MS    50       /* how often the watcher looks for changes, CONFIG-REQUEST */
+#define WFS_TREE_QUEUE_MAX_WAITING 8   /* CONFIG-REQUEST: content.md "Queue full ... limit {max}" */
+#define WFS_TREE_EXEC_SLACK_S 10.0     /* CONFIG-REQUEST: time allowed beyond the planned duration */
+#define WFS_TREE_AUDIT_PATH_MAX 128
+
+enum { TREE_MODE_OBSERVE = 0, TREE_MODE_SIMULATE = 1, TREE_MODE_ACT = 2 };
+
+/* Pulse codes private to wfs-tree (user range). */
+#define WFS_TREE_PULSE_STREAM     21
+
+/* The half of an open (an OCB) that holds no QNX type, so stream.c can read it. */
+typedef struct {
+    tl_node_t node;                      /* what was opened */
+    tl_cred_t cred;                      /* the opener's real credentials (FS-46) */
+    wfs_scene_t *snap;                   /* directories: one snapshot per open (FS-18) */
+    char    *val;                        /* files: the value taken at the first read (FS-75) */
+    size_t   val_len;
+    int      val_taken;
+    uint32_t cursor;                     /* events: next line to deliver */
+    uint64_t seen_hash;                  /* streaming files: value last delivered */
+    int      lock_kind;                  /* advisory lock held through this open (FS-70) */
+    int      returned_eof;               /* OP-2: a plain cat sees one EOF, tail -f blocks after */
+    char    *wbuf;                       /* a property write collects here until close (props_place.h) */
+    size_t   wlen;
+    int      wdirty;
+} tree_open_t;
+
+typedef struct {
+    int      rcvid;                      /* blocked client; 0 = slot free */
+    tree_open_t *op;
+    size_t   nbytes;
+} tree_waiter_t;
+
+/* Per-place state of the property files (.picklist, .status, .min): found by place id. */
+typedef struct {
+    uint32_t     place_id;               /* 0 = free slot */
+    wfs_order_t  order;
+    wfs_stock_t  stock;
+} tree_place_state_t;
+
+typedef struct tree_ctx {
+    void *dpp;                           /* dispatch_t *, used by the glue only */
+    const wfs_scene_t *scene;            /* wfs-scene's block, mapped read-only */
+    wfs_scene_gate_t scene_gate;         /* seqlock.h: healthy = 0 shows in .wfs/status (3.4) */
+    const wfs_timing_t *timing;          /* wfs-ctrl's lateness ring */
+    const wfs_safety_status_t *safety;   /* wfs-safety's latch mirror */
+    const wfs_thumb_block_t *thumb;      /* wfs-eyes's pictures; NULL while it has none (.image.jpg) */
+    int referee_coid, plan_coid, ctrl_coid, scene_coid, safety_coid;
+
+    pthread_mutex_t lock;
+    pthread_cond_t  cv;
+    pthread_mutex_t audit_lock;
+    uint32_t mode;
+    tl_queue_t queue;
+    tl_events_t events;
+    ctl_texts_t texts;                   /* why and plan per caller (FS-83) */
+    tree_waiter_t waiters[WFS_TREE_WAITERS];
+    uint32_t exec_seq;                   /* bumped by every EXEC_DONE pulse */
+    int      exec_result;                /* WFS_EXEC_* of the latest */
+    FILE    *audit_fp;
+    char     audit_path[WFS_TREE_AUDIT_PATH_MAX];
+    int      audit_degraded;             /* FS-123 */
+    char    *rules_text;                 /* the rules text the referee runs, for .wfs/rules */
+    size_t   rules_len;
+    char     last_line[160];             /* last move, for .wfs/status */
+    uint32_t spec_version;
+
+    wfs_links_t links;                   /* user symbolic links (FS-67) */
+    wfs_locks_t locks;                   /* advisory locks (FS-70) */
+    uint32_t hist_obj[WFS_MAX_OBJECTS];  /* object id of each .history ring; 0 = free */
+    logring_t hist[WFS_MAX_OBJECTS];
+    char     hist_store[WFS_MAX_OBJECTS][PROPS_HISTORY_STORE_BYTES];
+    tree_place_state_t pstate[WFS_MAX_PLACES];
+} tree_ctx_t;
+
+/* ---- defined in main.c (the OS) ---------------------------------------------------------- */
+uint64_t tree_now_ns(void);                  /* wall clock, for the audit and event stamps */
+uint64_t tree_mono_ns(void);                 /* CLOCK_MONOTONIC, for ages and timeouts */
+/* One blocking request to a peer; the reply lands in rep. 0 or an errno. */
+int  tree_send(int coid, const void *msg, size_t n, void *rep, size_t rep_cap);
+/* The same for the rules reload: the header and then the text, as one message. */
+int  tree_send_rules(int coid, const wfs_msg_rules_reload_req_t *hdr, const char *text,
+                     size_t len, wfs_msg_rules_reload_reply_t *rep);
+
+/* ---- ctx.c ------------------------------------------------------------------------------ */
+/* Copy of the scene under its sequence lock and version gate (seqlock.h). 0 on success; else
+ * out is not valid (WFS_SEQLOCK_ETORN or _EVERSION). Staleness is the caller's check. The gate
+ * is shared by all threads and only ever moves between two flag states, so no lock. */
+int  tree_snapshot(tree_ctx_t *ctx, wfs_scene_t *out);
+/* Frame older than WFS_STALE_LIMIT_NS (FS-117)? */
+int  tree_scene_stale(const wfs_scene_t *s);
+/* Audit line to the log file; a failed write sets the degraded flag and nothing else (FS-123). */
+void tree_audit(tree_ctx_t *ctx, const tl_cred_t *c, const char *op, const char *src,
+                const char *dst, int verdict, const char *rule, uint32_t dur_ms);
+void tree_event(tree_ctx_t *ctx, const char *type, const char *path, const char *detail);
+void tree_why_set(tree_ctx_t *ctx, uint32_t uid, const char *text);
+void tree_why_get(tree_ctx_t *ctx, uint32_t uid, char *out, size_t cap);
+void tree_plan_set(tree_ctx_t *ctx, uint32_t uid, const char *text);
+void tree_plan_get(tree_ctx_t *ctx, uint32_t uid, char *out, size_t cap);
+void tree_why_clear(tree_ctx_t *ctx, uint32_t uid);
+void tree_ctx_init(tree_ctx_t *ctx);
+
+/* ---- control.c -------------------------------------------------------------------------- */
+/* Text of a control file. cursor: the open's event position (events only, else NULL). */
+size_t tree_control_render(tree_ctx_t *ctx, const tl_node_t *n, uint32_t uid, uint32_t *cursor,
+                           char *buf, size_t cap);
+/* Read the rules file and hand it to the referee, so both hold the same text. */
+void tree_control_init(tree_ctx_t *ctx, const char *rules_path);
+int  tree_control_write(tree_ctx_t *ctx, const tl_node_t *n, const tl_cred_t *c,
+                        const char *data, size_t len);
+
+/* ---- queue.c (the move pipeline, glue) ---------------------------------------------------- */
+/* A physical move of object obj_id into place dst_id, optionally also renamed (FS-52). src and
+ * dst are the paths the caller named, below /world, for the audit line and .history. Runs the
+ * fixed sequence of FS-47 and blocks until the outcome is known. Returns 0 or an errno; on a
+ * refusal the why text is set for the caller. dry_run stops after planning (FS-47 plan). */
+int  tree_move(tree_ctx_t *ctx, const tl_cred_t *c, uint32_t obj_id, uint32_t dst_id,
+               const char *new_name, const char *src, const char *dst, int dry_run);
+
+/* ---- stream.c --------------------------------------------------------------------------- */
+/* Parks a client that read at the end of a streaming file. 0, or EAGAIN when the table is full. */
+int  tree_stream_add(tree_ctx_t *ctx, int rcvid, tree_open_t *op, size_t nbytes);
+/* Takes the client with this receive id out of the table. 1 if it was there. */
+int  tree_stream_drop(tree_ctx_t *ctx, int rcvid);
+void tree_stream_forget(tree_ctx_t *ctx, tree_open_t *op);   /* the open is going away */
+/* One look at every parked client; each whose file changed is taken out, its open updated, and
+ * reply(rcvid, op, data, n, arg) called with the new text (at most the bytes it asked for). Returns
+ * how many it released. */
+typedef void (*tree_stream_reply_fn)(int rcvid, tree_open_t *op, const char *data, size_t n,
+                                    void *arg);
+int  tree_stream_scan(tree_ctx_t *ctx, tree_stream_reply_fn reply, void *arg);
+
+/* ---- views.c ---------------------------------------------------------------------------- */
+int  tree_readlink_node(const wfs_scene_t *snap, const tl_node_t *n, char *buf, size_t cap,
+                        size_t *len);
+
+#endif /* WFS_TREE_CTX_H */
