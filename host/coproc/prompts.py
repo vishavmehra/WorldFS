@@ -9,7 +9,7 @@ templates are str.format() fields.
 """
 
 # Version of each runtime prompt (docs/prompts.md 1.1). A cache records the version it was
-# built with; replay refuses a cache whose version differs (rule R-7).
+# built with; replay reads an older one and refuses a newer one (rule R-7).
 PROMPT_VERSIONS = {"rp1": 1, "rp3": 1, "rp4": 1}
 
 # RP-1 and RP-2 system prompt, version 1

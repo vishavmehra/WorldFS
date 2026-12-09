@@ -8,7 +8,7 @@
     "created": "2026-12-08",
     "command": "hand-written; make cache-agent replaces it with recorded answers",
     "commit": "n/a",
-    "note": "Keys are the request sentence, lower-cased. Paths follow docs/demo.md 1.2. pack order 1043 follows data/orders.csv in docs/datasets.md 7.5. pack order 1044 names gear.3, the only gear left on the shelf at Scene 7 (D-121); its golden listing is the world after Scene 5."
+    "note": "Keys are the request sentence, lower-cased. Paths follow docs/demo.md 1.2. pack order 1043 follows data/orders.csv in docs/datasets.md 7.5. pack order 1044 names gear.3, the only gear left on the shelf at Scene 7 (D-121). Every path follows the listing contract of host/coproc/golden.py: a source is a listed object, a destination a listed place, an ls or cat argument a listed entry."
   },
   "entries": {
     "pack order 1043": {
@@ -48,7 +48,7 @@
     },
     "show me the gear": {
       "cmds": [
-        "cat /world/shelf/upper/gear/.pos"
+        "ls /world/shelf/upper/gear"
       ]
     },
     "plan moving the gear to order 1043": {

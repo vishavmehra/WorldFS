@@ -11,6 +11,7 @@ import pytest
 from test_coproc_hosted_fakes import ROOT, block_network  # noqa: F401
 import golden  # noqa: E402
 import server as srv  # noqa: E402
+import replay  # noqa: E402
 from replay import normalize_sentence, valid_command  # noqa: E402
 
 FILES = sorted(golden.GOLDEN.glob("ask-*.req"))
@@ -23,9 +24,8 @@ def parts(req):
     return head.decode("ascii"), payload
 
 
-def listing_paths(payload):
-    return {ln.strip().rstrip("/") for ln in payload.decode("ascii").splitlines()
-            if ln.startswith("/world")}
+def listing_of(payload):
+    return payload.decode("ascii").rpartition("Request: ")[0]
 
 
 def sentence(req):
@@ -83,7 +83,8 @@ def test_the_request_is_framed_as_the_line_protocol_says(name):
     last = payload.decode("ascii").splitlines()[-1]
     assert last.startswith("Request: ")
     assert golden.slug(last[len("Request: "):]) == name[4:]
-    assert listing_paths(payload)                         # the listing is above the sentence
+    objects, places = replay.listing_entries(listing_of(payload))
+    assert objects and places                             # the listing is above the sentence
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -101,12 +102,12 @@ def test_the_reply_is_cmds_with_that_many_valid_lines_or_one_cannot(name):
 
 @pytest.mark.parametrize("name", NAMES)
 def test_every_path_in_the_commands_is_in_the_request_listing(name):
-    """What wfs-ask checks before it runs anything (docs/prompts.md section 10, step 6)."""
-    paths = listing_paths(parts((golden.GOLDEN / f"{name}.req").read_bytes())[1])
+    """What wfs-ask checks before it runs anything (docs/prompts.md section 10, step 6): sources are
+    listed objects, destinations listed places, ls and cat arguments listed entries (SEC-71)."""
+    payload = parts((golden.GOLDEN / f"{name}.req").read_bytes())[1]
     rep = (golden.GOLDEN / f"{name}.rep").read_bytes().decode("ascii").split("\n")
-    for cmd in (c for c in rep[1:] if c):
-        for p in re.findall(r"/world[^ ]*", cmd):
-            assert p.rstrip("/") in paths, (cmd, p)
+    cmds = [c for c in rep[1:] if c]
+    assert replay.cmds_fit_listing(cmds, listing_of(payload)) is True
 
 
 @pytest.mark.parametrize("name", NAMES)

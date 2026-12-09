@@ -12,8 +12,11 @@ two files in host/coproc/golden/, raw bytes, never converted (the folder's .gita
 The questions are DEMO_ASKS, the `wfs ask "..."` lines of docs/demo.md (the test fails if the
 script says otherwise), plus EXTRA_ASKS, which are not demo questions: they give the other reply
 shape. The listing (golden/listing-after-scene-5.txt) is the world as D-121 leaves it after Scene 5,
-which is what wfs-ask sees at Scene 7. The exchange pins the wire, not the world: the replay cache
-keys on the sentence and ignores the listing.
+which is what wfs-ask sees at Scene 7. Its contract (SEC-71, matching qnx/ask): one absolute path
+per line; a place ends with "/", an object does not. A mv source must be a listed object and its
+destination a listed place; an ls or cat argument must be a listed entry, compared as a whole line,
+never as a prefix. The server refuses a whole reply that breaks this (replay.cmds_fit_listing), so
+a golden CMDS reply is also a proof that its own request's listing allows it.
 
   python host/coproc/golden.py            check the files against the replay cache (exit 1 if not)
   python host/coproc/golden.py --write    rewrite them, after data/cache/agent.json changed

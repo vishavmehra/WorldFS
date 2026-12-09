@@ -13,7 +13,8 @@ import server as srv  # noqa: E402
 from replay import Cache  # noqa: E402
 
 CACHE_DIR = ROOT / "data" / "cache"
-LISTING = "/world/shelf/upper/gear/\n/world/orders/1043/"
+LISTING = ("/world/shelf/upper/\n/world/shelf/upper/gear\n/world/shelf/upper/bracket\n"
+           "/world/shelf/upper/sensor-box\n/world/orders/1043/")
 
 
 @pytest.fixture

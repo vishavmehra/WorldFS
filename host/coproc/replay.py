@@ -6,8 +6,9 @@ Two cache files, both JSON (docs/assets.md 4.4):
   agent.json   RP-3.      entries: key -> {"cmds": [...]}  or  {"cannot": "<reason>"}
 
 Every file carries "v": 1 and "stub": true or false (true: hand-written, not model output), and a
-"_meta" with the prompt "version" it was built with. A version that differs from prompts.py is an
-error, never a silent miss (docs/prompts.md rule R-7). Nothing is read except these two files.
+"_meta" with the prompt "version" it was built with. An older version is read, with one line on
+stderr; a newer one, or one that is not a whole number, is an error, never a silent miss
+(docs/prompts.md rule R-7). Nothing is read except these two files.
 
 Lookup keys:
   label  the sha256 of the crop (docs/assets.md 4.4), else the stub key "<class> <color>" taken
@@ -16,6 +17,7 @@ Lookup keys:
 """
 import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -26,6 +28,10 @@ ROOT = Path(__file__).resolve().parents[2]
 CACHE_FORMAT = 1
 
 LABEL_RE = re.compile(r"^[a-z]+(-[a-z]+)*\Z")
+MAX_CMD_CHARS = 256          # SEC-76: one command line, in a model's reply and in a cache file
+MAX_REASON_CHARS = 100       # SEC-76: one CANNOT reason, likewise
+# SEC-72: the only lines of a tree listing that count (and that a model is shown): /world paths.
+LISTING_LINE_RE = re.compile(r"^/world(/[A-Za-z0-9._-]+)+/?\Z")
 _PATH = r"/world(?:/[A-Za-z0-9._-]+)+"
 _CMD_RES = [re.compile(p) for p in (
     rf"^mv ({_PATH}) ({_PATH})/\Z",
@@ -98,25 +104,32 @@ def _load(path, kind):
     return doc["entries"]
 
 
+def _finite(x):
+    """A real number: not a bool, not NaN, not infinite (SEC-76)."""
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
 def _check_label(path, key, e):
     ok = (isinstance(e, dict) and isinstance(e.get("label"), str)
           and LABEL_RE.match(e["label"]) and len(e["label"]) <= config_int("WFS_LABEL_MAX")
-          and isinstance(e.get("conf"), (int, float)) and 0 <= e["conf"] <= 1
+          and _finite(e.get("conf")) and 0 <= e["conf"] <= 1
           and isinstance(e.get("fragile"), bool)
-          and (e.get("mass_kg") is None
-               or (isinstance(e["mass_kg"], (int, float)) and e["mass_kg"] >= 0)))
+          and (e.get("mass_kg") is None or (_finite(e["mass_kg"]) and e["mass_kg"] >= 0)))
     if not ok:
         raise CacheError(f"{path.name}: bad label entry {key!r}")
 
 
 def _check_agent(path, key, e, max_cmds):
     if isinstance(e, dict) and isinstance(e.get("cannot"), str) and len(e) == 1:
-        ok = e["cannot"].isascii() and e["cannot"].isprintable() and e["cannot"] != ""
+        ok = (e["cannot"].isascii() and e["cannot"].isprintable()
+              and 0 < len(e["cannot"]) <= MAX_REASON_CHARS)
     else:
         cmds = e.get("cmds") if isinstance(e, dict) and len(e) == 1 else None
         ok = (isinstance(cmds, list) and 0 < len(cmds) <= max_cmds
-              and all(isinstance(c, str) and valid_command(c) for c in cmds))
-    if not ok or key != normalize_sentence(key):
+              and all(isinstance(c, str) and len(c) <= MAX_CMD_CHARS and valid_command(c)
+                      for c in cmds))
+    # SEC-76: an empty key, or one with a NUL or other control character, is never a sentence
+    if not ok or not key or not key.isprintable() or key != normalize_sentence(key):
         raise CacheError(f"{path.name}: bad agent entry {key!r}")
 
 
@@ -139,3 +152,49 @@ class Cache:
     def ask(self, sentence):
         """{"cmds": [...]} or {"cannot": "..."} for this sentence, or None."""
         return self.agent.get(normalize_sentence(sentence))
+
+
+# ---- SEC-71: a reply may name only what the request's listing shows ----------------------------
+
+def is_listing_line(line):
+    """SEC-72: a /world path, trailing slash allowed, with no "." or ".." component."""
+    return bool(LISTING_LINE_RE.match(line)) and not {".", ".."} & set(line.split("/"))
+
+
+def listing_lines(listing):
+    """The lines of a tree listing that are /world paths, split on newlines only and compared as
+    they are, with no stripping: the same lines qnx/ask matches byte for byte. Any other line is
+    ignored. (str.splitlines would also split on a form feed or a vertical tab, and so be looser
+    than C.)"""
+    return [ln for ln in listing.split("\n") if is_listing_line(ln)]
+
+
+def listing_entries(listing):
+    """(objects, places) of a tree listing, as sets of paths without a trailing slash. The listing
+    is one absolute path per line; a place ends with "/", an object does not (the contract of
+    qnx/ask, which sends it)."""
+    lines = listing_lines(listing)
+    return ({ln for ln in lines if not ln.endswith("/")},
+            {ln.rstrip("/") for ln in lines if ln.endswith("/")})
+
+
+def cmds_fit_listing(cmds, listing):
+    """SEC-71. True only if every path in the (already whitelisted) commands is in the listing: the
+    source of a mv (or of a wfs plan) is a listed object and its destination a listed place, and
+    the argument of ls and cat is a listed entry. An entry is compared as a whole line (a place
+    without its trailing slash), never as a prefix. So a reply built for another world, or one the
+    model invented, is refused whole by the host, before wfs-ask checks the same again."""
+    objects, places = listing_entries(listing)
+    for line in cmds:
+        w = line.split(" ")
+        if w[0] == "mv":
+            src, dst = w[1], w[2].rstrip("/")
+        elif w[0] == "wfs":
+            src, dst = w[2], w[3]
+        else:
+            if w[1] not in objects and w[1] not in places:
+                return False
+            continue
+        if src not in objects or dst not in places:
+            return False
+    return True

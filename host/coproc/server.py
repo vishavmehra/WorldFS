@@ -10,7 +10,12 @@ One request per line, one reply per line, ASCII, newline-terminated:
          "Request: <sentence>")
   DETECT <id> <w> <h> <n>                           ->  DETS <id> <k> + k DET lines | NONE <id>
         (then n bytes of JPEG; see detect.py)
-  anything else                                     ->  ERR <reason>   (the connection stays open)
+  anything else                                     ->  ERR <reason>   (the connection stays open,
+                                                         but a LABEL, ASK or DETECT line that is
+                                                         rejected closes it: SEC-70)
+
+A line is split on single spaces only, and an empty field (two spaces, a leading or trailing space)
+makes it malformed, as in the C parser (SEC-73). A tab or a carriage return is part of a field.
 
 Modes: replay answers from data/cache/ (default). hosted asks the hosted models (hosted.py) and
 falls back to the replay cache, then to the "unknown" reply, when a call fails; it reads its keys
@@ -32,13 +37,13 @@ import time
 from pathlib import Path
 
 from prompts import PROMPT_VERSIONS
-from replay import ROOT, Cache, CacheError
+from replay import ROOT, Cache, CacheError, cmds_fit_listing
 import detect
 import hosted
 
 MAX_LINE = 1024              # bytes in a request line, newline included
 MAX_PAYLOAD = 1 << 20        # bytes after a LABEL or ASK line
-IDLE_S = 120                 # a connection that sends nothing between requests is closed
+IDLE_S = 30                  # a connection that sends nothing between requests is closed (SEC-75)
 REQUEST_S = 30               # SEC-11: a whole request (line and payload) must arrive in this
 WRITE_S = 10                 # a reply the peer will not take in this long drops the connection
 MAX_CONNS = 16               # SEC-11: connections served at once; more get "ERR busy"
@@ -59,6 +64,16 @@ def _num(s):
     except ValueError:
         return None
     return v if v == v and abs(v) != float("inf") and v >= 0 else None
+
+
+def split_line(raw):
+    """SEC-73: a request line as the C parser reads it. The fields between single spaces, after the
+    newline; an empty field is kept (as "") so the caller can refuse it. None if not ASCII."""
+    try:
+        text = raw.decode("ascii")
+    except UnicodeDecodeError:
+        return None
+    return (text[:-1] if text.endswith("\n") else text).split(" ")
 
 
 def parse_label(parts):
@@ -124,12 +139,20 @@ def label_reply(cache, ident, shape, color, png, extra=None, mass_max=None):
     return f"OK {ident} {e['label']} {e['conf']:.2f} {1 if e['fragile'] else 0} {mass}"
 
 
-def ask_reply(cache, sentence, extra=None):
+NOT_IN_LISTING = "CANNOT the answer names a path that is not in the listing"
+
+
+def ask_reply(cache, sentence, extra=None, listing=None):
+    """The reply to one ASK. SEC-71: whatever the source (cache or model), a command list that
+    names a path the request's listing does not show, moves a place, or moves into an object, is
+    refused whole. listing None skips that check."""
     e = cache.ask(sentence, **(extra or {}))
     if e is None:
         return "CANNOT no cached answer for this request"
     if "cannot" in e:
         return f"CANNOT {e['cannot']}"
+    if listing is not None and not cmds_fit_listing(e["cmds"], listing):
+        return NOT_IN_LISTING
     return "\n".join([f"CMDS {len(e['cmds'])}"] + e["cmds"])
 
 
@@ -228,12 +251,11 @@ class Handler(socketserver.StreamRequestHandler):
         if len(raw) > MAX_LINE:
             self.send("ERR line too long")
             return False   # the rest of the line is still in the stream: cannot resync
-        try:
-            parts = raw.decode("ascii").split()
-        except UnicodeDecodeError:
-            parts = None
+        parts = split_line(raw)
         cache = self.server.answers
-        verb = parts[0] if parts else None
+        verb = parts[0] if parts and parts[0] else None
+        if verb in ("LABEL", "ASK", "DETECT") and (parts is None or "" in parts):
+            return self.reject()
         if verb == "LABEL":
             return self.do_label(cache, parts)
         if verb == "ASK":
@@ -243,16 +265,21 @@ class Handler(socketserver.StreamRequestHandler):
         if verb == "PING" and len(parts) == 1:
             self.send(f"PONG {self.server.mode} {versions_token()}")
         elif verb is None or verb == "PING":
-            self.send("ERR malformed request")
+            self.send("ERR malformed request")     # (an empty line, a bad byte, "PING x")
         else:
             self.send("ERR unknown request")
         return True
 
+    def reject(self):
+        """SEC-70: a rejected LABEL, ASK or DETECT header closes the connection. Its payload, if the
+        peer sent one, is still in the stream and would be read as requests, so it cannot resync."""
+        self.send("ERR malformed request")
+        return False
+
     def do_label(self, cache, parts):
         req = parse_label(parts)
         if req is None:
-            self.send("ERR malformed request")
-            return True
+            return self.reject()
         ident, shape, color, n = req
         png = self.payload(n)
         if png is None:
@@ -264,8 +291,7 @@ class Handler(socketserver.StreamRequestHandler):
     def do_detect(self, parts):
         req = parse_detect(parts)
         if req is None:
-            self.send("ERR malformed request")
-            return True
+            return self.reject()
         ident, w, h, n = req
         jpeg = self.payload(n)
         if jpeg is None:
@@ -280,14 +306,14 @@ class Handler(socketserver.StreamRequestHandler):
     def do_ask(self, cache, parts):
         n = parse_ask(parts)
         if n is None:
-            self.send("ERR malformed request")
-            return True
+            return self.reject()
         body = self.payload(n)
         if body is None:
             return False
-        extra = ({"user": parts[1], "groups": parts[2], "listing": listing_of(body)}
+        listing = listing_of(body)
+        extra = ({"user": parts[1], "groups": parts[2], "listing": listing}
                  if self.server.live else None)
-        self.send(ask_reply(cache, sentence_of(body), extra))
+        self.send(ask_reply(cache, sentence_of(body), extra, listing))
         return True
 
 
@@ -340,19 +366,34 @@ def default_cache_dir():
     return d if d.is_absolute() else ROOT / d
 
 
-def is_loopback(host):
+def check_host(host):
+    """(address, None), or (None, why not). Loopback IPv4 only: the server is AF_INET, so "::1" is
+    refused with a clear message, and "localhost" is 127.0.0.1 and not whatever it resolves to."""
     if host == "localhost":
-        return True
+        return "127.0.0.1", None
     try:
-        return ipaddress.ip_address(host).is_loopback
+        ip = ipaddress.ip_address(host)
     except ValueError:
-        return False
+        return None, f"refused: {host} is not a loopback address (loopback only)"
+    if ip.version != 4:
+        return None, f"refused: {host} is IPv6 and this server is IPv4 only: use 127.0.0.1"
+    if not ip.is_loopback:
+        return None, f"refused: {host} is not a loopback address (loopback only)"
+    return host, None
 
 
-def hosted_answers(cache):
+def parse_port(text):
+    """SEC-74: whole decimal digits, 0 to 65535. 0 asks the system for a free port, which the
+    tests and the LISTENING line rely on; the default is a fixed 47004."""
+    if not re.match(r"^[0-9]{1,5}\Z", str(text)) or int(text) > 65535:
+        raise ValueError("the port must be a whole number from 0 to 65535")
+    return int(text)
+
+
+def hosted_answers(cache, allow_base=False):
     """(HostedAnswers, 0), or (None, exit code) after printing why hosted mode cannot start."""
     try:
-        cfg = hosted.Config.from_env()
+        cfg = hosted.Config.from_env(allow_base=allow_base)
         problems = cfg.problems()
         if all(problems.values()):
             print("NOT AVAILABLE tonight: hosted needs a model or a key")   # nothing is set up
@@ -376,8 +417,10 @@ def main(argv=None):
     ap.add_argument("--mode", choices=("replay", "local", "hosted"),
                     default=os.environ.get("WFS_COPROC_MODE", "replay"))
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=None)
+    ap.add_argument("--port", default=None, help="0 to 65535; default WFS_COPROC_PORT or 47004")
     ap.add_argument("--cache-dir", type=Path, default=None)
+    ap.add_argument("--allow-base", action="store_true",
+                    help="hosted: accept a WFS_*_BASE_URL on a host other than the provider's own")
     ap.add_argument("--detect-dir", type=Path, default=None,
                     help="folder with the detect.json to answer DETECT from (default: --cache-dir),"
                          " for example data/camera/eval")
@@ -386,14 +429,18 @@ def main(argv=None):
     if args.mode == "local":
         print("NOT AVAILABLE tonight: local needs a model or a key")
         return 2
-    if not is_loopback(args.host):
-        print(f"refused: {args.host} is not a loopback address (loopback only)")
+    host, why = check_host(args.host)
+    if why:
+        print(why)
         return 2
     if args.mode == "hosted":
         hosted.load_dotenv(ROOT / ".env")   # only here: replay stays independent of a .env file
-    port = args.port
-    if port is None:
-        port = int(os.environ.get("WFS_COPROC_PORT", "47004"))
+    try:
+        port = parse_port(args.port if args.port is not None
+                          else os.environ.get("WFS_COPROC_PORT", "47004"))
+    except ValueError as e:
+        print(f"config error: {e}")
+        return 2
     cache_dir = args.cache_dir or default_cache_dir()
     try:
         cache = Cache(cache_dir)
@@ -403,13 +450,14 @@ def main(argv=None):
         return 1
     answers = None
     if args.mode == "hosted":
-        answers, code = hosted_answers(cache)
+        answers, code = hosted_answers(cache, args.allow_base)
         if answers is None:
             return code
         detects = hosted.HostedDetect(answers.hosted, detects)
     try:
-        srv = Server((args.host, port), cache, args.mode, answers, detects)
-    except hosted.ConfigError as e:       # e.g. config.h unreadable: say so, no traceback
+        srv = Server((host, port), cache, args.mode, answers, detects)
+    except (hosted.ConfigError, OSError, ValueError, OverflowError) as e:
+        # config.h unreadable, the port taken or refused: say so, no traceback (SEC-74)
         print(f"config error: {e}")
         return 2
     with srv:

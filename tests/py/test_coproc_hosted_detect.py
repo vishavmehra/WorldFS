@@ -350,10 +350,10 @@ def test_a_cache_entry_that_does_not_fit_the_announced_frame_is_trimmed_by_fit(t
 
 @pytest.mark.parametrize("line", ["DETECT 1 0 480 10", "DETECT 1 4097 480 10", "DETECT 1 640 480 0",
                                   "DETECT 1000000000 640 480 10", "DETECT 1 640 480", "DETECT"])
-def test_a_malformed_detect_line_is_an_err_and_the_connection_stays_open(serve, line):
+def test_a_malformed_detect_line_is_an_err_and_the_connection_closes(serve, line):
     c = serve("replay")
     assert c.call(line + "\n") == "ERR malformed request\n"
-    assert c.call("PING\n").startswith("PONG replay")
+    assert c.f.readline() == b""                    # SEC-70: its payload cannot be skipped
 
 
 def test_a_payload_over_the_cap_is_refused_before_it_is_read(serve):

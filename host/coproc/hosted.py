@@ -45,6 +45,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -52,7 +53,8 @@ from pathlib import Path
 import detect
 from prompts import (DETECT_LOOKS, DETECT_SYSTEM, DETECT_USER, RP1_SYSTEM, RP1_USER, RP3_SYSTEM,
                      RP3_USER)
-from replay import LABEL_RE, ROOT, config_int, valid_command
+from replay import (LABEL_RE, MAX_CMD_CHARS, MAX_REASON_CHARS, ROOT, config_int, listing_lines,
+                    valid_command)
 
 CLASS_TABLE = ROOT / "data" / "class_properties.csv"
 CONFIG_H = ROOT / "qnx" / "common" / "config.h"             # holds WFS_COPROC_MASS_MAX_KG
@@ -86,8 +88,6 @@ DEADLINE_FACTOR = 2                # SEC-20: a whole reply may take 2 x WFS_MODE
 MAX_KEY_FILE = 1 << 16             # bytes read from a key file
 MAX_LABEL_REPLY = 300              # bytes; docs/prompts.md 1.2 "under 300 bytes"
 MAX_ASK_REPLY = 4096
-MAX_CMD_CHARS = 256
-MAX_REASON_CHARS = 100
 MAX_SENTENCE = 300
 MAX_LISTING = 1 << 16
 # A mass goes on the wire as "%.3f", and the C reader refuses 0.000 (coproc_proto.c: mass > 0). So a
@@ -197,11 +197,34 @@ def _key(env, prefix):
     return (direct, src) if direct else ("", "missing")
 
 
-def _base(env, name, default):
+def _base(env, name, default, allow_base=False):
+    """The provider's base URL. SEC-77: it must be the provider's own host, because every call
+    carries a key; a proxy or a test double needs the explicit --allow-base flag."""
     base = env.get(name, "").strip().rstrip("/") or default
     if not base.startswith("https://"):
         raise ConfigError(f"{name} must start with https://")
+    if not allow_base:
+        want = urllib.parse.urlsplit(default).hostname
+        try:
+            u = urllib.parse.urlsplit(base)
+            ok = (u.hostname == want and u.username is None and u.password is None
+                  and u.port in (None, 443) and not (u.path or u.query or u.fragment))
+        except ValueError:
+            ok = False
+        if not ok:
+            raise ConfigError(f"{name} must be https://{want} (another host needs --allow-base)")
     return base
+
+
+def find_ant(which=None):
+    """SEC-77: the `ant` program, found on the PATH but never inside the current folder, where a
+    planted file (or a "." in the PATH) could stand in for it. None if there is none."""
+    found = (which or shutil.which)("ant")
+    if not found:
+        return None
+    here = Path.cwd().resolve()
+    real = Path(found).resolve()
+    return None if real == here or here in real.parents else found
 
 
 @dataclass(frozen=True)
@@ -218,7 +241,7 @@ class Config:
     llm_key_src: str = "missing"
 
     @classmethod
-    def from_env(cls, env=None):
+    def from_env(cls, env=None, allow_base=False):
         env = os.environ if env is None else env
         _provider(env, "WFS_VLM_PROVIDER", "gemini")
         _provider(env, "WFS_LLM_PROVIDER", "anthropic")
@@ -230,8 +253,8 @@ class Config:
         vlm_key, vlm_src = _key(env, "VLM")
         llm_key, llm_src = _key(env, "LLM")
         return cls(vlm_model=vlm_model, llm_model=llm_model,
-                   vlm_base=_base(env, "WFS_VLM_BASE_URL", GEMINI_BASE),
-                   llm_base=_base(env, "WFS_LLM_BASE_URL", ANTHROPIC_BASE),
+                   vlm_base=_base(env, "WFS_VLM_BASE_URL", GEMINI_BASE, allow_base),
+                   llm_base=_base(env, "WFS_LLM_BASE_URL", ANTHROPIC_BASE, allow_base),
                    timeout_s=_number(env, "WFS_MODEL_TIMEOUT_S", 20.0, 1, 120, float),
                    max_per_min=_number(env, "WFS_MODEL_MAX_PER_MIN", 20, 1, 600, int),
                    vlm_key=vlm_key, llm_key=llm_key, vlm_key_src=vlm_src, llm_key_src=llm_src)
@@ -248,11 +271,10 @@ class Config:
 
     def problems(self, which=None):
         """{'gemini': text or None, 'anthropic': text or None}: why a provider cannot be used."""
-        which = which or shutil.which
         gem = cla = None
         if not self.vlm_key:
             gem = "key: missing (set WFS_VLM_API_KEY, or WFS_VLM_KEY_FILE and WFS_VLM_KEY_VAR)"
-        if not self.llm_key and not which("ant"):
+        if not self.llm_key and not find_ant(which):
             cla = ("no Claude credential (set WFS_LLM_API_KEY, or WFS_LLM_KEY_FILE and "
                    "WFS_LLM_KEY_VAR, or sign in with ant)")
         return {"gemini": gem, "anthropic": cla}
@@ -456,10 +478,10 @@ def claude_request(cfg, auth, user, groups, listing, sentence, max_cmds):
 
 def claude_auth(cfg, which=None, run=None):
     """The credential header: WFS_LLM_API_KEY, else the `ant` sign-in, else ModelError."""
-    which, run = which or shutil.which, run or subprocess.run   # looked up late: tests patch them
+    run = run or subprocess.run     # looked up late: tests patch it, and shutil.which
     if cfg.llm_key:
         return {"x-api-key": cfg.llm_key}
-    ant = which("ant")
+    ant = find_ant(which)
     if ant:
         try:
             # cwd is a neutral folder: another program called "ant" must not find a build file.
@@ -572,6 +594,12 @@ def clean_reason(text):
     return s or "the request cannot be done with these commands"
 
 
+def clean_listing(text):
+    """SEC-72: of a tree listing, only the lines that are /world paths reach the model (see
+    replay.listing_lines). Any other line is dropped, so a name cannot carry a sentence."""
+    return "\n".join(listing_lines(text))
+
+
 def parse_ask(provider, text, max_cmds):
     """RP-3 reply text -> {"cmds": [...]} or {"cannot": "..."}, or ModelError("invalid").
     Every command line must be one of the four whitelisted forms or the whole reply is thrown
@@ -658,7 +686,7 @@ class Hosted:
         return dets
 
     def ask(self, sentence, user="alex", groups="mover", listing=""):
-        sentence, listing = _ascii(sentence).strip(), _ascii(listing).strip()
+        sentence, listing = _ascii(sentence).strip(), clean_listing(_ascii(listing))
         if not sentence or len(sentence) > MAX_SENTENCE or len(listing) > MAX_LISTING:
             raise ModelError("anthropic", "invalid")
         auth = claude_auth(self.cfg)

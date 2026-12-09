@@ -85,8 +85,19 @@ def label_req(ident, shape, color, png=PNG, sizes="0.060 0.060 0.020"):
     return f"LABEL {ident} {shape} {sizes} {color} {len(png)}\n".encode("ascii") + png
 
 
+# Every path the stub in data/cache/agent.json names. SEC-71: a reply may use only paths that the
+# request's listing shows.
+# A place ends with "/", an object does not.
+STUB_LISTING = "\n".join(f"/world/{p}" for p in (
+    "bench/", "bench/apple", "bench/ball-bearing", "shelf/", "shelf/upper/", "shelf/upper/gear",
+    "shelf/upper/gear.2", "shelf/upper/gear.3", "shelf/upper/bracket", "shelf/upper/sensor-box",
+    "shelf/lower/", "shelf/lower/oil-bottle", "shelf/lower/vial", "shelf/lower/solvent",
+    "shelf/lower/motor", "orders/", "orders/1042/", "orders/1043/", "orders/1044/", "inbox/",
+    "bin/"))
+
+
 def ask_req(sentence, user="alex", groups="mover"):
-    body = f"Listing:\nshelf/upper: gear gear.2 bracket\n\nRequest: {sentence}".encode("ascii")
+    body = f"{STUB_LISTING}\n\nRequest: {sentence}".encode("ascii")
     return f"ASK {user} {groups} {len(body)}\n".encode("ascii") + body
 
 
@@ -249,14 +260,6 @@ def test_label_keys_are_the_words_color_name_rgb_gives_the_demo_materials():
     ("ping\n", "ERR unknown request"),
     ("\n", "ERR malformed request"),
     ("PING now\n", "ERR malformed request"),
-    ("LABEL 1 cylinder\n", "ERR malformed request"),
-    ("LABEL 1 blob 0.1 0.1 0.1 grey 3\n", "ERR malformed request"),
-    ("LABEL 1 box 0.1 nan 0.1 grey 3\n", "ERR malformed request"),
-    ("LABEL x box 0.1 0.1 0.1 grey 3\n", "ERR malformed request"),
-    ("LABEL 1 box 0.1 0.1 0.1 grey -3\n", "ERR malformed request"),
-    ("ASK alex\n", "ERR malformed request"),
-    ("ASK Alex mover 3\n", "ERR malformed request"),
-    ("ASK alex mover three\n", "ERR malformed request"),
     ("\xe9\xe9\n", "ERR malformed request"),
 ])
 def test_bad_line_gets_error_and_server_keeps_answering(cli, bad, expect):
@@ -266,6 +269,18 @@ def test_bad_line_gets_error_and_server_keeps_answering(cli, bad, expect):
     assert cli.line() == PING_REPLY                       # same connection, still served
     cli.send(label_req(3, "cylinder", "grey"))
     assert cli.line().startswith("OK 3 gear ")
+
+
+@pytest.mark.parametrize("bad", [
+    "LABEL 1 cylinder\n", "LABEL 1 blob 0.1 0.1 0.1 grey 3\n", "LABEL 1 box 0.1 nan 0.1 grey 3\n",
+    "LABEL x box 0.1 0.1 0.1 grey 3\n", "LABEL 1 box 0.1 0.1 0.1 grey -3\n", "ASK alex\n",
+    "ASK Alex mover 3\n", "ASK alex mover three\n"])
+def test_a_rejected_header_gets_an_error_and_the_connection_closes(port, bad):
+    c = Client(port)                                      # SEC-70; more in test_coproc_hosted_sec70_77
+    c.send(bad)
+    assert c.line() == "ERR malformed request"
+    assert c.closed()
+    c.close()
 
 
 def test_oversize_requests(port):
