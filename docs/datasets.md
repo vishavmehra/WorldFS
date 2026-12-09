@@ -364,7 +364,7 @@ unknown,1000,0.50,1,0,1,0,conservative default
 `data/orders.csv`. One order (1043), plain text, as an ordinary order system would export. Order 1044 is not in the file: scene 7 packs it from its `.picklist` (D-121).
 
 ```
-order,item
+order,part
 1043,gear
 1043,bracket
 1043,sensor-box
