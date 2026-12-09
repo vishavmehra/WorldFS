@@ -1,10 +1,13 @@
 // SOURCES: qnx/eyes/plane_ray.c qnx/eyes/backproject.c qnx/common/math3d.c
-/* tests/unit/test_plane_ray_range.c -- plane_ray.c at the ends of the double range (SEC-59).
+/* tests/unit/test_plane_ray_range.c -- plane_ray.c at the ends of the double range (SEC-59/60).
  *
- * A finding from fuzzing, reproduced on the host build before the fix: a camera 1e155 m above the
- * desk gave PLANE_OK with width_m = inf, because the width was math3d_dist_v3 and that squares
- * the differences. A width that fits in a double is now computed without overflow; one that does
- * not fit is PLANE_E_ARG, never inf. */
+ * Two findings from fuzzing, each reproduced on the host build before the fix:
+ *   SEC-59  a camera 1e155 m above the desk gave PLANE_OK with width_m = inf, because the width
+ *           was math3d_dist_v3 and that squares the differences. A width that fits in a double is
+ *           now computed without overflow; one that does not fit is PLANE_E_ARG, never inf.
+ *   SEC-60  a quaternion with components near 3e-162 squared to a denormal, so normalising left a
+ *           rotation that was not unit and the ray came out 0.915 long. The quaternion is scaled
+ *           by its largest component first, so every magnitude gives the ray of the unit one. */
 #include <float.h>
 #include <math.h>
 #include <string.h>
@@ -63,7 +66,64 @@ static void test_huge_height(void) {
     CHECK_EQ_INT(n_ok, 78);
 }
 
+static void test_quaternion_magnitude(void) {
+    named_cam_t nc[5];
+    cams(nc);
+    static const double scales[] = {1e-300, 1e-200, 1e-162, 3e-162, 1e-100, 1e-20, 1.0, 1e20,
+                                    1e150, 1e154, 1e155, 1e200, 1e300};
+    int n_checked = 0;
+    for (int ci = 0; ci < 5; ci++) {
+        const wfs_pose_t unit = nc[ci].cam.pose;
+        plane_ray_t want;
+        CHECK_EQ_INT(plane_pixel_ray(&K, &unit, 100.5, 400.0, &want), PLANE_OK);
+        for (size_t si = 0; si < sizeof scales / sizeof scales[0]; si++) {
+            wfs_pose_t pose = unit;
+            for (int i = 0; i < 4; i++) {
+                pose.q[i] *= scales[si];
+            }
+            plane_ray_t got;
+            CHECK_EQ_INT(plane_pixel_ray(&K, &pose, 100.5, 400.0, &got), PLANE_OK);
+            CHECK_NEAR(math3d_norm_v3(got.d), 1.0, 1e-12);       /* the SEC-60 symptom: 0.915 */
+            for (int i = 0; i < 3; i++) {
+                CHECK_NEAR(got.d[i], want.d[i], 1e-12);
+                CHECK_NEAR(got.o[i], want.o[i], 0.0);
+            }
+            n_checked++;
+        }
+    }
+    CHECK_EQ_INT(n_checked, 5 * (int)(sizeof scales / sizeof scales[0]));
+
+    /* The reproducer itself: all four components 3e-162 is the unit quaternion (.5, .5, .5, .5). */
+    const wfs_intrinsics_t k = {570, 570, 320, 240};
+    wfs_pose_t tiny;
+    memset(&tiny, 0, sizeof tiny);
+    tiny.p[2] = 1.0;
+    tiny.q[0] = tiny.q[1] = tiny.q[2] = tiny.q[3] = 3e-162;
+    wfs_pose_t half = tiny;
+    half.q[0] = half.q[1] = half.q[2] = half.q[3] = 0.5;
+    plane_ray_t a, b;
+    CHECK_EQ_INT(plane_pixel_ray(&k, &tiny, 320, 240, &a), PLANE_OK);
+    CHECK_EQ_INT(plane_pixel_ray(&k, &half, 320, 240, &b), PLANE_OK);
+    CHECK_NEAR(math3d_norm_v3(a.d), 1.0, 1e-15);
+    for (int i = 0; i < 3; i++) {
+        CHECK_NEAR(a.d[i], b.d[i], 1e-15);
+    }
+    /* The smallest denormal is still a direction. Zero, and any non-finite component, are not. */
+    wfs_pose_t den = half;
+    den.q[0] = den.q[1] = den.q[2] = 0.0;
+    den.q[3] = 5e-324;
+    CHECK_EQ_INT(plane_pixel_ray(&k, &den, 320, 240, &a), PLANE_OK);
+    CHECK_NEAR(math3d_norm_v3(a.d), 1.0, 1e-15);
+    memset(den.q, 0, sizeof den.q);
+    CHECK_EQ_INT(plane_pixel_ray(&k, &den, 320, 240, &a), PLANE_E_ARG);
+    den.q[1] = -0.0;
+    CHECK_EQ_INT(plane_pixel_ray(&k, &den, 320, 240, &a), PLANE_E_ARG);
+    den.q[2] = INFINITY;
+    CHECK_EQ_INT(plane_pixel_ray(&k, &den, 320, 240, &a), PLANE_E_ARG);
+}
+
 int main(void) {
     test_huge_height();
+    test_quaternion_magnitude();
     return UT_DONE();
 }
