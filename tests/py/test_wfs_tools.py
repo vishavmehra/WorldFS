@@ -102,7 +102,6 @@ def test_every_marker_for_an_unchecked_qnx_call_is_present():
     assert t.count("VERIFY IN QNX 8.0") >= 2
     assert "tail -n 0 -f" in t and "strerror" in t
     assert "PLACEHOLDER: docs/content.md 4.2 has no reason for a missing bin" in t
-    assert "PLACEHOLDER: docs/content.md has no sentence for a missing wfs-ask" in t
     assert "that /proc/boot is on the PATH" in t
 
 
@@ -734,7 +733,7 @@ def test_wfs_ask_without_a_sentence_is_a_usage_error(res, case):
 
 def test_wfs_ask_says_so_and_exits_1_when_wfs_ask_is_not_there(res):
     assert res.rc("w_ask_missing") == 1
-    assert res.err("w_ask_missing") == "wfs: ask: wfs-ask is not running on this system\n"
+    assert res.err("w_ask_missing") == "wfs: ask: wfs-ask is not installed on this system\n"
     assert res.out("w_ask_missing") == ""
 
 

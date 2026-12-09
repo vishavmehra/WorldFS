@@ -306,8 +306,7 @@ w_watch() {
 w_ask() {
     if [ -z "$*" ]; then w_usage "wfs ask <sentence>"; fi
     if command -v wfs-ask > /dev/null 2>&1; then exec wfs-ask "$*"; fi
-    # PLACEHOLDER: docs/content.md has no sentence for a missing wfs-ask; this one is the coordinator's.
-    echo "wfs: ask: wfs-ask is not running on this system" >&2
+    echo "wfs: ask: wfs-ask is not installed on this system" >&2
     exit 1
 }
 
