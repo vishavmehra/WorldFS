@@ -118,7 +118,12 @@ int plane_box_footprint(const wfs_intrinsics_t *k, const wfs_pose_t *cam_to_benc
     if (rc != PLANE_OK) {
         return rc;
     }
-    f.width_m = math3d_dist_v3(left, right);
+    /* Both corners are on the plane z = z0 exactly, so only x and y differ. hypot does not
+     * overflow on the squares the way math3d_dist_v3 does (a camera 1e155 m up gave inf). */
+    f.width_m = hypot(left[0] - right[0], left[1] - right[1]);
+    if (!isfinite(f.width_m)) {
+        return PLANE_E_ARG;                           /* the corners are too far apart to say */
+    }
     f.height_unknown = 1;
     f.clipped = (box->x0 <= 0.0 ? PLANE_CLIP_LEFT : 0u) | (box->y0 <= 0.0 ? PLANE_CLIP_TOP : 0u) |
                 (box->x1 >= WFS_CAM_W - 1 ? PLANE_CLIP_RIGHT : 0u) |

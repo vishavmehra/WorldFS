@@ -34,7 +34,8 @@
 #define WFS_PLANE_MIN_RAY_ANGLE_RAD  0.05
 
 #define PLANE_OK           0
-#define PLANE_E_ARG       (-1)   /* NULL, not finite, focal length <= 0, zero quaternion, bad box */
+#define PLANE_E_ARG       (-1)   /* NULL, not finite, focal length <= 0, zero quaternion, bad box,
+                                  * or a width that does not fit in a double (footprint)        */
 #define PLANE_E_PARALLEL  (-2)   /* ray within WFS_PLANE_MIN_RAY_ANGLE_RAD of the plane          */
 #define PLANE_E_BEHIND    (-3)   /* the plane lies behind the ray (it points away from it)       */
 #define PLANE_E_BELOW     (-4)   /* footprint only: the camera is not above the desk plane       */
