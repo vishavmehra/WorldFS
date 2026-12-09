@@ -125,6 +125,9 @@ static int f_queue(char *b, size_t n) { return why_format_queue_full(b, n, 32, 3
 static int f_heavy(char *b, size_t n) {
     return why_format_too_heavy(b, n, "motor", 3.1, 1, 4.7, 3.0);
 }
+static int f_fragile(char *b, size_t n) {
+    return why_format_fragile_heavy(b, n, "vial", 0.6, 0.5);
+}
 static int f_wide(char *b, size_t n) { return why_format_too_wide(b, n, "tray", 0.1, 0.08); }
 static int f_on_top(char *b, size_t n) { return why_format_on_top(b, n, "bearing", "gear"); }
 static int f_reach_obj(char *b, size_t n) {
@@ -209,6 +212,8 @@ static const wording_t CASES[] = {
     {"Too heavy", "EFBIG", WFS_CHECK_PAYLOAD, f_heavy,
      {{"obj", "motor"}, {"mass", "3.1"}, {"kind", "estimated"}, {"treated", "4.7"},
       {"limit", "3.0"}, {NULL, NULL}}},
+    {"Fragile, over the fragile mass cap", "EFBIG", WFS_CHECK_PAYLOAD, f_fragile,
+     {{"obj", "vial"}, {"g", "600"}, {"limit_g", "500"}, {NULL, NULL}}},
     {"Too big for the gripper", "ERANGE", WFS_CHECK_GRASPABLE, f_wide,
      {{"obj", "tray"}, {"width", "100"}, {"max", "80"}, {NULL, NULL}}},
     {"Something on top", "ENOTEMPTY", WFS_CHECK_CLEAR, f_on_top,

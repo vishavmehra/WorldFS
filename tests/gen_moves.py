@@ -52,17 +52,19 @@ COMPOSITION = {
                "stability": 6, "reach": 5, "path": 5},
 }
 # Entries beyond testing.md 7's 200, each group added by a ruling that the table does not have:
-# D-117 (a moved object whose height is unknown). They are numbered after M-200 and counted here.
+# D-117 (a moved object whose height is unknown), D-119 and D-122 (a fragile object over the
+# fragile mass cap). They are numbered after M-200 and counted here.
 EXTRA = {
-    "succeed": {"height-unknown-ok": 2},
-    "refuse": {"height-unknown": 3},
+    "succeed": {"height-unknown-ok": 2, "fragile-mass-ok": 2},
+    "refuse": {"height-unknown": 3, "fragile-mass": 2},
 }
 # the table's words for a refusal row -> the check of design-doc 11.2 that refuses it
 GROUP_CHECK = {"mode": "mode", "existence": "existence", "permission": "permission",
                "freshness": "freshness", "busy": "availability", "rules": "rules",
                "payload": "payload", "graspable": "graspable", "not-empty": "clear",
                "capacity": "capacity", "load": "load", "fit": "fit", "stability": "stability",
-               "reach": "reach", "path": "path", "height-unknown": "fit"}
+               "reach": "reach", "path": "path", "height-unknown": "fit",
+               "fragile-mass": "payload"}
 # filesystem-spec 8.1, by hand. The mode check answers ECANCELED when the world is stopped (FS-105).
 SPEC_ERRNO = {"mode": "EROFS", "existence": "ENOENT", "permission": "EACCES", "freshness": "ESTALE",
               "availability": "EBUSY", "rules": "EACCES", "payload": "EFBIG",

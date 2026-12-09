@@ -780,6 +780,10 @@ static const mv_entry_t MV_ENTRIES[] = {
     {.id = "M-203", .scene = "demo", .group = "height-unknown", .cmd = "mv /world/shelf/lower/vial /world/orders/1044", .expect = "ENOSPC", .check = "fit", .user = 2, .hu_obj = "vial"},
     {.id = "M-204", .scene = "demo", .group = "height-unknown-ok", .cmd = "mv /world/shelf/upper/gear /world/bench", .expect = "ok", .check = "", .user = 2, .hu_obj = "gear", .size_obj = "gear", .size = {0.039, 0.039, 0.04}},
     {.id = "M-205", .scene = "demo", .group = "height-unknown-ok", .cmd = "mv /world/shelf/lower/oil-bottle /world/bench", .expect = "ok", .check = "", .user = 2, .hu_obj = "oil-bottle", .size_obj = "oil-bottle", .size = {0.039, 0.039, 0.1}},
+    {.id = "M-206", .scene = "demo", .group = "fragile-mass-ok", .cmd = "mv /world/shelf/lower/vial /world/orders/1044", .expect = "ok", .check = "", .user = 2, .mass_obj = "vial", .mass_kg = 0.49, .mass_src = 2},
+    {.id = "M-207", .scene = "demo", .group = "fragile-mass-ok", .cmd = "mv /world/shelf/upper/gear /world/orders/1043", .expect = "ok", .check = "", .user = 2, .mass_obj = "gear", .mass_kg = 0.51, .mass_src = 2},
+    {.id = "M-208", .scene = "demo", .group = "fragile-mass", .cmd = "mv /world/shelf/lower/vial /world/orders/1044", .expect = "EFBIG", .check = "payload", .user = 2, .mass_obj = "vial", .mass_kg = 0.51, .mass_src = 2},
+    {.id = "M-209", .scene = "demo", .group = "fragile-mass", .cmd = "mv /world/shelf/lower/vial /world/orders/1044", .expect = "EFBIG", .check = "payload", .user = 2, .mass_obj = "vial", .mass_kg = 0.51, .mass_src = 0},
 };
 
 #endif /* WFS_MOVES_CASES_GEN_H */

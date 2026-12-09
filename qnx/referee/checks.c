@@ -258,11 +258,18 @@ static int chk_payload(judge_t *j, referee_verdict_t *v) {
     mass_sum(j->sc, j->obj, 0, &raw, &treated);
     /* Flat limit, then joint torques with the tool pointing down at two points: the centre of
      * the object where it is now, and the centre of the surface it goes to (payload.h). */
-    if (!payload_judge(treated, j->obj->pose.p, j->d.surf.p, &lim)) {
-        return 0;
+    if (payload_judge(treated, j->obj->pose.p, j->d.surf.p, &lim)) {
+        return FAIL(v, WFS_CHECK_PAYLOAD, wfs_check_errno(WFS_CHECK_PAYLOAD), 0,
+                    why_format_too_heavy, j->obj->name, raw, j->obj->mass_src != MASS_MEASURED,
+                    treated, lim.limit_kg);
     }
-    return FAIL(v, WFS_CHECK_PAYLOAD, wfs_check_errno(WFS_CHECK_PAYLOAD), 0, why_format_too_heavy,
-                j->obj->name, raw, j->obj->mass_src != MASS_MEASURED, treated, lim.limit_kg);
+    /* D-119, D-122, FS-110: right after the payload limit, same errno (FS-126). The raw mass is
+     * compared, since the cap already holds its margin (config-thresholds); NaN is refused. */
+    if (j->obj->fragile && !(raw <= WFS_FRAGILE_MASS_MAX_KG)) {
+        return FAIL(v, WFS_CHECK_PAYLOAD, wfs_check_errno(WFS_CHECK_PAYLOAD), 0,
+                    why_format_fragile_heavy, j->obj->name, raw, WFS_FRAGILE_MASS_MAX_KG);
+    }
+    return 0;
 }
 
 static int chk_grasp(judge_t *j, referee_verdict_t *v) {
@@ -376,13 +383,6 @@ static int chk_fit(judge_t *j, referee_verdict_t *v) {
                 j->obj->name, j->d.path, j->foot.height, j->d.open_depth_m);
 }
 
-static double top_area_m2(const wfs_object_t *s) {
-    if (s->shape == SHAPE_BOX) {
-        return s->size[0] * s->size[1];
-    }
-    return s->shape == SHAPE_CYLINDER ? 3.14159265358979323846 * s->size[0] * s->size[0] : 0.0;
-}
-
 static int chk_stability(judge_t *j, referee_verdict_t *v) {
     if (j->d.container) {
         return 0;       /* the walls hold it upright */
@@ -402,7 +402,7 @@ static int chk_stability(judge_t *j, referee_verdict_t *v) {
         return FAIL(v, WFS_CHECK_STABILITY, wfs_check_errno(WFS_CHECK_STABILITY), 0,
                     why_format_fragile_support, j->d.path);
     }
-    int stack_ok = s == NULL || stability_stack_ok(s->shape, s->fragile, top_area_m2(s),
+    int stack_ok = s == NULL || stability_stack_ok(s->shape, s->fragile, stability_top_area_m2(s),
                                                    placement_foot_area_m2(&j->foot));
     int rests = stability_on_surface(ex, ey, j->pose.cx, j->pose.cy, sx, sy, j->foot.height, &r);
     if (stack_ok && rests) {

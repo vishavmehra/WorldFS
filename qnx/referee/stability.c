@@ -44,3 +44,10 @@ int stability_stack_ok(uint32_t support_shape, int support_fragile, double suppo
     }
     return support_top_m2 >= WFS_STACK_AREA_FRAC * footprint_m2 - STAB_EPS;
 }
+
+double stability_top_area_m2(const wfs_object_t *s) {
+    if (s->shape == SHAPE_BOX) {
+        return s->size[0] * s->size[1];
+    }
+    return s->shape == SHAPE_CYLINDER ? 3.14159265358979323846 * s->size[0] * s->size[0] : 0.0;
+}

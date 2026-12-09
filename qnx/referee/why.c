@@ -95,6 +95,12 @@ int why_format_too_heavy(char *buf, size_t len, const char *obj, double mass_kg,
                num(treated_kg).s, num(limit_kg).s);
 }
 
+int why_format_fragile_heavy(char *buf, size_t len, const char *obj, double mass_kg,
+                             double limit_kg) {
+    return OUT("%s is fragile and weighs about %s g; the gentle grip carries fragile parts only up "
+               "to %s g.\n", obj, num(mass_kg * 1000.0).s, num(limit_kg * 1000.0).s);
+}
+
 int why_format_too_wide(char *buf, size_t len, const char *obj, double width_m, double max_m) {
     return OUT("%s is %s mm across at its narrowest. The gripper opens to %s mm.\n",
                obj, num_mm(width_m).s, num_mm(max_m).s);

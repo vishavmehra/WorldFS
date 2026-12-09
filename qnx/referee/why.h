@@ -50,6 +50,10 @@ int why_format_height_unknown(char *buf, size_t len, const char *name, why_hu_ac
  * treated_kg: mass after the margin; limit_kg: the arm's limit at that reach. */
 int why_format_too_heavy(char *buf, size_t len, const char *obj, double mass_kg, int estimated,
                          double treated_kg, double limit_kg);
+/* D-119, D-122, content.md 4.2 "Fragile, over the fragile mass cap": mass_kg is the object's own
+ * mass, limit_kg the cap (WFS_FRAGILE_MASS_MAX_KG); both are shown in grams. */
+int why_format_fragile_heavy(char *buf, size_t len, const char *obj, double mass_kg,
+                             double limit_kg);
 int why_format_too_wide(char *buf, size_t len, const char *obj, double width_m, double max_m);
 int why_format_on_top(char *buf, size_t len, const char *other, const char *obj);
 int why_format_no_room(char *buf, size_t len, const char *obj, const char *place,

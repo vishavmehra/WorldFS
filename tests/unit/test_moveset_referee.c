@@ -46,6 +46,8 @@ static const struct { const char *group; int refuse; int count; } TABLE[] = {
     {"path", 1, 5},
     /* beyond testing.md 7: D-117, a moved object whose height is unknown (tests/moves.yaml) */
     {"height-unknown-ok", 0, 2}, {"height-unknown", 1, 3},
+    /* and D-119, D-122: a fragile object over the fragile mass cap */
+    {"fragile-mass-ok", 0, 2}, {"fragile-mass", 1, 2},
 };
 #define N_TABLE ((int)(sizeof TABLE / sizeof TABLE[0]))
 #define N_ENTRIES ((int)(sizeof MV_ENTRIES / sizeof MV_ENTRIES[0]))
@@ -348,7 +350,7 @@ int main(void) {
     int fc_refused = 0, fc_by_rules = 0;
     int judged = 0, judged_ok = 0, deferred = 0, deferred_ok = 0, tree_only = 0;
     int succeed = 0, succeed_ok = 0, referred = 0, placed_n = 0, placed_in = 0;
-    CHECK_EQ_INT(N_ENTRIES, 205);        /* testing.md 7: 200, then D-117: 5 */
+    CHECK_EQ_INT(N_ENTRIES, 209);        /* testing.md 7: 200, then D-117: 5, D-119 and D-122: 4 */
     test_tote_1042_takes_one_more_gear();
     test_stacking_is_enotdir_from_the_tree();
     for (int i = 0; i < N_ENTRIES; i++) {

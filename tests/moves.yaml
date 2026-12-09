@@ -8,6 +8,7 @@
 #                       stability 6, reach 5, path 5
 # Beyond the table (EXTRA in tests/gen_moves.py), numbered after M-200, one group per ruling:
 #   height-unknown 3 (refused, fit) and height-unknown-ok 2: D-117, see the end of this file.
+#   fragile-mass 2 (refused, payload) and fragile-mass-ok 2: D-119, D-122, the last entries.
 #
 # Who reads it: tests/gen_moves.py checks the composition and every command against the scene
 # files and writes tests/unit/moves_cases.gen.h; tests/unit/test_moveset_referee.c runs each
@@ -1455,3 +1456,40 @@
   cmd: mv /world/shelf/lower/oil-bottle /world/bench
   expect: ok
   setup: {resize: {object: oil-bottle, size: [0.039, 0.039, 0.10]}, height_unknown: {object: oil-bottle}}
+# ---- Beyond testing.md 7: a fragile object over the fragile mass cap (D-119, D-122, FS-126) ---
+# The gentle grip carries a fragile object only up to WFS_FRAGILE_MASS_MAX_KG, 0.5 kg, judged on the
+# object's own mass, weighed or guessed, with no margin (the cap holds its own). It is the second
+# half of check 7: the payload limit speaks first, then this, both EFBIG. A non-fragile object has
+# no such cap. The vial is the demo's fragile object; the gear is not fragile.
+- id: M-206
+  scene: demo
+  group: fragile-mass-ok
+  cmd: mv /world/shelf/lower/vial /world/orders/1044
+  expect: ok
+  setup: {mass: {object: vial, kg: 0.49, src: measured}}
+  note: a fragile vial weighed at 0.49 kg is under the 0.5 kg cap
+- id: M-207
+  scene: demo
+  group: fragile-mass-ok
+  cmd: mv /world/shelf/upper/gear /world/orders/1043
+  expect: ok
+  setup: {mass: {object: gear, kg: 0.51, src: measured}}
+  note: 'a gear that is not fragile may weigh 0.51 kg, the cap is for fragile objects only'
+- id: M-208
+  scene: demo
+  group: fragile-mass
+  cmd: mv /world/shelf/lower/vial /world/orders/1044
+  expect: EFBIG
+  check: payload
+  no_motion: true
+  setup: {mass: {object: vial, kg: 0.51, src: measured}}
+  note: 'fragile and 0.51 kg is over the 0.5 kg cap, same errno as the payload limit, own sentence'
+- id: M-209
+  scene: demo
+  group: fragile-mass
+  cmd: mv /world/shelf/lower/vial /world/orders/1044
+  expect: EFBIG
+  check: payload
+  no_motion: true
+  setup: {mass: {object: vial, kg: 0.51, src: prior}}
+  note: 'a guessed mass counts the same, no margin is applied to the cap'
