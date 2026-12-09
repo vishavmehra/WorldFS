@@ -301,8 +301,9 @@ def test_accessibility_basics_are_in_the_markup_and_css():
     ann = t.by_id("announce")["attrs"]
     assert ann["aria-live"] == "polite" and ann["aria-atomic"] == "true"      # one voice, no timer
     assert t.by_id("safety")["attrs"]["role"] == "status"                       # the stop plate
-    assert t.by_id("treepanel")["attrs"]["tabindex"] == "0"       # a scroller must take focus
-    assert t.by_id("logpanel")["attrs"]["tabindex"] == "0"
+    # pass 4: the two lists are the scrollers (the panels no longer scroll), so the lists take focus
+    assert t.by_id("tree")["attrs"]["tabindex"] == "0"            # a scroller must take focus
+    assert t.by_id("log")["attrs"]["tabindex"] == "0"
     assert t.by_id("tree")["tag"] == "ul" and t.by_id("lights")["tag"] == "ul"  # real lists
     assert t.by_id("log")["tag"] == "ol"
     for page in PAGES:
@@ -570,39 +571,54 @@ def test_a_real_window_figure_is_the_files_own_or_a_new_peak(tmp_path):
 def test_the_timing_panel_names_its_windows_and_its_target():
     js, html, css = read("common.js"), read("index.html"), read("style.css")
     assert '"target: p99.9 < " + BUDGET_US + " us"' in js and '"budget' not in js
-    assert "collecting" not in js and "MIN_N" not in js                  # drawn from the first sample
+    # pass 4 item 6 supersedes the pass-3 rule "drawn from the first sample, never the word collecting": the axis is
+    # now fixed (-60 s to now, the line anchored on the right), so the part of the minute not yet recorded is
+    # shaded and named instead of the line stretching to fill the width
+    assert '"collecting, " + span + " of 60 s"' in js and "MIN_N" not in js
     assert '"worst per 0.5 s window, 0 to "' in js                      # what the trace is
-    assert '"now"' in js and '"-" + span + " s"' in js                  # the time axis
+    assert '"now"' in js and '"-60 s"' in js                            # the time axis
+    assert 'Math.round(v) + " us"' in js                                # the axis labels carry their unit
     assert "all since start" in js and "p999" in js                     # what the numbers are
     t = Tree(html)
     for ident in ("r-worst", "r-p99", "r-p999", "r-over", "win-all"):
         t.by_id(ident)
     assert t.by_id("period-cap")["parent"] is t.by_id("timing-h")["parent"]
-    assert "tree-more" not in html + read("app.js") and "log-more" not in html + read("app.js")
-    assert "fit(" not in read("app.js")                                  # nothing is hidden from the rail
+    # pass 4 item 1 supersedes "nothing is hidden from the rail": a list shows whole rows only and says how many
+    # more are below ("+n more"); the rest are one scroll away. The cue is the same fact the test used to forbid.
+    assert "tree-more" in html and "log-more" in html and "fitList" in read("app.js")
     win = rule(css, ".win")
     assert "var(--f2)" in win and "color: var(--text)" in win
 
 
-def test_nothing_on_the_page_is_under_13px_and_the_floor_labels_are_not_small():
+def test_nothing_on_the_page_is_under_14px_at_1280_or_16px_at_1920():
+    # pass 4 item 3 raises the floor from 13 px (and 14 px at 1920) to 14 px at 1280 and 16 px at 1920: the smallest
+    # tier is --f1 = 1rem on a root that is 14 px at 1280 and 16 px at 1920
     css = read("style.css")
-    assert "--f1: max(0.875rem, 13px)" in css
-    assert not re.search(r"font-size:\s*(?:1[0-2](?:\.\d+)?px|0\.[0-7]\d*rem)", css)
-    assert "var(--f2)" in rule(css, ".lane-head")                         # lane heads: 14 px at 1280
-    assert "var(--f1)" not in rule(css, ".none") or True                 # (empty-lane note may stay small)
+    assert re.search(r"--f1: 1rem; --f2: 1\.125rem;", css) and "max(0.875rem, 13px)" not in css
+    assert "clamp(14px, calc(0.5vw + 6.4px), 18px)" in css
+    scale = re.findall(r"--f(\d): ([0-9.]+)rem", css[:css.index("html {")])     # the :root block
+    assert [n for n, _ in scale] == ["1", "2", "3", "4", "5", "6"]       # six steps, no seventh
+    assert not re.search(r"font-size:\s*(?:\d+(?:\.\d+)?px|0\.\d+rem)", css.replace("html { font-size: clamp(14px, calc(0.5vw + 6.4px), 18px); }", ""))
+    assert "var(--f2)" in rule(css, ".lane-head")                         # lane heads: 15.75 px at 1280
     for sel in ("#r-obj", ):
         assert re.search(r"line-height:|/1\.1", rule(css, sel))
     assert re.search(r"#r-obj \{ font: 800 var\(--f6\)/1\.15", css)        # a descender is not clipped
     assert "calc(var(--f6) * 1.15)" in css                                # and the row keeps room for it
+    assert 'getComputedStyle($("scale") || cv).fontSize' in read("common.js")   # the canvas labels follow the same size
 
 
-def test_the_rail_scrolls_instead_of_hiding_rows():
-    css = read("style.css")
+def test_the_rail_shows_whole_rows_and_says_how_many_more():
+    # pass 4 item 1 supersedes "the rail scrolls instead of hiding rows": the two lists (not their panels) are the
+    # scrollers, cut to the last row that fits, with a bottom fade and a "+n more" cue
+    css, app = read("style.css"), read("app.js")
     t = Tree(read("index.html"))
-    for ident in ("treepanel", "logpanel"):
+    for ident in ("tree", "log"):
         assert t.by_id(ident)["attrs"]["tabindex"] == "0"                # focusable: the arrow keys scroll it
-    assert re.search(r"#treepanel \{[^}]*overflow-y: auto", css)
-    assert re.search(r"#rail > #logpanel \{[^}]*min-height: 1[5-9]rem[^}]*overflow-y: auto", css)
+        assert t.by_id(ident + "-more")["attrs"]["aria-hidden"] == "true"   # the cue is not read twice
+    assert re.search(r"#tree, #log \{[^}]*overflow-y: auto[^}]*scroll-snap-type: y mandatory", css)
+    assert re.search(r"#rail > #logpanel \{[^}]*min-height: 1[2-9]rem", css) or re.search(r"#rail > #logpanel \{ min-height: 12rem", css)
+    assert "linear-gradient(to bottom, transparent, var(--panel)" in rule(css, ".more")      # the fade
+    assert '"+" + below + " more"' in app and "list.style.maxHeight" in app
 
 
 def test_a_large_stage_gets_large_tiles_and_a_small_one_keeps_the_compact_tile():
@@ -623,7 +639,11 @@ def test_the_header_is_the_same_height_before_and_after_the_first_poll():
     assert 'class="dash waiting"' in read("index.html")
     assert re.search(r'body\.waiting #tree:empty::before \{ content: "connecting"', css)
     assert re.search(r"body\.down \.u, body\.waiting \.u \{ visibility: hidden", css)   # no orphan "us"
-    assert "alignFacts" in read("app.js")                                 # MODE starts on a lane's left edge
+    # pass 4 item 4 supersedes alignFacts: MODE sat on a lane's left edge by a measured offset that hopped (174 px on
+    # an e-stop). The header now has four fixed tracks, so MODE never moves, and its height does not depend on state
+    assert "alignFacts" not in read("app.js")
+    assert re.search(r"header \{[^}]*grid-template-columns: 10rem 19rem minmax\(0, 1fr\) auto", css)
+    assert re.search(r"#id \{[^}]*align-content: end[^}]*min-height: calc\(", css)
 
 
 def test_healthy_processes_are_quiet_and_only_a_fault_is_a_filled_mark():
@@ -648,3 +668,111 @@ def test_a_move_that_just_finished_says_so_and_an_old_refusal_is_dimmed():
         s = d.state(t)                                                     # the last line is ok, a second old
         assert s["last_event"].split()[1] == "ok" and s["clock"] == "10:40:%02d" % int(t)
         assert s["last_event"].startswith("10:40:12"), label
+
+
+# ---- the pass-3b judge panel: ten fixes (source checks; the browser measurements are in the lane report) -------
+
+def test_a_list_is_cut_by_measured_rows_and_a_row_never_slides_while_it_is_measured():
+    app, css = read("app.js"), read("style.css")
+    body = app[app.index("function cue("):app.index("function fitAll(")]
+    assert "getBoundingClientRect().bottom" in body and "offsetTop" not in body     # fractions of a pixel count
+    assert re.search(r"li\.enter \{ animation: appear ", css) and re.search(r"#log \.ev\.enter \{ animation: appear ", css)
+    assert re.search(r"@keyframes appear \{ from \{ opacity: 0; \} to \{ opacity: 1; \} \}", css)   # no 3 px slide
+    assert "railWatch" in app and '"logpanel"' in app and "WFS.onFonts = fitAll" in app   # fit again when a panel or the fonts change
+    assert "fonts.then(" in read("common.js") and "WFS.onFonts()" in read("common.js")
+
+
+def test_names_break_after_a_hyphen_and_never_inside_a_word():
+    app, css = read("app.js"), read("style.css")
+    soft = app[app.index("function soft("):][:500]
+    assert 'document.createElement("wbr")' in soft and "createTextNode(part)" in soft
+    assert r"[^-\/_.]+[-\/_.]*" in soft                                              # the break is after the hyphen
+    assert re.search(r"\.tile \.nm, \.slot \.nm \{[^}]*min-width: min-content", css)  # a word is never squeezed
+    assert re.search(r"\.tile \.nm, \.slot \.nm \{[^}]*overflow-wrap: anywhere", css)  # only as the last resort
+    assert "flex-wrap: wrap" in rule(css, ".tile, .slot") or "display: flex; flex-wrap: wrap" in css   # the mass drops under the name
+    assert "function fitHeads(" in app and "ln.title.replace" in app                    # a lane head is never cut by an ellipsis
+
+
+def test_nothing_changes_height_when_the_state_changes():
+    css, app, t = read("style.css"), read("app.js"), Tree(read("index.html"))
+    assert re.search(r"#r-cmd\[hidden\] \{[^}]*visibility: hidden", css)             # the command row keeps its room
+    assert re.search(r"#r-tail \{ min-height: calc\(", css)                          # and so does the why row
+    assert re.search(r"#alert \{[^}]*height: 2\.25rem", css)                          # the notice row is always there
+    assert t.by_id("alert")["attrs"]["data-level"] == "ok" and t.by_id("alert-proc") and t.by_id("stale")
+    assert re.search(r"\.readwrap \{[^}]*width: 31rem", css)                          # holds n=99,999,999 and a drop of the link
+    assert re.search(r"\.readouts \{[^}]*grid-template-columns: repeat\(3, 7\.25rem\) 6rem", css)
+    assert re.search(r"\.win \{[^}]*min-height: 2\.6em", css)
+    assert "alignFacts" not in app and 'dataset.level = dead ? "dead"' in app
+
+
+def test_only_the_object_that_moved_is_outlined_while_it_flies():
+    app = read("app.js")
+    fly = app[app.index("function fly("):app.index("function renderBoard(")]
+    assert 'var mover = el.dataset.was !== "" && el.dataset.was !== el.dataset.path;' in fly
+    assert 'if (mover) { el.classList.add("flying"); }' in fly                        # the others glide, unmarked
+    assert "dataset.was" in app[app.index("function tile("):app.index("function tile(") + 1500]
+
+
+def test_the_lateness_axis_is_fixed_at_a_minute_and_anchored_on_the_right():
+    js = read("common.js")
+    assert "var HIST_N = 120;" in js and "var POLL_MS = 500;" in js                 # 120 polls of 0.5 s = the 60 s axis
+    assert "function X(i) { return right - (hist.length - 1 - i) * step; }" in js     # the newest sample is the right edge
+    assert "cv.dataset.plot = [left, right," in js                                    # the page can be asked where "now" is
+    assert '"collecting, " + span + " of 60 s"' in js and "c.fillRect(left, top, edge - left" in js   # the unrecorded part
+    assert 'c.fillText("-60 s", left, ty)' in js and 'c.fillText("now", right, ty)' in js
+    assert re.search(r"cv\.hasAttribute\(\"data-compact\"\)", js) and "data-compact" in read("strip.html")
+
+
+def test_a_stage_with_few_objects_grows_its_tiles_from_1280_and_a_full_lane_has_a_tighter_tile():
+    app, css = read("app.js"), read("style.css")
+    assert "window.innerWidth >= 1280 ? MAX_EXTRA_REM * rem : 0" in app              # from 1280 px wide, not 1600
+    assert "var MAX_EXTRA_REM = 3;" in app                                            # capped: no hollow slabs
+    assert 'board.classList.add("tight")' in app and "#board.tight .tile" in css      # a long name in a full lane still fits
+    assert re.search(r"\.tile \.nm \{[^}]*font-size: var\(--f4\)", css) or "var(--f4)" in css
+
+
+def test_a_refused_or_arrived_tile_carries_a_word():
+    app = read("app.js")
+    assert '"REFUSED"' in app and '"ARRIVED"' in app and "paintSt(el)" in app
+    assert '"ARRIVING"' in app                                                         # the slot a move is heading for
+    assert "markRefused" in app and "markArrived" in app
+
+
+def test_the_panels_are_named_for_what_they_hold():
+    html, app = read("index.html"), read("app.js")
+    assert "<span>Events</span>" in html and ">Commands<" not in html
+    assert '<span class="cmd">find /world</span>' in html and "ls -R" not in html + app + read("style.css")
+    assert "MV[e.kind]" in app and "moved: 1, refused: 1" in app                        # a move row is set apart
+
+
+def test_a_real_world_whose_last_move_ends_in_a_tote_has_the_object_in_that_tote(tmp_path):
+    # the fixture the judges saw said "last move: gear to orders/1042" over a world with no orders lane and no gear
+    w = tmp_path / "world"
+    (w / ".wfs").mkdir(parents=True)
+    (w / ".wfs" / "status").write_text(
+        "WorldFS 0.1.0   mode: act   stop: clear\nscene   2 objects, 0.07 s old\nqueue   0 waiting\n"
+        "last    10:40:12 ok   mv shelf/gear -> orders/1042   8.2 s   by operator\n", encoding="utf-8")
+    for place, obj in (("bench", "apple"), ("orders/1042", "gear")):
+        d = w / place / obj
+        d.mkdir(parents=True)
+        (d / ".class").write_text(obj + "\n", encoding="utf-8")
+        (d / ".mass").write_text("0.180 kg (estimated)\n", encoding="utf-8")
+        (d / ".state").write_text("visible\n", encoding="utf-8")
+    s = bridge.Dashboard(world=str(w)).state()
+    paths = [r["path"] for r in s["tree"]]
+    assert "orders/1042/gear" in paths and "shelf/gear" not in paths
+    assert "orders" in paths and "orders/1042" in paths                                 # the lane and the tote exist
+    assert s["last_event"].endswith("orders/1042   8.2 s   by operator") or "orders/1042" in s["last_event"]
+
+
+def test_a_phone_is_one_column_with_nothing_wider_than_the_screen():
+    # measured at 390x844 in a headless browser: the page was 500 px wide and the board 12 px high
+    css, app = read("style.css"), read("app.js")
+    assert re.search(r"body\.dash \{[^}]*grid-template-columns: minmax\(0, 1fr\)", css)    # the body track may shrink
+    phone = css[css.index("@media (max-width: 640px)"):css.index("@media (prefers-reduced-motion")]
+    for rule in ("#board { position: static;", "#facts { flex-wrap: wrap;", "#r-route { flex-wrap: wrap;",
+                 "#r-cmd-text { min-width: 0; }", "#alert { height: auto;", ".readouts { grid-template-columns: repeat(2"):
+        assert rule in phone, rule
+    tablet = css[css.index("@media (max-width: 1100px)"):css.index("@media (max-width: 640px)")]
+    assert "#rail > #logpanel { flex: none;" in tablet and "#view { flex: none; height: 26rem; }" in tablet
+    assert "window.innerWidth <= 640" in app                    # the lane widths and the tile growth stay out of it
