@@ -124,35 +124,35 @@ class Dashboard:
     def _t(self, t):
         return time.monotonic() - self.t0 if t is None else t
 
-    def state(self, t=None, long=False):
+    def state(self, t=None, long=False, cam=False):
         """Never raises: a source or parser fault becomes 'not connected, here is why'. The page
         keeps polling and the connection stays up (SEC-08). `long` is a preview and only acts on the
         scripted stream: one object with a very long name."""
         with self._lock:
-            return self._compute(t, long)
+            return self._compute(t, long, cam)
 
-    def shared_state(self, t=None, long=False):
+    def shared_state(self, t=None, long=False, cam=False):
         """What the HTTP routes call. A real /world is walked at most once per WALK_EVERY_S, and every
         client in that time gets the same answer, so ten tabs cost one walk and not ten (SEC-50). The
         scripted stream reads nothing and is a pure function of t, so it is never cached."""
         if self.fake:
-            return self.state(t, long)
+            return self.state(t, long, cam)
         with self._lock:
             now = time.monotonic()
             if self._shared is None or now - self._shared[0] >= WALK_EVERY_S:
-                self._shared = (now, self._compute(t, long))
+                self._shared = (now, self._compute(t, long, cam))
             return self._shared[1]
 
-    def _compute(self, t, long):
+    def _compute(self, t, long, cam=False):
         t = self._t(t)
         try:
-            out = self._state(t, bool(long and self.fake))
+            out = self._state(t, bool(long and self.fake), bool(cam and self.fake))
         except Exception as e:                       # noqa: BLE001 - the whole point is to not die
             out = self._blank(t, False)
             out["note"] = "parse error: " + type(e).__name__
         return out
 
-    def _blank(self, t, connected):
+    def _blank(self, t, connected, cam=False):
         clock = dash_fake.clock(t % dash_fake.PERIOD) if self.fake else time.strftime("%H:%M:%S")
         return {"fake": self.fake, "connected": connected, "clock": clock,
                 "mode": None, "stop": None, "scene_age_s": None, "stale": False,
@@ -161,7 +161,7 @@ class Dashboard:
                 "log": [], "note": None, "timing": None, "why": "", "lost_s": None,
                 "measured": None, "move_s": None,
                 "processes": [{"name": n, "state": "unknown"} for n in PROCS],
-                "frame": self._frame_info(t, connected)}
+                "frame": self._frame_info(t, connected, cam)}
 
     def _lost(self, t):
         """Seconds since /world last answered; None if it never has."""
@@ -169,9 +169,10 @@ class Dashboard:
             return dash_fake.lost_s(t)
         return None if self.last_ok is None else round(time.monotonic() - self.last_ok, 1)
 
-    def _state(self, t, long=False):
-        raw = dash_fake.scenario(t, long, up=t) if self.fake else (self.source.read() if self.source else None)
-        out = self._blank(t, raw is not None)
+    def _state(self, t, long=False, cam=False):
+        raw = (dash_fake.scenario(t, long, up=t, cam=cam) if self.fake
+               else (self.source.read() if self.source else None))
+        out = self._blank(t, raw is not None, cam)
         if raw is None:
             out["lost_s"] = self._lost(t)
             return out
@@ -249,10 +250,10 @@ class Dashboard:
             self._move = (arm, time.monotonic())
         return round(time.monotonic() - self._move[1], 1)
 
-    def _frame_info(self, t, connected):
-        if self.fake:                    # no rendered frames installed = no camera stream
-            live = connected and dash_fake.has_stream()
-            return {"available": live, "age_s": 0.0 if live else None, "source": "simulated"}
+    def _frame_info(self, t, connected, cam=False):
+        if self.fake:                    # a stream only when asked for (?cam=1) and rendered frames are installed
+            live = connected and cam and dash_fake.has_stream()
+            return {"available": live, "age_s": dash_fake.frame_age_s(t) if live else None, "source": "simulated"}
         jpeg, age = self.frames.latest() if self.frames else (None, None)
         return {"available": jpeg is not None and age <= FRAME_MAX_AGE_S,
                 "age_s": None if age is None else round(age, 2), "source": self.camera}
@@ -320,7 +321,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/state":
             if head:                                    # HEAD must not cost a walk of /world (SEC-50)
                 return self._send(200, b"", "application/json", True)
-            body = json.dumps(dash.shared_state(t, qs.get("long", [""])[0] == "1"), separators=(",", ":"))
+            body = json.dumps(dash.shared_state(t, qs.get("long", [""])[0] == "1", qs.get("cam", [""])[0] == "1"),
+                              separators=(",", ":"))
             return self._send(200, body, "application/json", head)
         if url.path == "/api/frame.jpg":
             jpeg = dash.frame(t)
