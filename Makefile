@@ -117,11 +117,20 @@ build/wfs: $(wildcard qnx/tools/wfs)
 	@mkdir -p build
 	cp qnx/tools/wfs $@
 
-image: all
-	tools/mkimage.sh
+# QEMU image (run inside WSL2 or Linux with the SDP env sourced: . ~/qnx800/qnxsdp-env.sh).
+# mkimage.sh builds the binaries itself for the chosen ARCH (x86_64 or aarch64le), because the
+# build/ directory holds one architecture at a time. STRICT=1 fails when a wfs-* binary is missing.
+ARCH ?= x86_64
+image:
+	sh tools/mkimage.sh --arch $(ARCH) $(if $(STRICT),--require-all)
 
-demo: image
-	tools/run_demo.sh
+# Boot the image on this terminal; leave QEMU with ctrl-a x.
+run:
+	sh tools/run_demo.sh --arch $(ARCH)
+
+demo: image run
+
+.PHONY: run
 
 test: all
 	sh tools/check_includes.sh
