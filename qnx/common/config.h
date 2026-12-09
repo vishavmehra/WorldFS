@@ -114,6 +114,9 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_LABEL_CONF_MIN          0.5
 #define WFS_MASS_MARGIN_MEASURED    1.2
 #define WFS_MASS_MARGIN_ESTIMATED   1.5
+#define WFS_RULE_TEXT_LEN           256      /* bytes of one site rule's text, spaces collapsed,
+                                              * kept for the sentence that quotes it
+                                              * (qnx/referee/rules.h) */
 /* Class table (qnx/scene/mass.h). About 60 rows are planned (datasets.md 7.1). */
 #define WFS_CLASS_TABLE_MAX         128      /* rows the table can hold */
 /* The conservative row for an unknown class, used when the table has no row named "unknown". */
@@ -130,6 +133,13 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_LOADED_SPEED_FRAC       0.5
 #define WFS_LOADED_TILT_MAX_RAD     0.087
 #define WFS_FRAGILE_SPEED_FRAC      0.25
+#define WFS_FRAGILE_MASS_MAX_KG     0.5      /* heaviest fragile object the referee lets move. The
+                                              * gentle grip is WFS_ARM_GRIP_FORCE_FRAGILE_N per
+                                              * finger and stays low on purpose, so the mass is
+                                              * capped instead: at 8 N the host plant holds 1.10 kg
+                                              * at the acceleration of a fragile move
+                                              * (tests/py/grip_margin.py), and 0.5 kg leaves 2.2x.
+                                              * D-119. Measured in simulation only */
 #define WFS_REFEREE_BUDGET_MS       50
 #define WFS_VERIFY_TOL_M            0.02
 #define WFS_VERIFY_FRAMES           1
@@ -178,13 +188,24 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
                                               * a raw RRT-Connect path is far shorter */
 #define WFS_SEG_MAX_OBSTACLES       128      /* obstacle boxes per request: 64 objects + 32
                                               * places, room for a five-box tote */
-#define WFS_SEG_GRIP_SQUEEZE_M      0.002    /* how much narrower than the object the gripper
-                                              * is told to close; PLACEHOLDER, not measured */
+#define WFS_SEG_GRIP_SQUEEZE_M      0.010    /* how much narrower than the object the gripper
+                                              * is told to close. Large enough that a force-
+                                              * limited gripper saturates at its limit while it
+                                              * holds, and a missed grasp shows as an opening
+                                              * below width minus tolerance (L2, d87d883; was
+                                              * 0.002). PLACEHOLDER, not measured */
 #define WFS_SEG_LOCAL_MAX_RAD       0.6      /* largest change of one joint in a straight stage;
                                               * more means the IK jumped to another arm
                                               * configuration */
 #define WFS_TRAJ_GRIP_DWELL_MS      400      /* the arm stands still while the gripper opens or
                                               * closes; PLACEHOLDER, not measured */
+/* The arm's rest pose between moves, rad (L12): inverse kinematics for the tool at
+ * (0, -0.30, 0.30) in the bench frame, pointing down. From there the arm is out of the
+ * camera's view of the bench: 0 of 15 demo objects are hidden by it, against 12 of 15 at the
+ * plant's start pose (HOME_Q). Inside every joint limit (test_arm_park_pose.c). */
+static const double WFS_ARM_PARK_Q[WFS_ARM_NJOINTS] = {
+    -0.563, -1.224, -0.851, -2.753, -0.788, 1.650, -0.067
+};
 
 /* ---- 8. Tree and queue ----------------------------------------------- */
 #define WFS_TREE_THREADS_MIN        4
