@@ -91,8 +91,8 @@ var WFS = (function () {
 
   // ---- loop timing -------------------------------------------------------------------------
   // The four numbers are what /world reports since the loop started, and the page says so once, under
-  // them. The trace is something else: the worst lateness inside each 0.5 s poll window, newest on the
-  // right, so a number can fall as well as rise. Sixty seconds fills the width, then it scrolls.
+  // them. The trace is something else: the worst lateness inside each 0.5 s poll window, on a fixed axis
+  // from -60 s to now, so a number can fall as well as rise.
   function num(x) { return typeof x === "number" && isFinite(x) ? x : null; }
   function group(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
 
@@ -121,6 +121,9 @@ var WFS = (function () {
     return Math.max(Y_FLOOR_US, Math.ceil(m * 1.25 / 50) * 50);
   }
 
+  // The axis is fixed: the left edge is 60 s ago and the right edge is now, always. A sample is drawn where
+  // it happened, so the newest one sits on the right edge and the line grows in from there; until a full
+  // minute has been seen the unrecorded span on the left is shaded and says how much has been collected.
   function drawTrace() {
     var cv = traceEl;
     if (!cv) { return; }
@@ -132,40 +135,61 @@ var WFS = (function () {
     }
     var c = cv.getContext("2d"), ymax = yMax();
     var fs = parseFloat(getComputedStyle($("scale") || cv).fontSize) || 14;     // the page's smallest text size
-    var left = Math.ceil(fs * 2.6), top = Math.ceil(fs * 1.2), bot = h - Math.ceil(fs * 1.5);
+    var compact = cv.hasAttribute("data-compact");     // the 108 px strip: no room for a time-axis row
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, w, h);
     c.font = "500 " + fs + "px " + (colour.mono || "monospace");
     c.textBaseline = "middle";
-    text($("scale"), hist.length ? "worst per 0.5 s window, 0 to " + ymax + " us" : "");
+    var labels = [0, ymax / 2, ymax].map(function (v) { return Math.round(v) + " us"; });
+    var left = Math.ceil(c.measureText(labels[2]).width) + 10, right = w - 3;
+    var top = Math.ceil(fs * (compact ? 0.7 : 1.45)), bot = h - Math.ceil(fs * (compact ? 0.3 : 1.6));
+    text($("scale"), !hist.length ? "" : compact ? "worst per 0.5 s, last 60 s"
+         : "worst per 0.5 s window, 0 to " + ymax + " us");
     function Y(v) { return bot - (bot - top) * Math.min(v, ymax) / ymax; }
+    var step = (right - left) / (HIST_N - 1);
+    function X(i) { return right - (hist.length - 1 - i) * step; }
+    var span = Math.round((hist.length - 1) * POLL_MS / 1000);
+    cv.dataset.plot = [left, right, Math.round(hist.length ? X(hist.length - 1) : right)].join(",");
+    if (hist.length && hist.length < HIST_N) {          // the part of the minute that has not happened yet
+      var edge = X(0);
+      c.globalAlpha = 0.28; c.fillStyle = colour.muted;
+      c.fillRect(left, top, edge - left, bot - top);
+      c.globalAlpha = 1;
+      c.strokeStyle = colour.muted; c.lineWidth = 1; c.setLineDash([2, 3]);
+      c.beginPath(); c.moveTo(Math.round(edge) + 0.5, top); c.lineTo(Math.round(edge) + 0.5, bot); c.stroke();
+      c.setLineDash([]);
+      var note = "collecting, " + span + " of 60 s";
+      if (edge - left > c.measureText(note).width + 16) {
+        c.fillStyle = colour.muted; c.textAlign = "left";
+        c.fillText(note, left + 8, compact ? bot - fs * 0.8 : top + fs * 0.9);
+      }
+    }
     c.lineWidth = 1;
-    [0, ymax / 2, ymax].forEach(function (v) {         // labelled gridlines, in the same unit as the numbers
-      var y = Math.round(Y(v)) + 0.5;
+    (compact ? [0, 2] : [0, 1, 2]).forEach(function (k) {   // labelled gridlines, in the same unit as the numbers
+      var y = Math.round(Y([0, ymax / 2, ymax][k])) + 0.5;
       c.strokeStyle = colour.line;
-      c.beginPath(); c.moveTo(left, y); c.lineTo(w, y); c.stroke();
+      c.beginPath(); c.moveTo(left, y); c.lineTo(right, y); c.stroke();
       c.fillStyle = colour.muted; c.textAlign = "right";
-      c.fillText(String(Math.round(v)), left - 6, Math.min(Math.max(y, fs * 0.6), h - fs * 0.6));
+      c.fillText(labels[k], left - 6, Math.min(Math.max(y, fs * 0.6), h - fs * 0.6));
     });
     if (ymax >= BUDGET_US) {                            // the target: a dashed line with its own label
       var yb = Math.round(Y(BUDGET_US)) + 0.5;
       c.strokeStyle = colour.warn; c.setLineDash([5, 4]);
-      c.beginPath(); c.moveTo(left, yb); c.lineTo(w, yb); c.stroke();
+      c.beginPath(); c.moveTo(left, yb); c.lineTo(right, yb); c.stroke();
       c.setLineDash([]);
       c.fillStyle = colour.warn; c.textAlign = "right";
-      c.fillText("target: p99.9 < " + BUDGET_US + " us", w - 2, yb - fs * 0.7);
+      var above = yb - fs * 0.7 >= fs * 0.6;           // no room over the line (the strip): put it just under
+      c.fillText("target: p99.9 < " + BUDGET_US + " us", right - 2, above ? yb - fs * 0.7 : yb + fs * 0.8);
     }
     var seen = hist.some(function (p) { return p.w != null; });
     if (!seen) {                                        // nothing to draw: say why, never a lone dot
-      var msg = hist.length ? "no per-window figure reported" : "no samples", cx = left + (w - left) / 2, cy = (top + bot) / 2;
+      var msg = hist.length ? "no per-window figure reported" : "no samples", cx = left + (right - left) / 2, cy = (top + bot) / 2;
       c.textAlign = "center";
       c.clearRect(cx - c.measureText(msg).width / 2 - 8, cy - fs * 0.8, c.measureText(msg).width + 16, fs * 1.6);
       c.fillStyle = colour.muted;
       c.fillText(msg, cx, cy);
       return;
     }
-    var step = (w - left - 3) / (HIST_N - 1);           // left-aligned from the first sample; full at 60 s
-    function X(i) { return left + i * step; }
     c.strokeStyle = colour.warn;                       // an overrun: one thin mark where it happened
     hist.forEach(function (p, i) {
       if (i && p.o > hist[i - 1].o) {
@@ -188,17 +212,16 @@ var WFS = (function () {
     });
     c.stroke();
     c.beginPath(); c.arc(X(last), Y(hist[last].w), 3.5, 0, 2 * Math.PI); c.fill();
-    // the time axis: "now" under the newest sample, and how far back the oldest one is
-    var ty = h - fs * 0.55, head = X(hist.length - 1);
+    // the time axis: -60 s under the left edge, now under the right edge, a tick at each
     c.strokeStyle = colour.muted; c.lineWidth = 1;
-    c.beginPath(); c.moveTo(Math.round(head) + 0.5, bot); c.lineTo(Math.round(head) + 0.5, bot + 4); c.stroke();
-    c.fillStyle = colour.muted;
-    c.textAlign = "right";
-    c.fillText("now", Math.min(w, Math.max(head + 12, left + c.measureText("now").width)), ty);
-    var span = Math.round((hist.length - 1) * POLL_MS / 1000), back = "-" + span + " s";
-    if (head - c.measureText(back).width > left + c.measureText("now").width + fs * 3) {
-      c.textAlign = "left";
-      c.fillText(back, left, ty);
+    [left, right].forEach(function (x) {
+      c.beginPath(); c.moveTo(Math.round(x) + 0.5, bot); c.lineTo(Math.round(x) + 0.5, bot + 4); c.stroke();
+    });
+    if (!compact) {
+      var ty = h - fs * 0.55;
+      c.fillStyle = colour.muted;
+      c.textAlign = "left"; c.fillText("-60 s", left, ty);
+      c.textAlign = "right"; c.fillText("now", right, ty);
     }
   }
 
@@ -235,8 +258,11 @@ var WFS = (function () {
     ["line", "text", "warn", "muted"].forEach(function (k) { colour[k] = cs.getPropertyValue("--" + k).trim(); });
     colour.mono = cs.getPropertyValue("--mono").trim();
     if (traceEl && window.ResizeObserver) { new ResizeObserver(drawTrace).observe(traceEl); }
-    var ready = Promise.race([loadFonts(), new Promise(function (r) { setTimeout(r, 1500); })]);
+    var fonts = loadFonts(), ready = Promise.race([fonts, new Promise(function (r) { setTimeout(r, 1500); })]);
     ready.then(function () { drawTrace(); });
+    // The page measures its own fitting (rows, lane heads, tiles), and a measure made with a stand-in font is wrong
+    // once the real one is in: fit again whenever the fonts finish, even after the 1.5 s the first draw waits.
+    fonts.then(function () { drawTrace(); if (WFS.onFonts) { WFS.onFonts(); } });
     function poll() {
       fetch("api/state" + q, { cache: "no-store" })
         .then(function (r) { return r.json(); })

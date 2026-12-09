@@ -13,14 +13,14 @@
     <h2 id="timing-h">loop lateness</h2><b class="fk">FAKE</b><span id="scale"></span>
     <span id="conn" hidden>no connection to WorldFS</span>
   </div>
-  <div class="trace"><canvas id="trace" aria-hidden="true"></canvas></div>
+  <div class="trace"><canvas id="trace" data-compact aria-hidden="true"></canvas></div>
 </div>
 <dl class="readouts">
-  <div><dt>worst, since start</dt>
+  <div><dt>worst<small>since start</small></dt>
     <dd><span id="r-worst" class="tk"></span><span class="u">us</span></dd></div>
-  <div><dt>p99, since start</dt>
+  <div><dt>p99<small>since start</small></dt>
     <dd><span id="r-p99" class="tk"></span><span class="u">us</span></dd></div>
-  <div><dt>p99.9, since start</dt>
+  <div><dt>p99.9<small>since start</small></dt>
     <dd><span id="r-p999" class="tk"></span><span class="u">us</span></dd></div>
   <div><dt>overruns</dt>
     <dd><span id="r-over" class="tk"></span></dd></div>
