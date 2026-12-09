@@ -107,7 +107,7 @@ def main(argv=None):
         import cfg
         import plant as plant_mod
         pl = plant_mod.Plant(cfg.REPO / "data" / "demo_scene.xml")
-        q0 = list(plant_mod.HOME_Q)
+        q0, grip = list(pl.state().q), pl.state().grip_m
         sink = PlantSink(pl, truth)
     board = se.build_board(truth, q0, grip, sink=sink, baud=a.baud,
                            return_delay_us=a.return_delay_us)

@@ -46,8 +46,10 @@
 #define WFS_HW_ACCEL_RAW            50     /* CONFIG-REQUEST: move to config.h */
 /* The gripper's rated closing speed, m/s: the plant's GRIP_V_MAX. */
 #define WFS_HW_GRIP_V_MAX_M_S       0.10   /* CONFIG-REQUEST: move to config.h */
-/* PLACEHOLDER: load that means "the pads hold something"; measure it on hardware. */
-#define WFS_HW_GRIP_CONTACT_LOAD_RAW 250   /* CONFIG-REQUEST: move to config.h */
+/* PLACEHOLDER: a stalled gripper reads at least this fraction of the torque limit it was last
+ * given as load. A fraction, not a count, so a gentle grip (low limit) is seen as well as a firm
+ * one. Measure it on hardware. */
+#define WFS_HW_GRIP_CONTACT_LOAD_FRAC 0.25 /* CONFIG-REQUEST: move to config.h */
 /* PLACEHOLDER: speed below which a closing gripper counts as stalled; measure it. */
 #define WFS_HW_GRIP_STALL_SPEED_RAW 15     /* CONFIG-REQUEST: move to config.h */
 /* The gripper counts as closing when its target is this much below its opening, m. */

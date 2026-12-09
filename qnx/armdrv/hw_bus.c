@@ -295,7 +295,9 @@ static void push_goal(hw_bus_t *b) {
 static int grip_contact(const hw_bus_t *b, double grip_m) {
     int32_t load = b->load_raw[HW_CH_GRIP], speed = b->speed_raw[HW_CH_GRIP];
     if (!b->have_goal || b->grip_cmd_m >= grip_m - WFS_HW_GRIP_CLOSE_TOL_M) return 0;
-    return abs(load) >= WFS_HW_GRIP_CONTACT_LOAD_RAW && abs(speed) <= WFS_HW_GRIP_STALL_SPEED_RAW;
+    int32_t need = (int32_t)(WFS_HW_GRIP_CONTACT_LOAD_FRAC * (double)b->torque_sent);
+    if (need < 1) need = 1;                      /* never "contact" on a zero load */
+    return abs(load) >= need && abs(speed) <= WFS_HW_GRIP_STALL_SPEED_RAW;
 }
 
 static void fill_state(const hw_bus_t *b, wfs_arm_state_t *out) {

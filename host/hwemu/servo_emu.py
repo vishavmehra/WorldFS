@@ -17,7 +17,7 @@ What it does:
     return delay, so one bus cycle costs the wire time a real one would;
   * can be told to fail: a silent servo, a damaged checksum, a reply from the wrong id, a cut-off
     or too-short reply, an error byte, a dead bus, noise, extra latency, requests that come too
-    close together;
+    close together, a goal broadcast that is lost;
   * hands every servo's present position to a sink, which can drive the MuJoCo arm (plant_sink).
 """
 import collections
@@ -286,6 +286,7 @@ class Board:
         self.min_gap_ns = round(min_gap_us * 1000)
         self.now_ns = 0
         self.dead = False                   # nothing answers, nothing is heard
+        self.drop_sync = 0                  # goal broadcasts that never arrive (nobody can tell)
         self.parser = _Parser()
         self.rx = collections.deque()       # (arrival ns, byte)
         self.stats = collections.Counter()
@@ -372,6 +373,10 @@ class Board:
             self._answer(self.servos[sid], instr, params, t_end)
 
     def _sync_write(self, params):
+        if self.drop_sync > 0:              # a broadcast has no reply, so a lost one is silent
+            self.drop_sync -= 1
+            self.stats["dropped_sync"] += 1
+            return
         if len(params) < 2:
             return
         addr, ln = params[0], params[1]

@@ -516,10 +516,16 @@ static void test_grip_contact(void) {
     f.torque[HW_CH_GRIP] = 0;
     CHECK_EQ_INT(hw_bus_cycle(&b, &st), HW_OK);
     CHECK(!(st.flags & WFS_ARM_F_GRIP_CONTACT));              /* no load yet */
-    hw_put_u16(&f.regs[HW_CH_GRIP][REG_PRESENT + 4], WFS_HW_GRIP_CONTACT_LOAD_RAW, 0);
+    /* the threshold is a fraction of the torque limit the servo was given */
+    int need = (int)(WFS_HW_GRIP_CONTACT_LOAD_FRAC * b.torque_sent);
+    CHECK(need > 1);
+    hw_put_u16(&f.regs[HW_CH_GRIP][REG_PRESENT + 4], (uint16_t)(need - 1), 0);
+    CHECK_EQ_INT(hw_bus_cycle(&b, &st), HW_OK);
+    CHECK(!(st.flags & WFS_ARM_F_GRIP_CONTACT));              /* just under: no contact */
+    hw_put_u16(&f.regs[HW_CH_GRIP][REG_PRESENT + 4], (uint16_t)need, 0);
     CHECK_EQ_INT(hw_bus_cycle(&b, &st), HW_OK);
     CHECK(st.flags & WFS_ARM_F_GRIP_CONTACT);
-    hw_put_u16(&f.regs[HW_CH_GRIP][REG_PRESENT + 4], 0x0400 | WFS_HW_GRIP_CONTACT_LOAD_RAW, 0);
+    hw_put_u16(&f.regs[HW_CH_GRIP][REG_PRESENT + 4], (uint16_t)(0x0400 | need), 0);
     /* load of the other sign counts too */
     CHECK_EQ_INT(hw_bus_cycle(&b, &st), HW_OK);
     CHECK(st.flags & WFS_ARM_F_GRIP_CONTACT);
@@ -534,6 +540,15 @@ static void test_grip_contact(void) {
     f.torque[HW_CH_GRIP] = 0;
     CHECK_EQ_INT(hw_bus_cycle(&b, &st), HW_OK);
     CHECK(!(st.flags & WFS_ARM_F_GRIP_CONTACT));
+    /* a gentle 5 N grip lowers the torque limit; a stall at half of that is still contact, which
+     * a fixed count above the limit would have missed */
+    m = mid_cmd(0.0, 0.01, 5.0);
+    CHECK_EQ_INT(hw_bus_set_goal(&b, &m), HW_OK);
+    CHECK_EQ_INT(hw_bus_cycle(&b, &st), HW_OK);               /* sends the new limit */
+    CHECK(b.torque_sent > 0 && b.torque_sent < 250);
+    hw_put_u16(&f.regs[HW_CH_GRIP][REG_PRESENT + 4], (uint16_t)(b.torque_sent / 2), 0);
+    CHECK_EQ_INT(hw_bus_cycle(&b, &st), HW_OK);
+    CHECK(st.flags & WFS_ARM_F_GRIP_CONTACT);
 }
 
 static void test_wire_time_budget(void) {
