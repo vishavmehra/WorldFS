@@ -26,9 +26,6 @@ ROOT = cfg.REPO
 XML = ROOT / "data" / "demo_scene.xml"
 CSV = ROOT / "data" / "class_properties.csv"
 TOL = 0.10
-# D-121 tunes the table on main: motor fill 0.60 estimates 2.69 kg for the 3.10 kg plant motor
-# (-13.3%). It is refused as too heavy either way (second test), so it gets a wider band.
-TOL_BY_CLASS = {"motor": 0.15}
 
 
 def _floats(text, n, default):
@@ -100,7 +97,7 @@ def test_every_demo_object_is_estimated_within_10_percent_of_the_plant_mass():
         assert cls in rows, f"{name}: class {cls!r} has no row in class_properties.csv"
         assert cls in scene.CLASSES, f"{name}: class {cls!r} is not in scene.CLASSES"
         est = _estimate(scene.CLASSES[cls]["shape"], box, rows[cls])
-        assert est == pytest.approx(mass, rel=TOL_BY_CLASS.get(cls, TOL)), (
+        assert est == pytest.approx(mass, rel=TOL), (
             f"{name}: the class table says {est:.3f} kg, the plant weighs {mass:.3f} kg "
             f"({(est / mass - 1) * 100:+.1f}%); change fill_factor or density_kg_m3 of {cls!r}")
         seen.add(cls)
