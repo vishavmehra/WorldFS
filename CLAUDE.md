@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `CLAUDE.md` (repository root) |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active. Written 2026-12-08. No code exists yet |
+| Status | Active. Updated 2026-12-09. Pure logic and host tests on main; QNX process glue on the draft branch being ported; SDP 8.0 installed; QEMU bring-up in progress. Nothing is measured on QNX yet |
 | Authority | This file wins over any agent memory tool. `docs/constraints.md` wins over this file |
 | Edit policy | Ask the user before changing anything here |
 | Related | `docs/handover.md`, `docs/constraints.md`, `docs/models.md`, `docs/design-doc.md`, `docs/technical-doc.md` |
