@@ -56,6 +56,14 @@ double collide_clear_capsule_sphere(const wfs_capsule_t *c, const wfs_sphere_t *
 double collide_clear_sphere_box(const wfs_sphere_t *s, const wfs_obb_t *box);
 double collide_clear_capsule_box(const wfs_capsule_t *c, const wfs_obb_t *box);
 
+/* Lower bound of the distance between two solid oriented boxes: the largest gap along any of the
+ * 15 axes of the separating-axis test (the 3 face normals of each, and the 9 edge-edge cross
+ * products). Positive means separated by at least that much; for face-aligned boxes (the usual
+ * case: upright objects, yawed about the vertical) it is the distance between the faces, and the
+ * rule the referee's footprint search uses (rectangles, clear by WFS_CLEARANCE_M, on an axis).
+ * Never above the true distance, so "gap > m" is a safe test. Negative means they overlap. */
+double collide_gap_obb_obb(const wfs_obb_t *a, const wfs_obb_t *b);
+
 /* Results of collide_check_arm and collide_check_arm_held (0 means clear). */
 #define COLLIDE_BLOCKED  (-1)   /* an arm capsule or the held object is within the margin of an
                                  * obstacle                                                    */
@@ -87,6 +95,23 @@ int collide_check_arm_held(const wfs_pose_t frames[WFS_KIN_NFRAMES],
                            const wfs_capsule_t *held_tool, const wfs_obb_t *obstacles, int n,
                            double *min_dist_m);
 
+/* As collide_check_arm_held, for the stages where the gripper is deliberately next to the
+ * surface the object stands on. `support` (may be NULL) is a box that is checked against the
+ * arm's links (capsules before WFS_ARM_FIRST_HAND_CAPSULE) but not against the hand, the
+ * fingers or the held object; it is not in obstacles[]. The fingertips are then the caller's
+ * to check, with collide_lowest_finger_z. */
+int collide_check_arm_contact(const wfs_pose_t frames[WFS_KIN_NFRAMES],
+                              const wfs_capsule_t *held_tool, const wfs_obb_t *obstacles, int n,
+                              const wfs_obb_t *support, double *min_dist_m);
+
+/* Lowest point of the two fingers in the bench frame: the smaller end height of each finger
+ * capsule minus its radius, less what the round end reaches past the real fingertip (the tool
+ * point is WFS_ARM_FINGERTIP_BELOW_TOOL_M above it with the tool pointing down). */
+double collide_lowest_finger_z(const wfs_pose_t frames[WFS_KIN_NFRAMES]);
+
+/* Height of the highest point of a box, bench frame. */
+double collide_box_top_z(const wfs_obb_t *box);
+
 /* Builds the held-object capsule, in the tool frame, from the object (its size, and its pose in
  * the bench frame) and the tool pose at the moment of the grasp, from which it is carried
  * rigidly. The capsule encloses the object's whole bounding shape: a box along its longest
@@ -95,5 +120,36 @@ int collide_check_arm_held(const wfs_pose_t frames[WFS_KIN_NFRAMES],
  * Returns 0, or -1 for a null pointer, an unknown shape or a non-positive size. */
 int collide_make_held_capsule(const wfs_object_t *obj, const wfs_pose_t *tool_at_grasp,
                               wfs_capsule_t *out);
+
+/* The held object as its bounding box, for the last stages of a move, where it comes down beside
+ * the objects already in a tote and a capsule (which is fatter than a box by 7 to 12 mm on the
+ * demo's parts) would turn a spot the referee approved into a collision. `box` is in the tool
+ * frame. A cylinder or sphere looks the same from every side, and the referee's footprint of it
+ * is the rectangle along the bench axes; `upright` = 1 then keeps the box along the bench axes
+ * whatever way the wrist is turned, instead of turning it with the tool. */
+typedef struct {
+    wfs_obb_t box;
+    int       upright;
+} wfs_held_box_t;
+
+/* The held box in the bench frame for the tool pose `tool`: its centre carried with the tool,
+ * its orientation the tool's turned by the box's own, or the bench axes when h->upright. */
+void collide_place_held_box(const wfs_pose_t *tool, const wfs_held_box_t *h, wfs_obb_t *out);
+
+/* Builds it from the object and the tool pose at the moment of the grasp, as
+ * collide_make_held_capsule does. Returns 0, or -1 for a null pointer, an unknown shape or a
+ * non-positive size. */
+int collide_make_held_box(const wfs_object_t *obj, const wfs_pose_t *tool_at_grasp,
+                          wfs_held_box_t *out);
+
+/* The general arm check the others are made of. As collide_check_arm_contact, with
+ *   margin_m   what counts as touching, in place of WFS_COLLISION_MARGIN_M for everything but
+ *              the arm against itself, which keeps that margin;
+ *   held_box   (may be NULL) the held object as a box instead of held_tool, a capsule (may be
+ *              NULL): the box is compared with each obstacle by collide_gap_obb_obb.
+ * Returns 0 when everything is more than margin_m clear, COLLIDE_BLOCKED, or COLLIDE_SELF. */
+int collide_check_arm_with(const wfs_pose_t frames[WFS_KIN_NFRAMES], const wfs_capsule_t *held_tool,
+                           const wfs_held_box_t *held_box, const wfs_obb_t *obstacles, int n,
+                           const wfs_obb_t *support, double margin_m, double *min_dist_m);
 
 #endif /* WFS_COLLIDE_H */

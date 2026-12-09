@@ -13,6 +13,21 @@
  * requires), zero when it is not. ctx is the caller's. */
 typedef int (*wfs_is_free_fn_t)(const double q[WFS_ARM_NJOINTS], void *ctx);
 
+/* How many equal steps path_check_segment cuts the line q0 to q1 into: the widest joint
+ * difference over WFS_PATH_CHECK_RAD, rounded up (0 when q0 == q1), or -1 when a joint
+ * difference is not finite, so that a NaN never reads as free. */
+int path_steps(const double q0[WFS_ARM_NJOINTS], const double q1[WFS_ARM_NJOINTS]);
+
+/* Sample k of the line q0 to q1 cut into n equal steps (0 < k <= n; k == n gives q1 exactly). */
+void path_sample(const double q0[WFS_ARM_NJOINTS], const double q1[WFS_ARM_NJOINTS], int k, int n,
+                 double q[WFS_ARM_NJOINTS]);
+
+/* path_check_segment with the number of steps the caller's: checks samples 1..n, q1 last and
+ * exact, q0 not. Returns 1 when every sample is free (also when n is 0), else 0 at the first
+ * blocked one. */
+int path_check_steps(const double q0[WFS_ARM_NJOINTS], const double q1[WFS_ARM_NJOINTS], int n,
+                     wfs_is_free_fn_t is_free, void *ctx);
+
 /* Checks the straight joint-space line from q0 to q1 at samples spaced so that no joint moves
  * more than WFS_PATH_CHECK_RAD between two consecutive samples (q0 counts as the sample
  * before the first). q0 itself is NOT checked: it is the configuration the caller already

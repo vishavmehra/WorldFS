@@ -1758,6 +1758,82 @@ Consequences:
 
 ---
 
+## D-133 — Undo reads `.history`; thumbnail object id; tracker pose rules (coordinator ruling, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling, 2026-12-09)
+Area:      docs, tree, eyes, scene
+Context:   From lane L21 (43b7f5e). Flow 7.8 and the man pages did not say which line undo reverses. Thumbnails and the tracker had open questions about identity and bad poses.
+Options:   Not recorded in the lane report. The choices are below.
+Decision:  1. Undo reverses the newest `.history` line in any object, not the audit log. There is no uid filter. The tree's permission check decides. The tie refusal (two lines in the newest second) is ours.
+ 2. Thumbnail object id: eyes matches a detection to the one published object within WFS_TRACK_GATE_M. If none or more than one matches, there is no thumbnail. No IPC change.
+ 3. Tracker: a bad release pose still detaches (the arm has let go). The tracker keeps the last good pose. A bad attach pose is refused. Only a non-finite confidence is rejected.
+Why:       Not stated in the lane report. The spec has no uid filter for undo, so the tree's permissions must do that job. A thumbnail must never show the wrong object.
+Consequences:
+ - flow.md 7.8 and worldfs(7) now match rule 1 (commit a9d3a67).
+ - Test coverage for rules 2 and 3 is not confirmed in this batch.
+
+---
+
+## D-134 — Straight plan stages use a sample-spacing slack; trajectory buffer 40000; WFS_TRAJ_VERSION 2 (coordinator ruling, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling, 2026-12-09). This is the D-39 update.
+Area:      plan, shm
+Context:   From lanes L2 (3b834c7, 8d6af67) and L8 (draft 2cec30a). The D-39 update is routed here.
+Options:   Not recorded in the lane report.
+Decision:  1. Straight plan stages use a slack derived from sample spacing: at most 1.0 mm, refined to 2 mm displacement.
+ 2. RRT, carry, home and single-pose worlds keep the fixed 3 mm. This is unproven and is a follow-up.
+ 3. The trajectory buffer holds 40000 samples. WFS_TRAJ_VERSION is 2.
+Why:       Not stated in the lane report.
+Consequences:
+ - D-39's text is not edited in this batch.
+ - bugs.md BUG-004 still quotes WFS_TRAJ_MAX_SAMPLES = 20000 (D-39). It is left as is and needs a check against this decision.
+
+---
+
+## D-135 — The pure-files contract stays add-only; QNX glue goes in named files (coordinator ruling, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling, 2026-12-09)
+Area:      docs, qnx, tests
+Context:   From lanes L2 (3b834c7, 8d6af67) and L8 (draft 2cec30a). Pure files are checked against an include contract.
+Options:   Not recorded in the lane report.
+Decision:  1. The pure-files contract stays add-only. No new exemptions.
+ 2. QNX glue ported to main puts its OS calls in main.c, io.c, loop.c, queue.c or connect.c, or in the glue folders.
+Why:       Not stated in the lane report.
+Consequences:
+ - AT-N8 (features.md) is not met on main. Its move_gate is drafted and host-tested on the draft branch only. Dry run and simulate mode are plan-only.
+
+---
+
+## D-136 — M1 drag-and-drop is cut (coordinator ruling, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling, 2026-12-09)
+Area:      docs, scope
+Context:   M1 (drag an object's folder onto a tote's folder in a file manager) is listed P0 in features.md and used in demo scene 6. It is first in the cut order (features.md section 12; roadmap.md 2.3).
+Options:   A. Build M1. B. Cut M1; scene 6 uses a terminal file manager or a short Python script (chosen).
+Decision:  M1 is cut from this build. features.md and roadmap.md mark it as cut.
+Why:       Budget. P0 and the demo come first (D-129). M1 is P0, so this is a P0 cut. D-129 covers P1 scope only.
+Consequences:
+ - Scene 6 is less visual (roadmap.md 2.3).
+ - U-03 (technical-doc.md, the unknowns table) is not needed for the build.
+ - demo.md 218 still lists M1 as proved by the demo. Not edited in this batch.
+Revisit if: P0 and the demo are finished with time to spare.
+
+---
+
+## D-137 — The DS-08 local detector is cut (coordinator ruling, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling, 2026-12-09)
+Area:      docs, host/coproc
+Context:   DS-08 is the local detector: the fallback in datasets.md 5.3 with a weights download step (datasets.md step 9). The coprocessor modes are replay, local and hosted (CLAUDE.md section 3). DS-08 is not an ID in features.md or roadmap.md, so the cut is recorded here only.
+Options:   A. Build the local detector as a fallback. B. Cut it; the local mode is not built for this build (chosen).
+Decision:  DS-08 is cut. The local detector is not built.
+Why:       Budget. P0 and the demo come first (D-129).
+Consequences:
+ - datasets.md 5.3, its fallback row (line 213) and step 9 (line 422) still describe the local detector. Not edited in this batch.
+ - features.md and roadmap.md have no DS-08 row, so no status change there.
+
+---
+
 # 8. Worked example: recording a decision well
 
 **Situation.** On 2026-12-09 the first loop test shows torque control oscillating in the simulator, and position control working at once.
