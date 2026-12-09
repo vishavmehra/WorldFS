@@ -222,7 +222,9 @@ def score_frame(truth, dets, image=(CAM_W, CAM_H), thr=IOU_MATCH):
     used = {di for _, di, _ in pairs}
     rec = {"file": truth["file"], "n_truth": len(scored), "n_ignored": len(objs) - len(scored),
            "n_det": len(dets), "tp": len(pairs), "matches": [], "plane": [], "plane_failures": 0,
-           "on_furniture": 0, "on_ignored": 0}
+           "on_furniture": 0, "on_ignored": 0,
+           "missed": [o["class"] for i, o in enumerate(scored)
+                      if i not in {ti for ti, _, _ in pairs}]}
     for ti, di, iou in pairs:
         o, d = scored[ti], dets[di]
         (cu, cv), (tu, tv) = centre(det_px[di]), centre(o["box"])
@@ -253,7 +255,8 @@ def _plane_error(truth, obj, det_box, image):
     tx, ty = obj["center"][0], obj["center"][1]
     rc_d, f_d = box_footprint(intr, pose, det_box, z0, image)
     rc_t, f_t = box_footprint(intr, pose, obj["box"], z0, image)
-    out = {"name": obj["name"], "err_m": None, "floor_m": None, "det_m": None, "rc": rc_d}
+    out = {"name": obj["name"], "class": obj["class"], "err_m": None, "floor_m": None,
+           "det_m": None, "rc": rc_d}
     if rc_t == PLANE_OK:
         out["floor_m"] = math.hypot(f_t["pos"][0] - tx, f_t["pos"][1] - ty)
     if rc_d == PLANE_OK:
@@ -269,6 +272,37 @@ def _stats(vals, scale=1.0):
         return None
     return {"n": len(v), "mean": statistics.fmean(v), "median": statistics.median(v),
             "p90": v[min(len(v) - 1, int(0.9 * len(v)))], "max": v[-1]}
+
+
+def class_table(frames):
+    """Per class of the truth: scored objects, hits (matched at the IoU threshold), misses, hits
+    whose label is not the class (wrong_label), the labels the hits got, and the position error
+    of the hits: box centre in pixels, desk plane in millimetres (on-desk objects only)."""
+    out = {}
+
+    def row(cls):
+        return out.setdefault(cls, {"truth": 0, "hits": 0, "misses": 0, "wrong_label": 0,
+                                    "labels": {}, "px": [], "mm": []})
+
+    for f in frames:
+        for cls in f["missed"]:
+            r = row(cls)
+            r["truth"] += 1
+            r["misses"] += 1
+        for m in f["matches"]:
+            r = row(m["class"])
+            r["truth"] += 1
+            r["hits"] += 1
+            r["wrong_label"] += not m["label_ok"]
+            r["labels"][m["label"]] = r["labels"].get(m["label"], 0) + 1
+            r["px"].append(m["centre_err_px"])
+        for p in f["plane"]:
+            if p["err_m"] is not None:
+                row(p["class"])["mm"].append(p["err_m"])
+    for r in out.values():
+        r["centre_error_px"] = _stats(r.pop("px"))
+        r["plane_error_mm"] = _stats(r.pop("mm"), 1000)
+    return dict(sorted(out.items()))
 
 
 def aggregate(frames, latencies_s=()):
