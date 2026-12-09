@@ -1150,6 +1150,35 @@ Happens: 3 of 3 runs
 
 ---
 
+## BUG-035 — A merge script died under load and left two broken test binaries
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 at about 06:30 IST, by Opus (orchestrator), from the merge script's output; recorded by L10 |
+| Severity | S3 (blocked one host-test run; no product behaviour was wrong) |
+| Status | fixed (delete the two `.exe` files and rerun; no code change). The rerun is not recorded in this entry |
+| Area | build |
+| Commit seen on | not recorded |
+| Test | `test_scene_verify` and `test_segments_move` (host-test) |
+
+**Expected.** Each test program is linked completely before it runs. A failed link leaves no executable behind.
+
+**Actual.** The merge script died with `fork: retry: Resource temporarily unavailable` (Git Bash on Windows, many agents running). It left two half-written test binaries, `test_scene_verify.exe` and `test_segments_move.exe`. The next host-test failed on both with `cannot execute binary file: Exec format error`. The exact transcript was relayed, not pasted into this entry.
+
+**Reproduce.** Not attempted. Happened once, under load, while about ten lanes ran host tests at the same time.
+
+**Evidence.** Opus's message of 2026-12-09 (relayed to L10 in the batch 9 brief).
+
+**Cause.** Probable: the process limit of Git Bash on Windows was reached while the merge script forked, so the link step was cut short. Not confirmed.
+
+**Fix.** Delete the two `.exe` files and run `mingw32-make host-test` again. Lanes now run host-test with `NPROC=2` to put less load on the machine.
+
+**Guard.** None in code. A half-written binary can be recognised by `Exec format error`; the fix is to delete it. A future improvement is to link to a temporary name and rename on success. Not done.
+
+**Lesson.** Under load on Windows, a binary that exists is not proof that its link finished. Delete and rebuild before reading a failure as a code fault.
+
+---
+
 # 7. Index
 
 Keep this table in step with section 6.
@@ -1190,6 +1219,7 @@ Keep this table in step with section 6.
 | BUG-032 | SEC-57: An out-of-bounds stack write in plane.c | S2 | open, fix assigned | eyes | 2026-12-09 | — |
 | BUG-033 | SEC-61: A padding leak | S3 | open, fix assigned | eyes | 2026-12-09 | — |
 | BUG-034 | SEC-62: framerec does not check the quaternion norm | S3 | open, fix assigned | eyes | 2026-12-09 | — |
+| BUG-035 | A merge script died under load and left two broken test binaries; host-test then failed with Exec format error | S3 | fixed (delete the two .exe files and rerun; no code change) | build | 2026-12-09 | — |
 
 ---
 

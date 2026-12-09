@@ -1607,6 +1607,22 @@ Revisit if: the camera's pose changes, or an object that must be seen is still o
 
 ---
 
+## D-124 — /world/.wfs/timing gains where= and window_max_us
+Date:      2026-12-09
+Status:    accepted (coordinator ruling)
+Area:      tree, dashboard, docs
+Context:   The dashboard (L15, 437f72f) reads `/world/.wfs/timing`. Its honest labels need two facts the file did not carry: where the numbers were measured, and the worst lateness in the window since the last read.
+Options:   Not recorded in the ruling.
+Decision:  Two keys are added to the timing file. `where` is host, qemu or target. `window_max_us` is the worst lateness since the previous read of the file. If `where` is absent, the dashboard says "origin not stated" and never "measured". The format is in content.md 6.6 and filesystem-spec 6.3.
+Why:       The judges' rubric requires honest labels for every timing number (coordinator ruling). A trace of windows shows recent behaviour; the since-start maximum does not.
+Consequences:
+ - wfs-tree computes `window_max_us` from the timing ring on read. wfs-ctrl (protected) is unchanged.
+ - The implementation owner is L6 (tree), later. Until it lands, the file lacks both keys and the dashboard shows "origin not stated".
+ - Nothing was run on the new keys. No value of `window_max_us` has been measured.
+Revisit if: the timing file gets a second writer, or a judge asks for a per-process trace.
+
+---
+
 # 8. Worked example: recording a decision well
 
 **Situation.** On 2026-12-09 the first loop test shows torque control oscillating in the simulator, and position control working at once.

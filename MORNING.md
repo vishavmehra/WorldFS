@@ -1,6 +1,6 @@
 # MORNING: WorldFS overnight build, 2026-12-08 to 09
 
-Status: 2026-12-09 05:38 IST. Main d4600df or later. Lanes L1 to L19 running. Cloud mirror, real-camera segment and UI gate are in progress. Opus completes this file at the end.
+Status: 2026-12-09 12:25 IST. Main a981852 or later. Lanes L1 to L19 running. Cloud mirror, real-camera segment and UI gate are in progress. Opus completes this file at the end.
 
 ## VERIFIED tonight
 - py-test is green: 324 passed, 6 skipped, after the L14, L11 and L19 merges, measured on host (reported by the coordinator; no file for it in `results/host/` yet). It was red from 4d46d80 (BUG-024); the fix is 2d0dc52.
@@ -61,8 +61,8 @@ D-32 to D-123, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 | L6 | Tree logic and eyes sanitising | merged (6440676); EROFS views, SEC-03, safety core in progress |
 | L7 | Host plant, demo scene, render process | merged (871197f latest) |
 | L8 | Protected glue: ctrl, armdrv, safety, tree | draft, never merged |
-| L9 | Tools, hooks (SEC-23 to 28), clean-clone check, WSL and QNX install helpers | merged through e9a6c05 |
-| L10 | Records | merged through 3d611af (d9e6302); later work on the lane |
+| L9 | Tools, hooks (SEC-23 to 28), clean-clone check, WSL and QNX install helpers | merged through a60e3e3 |
+| L10 | Records | merged through a981852 (records to 4147b4a) |
 | L11, L12, L13 | Filesystem scripts (c4b5db0, NOT RUN), chain tests 1 to 5 (ae5e7f9; test 6 merge reverted, 5b1ec08), security review | L11, L12 running; L13 reported |
 | L14, L15, L16 | JPEG decoder and camera frames (37947d4); dashboard remake (first judge pass failed); dry move in physics (fails today) | L14, L15, L16 running |
 | L17, L18, L19 | Hosted coprocessor (merged 5905d34); cloud mirror (merged a697d3e, nothing deployed); real camera, host side (merged 3f7fe51, hardening e46b50c) | L17, L18, L19 running |
@@ -75,6 +75,5 @@ D-32 to D-123, see docs/decisions.md. New today: cloud mirror (D-101, no bucket 
 
 ## Progress log
 - 2026-12-08 22:30 IST: Phase 0 done (62b6d19, e643432; tag phase0). Ten lanes dispatched.
-- 23:20 IST. main ab133c0, tag night1-cp1. Merged L6, L3, L4.
-- 23:50 IST. Merged L1 dashboard, L10, L3 colour+crop, then L5 (night1-cp2), L4 proto, L1 IK, L2 planner, L7 plant, L9 tools (night1-cp3). 16 lanes running. User saw the fake dashboard and wants a demo-grade look.
 - 2026-12-09 03:12 IST. Session crashed about 00:42 when VS Code closed; all lanes resumed (BUG-025). User directed: Firebase mirror, Gemini direct, Claude for text, real-camera segment (option A), dashboard gate of three judges at 8/10, Sonnet implements and Opus reviews. New lanes L17 hosted coprocessor, L18 cloud mirror, L19 camera. L13 reported 18 findings. Demo script rehearsed on paper (D-114); the dry run in physics fails (BUG-026). Cloud mirror has no Storage bucket (D-112). Main 3f7fe51 or later.
+- 2026-12-09 12:10 IST. Session restarted; lanes respawned from history. Batch 9 merged by 12:25 (L9, L14, L8-ask, L11 wfs helper, L10 records a981852). BUG-035: half-written test .exe files; delete and rerun.
