@@ -45,14 +45,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "config.h"      /* WFS_RULE_TEXT_LEN: one stored rule text holds any line accepted */
 #include "ipc.h"
 
 #define WFS_RULES_MAX       64
 #define WFS_RULE_VAL_LEN    48
-/* CONFIG-REQUEST: move to config.h. Was 96. Why: the line limit is 255 characters, but a rule
- * text over 95 made the whole file unloadable (SEC-06); one stored text must hold any line the
- * parser accepts, so it is the line limit plus the terminating NUL. */
-#define WFS_RULE_TEXT_LEN   256
 #define WFS_RULE_LINE_MAX   255
 #define WFS_RULE_TOKENS_MAX 12
 #define WFS_RULE_FILE_LEN   64      /* a file name kept for the failure sentence, cut to fit */
