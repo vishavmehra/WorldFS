@@ -47,5 +47,5 @@ the gear to the gear's collision cylinder (no part outside it) and the tray to i
 
 No scanned object found fits the vial, the oil bottle, the solvent can, the ball bearing, the
 motor, the bracket, the sensor box or the apple without a logo or brand text. The bottles, cans and
-boxes in the set are retail packaging (judged from the 1,030 model names; four candidates were
-opened, the rest were not). Those classes keep their procedural meshes (`make_assets.py`).
+boxes in the set are retail packaging (judged from the 1,030 model names; six models were
+downloaded and rendered, two used and four rejected above; the rest were not opened). Those classes keep their procedural meshes (`make_assets.py`).

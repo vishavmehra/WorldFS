@@ -14,7 +14,8 @@ material. The textures of the scans carry store labels, barcodes and brand text,
 is used (assets/CREDITS-gso.md says which, and why). The meshes are visual only; the plant never
 collides with them.
 
-Source models: Google Scanned Objects (Google Research), CC BY 4.0, via kevinzakka/mujoco_scanned_objects.
+Source models: Google Scanned Objects (Google Research), CC BY 4.0, via
+kevinzakka/mujoco_scanned_objects.
 Changes made here: faces welded across UV seams, one part cut out where the scan is a set (and the
 gear's peg cut off), the mesh re-centred and scaled to the class envelope, tray walls straightened,
 smooth normals added, texture and UV dropped.
