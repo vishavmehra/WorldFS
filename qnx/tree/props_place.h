@@ -20,11 +20,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "config.h"
 #include "shm.h"
 
 /* ---- Limits ------------------------------------------------------------------------------- */
 
-#define WFS_PICKLIST_LINES_MAX  16   /* CONFIG-REQUEST: move to config.h */
 /* One class per line: at most WFS_LABEL_MAX characters plus the newline. */
 #define WFS_PICKLIST_BYTES_MAX  (WFS_PICKLIST_LINES_MAX * (WFS_LABEL_MAX + 1))
 /* A count of objects in a place cannot exceed what the scene block holds. */
@@ -42,8 +42,8 @@ typedef enum {
  * <subject>", no newline, the same text rules as events_format (control bytes and bytes of 0x7F
  * or above in subject become '?'). subject is the place's path below /world with no leading
  * slash, for example "shelf/bolts" or "orders/1043". Returns the length stored, or 0 and "" for
- * PROPS_EV_NONE or a bad buffer. content.md 7.1 has no row for these kinds yet (filesystem-spec
- * OP-7); the words are lower case as OP-7 asks. */
+ * PROPS_EV_NONE or a bad buffer. This is events_format with EV_LOW or EV_SHORT; content.md 7.1
+ * has no row for these kinds yet (filesystem-spec OP-7). */
 int props_format_event(char *buf, size_t n, uint32_t ms_of_day, props_event_e ev,
                        const char *subject);
 

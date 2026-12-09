@@ -315,6 +315,22 @@ static const double WFS_ARM_PARK_Q[WFS_ARM_NJOINTS] = {
 #define WFS_REFEREE_TIMEOUT_MS      100
 #define WFS_PLAN_TIMEOUT_MS         2500
 #define WFS_HISTORY_LINES           100
+#define WFS_HISTORY_LINE_MAX        192      /* bytes of one .history line, NUL included: the
+                                              * 21-byte time, two paths of WFS_HISTORY_PATH_MAX,
+                                              * " -> ", " uid=" and ten digits (qnx/tree/props_obj.h
+                                              * asserts that they fit); a ring is WFS_HISTORY_LINES
+                                              * of these per object */
+#define WFS_HISTORY_PATH_MAX        72       /* characters of one path in a .history line; a longer
+                                              * path keeps its end after "...", the leaf being what
+                                              * a reader needs */
+#define WFS_PICKLIST_LINES_MAX      16       /* lines (one class each) of a place's .picklist
+                                              * (qnx/tree/props_place.h) */
+#define WFS_THUMB_MAX_BYTES         8192     /* bytes of one .image.jpg; the largest 128 x 128
+                                              * file tried (random black and white, the lowest
+                                              * quality) is 5366 bytes, host-measured by
+                                              * test_thumb_fit.c -v */
+#define WFS_THUMB_MAX_PX            128      /* width and height of a thumbnail, the longer side;
+                                              * a crop is shrunk to it, never enlarged */
 #define WFS_NAMETABLE_SAVE_S        10
 #define WFS_EVENT_RING              1024
 #define WFS_CTL_CALLERS_MAX         16       /* callers with a stored why or plan text at once
