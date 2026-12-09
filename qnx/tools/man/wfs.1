@@ -14,12 +14,24 @@ The arm is simulated in this build.
 .TP
 .B status
 One-screen summary.
+It exits 0 whenever it can read the status file, even if a process is not healthy;
+read the lines to see the health of each process.
 .TP
 .BI ls " [place]"
 List objects with state and position.
 .TP
 .BI mv " object place"
 Move an object; waits until the camera confirms.
+.TP
+.BI rm " object"
+Discard an object: the same as moving it to /world/bin.
+One object per call; there is no
+.B \-r
+and no pattern.
+The path must name an object under /world.
+It fails with
+.B EROFS
+when there is no bin.
 .TP
 .BI plan " object place"
 Check a move without doing it.

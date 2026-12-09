@@ -27,6 +27,10 @@ if need_act 59; then
     if [ -d "$W/bin/bracket" ]; then mv_wait "$W/bin/bracket" "$B"; fi
     acc_err EFBIG "unlink of the motor (over payload)" unlink "$W/shelf/lower/motor"
     [ -d "$W/shelf/lower/motor" ] || BAD="$BAD [the refused motor left the shelf]"
+    # the helper's discard (D-116): "wfs rm" with no argument prints how it is used and exits 3
+    u=$(wfs rm 2>&1); ur=$?
+    [ "$ur" -eq 3 ] || BAD="$BAD [wfs rm with no argument exited $ur, want 3]"
+    m_re '^usage: wfs rm <object>' "$u" || BAD="$BAD [wfs rm with no argument printed: $u]"
     verdict 59
 fi
 
@@ -65,6 +69,13 @@ verdict 61
 acc_err EPERM "a property file" unlink "$G/.mass"
 acc_err EPERM "a control file" unlink "$W/.wfs/status"
 acc_err EROFS "a view entry" unlink "$W/by-class/$cls/gear"
+# "wfs rm" on a property file fails too (it turns the path away before it asks the tree), and the
+# file stays. NEEDS: the wfs helper, for this part only.
+if have wfs; then
+    wfs rm "$G/.mass" >/dev/null 2>&1 && BAD="$BAD [wfs rm of a property file exited 0]"
+else
+    echo "  SKIP FS-62 wfs part: wfs not on PATH"      # indented: a note, not a second result line
+fi
 [ -n "$cls" ] || BAD="$BAD [gear has no .class to name its view]"
 [ -f "$G/.mass" ] || BAD="$BAD [the .mass file went]"
 verdict 62
