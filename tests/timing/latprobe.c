@@ -28,8 +28,7 @@
  *   ERR <ENAME> [text]      a sample could not be taken (exit 1)
  *   ERR USAGE <text>        wrong arguments (exit 2)
  * Values are microseconds with three decimals. Percentiles use the nearest-rank method with the
- * exact rank ceil(p * n / 100) (see nearest_rank); tests/timing_summary.py differs from it by one
- * rank at p99.9 for some n, because it rounds in floating point.
+ * exact rank ceil(p * n / 100) (see nearest_rank), the same as tests/timing_summary.py.
  *
  * Build for the host:   gcc -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -o latprobe latprobe.c
  * Build for the target: qcc -Vgcc_ntox86_64 (or gcc_ntoaarch64le) -std=c11 -Wall -Wextra -Werror
@@ -97,9 +96,9 @@ static int cmp_u64(const void *a, const void *b) {
 
 /* Nearest rank: the smallest sample such that p percent of the samples are at or below it.
  * p is in tenths of a percent (500, 990, 999) and the rank is whole-number arithmetic,
- * rank = ceil(p * n / 1000), so there is no rounding error in it. tests/timing_summary.py computes
- * ceil(p / 100.0 * n) in floating point, which is one rank high at p99.9 for n = 1,000, 10,000 and
- * 100,000 (it gives 1000, 9991, 99901 where the exact ranks are 999, 9990, 99900). */
+ * rank = ceil(p * n / 1000), so there is no rounding error in it. tests/timing_summary.py uses the
+ * same integer rank (test_timing_summary.py pins 999, 9990, 99900 at p99.9 for n = 1,000, 10,000
+ * and 100,000). */
 static uint64_t nearest_rank(const uint64_t *sorted, size_t n, unsigned tenths) {
     uint64_t rank = ((uint64_t)tenths * (uint64_t)n + 999U) / 1000U;
     if (rank < 1) rank = 1;
