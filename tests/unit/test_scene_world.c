@@ -11,6 +11,7 @@
  * Time is the test's own clock, in nanoseconds, passed in like main.c passes CLOCK_MONOTONIC. */
 #include <errno.h>
 #include <math.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -377,6 +378,49 @@ static void test_verify_refusals(void) {
     CHECK_EQ_INT(scene_world_verify(&g_w, 22, &req, g_t), 0);       /* a slot is free again */
 }
 
+/* A refused VERIFY is answered as a verify reply with confirmed 0. A status reply would carry the
+ * errno at byte 8, where `confirmed` is, and a reader of a verify reply would take it for yes. */
+static void test_refusal_is_a_verify_no(void) {
+    wfs_msg_verify_reply_t no;
+    memset(&no, 0xAA, sizeof no);
+    scene_verify_reply_no(&no, 41);
+    CHECK_EQ_INT(no.hdr.type, WFS_MSG_VERIFY_REQ | WFS_MSG_REPLY_BIT);
+    CHECK_EQ_INT(no.hdr.version, WFS_IPC_VERSION);
+    CHECK_EQ_INT(no.hdr.req_id, 41);
+    CHECK_EQ_INT(no.confirmed, 0);
+    CHECK_EQ_INT(no.actual_parent, 0);
+    CHECK_NEAR(no.actual.p[0], 0.0, 0.0);
+    wfs_msg_status_t st;
+    memset(&st, 0, sizeof st);
+    st.err = ENOENT;
+    uint32_t as_confirmed;
+    memcpy(&as_confirmed, (const unsigned char *)&st + offsetof(wfs_msg_verify_reply_t, confirmed),
+           sizeof as_confirmed);
+    CHECK(as_confirmed != 0);                    /* the reason the status reply is not used */
+}
+
+/* The release time of an earlier move must not start the window of the next one: a grasp ends it. */
+static void test_grasp_drops_the_old_release(void) {
+    world_up();
+    rec(0, 0.40, 0.30, BOX_Z, "gear");
+    settle_names(1);
+    uint32_t id = grasp_and_release();
+    uint64_t t_release = g_t;
+    frames(1, 20);                                   /* a second later, still no VERIFY */
+    CHECK_EQ_INT(scene_world_hold(&g_w, id | WFS_HOLD_HELD_BIT, NULL, g_t), 0);
+    /* the release pulse of this second move is lost; VERIFY arrives */
+    wfs_msg_verify_req_t req = vreq(id, SHELF, 5);
+    CHECK_EQ_INT(scene_world_verify(&g_w, 3, &req, g_t), 0);
+    int found = 0;
+    for (int i = 0; i < WFS_SCENE_PENDING_MAX; i++) {
+        if (!g_w.pending[i].used) continue;
+        found = 1;
+        CHECK_EQ_INT(g_w.pending[i].verify.start_ns == g_t, 1);      /* now, not the old release */
+        CHECK_EQ_INT(g_w.pending[i].verify.start_ns > t_release, 1);
+    }
+    CHECK_EQ_INT(found, 1);
+}
+
 static void test_hold_unknown_track(void) {
     world_up();
     CHECK_EQ_INT(scene_world_hold(&g_w, 12345u | WFS_HOLD_HELD_BIT, NULL, T0), -1);
@@ -465,6 +509,8 @@ int main(void) {
     test_verify_slipped();
     test_verify_lost();
     test_verify_refusals();
+    test_refusal_is_a_verify_no();
+    test_grasp_drops_the_old_release();
     test_hold_unknown_track();
     test_rename_and_setattr();
     test_class_table();

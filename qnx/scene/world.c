@@ -176,6 +176,15 @@ static uint64_t take_release(scene_world_t *w, uint32_t id, uint64_t now_ns) {
     return now_ns;
 }
 
+/* A new grasp ends the story of the last release: if the release pulse of THIS move is lost, the
+ * old time would start the next verification window in the past and let an old sighting confirm
+ * the new move. Without a note the window starts when the request arrives. */
+static void drop_release(scene_world_t *w, uint32_t id) {
+    for (int i = 0; i < WFS_SCENE_RELEASES_MAX; i++) {
+        if (w->releases[i].id == id) w->releases[i].id = 0;
+    }
+}
+
 static void note_release(scene_world_t *w, uint32_t id, uint64_t t_ns) {
     int slot = 0;
     for (int i = 0; i < WFS_SCENE_RELEASES_MAX; i++) {
@@ -191,6 +200,7 @@ int scene_world_hold(scene_world_t *w, uint32_t v, const wfs_pose_t *tool, uint6
     const wfs_track_t *t = tracker_find_track(&w->tracker, id);
     if (t == NULL) return -1;                       /* not a track we know: nothing to follow */
     if (v & WFS_HOLD_HELD_BIT) {
+        drop_release(w, id);
         /* The object's pose is the track's now; from here the arm gives it (tracker_attach). */
         wfs_pose_t at = t->pose;
         if (tool == NULL || tracker_attach(&w->tracker, id, tool, &at) != 0) {
@@ -217,6 +227,16 @@ int scene_world_verify(scene_world_t *w, int rcvid, const wfs_msg_verify_req_t *
     scene_verify_start(&p->verify, req->object_id, req->expected_parent, &req->expected,
                        take_release(w, req->object_id, now_ns));
     return 0;
+}
+
+/* A refused VERIFY is still answered in the shape of a verify reply, with confirmed 0. The status
+ * reply (wfs_msg_status_t) puts its errno at byte 8, where a verify reply has `confirmed`: a
+ * caller that reads the reply as a verify reply would take ENOENT (2) or EBUSY (16) for "the
+ * camera confirmed it" and let the move be reported as done (FS-49 says zero only after the camera
+ * confirmed the object at the destination). */
+void scene_verify_reply_no(wfs_msg_verify_reply_t *rep, uint32_t req_id) {
+    memset(rep, 0, sizeof *rep);
+    wfs_hdr_init(&rep->hdr, (uint16_t)(WFS_MSG_VERIFY_REQ | WFS_MSG_REPLY_BIT), req_id);
 }
 
 int scene_world_settle(scene_world_t *w, uint64_t now_ns, scene_settled_t *out, int cap) {

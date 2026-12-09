@@ -104,9 +104,18 @@ static void settle_pending(uint64_t now_ns) {
 
 /* ---- the requests ------------------------------------------------------------------------ */
 
+/* "No" in the shape of a verify reply (scene_verify_reply_no says why not a status reply). */
+static void reply_verify_no(int rcvid, uint32_t req_id) {
+    wfs_msg_verify_reply_t no;
+    scene_verify_reply_no(&no, req_id);
+    // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgreply.html): MsgReply() exactly once (I-10)
+    MsgReply(rcvid, EOK, &no, sizeof no);
+}
+
 static void on_verify(int rcvid, const wfs_msg_verify_req_t *req) {
-    int err = scene_world_verify(&world, rcvid, req, wfs_mono_ns());
-    if (err != 0) wfs_srv_reply_status(rcvid, WFS_MSG_VERIFY_REQ, req->hdr.req_id, err);
+    if (scene_world_verify(&world, rcvid, req, wfs_mono_ns()) != 0) {
+        reply_verify_no(rcvid, req->hdr.req_id);
+    }
 }
 
 /* A change to the name table is published and written at once. */
@@ -240,7 +249,8 @@ static void serve(name_attach_t *att) {
         uint16_t type = msg.head.hdr.type;
         if (msg.head.hdr.version != WFS_IPC_VERSION) {
             // A peer speaking another layout: refuse it by name, never read its body (4.5).
-            wfs_srv_reply_status(rcvid, type, msg.head.hdr.req_id, EPROTO);
+            if (type == WFS_MSG_VERIFY_REQ) reply_verify_no(rcvid, msg.head.hdr.req_id);
+            else wfs_srv_reply_status(rcvid, type, msg.head.hdr.req_id, EPROTO);
         } else if (type == WFS_MSG_VERIFY_REQ) {
             on_verify(rcvid, &msg.verify);
         } else if (type == WFS_MSG_RENAME_REQ) {

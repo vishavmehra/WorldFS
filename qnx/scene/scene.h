@@ -166,6 +166,11 @@ int scene_world_hold(scene_world_t *w, uint32_t v, const wfs_pose_t *tool, uint6
 int scene_world_verify(scene_world_t *w, int rcvid, const wfs_msg_verify_req_t *req,
                        uint64_t now_ns);
 
+/* The reply for a VERIFY that was refused (scene_world_verify returned an errno, or the request
+ * spoke another layout): a verify reply with confirmed 0, never a status reply, whose errno would
+ * sit where `confirmed` is. */
+void scene_verify_reply_no(wfs_msg_verify_reply_t *rep, uint32_t req_id);
+
 /* Every parked request the verifier has decided at now_ns, up to cap, each parked slot freed.
  * The verifier owns the window (WFS_VERIFY_TIMEOUT_MS from the release), so a request cannot stay
  * parked. Returns how many entries of out are filled. */
