@@ -1,5 +1,8 @@
 /* qnx/armdrv/hw_backend.c -- serial servo back end of wfs-armdrv (P1-13). UNVERIFIED DRAFT.
  * See hw_backend.h. Thin glue: the logic is in hw_bus.c, hw_cal.c and hw_proto.c. */
+/* So that clock_gettime, read, write and nanosleep are declared under -std=c11; set before any
+ * include. The same line is in qnx/tools/cookbook/any_language.c. */
+#define _POSIX_C_SOURCE 200809L
 #include "hw_backend.h"
 
 #include <errno.h>
