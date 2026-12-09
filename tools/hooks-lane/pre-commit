@@ -47,11 +47,61 @@ done
 git diff --cached --no-renames -U0 -- qnx/ | grep -nE '^\+.*\b(epoll_|inotify_|timerfd_|signalfd|eventfd|io_uring)' \
   && { echo "LINUX-ONLY call added under qnx/"; fail=1; }
 
-# 4. Secrets: key prefixes, then PEM private keys and more key shapes, then service-account JSON
-git diff --cached -U0 | grep -nE '^\+.*(nvapi-|AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9]{20,}|API_KEY *= *[^$ ]{12,})' \
+# 4. Secrets. The diff is read as text (--text, NULs dropped), so a UTF-16 or binary-classified file is
+# scanned too. Nothing below prints a matched line, only the kind, the file and the line number.
+LC_ALL=C; export LC_ALL
+D=$(mktemp) || exit 1
+trap 'rm -f "$D" "$D.map"' EXIT
+git -c core.quotepath=false -c diff.noprefix=false -c diff.mnemonicPrefix=false diff --cached --text \
+    --no-renames --no-ext-diff --no-textconv --no-color -U0 | tr -d '\000' > "$D"
+N=$(git -c core.quotepath=false diff --cached --name-only --no-renames --diff-filter=ACMRT)
+# --- SECRET SCAN begin: identical in tools/pre-commit, tools/hooks-lane/pre-commit and
+# tools/hooks-lane/pre-push (tests/contracts/c_secret_guard.sh compares them). Needs $D (the added-line
+# diff, built by the caller), $N (added or changed file names, one per line) and $fail. It never prints
+# a matched line: only "<kind> [<commit> ]<file>:<line>".
+awk '
+/^commit [0-9a-f]+$/ { c = substr($2, 1, 10) " "; next }
+/^diff / { inh = 1; next }
+inh && /^\+\+\+ / { f = substr($0, 7); next }
+/^@@/ { inh = 0; if (match($0, /\+[0-9]+/)) n = substr($0, RSTART + 1, RLENGTH - 1) + 0; next }
+!inh && /^\+/ { print NR " " c f ":" n; n++ }
+' "$D" > "$D.map"
+report() {   # report <kind>: reads grep -n output, prints where it matched, true if it did
+    awk -v k="$1" 'NR == FNR { i = index($0, " "); w[substr($0, 1, i - 1)] = substr($0, i + 1); next }
+        { n = $0; sub(/:.*/, "", n); if (n in w) { print "  " k " " w[n]; hit = 1 } }
+        END { exit !hit }' "$D.map" -
+}
+# BLOCK: key and token shapes. The first two lines are the original SEC-23 checks, unchanged.
+grep -nE '^\+.*(nvap[i]-|AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9]{20,}|API_KEY *= *[^$ ]{12,})' "$D" | report api-key \
   && { echo "POSSIBLE SECRET in diff"; fail=1; }
-git diff --cached --no-renames -U0 | grep -nE '^\+.*(sk-ant-[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16})' \
+grep -nE '^\+.*(sk-ant-[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16})' "$D" | report key \
   && { echo "POSSIBLE SECRET in diff"; fail=1; }
+grep -nE '^\+.*(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{22,}|xox[baprs]-[A-Za-z0-9-]{10,}|hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]+|[^A-Za-z0-9_][sr]k_(live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{20,}|[^A-Za-z0-9_]hf_[A-Za-z0-9]{30,}|[^A-Za-z0-9_]gsk_[A-Za-z0-9]{20,}|[^A-Za-z0-9_]SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|[^A-Za-z0-9_]npm_[A-Za-z0-9]{36}|glpat-[A-Za-z0-9_-]{20,})' "$D" | report vendor-token \
+  && { echo "POSSIBLE SECRET in diff"; fail=1; }
+grep -nE '^\+.*((ASIA|AGPA|AIDA|AROA|ANPA|ANVA|AIPA)[0-9A-Z]{16}|(AWS_SECRET_ACCESS_KEY|aws_secret_access_key)[^A-Za-z0-9/+]{1,6}[A-Za-z0-9/+]{40}|ya29\.[0-9A-Za-z_-]{20,}|[^A-Za-z0-9:/]1//[0-9A-Za-z_-]{30,})' "$D" | report cloud-credential \
+  && { echo "POSSIBLE SECRET in diff"; fail=1; }
+grep -nE '^\+.*("type" *: *"service_account"|"private_key_id" *: *"[0-9a-f]{40}"|[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.iam\.gserviceaccount\.com)' "$D" | report service-account \
+  && { echo "POSSIBLE SECRET in diff"; fail=1; }
+grep -nE '^\+.*-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----' "$D" | report private-key-block \
+  && { echo "POSSIBLE SECRET in diff"; fail=1; }
+grep -nE '^\+.*eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}' "$D" | report jwt \
+  && { echo "POSSIBLE SECRET in diff"; fail=1; }
+grep -nE '^\+.*[a-z][a-z0-9+.-]*://[^/ :@"<>$]+:[^/ @"<>$]{3,}@[A-Za-z0-9.-]+' "$D" | report credential-url \
+  && { echo "POSSIBLE SECRET in diff"; fail=1; }
+grep -nE '^\+.*1:[0-9]{8,}:(web|android|ios):[0-9a-f]{12,}' "$D" | report firebase-appid \
+  && { echo "POSSIBLE SECRET in diff"; fail=1; }
+# BLOCK: a file that is named like a secret (.env.example is the one allowed .env file).
+echo "$N" | grep -iE '(^|/)(\.env(\..*)?|.*\.(pem|key|p12|pfx|jks)|id_(rsa|ed25519|ecdsa)|\.npmrc|\.netrc|credentials[^/]*\.json|.*service[-_]?account[^/]*\.json|.*adminsdk.*|\.secret\.local|google-services\.json|GoogleService-Info\.plist)$' \
+  | grep -vE '(^|/)\.env\.example$' | sed 's/^/SECRET-LOOKING FILE: /' | grep . && fail=1
+# WARN only (these hit test fixtures): the diff is not blocked and the text is not printed.
+grep -nE "^\+.*(secret|token|passw(or)?d|credential|private_?key|api_?key)[A-Za-z0-9_.-]*[\"']? *[:=] *[\"'][A-Za-z0-9+/=_.~-]{20,}[\"']" "$D" | report assignment \
+  && echo "WARN: a secret-looking assignment is in the diff (not blocked). Check that it is a fixture."
+grep -nE '^\+.*[Bb]earer +[A-Za-z0-9._~+/-]{20,}' "$D" | report bearer \
+  && echo "WARN: a bearer token literal is in the diff (not blocked). Check that it is a fixture."
+grep -nE '^\+.*[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}' "$D" \
+  | grep -vE '@[A-Za-z0-9.-]*(example|invalid|localhost|noreply)|@[0-9]+x\.' | report email \
+  && echo "WARN: an email address is in the diff (not blocked). Keep personal addresses out of the repository."
+# --- SECRET SCAN end
 sa=$(echo "$staged" | grep -i '\.json$' | while IFS= read -r f; do
   git show ":$f" 2>/dev/null | grep -q '"private_key"' && git show ":$f" 2>/dev/null | grep -q '"client_email"' && echo "$f"
 done)
