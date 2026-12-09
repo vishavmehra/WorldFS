@@ -41,6 +41,7 @@ typedef struct {
     const char *rules;                 /* NULL: the demo rules */
     const char *mass_obj;    double mass_kg; int mass_src;  /* wfs_mass_src_e */
     const char *size_obj;    double size[3];
+    const char *hu_obj;                /* the camera has no depth for it: height_unknown (D-117) */
     const char *chmod_path[2]; uint32_t chmod_mode[2];
     const char *limit_place; double limit_kg;
     const char *top_obj, *top_of;
@@ -774,6 +775,11 @@ static const mv_entry_t MV_ENTRIES[] = {
     {.id = "M-198", .scene = "scene_18", .group = "path", .cmd = "mv /world/shelf/lower/sensor-box.2 /world/orders/1043", .expect = "EHOSTUNREACH", .check = "path", .deferred = 1, .user = 2, .chmod_path[0] = "orders/1043", .chmod_mode[0] = 436},
     {.id = "M-199", .scene = "scene_16", .group = "path", .cmd = "mv /world/shelf/upper/gear.2 /world/orders/1042", .expect = "EHOSTUNREACH", .check = "path", .deferred = 1, .user = 2, .chmod_path[0] = "orders/1042", .chmod_mode[0] = 432},
     {.id = "M-200", .scene = "scene_07", .group = "path", .cmd = "mv /world/shelf/upper/sensor-box /world/orders/1042", .expect = "EHOSTUNREACH", .check = "path", .deferred = 1, .user = 2, .chmod_path[0] = "orders/1042", .chmod_mode[0] = 438},
+    {.id = "M-201", .scene = "demo", .group = "height-unknown", .cmd = "mv /world/shelf/upper/gear /world/orders/1043", .expect = "ENOSPC", .check = "fit", .user = 2, .hu_obj = "gear"},
+    {.id = "M-202", .scene = "demo", .group = "height-unknown", .cmd = "mv /world/shelf/lower/oil-bottle /world/bin", .expect = "ENOSPC", .check = "fit", .user = 2, .hu_obj = "oil-bottle"},
+    {.id = "M-203", .scene = "demo", .group = "height-unknown", .cmd = "mv /world/shelf/lower/vial /world/orders/1044", .expect = "ENOSPC", .check = "fit", .user = 2, .hu_obj = "vial"},
+    {.id = "M-204", .scene = "demo", .group = "height-unknown-ok", .cmd = "mv /world/shelf/upper/gear /world/bench", .expect = "ok", .check = "", .user = 2, .hu_obj = "gear", .size_obj = "gear", .size = {0.039, 0.039, 0.04}},
+    {.id = "M-205", .scene = "demo", .group = "height-unknown-ok", .cmd = "mv /world/shelf/lower/oil-bottle /world/bench", .expect = "ok", .check = "", .user = 2, .hu_obj = "oil-bottle", .size_obj = "oil-bottle", .size = {0.039, 0.039, 0.1}},
 };
 
 #endif /* WFS_MOVES_CASES_GEN_H */

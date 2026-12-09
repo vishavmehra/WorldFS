@@ -79,6 +79,14 @@ int why_format_fragile_support(char *buf, size_t len, const char *place) {
     return OUT("%s is fragile. Nothing can be stacked on it.\n", place);
 }
 
+int why_format_height_unknown(char *buf, size_t len, const char *name, why_hu_action_e action) {
+    /* PLACEHOLDER sentence, see why.h. */
+    static const char *const what[] = {"stacking onto it", "placing anything in it",
+                                       "fitting it into a container", "standing it on a surface"};
+    return OUT("%s was seen by a camera without depth, so its height is unknown; %s is refused "
+               "to be safe.\n", name, what[(unsigned)action < 4 ? action : 0]);
+}
+
 int why_format_too_heavy(char *buf, size_t len, const char *obj, double mass_kg, int estimated,
                          double treated_kg, double limit_kg) {
     /* "about" belongs to estimated values only (content.md 4.1); a measured mass is exact. */

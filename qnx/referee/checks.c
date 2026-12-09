@@ -7,42 +7,14 @@
 #include <string.h>
 
 #include "config.h"
+#include "judge.h"
 #include "math3d.h"
 #include "payload.h"
 #include "stability.h"
 #include "why.h"
 
 #define EPS       1e-9
-#define PATH_LEN  128
 #define DEPTH_MAX 6      /* nesting followed when walking parents and contents */
-
-/* The destination, whether a place, a container object (a tote) or an object to stack on. */
-typedef struct {
-    const wfs_object_t *obj;      /* set when the destination is an object */
-    const wfs_place_t  *place;    /* set when it is a place                */
-    uint32_t    id;
-    wfs_pose_t  surf;             /* centre of the top surface, bench frame */
-    double      ext[2];           /* usable width and depth of the surface  */
-    double      load_limit_kg;    /* 0 = none of its own                    */
-    double      open_depth_m;     /* containers: how tall an item may be    */
-    int         container;
-    char        path[PATH_LEN];
-} dest_t;
-
-typedef struct {
-    const wfs_scene_t *sc;
-    const referee_request_t *rq;
-    uint64_t now;
-    const wfs_rules_t *rules;
-    placement_grid_t *grid;
-    const wfs_object_t *obj;
-    dest_t d;
-    char spath[PATH_LEN];         /* the place that holds the object now */
-    wfs_rules_effect_t eff;
-    placement_foot_t foot;
-    placement_pose_t pose;
-    int loaded;                   /* carries contents: slow and level */
-} judge_t;
 
 /* ---- Scene helpers ---------------------------------------------------------------------- */
 
@@ -296,7 +268,10 @@ static int chk_grasp(judge_t *j, referee_verdict_t *v) {
      * container is no different: the planner's top-down grasp closes across the object, and
      * nothing in the docs grasps a container by its rim. Objects thinner than
      * WFS_ARM_GRIP_MIN_M are not judged: perception drops them first. */
-    double width = fmin(2.0 * fmin(j->foot.hx, j->foot.hy), j->foot.height);
+    double width = 2.0 * fmin(j->foot.hx, j->foot.hy);
+    if (!j->obj->height_unknown) {          /* else size[2] is a bound, not a height (shm.h) */
+        width = fmin(width, j->foot.height);
+    }
     if (width <= WFS_ARM_GRIP_MAX_M + EPS) {
         return 0;
     }
@@ -384,8 +359,16 @@ static int chk_load(judge_t *j, referee_verdict_t *v) {
 }
 
 static int chk_fit(judge_t *j, referee_verdict_t *v) {
+    if (j->d.container && j->d.obj != NULL && j->d.obj->height_unknown) {
+        return FAIL(v, WFS_CHECK_FIT, wfs_check_errno(WFS_CHECK_FIT), 0,    /* depth not known */
+                    why_format_height_unknown, j->d.path, WHY_HU_PLACE_IN);
+    }
     if (!j->d.container || j->foot.height <= j->d.open_depth_m + EPS) {
         return 0;       /* the footprint already fitted the opening in check 10 */
+    }
+    if (j->obj->height_unknown) {       /* too tall by the bound only: say so, not "250 mm tall" */
+        return FAIL(v, WFS_CHECK_FIT, wfs_check_errno(WFS_CHECK_FIT), 0,
+                    why_format_height_unknown, j->obj->name, WHY_HU_FIT);
     }
     return FAIL(v, WFS_CHECK_FIT, wfs_check_errno(WFS_CHECK_FIT), 0, why_format_no_fit,
                 j->obj->name, j->d.path, j->foot.height, j->d.open_depth_m);
@@ -409,6 +392,10 @@ static int chk_stability(judge_t *j, referee_verdict_t *v) {
     if (s != NULL && s->shape == SHAPE_SPHERE) {
         sx = sy = 0.0;                        /* a sphere touches at one point */
     }
+    if (s != NULL && s->height_unknown) {   /* its top is not known: nothing rests on it */
+        return FAIL(v, WFS_CHECK_STABILITY, wfs_check_errno(WFS_CHECK_STABILITY), 0,
+                    why_format_height_unknown, j->d.path, WHY_HU_STACK_ON);
+    }
     if (s != NULL && s->fragile) {
         return FAIL(v, WFS_CHECK_STABILITY, wfs_check_errno(WFS_CHECK_STABILITY), 0,
                     why_format_fragile_support, j->d.path);
@@ -418,6 +405,11 @@ static int chk_stability(judge_t *j, referee_verdict_t *v) {
     int rests = stability_on_surface(ex, ey, j->pose.cx, j->pose.cy, sx, sy, j->foot.height, &r);
     if (stack_ok && rests) {
         return 0;
+    }
+    if (j->obj->height_unknown && stack_ok && r.overhang_m <= 0.0 &&
+        r.margin_m >= stability_margin_m(WFS_OBJ_MIN_M) - EPS) {   /* only its bound is too tall */
+        return FAIL(v, WFS_CHECK_STABILITY, wfs_check_errno(WFS_CHECK_STABILITY), 0,
+                    why_format_height_unknown, j->obj->name, WHY_HU_STAND);
     }
     /* How far it overhangs: the real overhang, or for a top too small to count, how far the
      * footprint's outermost point lies beyond the support's. */

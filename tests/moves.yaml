@@ -6,6 +6,8 @@
 #   should refuse   80  mode 4, existence 5, permission 8, freshness 4, busy 5, rules 6,
 #                       payload 6, graspable 5, not-empty 5, capacity 6, load 5, fit 5,
 #                       stability 6, reach 5, path 5
+# Beyond the table (EXTRA in tests/gen_moves.py), numbered after M-200, one group per ruling:
+#   height-unknown 3 (refused, fit) and height-unknown-ok 2: D-117, see the end of this file.
 #
 # Who reads it: tests/gen_moves.py checks the composition and every command against the scene
 # files and writes tests/unit/moves_cases.gen.h; tests/unit/test_moveset_referee.c runs each
@@ -1405,3 +1407,51 @@
   no_motion: true
   setup: {chmod: [{path: orders/1042, mode: '0666'}]}
   note: 'orders/1042 has no x bit: the arm may not enter it; wfs-plan refuses'
+# ---- Beyond testing.md 7: a moved object whose height is unknown (D-117, shm.h) --------------
+# `setup: height_unknown` is "the camera had no depth for this object": size[2] becomes the bound
+# WFS_OBJ_MAX_M and the centre sits half of it above the bottom. The bound is 250 mm, so nothing
+# that looks short can be approved: a container (tote 120 mm, bin 120 mm) refuses it at check 12,
+# fit, with the sentence that says the height is unknown, and a surface takes only an object whose
+# half-width is at least 15% of the bound (WFS_STAB_HEIGHT_K, 37.5 mm). No object in the scenes is
+# that wide and also graspable (80 mm), so the two that succeed are resized to 78 mm across.
+# A destination that is itself an object of unknown height cannot appear here: the tree answers
+# ENOTDIR for a destination that is not a place or a container object, and the scenes have no
+# container object (see above); test_referee_height.c covers those two cases.
+- id: M-201
+  scene: demo
+  group: height-unknown
+  cmd: mv /world/shelf/upper/gear /world/orders/1043
+  expect: ENOSPC
+  check: fit
+  no_motion: true
+  setup: {height_unknown: {object: gear}}
+  note: the camera gave no height, so the gear counts as 250 mm tall; the tote holds 120 mm
+- id: M-202
+  scene: demo
+  group: height-unknown
+  cmd: mv /world/shelf/lower/oil-bottle /world/bin
+  expect: ENOSPC
+  check: fit
+  no_motion: true
+  setup: {height_unknown: {object: oil-bottle}}
+- id: M-203
+  scene: demo
+  group: height-unknown
+  cmd: mv /world/shelf/lower/vial /world/orders/1044
+  expect: ENOSPC
+  check: fit
+  no_motion: true
+  setup: {height_unknown: {object: vial}}
+- id: M-204
+  scene: demo
+  group: height-unknown-ok
+  cmd: mv /world/shelf/upper/gear /world/bench
+  expect: ok
+  setup: {resize: {object: gear, size: [0.039, 0.039, 0.04]}, height_unknown: {object: gear}}
+  note: 78 mm across is graspable (80 mm) and stands even as a 250 mm tall object (39 >= 37.5 mm)
+- id: M-205
+  scene: demo
+  group: height-unknown-ok
+  cmd: mv /world/shelf/lower/oil-bottle /world/bench
+  expect: ok
+  setup: {resize: {object: oil-bottle, size: [0.039, 0.039, 0.10]}, height_unknown: {object: oil-bottle}}

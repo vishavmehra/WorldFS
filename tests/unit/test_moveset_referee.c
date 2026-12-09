@@ -44,6 +44,8 @@ static const struct { const char *group; int refuse; int count; } TABLE[] = {
     {"busy", 1, 5}, {"rules", 1, 6}, {"payload", 1, 6}, {"graspable", 1, 5}, {"not-empty", 1, 5},
     {"capacity", 1, 6}, {"load", 1, 5}, {"fit", 1, 5}, {"stability", 1, 6}, {"reach", 1, 5},
     {"path", 1, 5},
+    /* beyond testing.md 7: D-117, a moved object whose height is unknown (tests/moves.yaml) */
+    {"height-unknown-ok", 0, 2}, {"height-unknown", 1, 3},
 };
 #define N_TABLE ((int)(sizeof TABLE / sizeof TABLE[0]))
 #define N_ENTRIES ((int)(sizeof MV_ENTRIES / sizeof MV_ENTRIES[0]))
@@ -200,6 +202,12 @@ static void apply_setup(const mv_entry_t *e) {
     if (e->size_obj != NULL) {
         memcpy(obj_named(e->size_obj)->size, e->size, sizeof e->size);
     }
+    if (e->hu_obj != NULL) {             /* D-117: no depth, size[2] is the bound (shm.h) */
+        wfs_object_t *o = obj_named(e->hu_obj);
+        o->pose.p[2] += 0.5 * (WFS_OBJ_MAX_M - o->size[2]);   /* the bottom stays where it is */
+        o->size[2] = WFS_OBJ_MAX_M;
+        o->height_unknown = 1;
+    }
     if (e->top_obj != NULL) {            /* A rests on top of B, centred */
         wfs_object_t *a = obj_named(e->top_obj), *b = obj_named(e->top_of);
         a->parent_id = b->id;
@@ -340,7 +348,7 @@ int main(void) {
     int fc_refused = 0, fc_by_rules = 0;
     int judged = 0, judged_ok = 0, deferred = 0, deferred_ok = 0, tree_only = 0;
     int succeed = 0, succeed_ok = 0, referred = 0, placed_n = 0, placed_in = 0;
-    CHECK_EQ_INT(N_ENTRIES, 200);
+    CHECK_EQ_INT(N_ENTRIES, 205);        /* testing.md 7: 200, then D-117: 5 */
     test_tote_1042_takes_one_more_gear();
     test_stacking_is_enotdir_from_the_tree();
     for (int i = 0; i < N_ENTRIES; i++) {

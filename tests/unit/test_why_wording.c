@@ -343,14 +343,25 @@ static void test_placeholders_and_gaps(void) {
     CHECK_STR_EQ(b, "No object with id 99 is in the scene.\n");
     why_format_fragile_support(b, sizeof b, "vial");
     CHECK_STR_EQ(b, "vial is fragile. Nothing can be stacked on it.\n");
+    why_format_height_unknown(b, sizeof b, "gear", WHY_HU_FIT);
+    CHECK_STR_EQ(b, "gear was seen by a camera without depth, so its height is unknown; fitting it "
+                    "into a container is refused to be safe.\n");
+    why_format_height_unknown(b, sizeof b, "shelf/box", WHY_HU_STACK_ON);
+    CHECK(strstr(b, "so its height is unknown; stacking onto it is refused") != NULL);
+    why_format_height_unknown(b, sizeof b, "shelf/box", WHY_HU_PLACE_IN);
+    CHECK(strstr(b, "so its height is unknown; placing anything in it is refused") != NULL);
+    why_format_height_unknown(b, sizeof b, "gear", WHY_HU_STAND);
+    CHECK(strstr(b, "so its height is unknown; standing it on a surface is refused") != NULL);
     /* None of them may have a row yet; when L10 adds one this fails and the case moves up. */
     CHECK(strstr(g_sec, "is uncertain, so the rule applies") == NULL);
     CHECK(strstr(g_sec, "did not load") == NULL);
     CHECK(strstr(g_sec, "is reserved by process") == NULL);
     CHECK(strstr(g_sec, "is in the scene") == NULL);
     CHECK(strstr(g_sec, "Nothing can be stacked on it") == NULL);
+    CHECK(strstr(g_sec, "without depth") == NULL);
     printf("GAP (content.md 4.2 has no sentence, code uses a PLACEHOLDER): label uncertain; "
-           "rules file did not load; reserved by process; no such id; fragile support.\n");
+           "rules file did not load; reserved by process; no such id; fragile support; height "
+           "unknown (D-117, four actions).\n");
     printf("GAP (no sentence in content.md or in the code): EEXIST on a destination name that "
            "exists (FS-53); EROFS for a rename inside a view (D-96): the observe sentence would "
            "be wrong for it.\n");

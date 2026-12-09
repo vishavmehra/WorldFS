@@ -36,6 +36,16 @@ int why_format_locked(char *buf, size_t len, const char *obj, unsigned pid);
 int why_format_missing(char *buf, size_t len, const char *kind, unsigned id);
 /* PLACEHOLDER: no sentence in content.md 4.2 for a flat but fragile support. */
 int why_format_fragile_support(char *buf, size_t len, const char *place);
+/* PLACEHOLDER (L10: content.md 4.2 has no row): a camera without depth gave the object's
+ * footprint but not its height (shm.h, height_unknown). What is refused is named by action; name
+ * is the object whose height is unknown (the destination's path for the first two). */
+typedef enum {
+    WHY_HU_STACK_ON,    /* "stacking onto it": its top is not known                  */
+    WHY_HU_PLACE_IN,    /* "placing anything in it": a container, depth of opening unknown */
+    WHY_HU_FIT,         /* "fitting it into a container": the mover is the unknown one */
+    WHY_HU_STAND        /* "standing it on a surface": the mover, too thin for its bound */
+} why_hu_action_e;
+int why_format_height_unknown(char *buf, size_t len, const char *name, why_hu_action_e action);
 /* mass_kg: the object's mass; estimated: 1 for prior or vlm mass, 0 for measured;
  * treated_kg: mass after the margin; limit_kg: the arm's limit at that reach. */
 int why_format_too_heavy(char *buf, size_t len, const char *obj, double mass_kg, int estimated,
