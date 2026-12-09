@@ -39,6 +39,15 @@ static void test_content_md_examples(void) {
          "10:49:10.220 proc wfs-eyes restarted");
 }
 
+/* Kinds that content.md 7.1 does not list yet (filesystem-spec OP-7): lower case, same layout. */
+static void test_low_and_short(void) {
+    line(T(10, 52, 3, 118), EV_LOW, "shelf/bolts", NULL, "10:52:03.118 low shelf/bolts");
+    line(T(10, 41, 7, 902), EV_SHORT, "orders/1043", NULL, "10:41:07.902 short orders/1043");
+    line(0, EV_LOW, "a\nb", NULL, "00:00:00.000 low a?b");          /* cleaned like the rest */
+    CHECK_EQ_INT(EV_REFUSED + 1, EV_LOW);                               /* no value was renumbered */
+    CHECK_EQ_INT(EV_LOW + 2, EV_COUNT);
+}
+
 static void test_clock_edges(void) {
     line(0, EV_MODE, "observe", NULL, "00:00:00.000 mode observe");
     line(T(23, 59, 59, 999), EV_MODE, "act", NULL, "23:59:59.999 mode act");
@@ -48,7 +57,7 @@ static void test_clock_edges(void) {
 
 static void test_kind_words(void) {
     static const char *const w[] = { "appear", "vanish", "moved", "nudged", "renamed", "state",
-                                     "mode", "stop", "clear", "proc", "refused" };
+                                     "mode", "stop", "clear", "proc", "refused", "low", "short" };
     for (int k = 0; k < EV_COUNT; k++) {
         CHECK_STR_EQ(events_kind_word((event_kind_e)k), w[k]);
     }
@@ -185,6 +194,7 @@ static void test_short_buffers_and_bad_input(void) {
 
 int main(void) {
     test_content_md_examples();
+    test_low_and_short();
     test_clock_edges();
     test_kind_words();
     test_empty_parts_leave_no_trailing_space();

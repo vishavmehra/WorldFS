@@ -8,8 +8,6 @@
 #include "../eyes/sanitize.h"
 #include "events.h"
 
-#define TIME_PREFIX 13   /* "HH:MM:SS.mmm ": events_format's fixed-width time and one space */
-
 /* ---- scene counts ------------------------------------------------------------------------- */
 
 static uint32_t scene_objects(const wfs_scene_t *s) {
@@ -51,34 +49,12 @@ static uint32_t count_class(const wfs_scene_t *s, uint32_t place_id, const char 
 
 /* ---- events ------------------------------------------------------------------------------- */
 
-/* ponytail: events.c has no `low` or `short` kind (OP-7), so borrow its time field and its
- * cleaning of the subject by formatting a `state` line and swapping the kind word. Delete this
- * when EV_LOW and EV_SHORT exist and call events_format directly. */
 int props_format_event(char *buf, size_t n, uint32_t ms_of_day, props_event_e ev,
                        const char *subject) {
-    const char *word = ev == PROPS_EV_LOW ? "low" : (ev == PROPS_EV_SHORT ? "short" : NULL);
-    const char *placeholder = events_kind_word(EV_STATE);
-    char tmp[256];
-    size_t skip;
-    int len;
+    /* EV_COUNT is no kind: events_format then returns 0 and "" for PROPS_EV_NONE. */
+    event_kind_e kind = ev == PROPS_EV_LOW ? EV_LOW : (ev == PROPS_EV_SHORT ? EV_SHORT : EV_COUNT);
 
-    if (buf == NULL || n == 0) {
-        return 0;
-    }
-    buf[0] = '\0';
-    if (word == NULL) {
-        return 0;
-    }
-    skip = TIME_PREFIX + strlen(placeholder);
-    if ((size_t)events_format(tmp, sizeof tmp, ms_of_day, EV_STATE, subject, NULL) < skip) {
-        return 0;
-    }
-    len = snprintf(buf, n, "%.*s%s%s", TIME_PREFIX, tmp, word, tmp + skip);
-    if (len < 0) {
-        buf[0] = '\0';
-        return 0;
-    }
-    return (size_t)len >= n ? (int)(n - 1) : len;
+    return events_format(buf, n, ms_of_day, kind, subject, NULL);
 }
 
 /* ---- .picklist ---------------------------------------------------------------------------- */

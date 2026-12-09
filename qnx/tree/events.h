@@ -14,11 +14,14 @@
 
 typedef enum {
     EV_APPEAR, EV_VANISH, EV_MOVED, EV_NUDGED, EV_RENAMED,
-    EV_STATE, EV_MODE, EV_STOP, EV_CLEAR, EV_PROC, EV_REFUSED, EV_COUNT
+    EV_STATE, EV_MODE, EV_STOP, EV_CLEAR, EV_PROC, EV_REFUSED,
+    EV_LOW,     /* a place fell below its .min (feature W4)                       */
+    EV_SHORT,   /* a complete order lost an item (feature W3)                     */
+    EV_COUNT
 } event_kind_e;
 
 /* "appear", "vanish", "moved", "nudged", "renamed", "state", "mode", "stop", "clear", "proc",
- * "refused". */
+ * "refused", "low", "short". The last two are not in content.md 7.1 yet (filesystem-spec OP-7). */
 const char *events_kind_word(event_kind_e kind);
 
 /* Formats one line into buf (n bytes, NUL-terminated). ms_of_day is local time since midnight,
