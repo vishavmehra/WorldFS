@@ -18,11 +18,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 NJ = 7
-MAX_OBJECTS, MAX_PLACES, MAX_SAMPLES, N_STAGES, N_GRASPS = 64, 32, 20000, 6, 8
+MAX_OBJECTS, MAX_PLACES, MAX_SAMPLES, N_STAGES, N_GRASPS = 64, 32, 40000, 6, 8
 
 # shm.h: _Static_assert(sizeof(...) == N). The mirrors must agree.
 SHM_SIZES = {"Pose": 56, "Object": 256, "Place": 184, "Scene": 22296, "Sample": 176,
-             "Slot": 3520024}
+             "Slot": 7040024}
 
 
 class Pose(Structure):
