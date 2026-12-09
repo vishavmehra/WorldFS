@@ -48,11 +48,12 @@ import render_proc
 import scene
 from bridges import ArmCmd, ArmState
 
-# The park pose: the arm's start and rest pose. Inverse kinematics for the tool at (0, -0.30, 0.30)
-# pointing down, from L12. It keeps the arm out of the overhead camera's view of the shelves and
-# totes (tests/py/test_park_visibility.py counts the pixels); the old centred pose is kept below
-# only so that test can show the difference.
-PARK_Q = (-0.563, -1.224, -0.851, -2.753, -0.788, 1.650, -0.067)
+# The park pose: the arm's start and rest pose, WFS_ARM_PARK_Q of config.h, read from there so the
+# plant, the planner and the controller cannot disagree about it. It keeps the arm out of the
+# overhead camera's way (tests/py/test_park_visibility.py counts the pixels) and clear of itself by
+# the planner's margin (host/plant/park_check.py). The old centred pose is kept below only so that
+# test can show the difference.
+PARK_Q = cfg.get_array("WFS_ARM_PARK_Q")
 OLD_HOME_Q = (0.0, -math.pi / 4, 0.0, -3 * math.pi / 4, 0.0, math.pi / 2, math.pi / 4)
 HOME_Q = PARK_Q    # the name callers use for "where the arm starts"
 PAD_CONDIM = 4     # 4 = sliding friction plus torsional: a rubber pad meets the part over a patch, not a
