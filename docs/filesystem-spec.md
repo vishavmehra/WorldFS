@@ -358,7 +358,11 @@ p99_us 44
 p999_us 71
 max_us 163
 overruns 0
+where host
+window_max_us 163
 ```
+
+D-124 adds `where` (host, qemu or target; absent means the dashboard says "origin not stated") and `window_max_us` (the worst lateness since the previous read). wfs-tree computes `window_max_us` from the timing ring on read, so wfs-ctrl is unchanged. Implementation owner: L6, later.
 
 Values shown are illustrative of the format, not measurements. The earlier spec form was one line of `key=value` pairs and also carried `work_med_us` and `work_max_us`; content.md 6.6 has no key for work time (OP-8).
 

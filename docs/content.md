@@ -260,9 +260,14 @@ p99_us 44
 p999_us 71
 max_us 163
 overruns 0
+where host
+window_max_us 163
 ```
 
 `key value` per line, so `awk` can read it.
+
+- `where` says where the numbers were measured: `host`, `qemu` or `target`. If the line is absent, the dashboard says "origin not stated", never "measured" (D-124).
+- `window_max_us` is the worst lateness since the previous read of the file, so a trace plots windows and not the since-start `max_us` (D-124).
 
 ---
 
