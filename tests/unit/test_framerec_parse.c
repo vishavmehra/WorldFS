@@ -278,6 +278,63 @@ FIELD_CASE(q1_inf, putd(h + O_Q + 8, INFINITY), FRAMEREC_E_FLOAT)
 FIELD_CASE(q2_nan, putd(h + O_Q + 16, NAN), FRAMEREC_E_FLOAT)
 FIELD_CASE(q3_neg_inf, putd(h + O_Q + 24, -INFINITY), FRAMEREC_E_FLOAT)
 
+/* ---- The camera quaternion must have norm 1 (SEC-62) ----------------------------------------- */
+
+static void put_q(uint8_t *h, double s, const double q[4]) {
+    for (int i = 0; i < 4; i++) {
+        putd(h + O_Q + 8 * i, s * q[i]);
+    }
+}
+
+/* base: a valid header (g_rec or the JPEG-only record). Every case rewrites the four doubles. */
+static void test_quat_norm(const uint8_t *base) {
+    static const double Q[4] = {0.5, -0.5, 0.5, -0.5};     /* the golden record's, norm 1 */
+    static const double ID[4] = {1, 0, 0, 0}, NEG[4] = {0, 0, 0, -1}, ZERO[4] = {0, 0, 0, 0};
+    static const struct { const char *what; const double *q; double s; int want; } cases[] = {
+        {"unit", Q, 1.0, FRAMEREC_OK},
+        {"identity", ID, 1.0, FRAMEREC_OK},
+        {"negative w-less unit", NEG, 1.0, FRAMEREC_OK},
+        {"norm 1.05 (the finding)", Q, 1.05, FRAMEREC_E_FLOAT},
+        {"norm 0.95", Q, 0.95, FRAMEREC_E_FLOAT},
+        {"norm 1 + 0.9e-3", Q, 1.0009, FRAMEREC_OK},
+        {"norm 1 + 1.1e-3", Q, 1.0011, FRAMEREC_E_FLOAT},
+        {"norm 1 - 0.9e-3", Q, 0.9991, FRAMEREC_OK},
+        {"norm 1 - 1.1e-3", Q, 0.9989, FRAMEREC_E_FLOAT},
+        {"all zero", ZERO, 1.0, FRAMEREC_E_FLOAT},
+        {"norm 2", Q, 2.0, FRAMEREC_E_FLOAT},
+        {"norm 1e-200: the squares underflow", Q, 1e-200, FRAMEREC_E_FLOAT},
+        {"smallest denormals", Q, 5e-324, FRAMEREC_E_FLOAT},
+        {"norm 1e200: the squares overflow", Q, 1e200, FRAMEREC_E_FLOAT},
+        {"norm 1e308", Q, 1e308, FRAMEREC_E_FLOAT},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        memcpy(g_mut, base, HDR);
+        put_q(g_mut, cases[i].s, cases[i].q);
+        framerec_t r;
+        const int rc = framerec_parse_header(g_mut, HDR, &r);
+        if (rc != cases[i].want) {
+            printf("quaternion case \"%s\": %d, wanted %d\n", cases[i].what, rc, cases[i].want);
+        }
+        CHECK_EQ_INT(rc, cases[i].want);
+        if (rc == FRAMEREC_OK) {                       /* what it gives back is what was sent */
+            CHECK_NEAR(r.hdr.cam_pose.q[0], cases[i].s * cases[i].q[0], 0.0);
+        } else {
+            CHECK_EQ_INT(r.has_depth, 0);              /* and a refusal leaves nothing behind */
+        }
+    }
+    /* Only the quaternion decides: a bad norm is not blamed on a field that is fine, and a
+     * finite one is judged after the finiteness of every component. */
+    memcpy(g_mut, base, HDR);
+    put_q(g_mut, 1.05, Q);
+    putd(g_mut + O_Q + 24, NAN);
+    framerec_t r;
+    CHECK_EQ_INT(framerec_parse_header(g_mut, HDR, &r), FRAMEREC_E_FLOAT);
+    memcpy(g_mut, base, HDR);
+    put(g_mut + O_MAGIC, 0, 4);
+    put_q(g_mut, 1.05, Q);                             /* an earlier problem keeps its own code */
+    CHECK_EQ_INT(framerec_parse_header(g_mut, HDR, &r), FRAMEREC_E_MAGIC);
+}
+
 static void test_named_fields(void) {
     t_magic_zero(); t_magic_swapped(); t_magic_bit();
     t_ver_zero(); t_ver_two(); t_ver_swapped();
@@ -348,6 +405,9 @@ static void sweep(const uint8_t *rec, size_t rec_len) {
                 CHECK_EQ_INT(r.hdr.depth_len, depth ? 640u * 480u * 2u : 0u);
                 CHECK(r.hdr.t_ns <= FRAMEREC_T_NS_MAX);
                 CHECK(isfinite(r.hdr.fx) && r.hdr.fx > 0 && isfinite(r.hdr.fy) && r.hdr.fy > 0);
+                const double *q = r.hdr.cam_pose.q; /* a parsed header has a unit rotation */
+                CHECK(fabs(sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]) - 1.0) <=
+                      WFS_FRAMEREC_Q_NORM_TOL);
                 /* With the sections still in place, a changed length can never parse. */
                 const int full = framerec_parse(g_mut, rec_len, &r);
                 CHECK(full == FRAMEREC_OK || full == FRAMEREC_E_SHORT ||
@@ -432,5 +492,7 @@ int main(void) {
     test_byte_sweep();
     make_jpeg_only();
     test_jpeg_only();
+    test_quat_norm(g_rec);
+    test_quat_norm(g_jrec);
     return UT_DONE();
 }

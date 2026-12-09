@@ -108,6 +108,18 @@ int framerec_parse_header(const uint8_t *buf, size_t len, framerec_t *out) {
                 rc = FRAMEREC_E_FLOAT;
             }
         }
+        /* A rotation is a unit quaternion. One of norm 1.05 is finite and used to pass, then
+         * moved the depth path's desk plane (SEC-62), so the norm is checked here, where the
+         * bytes come in. The squares of finite components can overflow or underflow; the norm
+         * then comes out inf or 0 and fails the test as it should: neither is within the
+         * tolerance of 1. */
+        if (rc == FRAMEREC_OK) {
+            const double *q = h->cam_pose.q;
+            const double n = sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+            if (!(fabs(n - 1.0) <= WFS_FRAMEREC_Q_NORM_TOL)) {
+                rc = FRAMEREC_E_FLOAT;
+            }
+        }
     }
     if (rc != FRAMEREC_OK) {
         return rc;
