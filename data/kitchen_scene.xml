@@ -24,7 +24,7 @@
   <geom name="place_cabinet_left" type="box" size="0.15 0.005 0.15" pos="0.55 -0.135 0.15" rgba="0.8 0.78 0.72 1" friction="0.9 0.005 0.0001"/>
   <geom name="place_cabinet_right" type="box" size="0.15 0.005 0.15" pos="0.55 -0.465 0.15" rgba="0.8 0.78 0.72 1" friction="0.9 0.005 0.0001"/>
   <body name="cabinet_door" pos="0.4 -0.47 0">
-    <joint name="cabinet_door_joint" type="hinge" axis="0 0 1" range="0 1.75" limited="true" damping="1.5" armature="0.01"/>
+    <joint name="cabinet_door_joint" type="hinge" axis="0 0 1" range="0 1.75" limited="true" solreflimit="0.005 1" damping="1.5" armature="0.01"/>
     <geom name="cabinet_door_panel" type="box" size="0.0075 0.17 0.148" pos="-0.0085 0.17 0.151" rgba="0.55 0.4 0.25 1" mass="0.5" friction="0.9 0.005 0.0001"/>
     <geom name="cabinet_door_handle" type="box" size="0.01 0.012 0.035" pos="-0.025 0.3 0.15" rgba="0.25 0.25 0.27 1" mass="0.05" friction="0.9 0.005 0.0001"/>
   </body>

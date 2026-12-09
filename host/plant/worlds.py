@@ -151,7 +151,7 @@ def cabinet_xml():
     return (f'<body name="place_cabinet">\n  ' + "\n  ".join(g) +
             f'\n  <body name="cabinet_door" pos="{f(x0, y0, 0)}">\n'
             f'    <joint name="cabinet_door_joint" type="hinge" axis="0 0 1" range="0 {DOOR_LIMIT_RAD}" '
-            f'limited="true" damping="1.5" armature="0.01"/>\n    ' + "\n    ".join(door) +
+            f'limited="true" solreflimit="0.005 1" damping="1.5" armature="0.01"/>\n    ' + "\n    ".join(door) +
             "\n  </body>\n</body>")
 
 
