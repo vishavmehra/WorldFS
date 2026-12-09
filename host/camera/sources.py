@@ -1,6 +1,7 @@
 """Frame sources for the real-camera segment: each yields (jpeg_bytes, capture_time_ns).
 
-  ffmpeg  a DirectShow webcam, read through the installed ffmpeg as an MJPEG pipe
+  ffmpeg  a webcam, read through the installed ffmpeg as an MJPEG pipe: DirectShow on Windows,
+          V4L2 (/dev/videoN) on a Linux host such as a native Ubuntu boot
   url     a phone or IP camera: a multipart MJPEG stream or a still-JPEG URL (LAN only)
   folder  a folder of JPEGs replayed at a fixed rate in a loop (the demo-safe fallback)
 
@@ -253,8 +254,18 @@ def parse_device_list(text):
     return names
 
 
-def list_devices(ffmpeg=None):
-    """Names of the DirectShow video devices. Opens no camera: it only enumerates."""
+APIS = ("dshow", "v4l2")
+
+
+def default_api():
+    return "dshow" if sys.platform == "win32" else "v4l2"
+
+
+def list_devices(ffmpeg=None, api=None):
+    """Names of the video devices. Opens no camera: it only enumerates. DirectShow asks ffmpeg;
+    V4L2 lists the /dev/video nodes (some of them are metadata nodes, not cameras)."""
+    if (api or default_api()) == "v4l2":
+        return sorted(glob.glob("/dev/video[0-9]*"))
     exe = find_ffmpeg(ffmpeg)
     try:
         run = subprocess.run([exe, "-hide_banner", "-list_devices", "true", "-f", "dshow",
@@ -265,13 +276,19 @@ def list_devices(ffmpeg=None):
 
 
 class FfmpegSource(Source):
-    def __init__(self, device, ffmpeg=None, size="640x480", fps=5.0):
+    def __init__(self, device, ffmpeg=None, size="640x480", fps=5.0, api="dshow"):
         if not device:
             raise SourceError("--device is required for the ffmpeg source (see --list-devices)")
         if not re.fullmatch(r"\d{2,4}x\d{2,4}", size):
             raise SourceError(f"bad --size {size!r}, want WIDTHxHEIGHT")
-        self.cmd = [find_ffmpeg(ffmpeg), "-hide_banner", "-loglevel", "error", "-f", "dshow",
-                    "-i", f"video={device}", "-vf", f"scale={size.replace('x', ':')},fps={fps:g}",
+        if api not in APIS:
+            raise SourceError(f"bad --api {api!r}, want dshow or v4l2")
+        if api == "v4l2" and not re.fullmatch(r"/dev/video\d{1,3}", device):
+            raise SourceError(f"bad --device {device!r} for v4l2, want /dev/video0 or similar")
+        src = (["-f", "v4l2", "-i", device] if api == "v4l2"
+               else ["-f", "dshow", "-i", f"video={device}"])
+        self.cmd = [find_ffmpeg(ffmpeg), "-hide_banner", "-loglevel", "error", *src,
+                    "-vf", f"scale={size.replace('x', ':')},fps={fps:g}",
                     "-f", "mjpeg", "-q:v", "5", "-"]
         self._proc = None
         self._err = None
@@ -441,7 +458,10 @@ class UrlSource(Source):
 
 def add_source_args(ap):
     ap.add_argument("--source", choices=("ffmpeg", "url", "folder"))
-    ap.add_argument("--device", help="DirectShow video device name (ffmpeg source)")
+    ap.add_argument("--device", help="video device (ffmpeg source): a DirectShow name, or "
+                    "/dev/video0 with --api v4l2")
+    ap.add_argument("--api", choices=APIS,
+                    help="ffmpeg capture API (default: dshow on Windows, v4l2 elsewhere)")
     ap.add_argument("--url", help="MJPEG stream or still-JPEG URL, loopback or LAN only")
     ap.add_argument("--folder", help="folder of .jpg files to replay")
     ap.add_argument("--fps", type=float, default=5.0, help="frames per second (default 5)")
@@ -451,17 +471,19 @@ def add_source_args(ap):
                     help="print the video device names and exit; opens no camera")
 
 
-def print_devices(ffmpeg=None):
+def print_devices(ffmpeg=None, api=None):
     try:
         sys.stdout.reconfigure(errors="backslashreplace")
     except AttributeError:
         pass
-    names = list_devices(ffmpeg)
+    names = list_devices(ffmpeg, api)
     for name in names:
         print(name)
     if not names:
-        print("no video devices found: is the camera plugged in and allowed under Windows "
-              "Settings > Privacy > Camera?", file=sys.stderr)
+        print("no video devices found: is the camera plugged in" + (
+            " and allowed under Windows Settings > Privacy > Camera?"
+            if (api or default_api()) == "dshow" else
+            ", and is your user in the video group (ls -l /dev/video*)?"), file=sys.stderr)
     return 0 if names else 1
 
 
@@ -470,7 +492,8 @@ def open_source(a):
     if not 0 < a.fps <= 60:
         raise SourceError("--fps must be above 0 and at most 60")
     if a.source == "ffmpeg":
-        return FfmpegSource(a.device, a.ffmpeg, a.size, a.fps)
+        api = getattr(a, "api", None) or default_api()
+        return FfmpegSource(a.device, a.ffmpeg, a.size, a.fps, api)
     if a.source == "url":
         if not a.url:
             raise SourceError("--url is required for the url source")
