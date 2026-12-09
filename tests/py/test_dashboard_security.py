@@ -353,3 +353,167 @@ def test_sec43_an_oversize_header_is_refused_before_any_allocation():
         ds.read_frame(Feed(frame_bytes(0xFFFFFFFF)))                             # nothing is read for it
     with pytest.raises(ValueError):
         ds.read_frame(Feed(frame_bytes(10, depth_len=ds.MAX_DEPTH_BYTES + 1)))
+
+
+# ---- the bridge findings of the third UI pass (SEC-48, 50, 51, 52, 53, 54, 56) ---------------
+
+def test_sec48_the_whole_host_header_is_checked_not_the_front_of_it():
+    srv = serve(fake=True)
+    try:
+        for ok in ("127.0.0.1", "127.0.0.1:8765", "localhost", "localhost:80", "[::1]", "[::1]:9"):
+            assert get(srv, "/api/state?t=6", ok)[0] == 200, ok
+        for bad in ("127.0.0.1.evil.com", "localhost.evil.com:80", "localhost:80.evil.com", "127.0.0.1:",
+                    "localhost:abc", "127.0.0.1:123456", "127.0.0.1 evil.com", "evil.com", "[::1]x",
+                    "127.0.0.1:80:80", "LOCALHOST.evil.com"):
+            assert get(srv, "/api/state?t=6", bad)[0] == 403, bad
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_sec50_one_walk_per_interval_for_every_client_and_head_does_not_walk(tmp_path, monkeypatch):
+    import dash_sources
+    walks = []
+    real = dash_sources.read_tree
+    monkeypatch.setattr(dash_sources, "read_tree", lambda root: walks.append(1) or real(root))
+    monkeypatch.setattr(bridge, "WALK_EVERY_S", 60.0)               # so a slow machine cannot end the interval
+    srv = serve(world=world(tmp_path, GOOD))
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=5)
+        c.request("HEAD", "/api/state")
+        r = c.getresponse()
+        r.read()
+        assert r.status == 200 and not walks                         # HEAD costs no walk
+        out = []
+        ts = [threading.Thread(target=lambda: out.append(get(srv, "/api/state")[0])) for _ in range(8)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        assert out == [200] * 8 and len(walks) == 1                  # eight clients, one walk
+        monkeypatch.setattr(bridge, "WALK_EVERY_S", 0.0)
+        get(srv, "/api/state")
+        assert len(walks) == 2                                       # and the next interval walks again
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_sec50_the_lock_also_guards_the_event_tail_and_the_banner():
+    src = read("bridge.py")
+    assert "self._lock = threading.Lock()" in src
+    assert re.search(r"def state\(.*?with self\._lock:\s+return self\._compute", src, re.S)
+    assert re.search(r"def shared_state\(.*?with self\._lock:", src, re.S)
+    assert src.count("self.source.read()") == 1 and src.count("self.banner.update(") == 1   # both only in _state
+    assert "dash.shared_state(" in src and "dash.state(" not in src.split("class Handler")[1]
+
+
+def test_sec51_a_long_run_of_digits_is_read_in_one_pass():
+    import time
+    st = dash_parse.parse_status("scene   3 objects, 0.07 s old\n")
+    assert st["scene_objects"] == 3 and st["scene_age_s"] == 0.07
+    for line in ("scene " + "9" * 8000, "scene " + "9." * 4000, "scene " + "9" * 8000 + " objects",
+                 "scene " + "1" * 4000 + " " * 4000, "scene " + "9" * 8000 + " s old"):
+        t0 = time.perf_counter()
+        st = dash_parse.parse_status(line + "\n")
+        assert time.perf_counter() - t0 < 0.1, line[:20]
+        assert st["scene_age_s"] is None and st["scene_objects"] is None
+    assert dash_parse.parse_status("scene 1 object, 12.345678 s old\n")["scene_age_s"] is None   # not the tail of it
+
+
+def test_sec52_frames_without_a_camera_word_refuses_to_start(tmp_path, monkeypatch, capsys):
+    started = []
+
+    class Link:
+        def __init__(self, *a):
+            started.append("link")
+
+        def start(self):
+            started.append("start")
+
+    def fake_server(*a, **k):
+        started.append(a)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(bridge, "FrameLink", Link)
+    monkeypatch.setattr(bridge, "make_server", fake_server)
+    w = world(tmp_path, GOOD)
+    with pytest.raises(SystemExit) as e:
+        bridge.main(["--world", w, "--frames", "127.0.0.1:9"])
+    assert e.value.code == 2 and "--camera" in capsys.readouterr().err and started == []   # no link, no server
+    for word in ("simulated", "camera"):
+        started.clear()
+        with pytest.raises(KeyboardInterrupt):
+            bridge.main(["--world", w, "--frames", "127.0.0.1:9", "--camera", word])
+        assert started[-1][-1] == word                                                      # said, and passed on
+    started.clear()
+    with pytest.raises(KeyboardInterrupt):                                                  # no frames, no word needed
+        bridge.main(["--world", w])
+    assert started[-1][-1] == "simulated"
+
+
+def test_sec53_a_scripted_stream_never_wears_a_measured_caption():
+    import shutil
+    import subprocess
+    js = read("common.js")
+    body = re.search(r"function captionFor\(s\) \{(.*?)\n  \}", js, re.S).group(1)
+    assert body.index("s.fake") < body.index('"QEMU"') < body.index('"host"')       # FAKE is asked first
+    node = shutil.which("node")
+    if not node:
+        return
+    consts = "\n".join(re.findall(r"var CAPTION_\w+ = .*?;", js))
+    prog = consts + "\nfunction captionFor(s) {" + body + "\n}\n" + \
+        "console.log(JSON.stringify([captionFor({fake:true,measured:'QEMU'}),captionFor({fake:true,measured:'host'})," \
+        "captionFor({fake:false,measured:'QEMU'}),captionFor({fake:false,measured:null})]));"
+    out = json.loads(subprocess.run([node, "-e", prog], capture_output=True, text=True, timeout=20).stdout)
+    assert out[0] == out[1] == "Not QNX.\nA scripted demo stream."
+    assert out[2].startswith("QNX 8.0 in QEMU") and out[3] == "Simulated arm and scene."
+
+
+def test_sec54_an_error_answer_carries_the_same_headers_as_any_other(tmp_path):
+    srv = serve(fake=True)
+    try:
+        for method, path in (("FOO", "/"), ("TRACE", "/api/state"), ("GET", "/" + "a" * 70000)):
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=5)
+            c.request(method, path)
+            r = c.getresponse()
+            body = r.read()
+            h = {k.lower(): v for k, v in r.getheaders()}
+            c.close()
+            assert r.status in (404, 405, 414, 501), (method, r.status)
+            for need in ("content-security-policy", "x-content-type-options", "cache-control",
+                         "referrer-policy", "cross-origin-resource-policy"):
+                assert need in h, (method, need)
+            assert h["content-type"].startswith("text/plain") and b"<" not in body
+        s = socket.create_connection(("127.0.0.1", srv.server_port), timeout=5)       # too many header lines
+        s.sendall(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n" + b"X-A: 1\r\n" * 120 + b"\r\n")
+        raw = s.recv(4096).lower()
+        s.close()
+        assert raw.startswith(b"http/1.") and b" 431 " in raw.split(b"\r\n")[0]
+        assert b"content-security-policy" in raw and b"<html" not in raw
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_sec56_a_frame_older_than_the_limit_is_not_the_live_view(tmp_path):
+    class Aged:
+        def __init__(self, age):
+            self.age = age
+
+        def latest(self):
+            return b"\xff\xd8abc", self.age
+
+    w = world(tmp_path, GOOD)
+    assert bridge.FRAME_MAX_AGE_S == 5.0
+    new = bridge.Dashboard(world=w, frames=Aged(bridge.FRAME_MAX_AGE_S - 0.1))
+    assert new.state()["frame"]["available"] is True and new.frame() == b"\xff\xd8abc"
+    old = bridge.Dashboard(world=w, frames=Aged(bridge.FRAME_MAX_AGE_S + 0.1))
+    f = old.state()["frame"]
+    assert f["available"] is False and f["age_s"] == 5.1 and old.frame() is None      # the age is still told
+    srv = serve(world=w, frames=Aged(60.0))
+    try:
+        assert get(srv, "/api/frame.jpg")[0] == 404
+    finally:
+        srv.shutdown()
+        srv.server_close()

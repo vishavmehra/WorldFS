@@ -204,8 +204,8 @@ var WFS = (function () {
 
   // ---- one poll ----------------------------------------------------------------------------
   function captionFor(s) {
-    return s.measured === "QEMU" ? CAPTION_QEMU : s.measured === "host" ? CAPTION_HOST
-         : s.fake ? CAPTION_FAKE : CAPTION_NONE;
+    return s.fake ? CAPTION_FAKE : s.measured === "QEMU" ? CAPTION_QEMU : s.measured === "host" ? CAPTION_HOST
+         : CAPTION_NONE;
   }
 
   function common(s) {

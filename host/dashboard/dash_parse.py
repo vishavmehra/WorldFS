@@ -66,8 +66,10 @@ def _status_line(line, out):
                            "worst_us": int(worst.group(1)) if worst else None,
                            "overruns": int(over.group(1)) if over else None}
     elif toks[0] == "scene":
-        age = re.search(r"([\d.]+)\s*s old", line)
-        n = re.search(r"(\d+)\s+objects?", line)
+        # Bounded digit runs that cannot start inside another number: a long line of digits is read in
+        # one pass, not once per start position (SEC-51).
+        age = re.search(r"(?<![\d.])(\d{1,9}(?:\.\d{1,3})?)\s*s old", line)
+        n = re.search(r"(?<!\d)(\d{1,9})\s+objects?", line)
         out["scene_age_s"] = _finite(float(age.group(1))) if age else None
         out["scene_objects"] = int(n.group(1)) if n else None
     elif toks[0] == "queue" and len(toks) > 1 and toks[1].isdigit():

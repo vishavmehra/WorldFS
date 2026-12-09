@@ -257,7 +257,7 @@ def test_the_caption_and_the_chip_come_from_one_flag_and_are_true_in_every_mode(
     assert "QNX 8.0" not in fake and "QEMU" not in fake and "Not QNX" in fake
     assert "QNX" not in none and "QEMU" not in none                   # unknown venue: claim nothing
     body = re.search(r"function captionFor\(s\) \{(.*?)\n  \}", js, re.S).group(1)
-    assert body.index('"QEMU"') < body.index('"host"') < body.index("s.fake")   # the flag first, then FAKE
+    assert body.index("s.fake") < body.index('"QEMU"') < body.index('"host"')   # FAKE first, then the file's word (SEC-53)
     assert "captionFor(s)" in js and "s.measured" in js
 
 

@@ -17,6 +17,7 @@ import os
 import re
 import socket
 import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -29,6 +30,8 @@ from dash_sources import FrameLink, WorldSource               # noqa: E402
 
 HOLD_S = 4.0                    # ui-design 4.4: how long the refusal banner stays up
 DEFAULT_STALE_S = 2.0
+WALK_EVERY_S = 0.5              # the tree is walked at most this often, whoever asks and however many ask (SEC-50)
+FRAME_MAX_AGE_S = 5.0           # a frame older than this is not shown as the live view (SEC-56)
 MOVING = re.compile(r"^moving \S+ -> \S+$")        # the arm line while a job runs
 CONFIG_H = os.path.join(HERE, "..", "..", "qnx", "common", "config.h")
 PAGE = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -41,7 +44,7 @@ PAGE = {"/": ("index.html", "text/html; charset=utf-8"),
 # taken from the request.
 for _f in ("archivo-var", "jetbrains-mono-400", "jetbrains-mono-500", "jetbrains-mono-700"):
     PAGE["/fonts/%s.woff2" % _f] = ("fonts/%s.woff2" % _f, "font/woff2")
-HOSTS = ("127.0.0.1", "localhost", "[::1]")
+HOST = re.compile(r"(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?")     # the whole header, nothing after it (SEC-48)
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
@@ -111,6 +114,10 @@ class Dashboard:
         # refuses the rest, so an unknown word fails closed to the real-camera word, never the open one.
         self.camera = "simulated" if camera == "simulated" else "camera"
         self.t0 = time.monotonic()
+        # One lock for everything that reads /world or remembers between polls: the tree walk, EventTail,
+        # RefusalBanner, the move and peak bookkeeping. Every client goes through it (SEC-50, SEC-55).
+        self._lock = threading.Lock()
+        self._shared = None                          # (when, state) of the last walk, shared by all clients
         self._prev_max = None                        # the last since-start worst, to see when it rises
         self._move = None                            # (arm line, when it was first seen) for the move now running
 
@@ -121,6 +128,22 @@ class Dashboard:
         """Never raises: a source or parser fault becomes 'not connected, here is why'. The page
         keeps polling and the connection stays up (SEC-08). `long` is a preview and only acts on the
         scripted stream: one object with a very long name."""
+        with self._lock:
+            return self._compute(t, long)
+
+    def shared_state(self, t=None, long=False):
+        """What the HTTP routes call. A real /world is walked at most once per WALK_EVERY_S, and every
+        client in that time gets the same answer, so ten tabs cost one walk and not ten (SEC-50). The
+        scripted stream reads nothing and is a pure function of t, so it is never cached."""
+        if self.fake:
+            return self.state(t, long)
+        with self._lock:
+            now = time.monotonic()
+            if self._shared is None or now - self._shared[0] >= WALK_EVERY_S:
+                self._shared = (now, self._compute(t, long))
+            return self._shared[1]
+
+    def _compute(self, t, long):
         t = self._t(t)
         try:
             out = self._state(t, bool(long and self.fake))
@@ -231,13 +254,14 @@ class Dashboard:
             live = connected and dash_fake.has_stream()
             return {"available": live, "age_s": 0.0 if live else None, "source": "simulated"}
         jpeg, age = self.frames.latest() if self.frames else (None, None)
-        return {"available": jpeg is not None, "age_s": None if age is None else round(age, 2),
-                "source": self.camera}
+        return {"available": jpeg is not None and age <= FRAME_MAX_AGE_S,
+                "age_s": None if age is None else round(age, 2), "source": self.camera}
 
     def frame(self, t=None):
         if self.fake:
             return dash_fake.frame_bytes(self._t(t))
-        return self.frames.latest()[0] if self.frames else None
+        jpeg, age = self.frames.latest() if self.frames else (None, None)
+        return jpeg if jpeg is not None and age <= FRAME_MAX_AGE_S else None     # an old frame is not the view now
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -263,9 +287,17 @@ class Handler(BaseHTTPRequestHandler):
         if not head:
             self.wfile.write(body)
 
+    def send_error(self, code, message=None, explain=None):
+        """The stock handler answers a malformed or unsupported request with its own HTML page, which has
+        none of the headers above. Every answer goes through _send, errors included (SEC-54)."""
+        self.close_connection = True
+        try:
+            self._send(code, "error\n", "text/plain; charset=utf-8", getattr(self, "command", None) == "HEAD")
+        except OSError:
+            pass
+
     def _route(self, head):
-        host = self.headers.get("Host", "")
-        if host.rpartition(":")[0] not in HOSTS and host not in HOSTS:   # DNS-rebinding guard
+        if not HOST.fullmatch(self.headers.get("Host", "")):             # DNS-rebinding guard
             return self._send(403, "forbidden\n", "text/plain; charset=utf-8", head)
         url = urlsplit(self.path)
         dash = self.server.dashboard
@@ -286,7 +318,9 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/favicon.ico":                  # no icon, and no 404 in the console
             return self._send(204, b"", "image/x-icon", head)
         if url.path == "/api/state":
-            body = json.dumps(dash.state(t, qs.get("long", [""])[0] == "1"), separators=(",", ":"))
+            if head:                                    # HEAD must not cost a walk of /world (SEC-50)
+                return self._send(200, b"", "application/json", True)
+            body = json.dumps(dash.shared_state(t, qs.get("long", [""])[0] == "1"), separators=(",", ":"))
             return self._send(200, body, "application/json", head)
         if url.path == "/api/frame.jpg":
             jpeg = dash.frame(t)
@@ -346,10 +380,12 @@ def main(argv=None):
     ap.add_argument("--frames", metavar="HOST:PORT", help="plant frame link, for the camera image")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--stale-s", type=float, help="scene age shown as stale (default: config.h)")
-    ap.add_argument("--camera", choices=("simulated", "camera"), default="simulated",
+    ap.add_argument("--camera", choices=("simulated", "camera"), default=None,
                     help="what the frames are: the plant's render, or a real camera (served as source "
-                         "\"camera\"; the cloud mirror will not send those)")
+                         "\"camera\"; the cloud mirror will not send those). Required with --frames")
     a = ap.parse_args(argv)
+    if a.frames and a.camera is None:       # the label decides what the cloud mirror will publish (SEC-52)
+        ap.error("--frames needs --camera simulated or --camera camera: say what the frames are")
     link = None
     if a.frames:
         host, _, port = a.frames.rpartition(":")
@@ -357,7 +393,7 @@ def main(argv=None):
         link.start()
     if not (a.world or a.fake):
         print("no --world and no --fake: the page will say 'no connection'", file=sys.stderr)
-    srv = make_server(a.world, a.fake, link, a.port, a.stale_s, a.camera)
+    srv = make_server(a.world, a.fake, link, a.port, a.stale_s, a.camera or "simulated")
     print("dashboard on http://127.0.0.1:%d/%s"
           % (srv.server_port, "  (FAKE DATA)" if a.fake else ""))
     try:
