@@ -27,83 +27,11 @@
 #include "config.h"
 #include "shm.h"
 
-/* The algorithm constants (WFS_PLANE_*, WFS_FIT_*) are in config.h section 4. */
-
-/* Not in config.h yet; this lane may not edit it, so the define sits here until it moves. */
-#ifndef WFS_PLANE_CONFIDENCE
-#define WFS_PLANE_CONFIDENCE     0.999 /* CONFIG-REQUEST: move to config.h; chance that a search
-                                        * has drawn an all-inlier trio of the best plane before
-                                        * it stops short of WFS_PLANE_ITERS */
-#endif
-#ifndef WFS_CLUSTER_ZGAP_M
-#define WFS_CLUSTER_ZGAP_M       0.01  /* CONFIG-REQUEST: move to config.h; two touching columns
-                                        * join when their height ranges come within this: two
-                                        * voxels, the gap a sampled vertical face can leave */
-#endif
-/* Shape decision under depth noise (fit.c). Each moves to config.h with the other constants. */
-#ifndef WFS_FIT_NOISE_K
-#define WFS_FIT_NOISE_K          0.5   /* CONFIG-REQUEST: a top face is round when its outline is
-                                        * closer to a circle than to a rectangle by more than
-                                        * this many top-face height spreads (the depth noise the
-                                        * fit measures). The 25 mm vial's two outlines differ by
-                                        * 1.1 mm at 1 mm noise, where the measured spread is
-                                        * 1.3 to 1.4 mm */
-#endif
-#ifndef WFS_FIT_BOX_CLEAR
-#define WFS_FIT_BOX_CLEAR        1.5   /* CONFIG-REQUEST: a box whose residual is this many times
-                                        * under the round shapes' is a box whatever the outline
-                                        * says: 25 mm cubes sit at 0.2 to 0.5 of it at 0 to 1 mm
-                                        * noise, a misread gear or vial at 0.75 to 0.9 */
-#endif
-#ifndef WFS_FIT_NOISY_M
-#define WFS_FIT_NOISY_M          0.0005 /* CONFIG-REQUEST: a top face whose heights spread more
-                                         * than this is read through depth noise (under 0.1 mm
-                                         * without noise, about 1.3 mm at 1 mm) */
-#endif
-#ifndef WFS_FIT_RIM_FULL
-#define WFS_FIT_RIM_FULL         (WFS_FIT_RIM_BINS * 9 / 10) /* CONFIG-REQUEST: outline bins
-                                         * that make an outline complete */
-#endif
-#ifndef WFS_FIT_RIM_MIN
-#define WFS_FIT_RIM_MIN          16    /* CONFIG-REQUEST: outline points needed to compare a
-                                        * circle with a rectangle */
-#endif
-
-/* Supports from the site's place table (plane_find_supports_known). Each moves to config.h. */
-#ifndef WFS_KNOWN_Z_WIN_M
-#define WFS_KNOWN_Z_WIN_M        0.008 /* CONFIG-REQUEST: a place's surface is looked for this far
-                                        * above and below the height the table gives: twice
-                                        * WFS_PLANE_TOL_M, so it never reaches the surface 1 cm
-                                        * away (a tote floor over the bench) and still takes a
-                                        * few millimetres of camera registration error */
-#endif
-#ifndef WFS_KNOWN_EDGE_M
-#define WFS_KNOWN_EDGE_M         0.01  /* CONFIG-REQUEST: the margin round a place's footprint:
-                                        * its side faces and walls stand on the edge of the
-                                        * footprint and are removed to this far out, and the
-                                        * fit uses only the footprint this far in, away from the
-                                        * edge pixels that mix two surfaces */
-#endif
-#ifndef WFS_KNOWN_MIN_AREA_M2
-#define WFS_KNOWN_MIN_AREA_M2    0.0010 /* CONFIG-REQUEST: the least visible area (10 cm x 10 cm)
-                                         * of a place's surface for it to count as a support; a
-                                         * 12 cm shelf top or a tote floor with a few parts in
-                                         * it is far above this, a place the arm hides is not */
-#endif
-#ifndef WFS_KNOWN_RMS_M
-#define WFS_KNOWN_RMS_M          0.0025 /* CONFIG-REQUEST: the largest RMS residual of a place's
-                                         * surface points about the fitted plane. 1 mm of depth
-                                         * noise gives 1.1 mm; a window of object tops does not */
-#endif
-#ifndef WFS_KNOWN_SAMPLE_PTS
-#define WFS_KNOWN_SAMPLE_PTS     65536 /* CONFIG-REQUEST: a place's plane is fitted to about this
-                                        * many points of the frame (every n-th, evenly), so the
-                                        * cost does not grow with the image; the removal of
-                                        * what stands on the fixtures looks at every point */
-#endif
-#ifndef WFS_KNOWN_CELL_M
-#define WFS_KNOWN_CELL_M         0.01  /* CONFIG-REQUEST: cell of the area count */
-#endif
+/* Every tunable of the geometry is in config.h section 4: WFS_PLANE_* (the plane search and its
+ * confidence), WFS_CLUSTER_*, WFS_FIT_* (the shape decision under depth noise) and WFS_KNOWN_*
+ * (supports taken from the site's place table). A known place's plane is fitted to a sample of
+ * the frame (WFS_KNOWN_SAMPLE_PTS), but the removal of what stands on the fixtures looks at
+ * every point. */
 
 /* Room for the planes of a frame: every place of the table, then the discovered ones. */
 #define WFS_PLANE_CAP            (WFS_MAX_PLACES + WFS_PLANE_MAX)

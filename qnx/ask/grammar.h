@@ -27,14 +27,10 @@
 
 #include <stddef.h>
 
-#include "config.h"                        /* WFS_ASK_MAX_CMDS lives there, not here */
+#include "config.h"                        /* the WFS_ASK_* limits live there */
 
-/* Pure protocol constants (buffer sizes of the line grammar), not tunables. The reason limit is
- * host/coproc/hosted.py MAX_REASON_CHARS. CONFIG-REQUEST: list these three in
- * docs/config-thresholds.md as fixed protocol values (no change to config.h). */
-#define WFS_ASK_PATH_MAX    256
-#define WFS_ASK_LINE_MAX    600
-#define WFS_ASK_REASON_MAX  100
+/* WFS_ASK_PATH_MAX, WFS_ASK_LINE_MAX and WFS_ASK_REASON_MAX, the buffer sizes of the line
+ * grammar, are in config.h section 9 next to WFS_ASK_MAX_CMDS. */
 /* "CMDS 20\n" plus WFS_ASK_MAX_CMDS lines of WFS_ASK_LINE_MAX and a newline each. */
 #define WFS_ASK_REPLY_MAX   (16 + WFS_ASK_MAX_CMDS * (WFS_ASK_LINE_MAX + 1))
 

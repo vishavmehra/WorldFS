@@ -27,11 +27,10 @@
 
 #include "geom.h"      /* wfs_intrinsics_t; includes config.h and shm.h (wfs_pose_t) */
 
-/* Rays whose elevation above or below the desk plane is under this are "parallel": the point
- * where they meet the plane moves 1 / sin(angle) times as fast as the pixel, so a one-pixel
- * error at 0.05 rad (2.9 degrees) is already 20 pixels' worth of desk.
- * CONFIG-REQUEST: move to config.h as WFS_PLANE_MIN_RAY_ANGLE_RAD (radians, 0.05). */
-#define WFS_PLANE_MIN_RAY_ANGLE_RAD  0.05
+/* Rays whose elevation above or below the desk plane is under WFS_PLANE_MIN_RAY_ANGLE_RAD
+ * (config.h section 4) are "parallel": the point where they meet the plane moves 1 / sin(angle)
+ * times as fast as the pixel, so a one-pixel error near that limit is already many pixels'
+ * worth of desk. */
 
 #define PLANE_OK           0
 #define PLANE_E_ARG       (-1)   /* NULL, not finite, focal length <= 0, zero quaternion, bad box,

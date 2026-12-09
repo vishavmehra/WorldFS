@@ -28,7 +28,11 @@ double payload_torque_limit_at_q(const double q[WFS_ARM_NJOINTS], int *joint) {
         double room = WFS_ARM_TAU_MAX[i] - fabs(tau[i]);
         double per_kg = fabs(with_kg[i] - tau[i]);        /* N*m this joint takes per kg held */
         double l;
-        if (room < 0.0) {
+        if (!isfinite(room) || !isfinite(per_kg)) {
+            l = 0.0;                  /* a NaN torque (bad q) is no room: every compare below is
+                                       * false for it and the joint would be skipped, so allow
+                                       * nothing */
+        } else if (room < 0.0) {
             l = 0.0;                                      /* the arm alone overloads it */
         } else if (per_kg < EPS * fabs(WFS_ARM_GRAVITY[2])) {
             continue;                                     /* this joint feels no payload */
@@ -77,12 +81,22 @@ int payload_limit_at_point(const double p[3], double *limit_kg, int *joint) {
     return 0;
 }
 
+static int point_finite(const double p[3]) {
+    return p != NULL && isfinite(p[0]) && isfinite(p[1]) && isfinite(p[2]);
+}
+
 int payload_judge(double m_eff_kg, const double obj_p[3], const double dst_p[3],
                   payload_result_t *out) {
     const double *pts[2] = {obj_p, dst_p};
     out->limit_kg = WFS_ARM_PAYLOAD_KG;
     out->joint = -1;
     out->points = 0;
+    /* Every test below is "mass above limit", which is false for a NaN, so a NaN would be let
+     * through. A mass that is not a finite, non-negative number, or a point that is not finite
+     * (the IK would find no solution and the point would be skipped as out of reach), refuses. */
+    if (!isfinite(m_eff_kg) || m_eff_kg < 0.0 || !point_finite(obj_p) || !point_finite(dst_p)) {
+        return 1;
+    }
     if (m_eff_kg > WFS_ARM_PAYLOAD_KG + EPS) {            /* flat test first: no kinematics */
         return 1;
     }
