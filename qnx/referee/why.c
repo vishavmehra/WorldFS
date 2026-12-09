@@ -56,6 +56,8 @@ int why_format_not_visible(char *buf, size_t len, const char *obj, double age_s)
                obj, num(age_s).s);
 }
 
+/* Also the ESTALE sentence for a number the referee cannot read (inputs.c). "Try again" is only
+   true if the next scene is clean, so the tracker must never publish a non-finite value. */
 int why_format_pos_uncertain(char *buf, size_t len, const char *obj) {
     return OUT("The position of %s is not settled yet. Try again in a moment.\n", obj);
 }

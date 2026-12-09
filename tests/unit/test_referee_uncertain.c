@@ -174,12 +174,20 @@ static void test_sec78_class_text_is_compared_as_a_label(void) {
         CHECK(strstr(g_v.why, "label of solvent is uncertain") != NULL);
         CHECK_EQ_INT(judge(&g_rules, GEAR), 0);
     }
-    /* The field is WFS_CLASS_LEN bytes and may hold a label of all of them, with no NUL. A
-     * 32-character class that is not "solvent" is no match; it must not be read past its end. */
+    /* The field is WFS_CLASS_LEN bytes. The longest label, WFS_LABEL_MAX characters, that is not
+     * "solvent" is no match; it must not be read past its end. */
     world();
     load("deny move class=solvent\n");
-    memset(g_sc.objects[1].cls, 'a', sizeof g_sc.objects[1].cls);
+    memset(g_sc.objects[1].cls, '\0', sizeof g_sc.objects[1].cls);
+    memset(g_sc.objects[1].cls, 'a', WFS_LABEL_MAX);
     CHECK_EQ_INT(judge(&g_rules, SOLVENT), 0);
+    /* A field full to its last byte with no NUL (main's WFS_CLASS_LEN 36 is one more than the
+     * longest label) cannot be a label, so it fails closed. It used to be an allowed no-match
+     * while WFS_CLASS_LEN was 32; the field grew, the answer for a full field changed. */
+    memset(g_sc.objects[1].cls, 'a', sizeof g_sc.objects[1].cls);
+    CHECK_EQ_INT(judge(&g_rules, SOLVENT), EACCES);
+    CHECK_STR_EQ(g_v.check, "rules");
+    CHECK(strstr(g_v.why, "label of solvent is uncertain") != NULL);
 }
 
 static void test_name_rule_covers_a_numbered_copy(void) {

@@ -2,7 +2,9 @@
  *
  * `x > limit` is false for NaN, and fmin, fmax and a ?: pair drop a NaN operand, so an unreadable
  * number used to pass the check that compared it. The referee looks at them once, before any
- * check measures with them, and refuses if one cannot be read. */
+ * check measures with them, and refuses if one cannot be read (ESTALE, "not settled yet").
+ * One bad number in any object that is not lost refuses every move, so the tracker must never
+ * publish a non-finite value. */
 #ifndef WFS_INPUTS_H
 #define WFS_INPUTS_H
 
