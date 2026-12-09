@@ -24,8 +24,18 @@ int plane_pixel_ray(const wfs_intrinsics_t *k, const wfs_pose_t *cam_to_bench, d
         !all_finite(cam_to_bench->p, 3) || !all_finite(cam_to_bench->q, 4)) {
         return PLANE_E_ARG;
     }
+    /* Divide by the largest component before normalising: squaring a component near 1e-162
+     * underflows (the norm comes out wrong and the rotation is not unit), and one above 1e154
+     * overflows. After this every component is within 1 and the largest is exactly 1. */
     double q[4];
-    math3d_copy_quat(cam_to_bench->q, q);
+    const double qm = fmax(fmax(fabs(cam_to_bench->q[0]), fabs(cam_to_bench->q[1])),
+                           fmax(fabs(cam_to_bench->q[2]), fabs(cam_to_bench->q[3])));
+    if (!(qm > 0.0)) {
+        return PLANE_E_ARG;                           /* the zero quaternion is no rotation */
+    }
+    for (int i = 0; i < 4; i++) {
+        q[i] = cam_to_bench->q[i] / qm;
+    }
     if (math3d_normalize_quat(q) != 0) {
         return PLANE_E_ARG;
     }
@@ -118,7 +128,12 @@ int plane_box_footprint(const wfs_intrinsics_t *k, const wfs_pose_t *cam_to_benc
     if (rc != PLANE_OK) {
         return rc;
     }
-    f.width_m = math3d_dist_v3(left, right);
+    /* Both corners are on the plane z = z0 exactly, so only x and y differ. hypot does not
+     * overflow on the squares the way math3d_dist_v3 does (a camera 1e155 m up gave inf). */
+    f.width_m = hypot(left[0] - right[0], left[1] - right[1]);
+    if (!isfinite(f.width_m)) {
+        return PLANE_E_ARG;                           /* the corners are too far apart to say */
+    }
     f.height_unknown = 1;
     f.clipped = (box->x0 <= 0.0 ? PLANE_CLIP_LEFT : 0u) | (box->y0 <= 0.0 ? PLANE_CLIP_TOP : 0u) |
                 (box->x1 >= WFS_CAM_W - 1 ? PLANE_CLIP_RIGHT : 0u) |

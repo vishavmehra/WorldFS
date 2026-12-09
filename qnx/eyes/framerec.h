@@ -33,6 +33,12 @@
 /* A timestamp is nanoseconds since the plant started, kept in a signed 64-bit value downstream. */
 #define FRAMEREC_T_NS_MAX   ((uint64_t)INT64_MAX)
 
+/* How far from 1 the norm of cam_to_bench.q may be (SEC-62). A quaternion written with six
+ * decimals is off by about 1e-6. Used as a rotation, a quaternion of norm 1 + e scales every
+ * length by about (1 + e)^2, so 1e-3 is 0.2%: 2 mm at a camera 0.9 m up. Anything further is a
+ * corrupt or hand-edited pose, not a rounding error. */
+#define WFS_FRAMEREC_Q_NORM_TOL  1e-3   /* CONFIG-REQUEST: move to config.h */
+
 #define FRAMEREC_OK           0
 #define FRAMEREC_E_ARG       (-1)   /* NULL pointer                                           */
 #define FRAMEREC_E_SHORT     (-2)   /* fewer bytes than the header, or than the record needs  */
@@ -43,7 +49,8 @@
 #define FRAMEREC_E_TIME      (-7)   /* timestamp above FRAMEREC_T_NS_MAX                      */
 #define FRAMEREC_E_COLOR_LEN (-8)   /* zero, or above FRAMEREC_MAX_JPEG_BYTES                 */
 #define FRAMEREC_E_DEPTH_LEN (-9)   /* not width * height * 2 (with depth) or not 0 (without)  */
-#define FRAMEREC_E_FLOAT     (-10)  /* intrinsics or pose not finite, or a focal length <= 0  */
+#define FRAMEREC_E_FLOAT     (-10)  /* intrinsics or pose not finite, a focal length <= 0, or
+                                     * a camera quaternion whose norm is not 1 within tolerance */
 #define FRAMEREC_E_TRAILING  (-11)  /* more bytes than the record holds                       */
 
 typedef struct {
