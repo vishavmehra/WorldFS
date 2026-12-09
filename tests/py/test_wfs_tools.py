@@ -89,10 +89,11 @@ def test_wfs_help_is_the_text_of_ui_design_2_6():
     assert m, "docs/ui-design.md has no section 2.6 with a code block"
     mine = re.search(r"<<'EOF'\n(.*?)\nEOF\n", text_of("wfs"), re.S)
     assert mine
-    # wfs lists rm (D-116); docs/ui-design.md 2.6 does not yet, so compare without that one line
-    kept = [ln for ln in mine.group(1).split("\n") if not ln.startswith("  rm <object>")]
+    # wfs lists rm (D-116) and ask; docs/ui-design.md 2.6 does not yet, so compare without those lines
+    kept = [ln for ln in mine.group(1).split("\n") if not ln.startswith(("  rm <object>", "  ask <sentence>"))]
     assert "\n".join(kept) + "\n" == m.group(1) or mine.group(1) + "\n" == m.group(1)
     assert "  rm <object>            discard an object: a move to the bin" in mine.group(1)
+    assert "  ask <sentence>         ask in plain words; the same rules apply" in mine.group(1)
 
 
 def test_every_marker_for_an_unchecked_qnx_call_is_present():
@@ -101,6 +102,8 @@ def test_every_marker_for_an_unchecked_qnx_call_is_present():
     assert t.count("VERIFY IN QNX 8.0") >= 2
     assert "tail -n 0 -f" in t and "strerror" in t
     assert "PLACEHOLDER: docs/content.md 4.2 has no reason for a missing bin" in t
+    assert "PLACEHOLDER: docs/content.md has no sentence for a missing wfs-ask" in t
+    assert "that /proc/boot is on the PATH" in t
 
 
 # ---- 2. the fake /world and the stubs ----------------------------------------------------------
@@ -139,6 +142,20 @@ WFS_WRAPPER = """#!/bin/sh
 # runs the real wfs under the shell being tested
 exec $SUT "$B/tools/wfs" "$@"
 """
+
+# stub wfs-ask: says exactly what it was given, copies stdin, leaves with $ASK_RC. It lives in its own
+# directory that only the ask cases put on PATH, so the "not found" case is a plain PATH without it.
+ASK_STUB = r"""#!/bin/sh
+printf 'argc=%s\n' "$#"
+for a in "$@"; do printf 'arg=<%s>\n' "$a"; done
+while IFS= read -r l; do printf 'stdin=<%s>\n' "$l"; done
+echo "to stderr" >&2
+exit ${ASK_RC:-0}
+"""
+
+# One sentence with spaces at both ends, doubled spaces, both kinds of quote, a glob, a variable, a
+# backslash, a command substitution and a semicolon: nothing in it may be touched on the way through.
+ASK_SENTENCE = r'''  pack "order 1044"; it's   *  $HOME \n \\ `x` $(y) ?  '''
 
 # The rule of lane L16 (tests/dry/dry_script.py, resolve()): a name of the form <class> or
 # <class>.<n> that is still on a shelf. The order is the coordinator's ruling (2026-12-09), which
@@ -239,6 +256,22 @@ mkworld; run w_ls_abs w ls "$W/shelf/lower"
 mkworld; run w_plan w plan shelf/upper/gear orders/1043; cp "$W/.wfs/plan" "$OUT/w_plan.plan"
 mkworld; rm "$W/.wfs/plan"; mkdir "$W/.wfs/plan"; echo "solvent is for supervisors." > "$W/.wfs/why"; run w_plan_refused w plan shelf/lower/solvent orders/1043
 mkworld; run w_plan_usage w plan one
+
+# ---- wfs ask
+IFS= read -r ASKS <<'EOT'
+@ASK_SENTENCE@
+EOT
+export ASKS
+(  PATH=$B/askbin:$PATH; export PATH
+   mkworld; run w_ask_plain w ask "pack order 1044" < /dev/null
+   mkworld; run w_ask_quoting w ask "$ASKS" < /dev/null
+   mkworld; run w_ask_words w ask pack order 1044 < /dev/null
+   mkworld; printf 'first line\n  second   line  \n' | run w_ask_stdin w ask "pack order 1044"
+   mkworld; ( ASK_RC=7; export ASK_RC; run w_ask_rc w ask "pack order 1044" < /dev/null )
+   ( WFS_ROOT=$B/nomount; export WFS_ROOT; run w_ask_nomount w ask "pack order 1044" < /dev/null )
+   run w_ask_usage w ask < /dev/null
+   run w_ask_empty w ask "" < /dev/null )
+mkworld; run w_ask_missing w ask "pack order 1044" < /dev/null
 
 # ---- wfs errno
 mkworld
@@ -396,7 +429,7 @@ def driver_text():
     rows = len(l16_picks(REPLICA_WORLD, "gear")) + 1
     csv = 'cat > "$CSV" <<\'EOT\'\n' + "".join("1043,gear\n" for _ in range(rows)) + "EOT"
     return (DRIVER.replace("@SETTLE@", str(SETTLE_S)).replace("@REPLICA_MKDIRS@", mk)
-            .replace("@REPLICA_CSV@", csv))
+            .replace("@REPLICA_CSV@", csv).replace("@ASK_SENTENCE@", ASK_SENTENCE))
 
 
 def have_wsl():
@@ -420,6 +453,8 @@ def write_kit(d, sut, b):
         (d / "tools" / name).write_bytes((TOOLS / name).read_bytes())
     (d / "bin" / "mv").write_bytes(MV_STUB.encode())
     (d / "bin" / "wfs").write_bytes(WFS_WRAPPER.encode())
+    (d / "askbin").mkdir()
+    (d / "askbin" / "wfs-ask").write_bytes(ASK_STUB.encode())
     (d / "driver.sh").write_bytes(driver_text().encode())
 
 
@@ -656,6 +691,51 @@ def test_wfs_plan_that_was_refused_exits_1_with_the_reason(res):
 def test_wfs_plan_without_a_place_is_a_usage_error(res):
     assert res.rc("w_plan_usage") == 3
     assert res.err("w_plan_usage") == "usage: wfs plan <object> <place>\n"
+
+
+def ask_args(sentence):
+    return f"argc=1\narg=<{sentence}>\n"
+
+
+def test_wfs_ask_hands_the_sentence_to_wfs_ask_as_one_argument(res):
+    assert res.out("w_ask_plain") == ask_args("pack order 1044")
+    assert res.rc("w_ask_plain") == 0
+
+
+def test_wfs_ask_passes_spaces_quotes_globs_and_backslashes_through_untouched(res):
+    assert res.out("w_ask_quoting") == ask_args(ASK_SENTENCE)
+
+
+def test_wfs_ask_joins_words_typed_without_quotes_into_one_argument(res):
+    assert res.out("w_ask_words") == ask_args("pack order 1044")
+
+
+def test_wfs_ask_passes_stdin_stdout_and_stderr_straight_through(res):
+    assert res.out("w_ask_stdin") == (ask_args("pack order 1044")
+                                      + "stdin=<first line>\nstdin=<  second   line  >\n")
+    assert res.err("w_ask_stdin") == "to stderr\n"
+
+
+def test_wfs_ask_exits_with_the_status_of_wfs_ask(res):
+    assert res.rc("w_ask_rc") == 7
+
+
+def test_wfs_ask_does_not_need_world_to_be_mounted(res):
+    assert res.rc("w_ask_nomount") == 0
+    assert res.out("w_ask_nomount") == ask_args("pack order 1044")
+
+
+@pytest.mark.parametrize("case", ["w_ask_usage", "w_ask_empty"])
+def test_wfs_ask_without_a_sentence_is_a_usage_error(res, case):
+    assert res.rc(case) == 3
+    assert res.err(case) == "usage: wfs ask <sentence>\n"
+    assert res.out(case) == ""
+
+
+def test_wfs_ask_says_so_and_exits_1_when_wfs_ask_is_not_there(res):
+    assert res.rc("w_ask_missing") == 1
+    assert res.err("w_ask_missing") == "wfs: ask: wfs-ask is not running on this system\n"
+    assert res.out("w_ask_missing") == ""
 
 
 ERRNO_TABLE = {
