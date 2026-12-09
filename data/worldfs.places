@@ -1,0 +1,24 @@
+# WorldFS demo site: the top-level places of /world (FS-4).
+#
+# Read once at start by wfs-scene (`--places <file>`, places_file in worldfs.conf). The same file
+# always gives the same places with the same ids, in the same order. The format is in
+# qnx/tree/places.h; the demo scene it matches is data/demo_scene.xml.
+#
+#   place <name> <parent|-> <surface|container|zone> x= y= z= w= d= [open=w,d,h] [load=kg]
+#         [mode=octal] [uid=] [gid=] [id=]
+#
+# Metres, base frame. x y z is the centre of the top surface, w d its width and depth. A parent
+# must be declared on an earlier line. A zone (made by mkdir) may be listed too, so it survives
+# a restart: kind zone, with a surface or another zone as its parent.
+
+place bench   -        surface x=0.31 y=0 z=0    w=1.02 d=1.4
+place shelf   -        surface x=0.67 y=0 z=0    w=0.24 d=0.76   # holds both levels
+place lower   shelf    surface x=0.61 y=0 z=0.05 w=0.12 d=0.76
+place upper   shelf    surface x=0.73 y=0 z=0.10 w=0.12 d=0.76
+
+place orders  -        surface x=0.36 y=0 z=0 w=0.34 d=1.06 mode=0775
+place 1042    orders   container x=0.36 y=0.36  z=0.12 w=0.34 d=0.34 open=0.32,0.32,0.11
+place 1043    orders   container x=0.36 y=0     z=0.12 w=0.34 d=0.34 open=0.32,0.32,0.11
+place 1044    orders   container x=0.36 y=-0.36 z=0.12 w=0.34 d=0.34 open=0.32,0.32,0.11
+place inbox   -        container x=0 y=0.45  z=0.04 w=0.34 d=0.34 open=0.32,0.32,0.03
+place bin     -        container x=0 y=-0.45 z=0.12 w=0.34 d=0.34 open=0.32,0.32,0.11 load=5 uid=0 gid=100 mode=0770

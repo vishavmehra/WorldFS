@@ -3,8 +3,8 @@
  * `ln -s /world/shelf/upper/gear /world/bench/shortcut` stores the OBJECT'S ID, not its path
  * (FS-68). The table lives in the tree's own state, not in the scene, so the scene snapshot is
  * unchanged; the caller owns the table, serialises access to it (the tree context lock) and
- * keeps it as long as wfs-tree runs. It is not saved across a restart (FS-118 names only names,
- * owners, modes and ids); a restart starts with no user links.
+ * keeps it as long as wfs-tree runs. Across a restart it goes through links_format and
+ * links_parse (FS-118: a link is a name, an owner and the id it points at).
  *
  *   FS-67  created in a place or zone the caller can write; target must be an object.
  *          Anywhere outside /world is the ordinary filesystem's business and never arrives here.
@@ -99,6 +99,24 @@ int links_read(wfs_links_t *lk, const wfs_scene_t *sc, int idx, char *out, size_
 /* Remembers where every link's object is now, so a link whose object is lost later can still
  * say where it was (FS-69). Cheap: call it on each snapshot the tree takes. */
 void links_refresh(wfs_links_t *lk, const wfs_scene_t *sc);
+
+/* FS-118: the table as text, one line per link, in slot order:
+ *     link <name> dir=<id> target=<id> uid=<n> gid=<n> [path=<last known absolute path>]
+ * Returns the length written (buf is NUL-terminated), or -1 if it does not fit cap or a slot
+ * would not read back (a name or path that is not clean). */
+int links_format(const wfs_links_t *lk, char *buf, size_t cap);
+
+/* The other direction, for the tree's own state file, which is untrusted text (SEC-84): '#'
+ * starts a comment; uid and gid default to 0; path= is optional but must be "/world/..." made of
+ * FS-6 names (readlink hands it to clients). A bad line, a repeated (dir, name), a zero id, an
+ * unknown or repeated key, a NUL byte or more than WFS_LINKS_MAX links refuses the whole file.
+ * Returns the number of links, or -1 with "line N: ..." in err (may be NULL) and *lk EMPTY.
+ * The links fill slots 0.. in file order. */
+int links_parse(const char *text, size_t len, wfs_links_t *lk, char *err, size_t err_sz);
+
+/* After links_parse: drops every link whose holding place is not in the scene (a places file
+ * that changed would otherwise leave links nobody can reach holding slots). Returns how many. */
+int links_prune(wfs_links_t *lk, const wfs_scene_t *sc);
 
 typedef struct {
     wfs_resolved_t node;      /* what the path names once every link on it is followed       */
