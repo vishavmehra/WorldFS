@@ -14,6 +14,10 @@
  *                                            QNX only (devctl on /dev/arm0)
  *   latprobe summarize FILE [COLUMN]         statistics of one column (1-based) of numbers in ns
  *   latprobe clock                           the clock's resolution and the cost of reading it
+ *   latprobe now                             OK ms=<monotonic milliseconds>, to time a shell loop
+ *   latprobe armstatus                       OK enabled=.. braked=.. link_ok=.. fault=..; QNX only
+ *   latprobe killbrake PID TIMEOUT_MS        SIGKILL to PID, poll the driver until braked; TR-ctrl and
+ *                                            TR-safety (docs/testing.md 8). QNX only
  *
  * RAW, when given, is appended to: one line per sample, nanoseconds (stop: three columns,
  * brake_ns write_ns devctl_rtt_ns). Delete it first for a new run. Lines starting with # are
@@ -35,6 +39,7 @@
 #endif
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -297,12 +302,67 @@ static int cmd_stop(int ac, char **av) {
     report(extra, brake, n);
     return 0;
 }
+
+/* ---- armstatus, killbrake: the kill tests TR-ctrl and TR-safety (QNX only) ------------------ */
+static int cmd_armstatus(int ac, char **av) {
+    arm_status_t s;
+    (void)av;
+    if (ac != 0) return usage("armstatus");
+    int fd = open(ARM_DEV, O_RDWR);
+    if (fd < 0) return fail(errno, "open " ARM_DEV);
+    if (arm_status(fd, &s) != 0) { close(fd); return fail(EIO, "devctl status"); }
+    close(fd);
+    printf("OK enabled=%u braked=%u link_ok=%u fault=%u rejected=%u\n", (unsigned)s.enabled,
+           (unsigned)s.braked, (unsigned)s.link_ok, (unsigned)s.fault, (unsigned)s.rejected);
+    return 0;
+}
+
+/* Send SIGKILL to PID, then poll the driver until it reports braked. The time starts just
+ * before kill(); it ends at the first status read that says braked, so it includes one status
+ * round trip (the same bound as TT-5). The arm must not be braked before. */
+static int cmd_killbrake(int ac, char **av) {
+    arm_status_t s;
+    char *end;
+    if (ac != 2) return usage("killbrake PID TIMEOUT_MS");
+    long pid = strtol(av[0], &end, 10);
+    if (*end != '\0' || pid < 2) return usage("killbrake: PID is not a process id");
+    unsigned long tmo = strtoul(av[1], &end, 10);
+    if (*end != '\0' || tmo < 1) return usage("killbrake: TIMEOUT_MS is not a number above 0");
+    int fd = open(ARM_DEV, O_RDWR);
+    if (fd < 0) return fail(errno, "open " ARM_DEV);
+    if (arm_status(fd, &s) != 0) { close(fd); return fail(EIO, "devctl status"); }
+    if (s.braked) { close(fd); return fail(EBUSY, "the arm is braked before the kill; re-arm first"); }
+    uint64_t t0 = now_ns();
+    if (kill((pid_t)pid, SIGKILL) != 0) { int e = errno; close(fd); return fail(e, "kill"); }
+    for (;;) {
+        if (arm_status(fd, &s) != 0) { close(fd); return fail(EIO, "devctl status"); }
+        uint64_t t = now_ns();
+        if (s.braked) { printf("OK brake_us=%.3f\n", us(t - t0)); close(fd); return 0; }
+        if (t - t0 > tmo * 1000000ULL) { close(fd); return fail(ETIMEDOUT, "not_braked_after_kill"); }
+    }
+}
 #else
 static int cmd_stop(int ac, char **av) {
     (void)ac; (void)av;
     return fail(ENOSYS, "stop needs QNX: it reads the driver state with devctl on " ARM_DEV);
 }
+static int cmd_armstatus(int ac, char **av) {
+    (void)ac; (void)av;
+    return fail(ENOSYS, "armstatus needs QNX: it reads the driver state with devctl on " ARM_DEV);
+}
+static int cmd_killbrake(int ac, char **av) {
+    (void)ac; (void)av;
+    return fail(ENOSYS, "killbrake needs QNX: it reads the driver state with devctl on " ARM_DEV);
+}
 #endif
+
+/* now: one monotonic reading in milliseconds, for the shell to time a loop of probes. */
+static int cmd_now(int ac, char **av) {
+    (void)av;
+    if (ac != 0) return usage("now");
+    printf("OK ms=%llu\n", (unsigned long long)(now_ns() / 1000000ULL));
+    return 0;
+}
 
 /* ---- summarize, clock ---------------------------------------------------------------------- */
 static int cmd_summarize(int ac, char **av) {
@@ -354,7 +414,7 @@ static int cmd_clock(int ac, char **av) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 2) return usage("latprobe stat|refuse|stop|summarize|clock ... (see the header of latprobe.c)");
+    if (argc < 2) return usage("latprobe stat|refuse|stop|summarize|clock|now|armstatus|killbrake ... (see the header of latprobe.c)");
     const char *c = argv[1];
     int ac = argc - 2;
     char **av = argv + 2;
@@ -363,5 +423,8 @@ int main(int argc, char **argv) {
     if (strcmp(c, "stop") == 0) return cmd_stop(ac, av);
     if (strcmp(c, "summarize") == 0) return cmd_summarize(ac, av);
     if (strcmp(c, "clock") == 0) return cmd_clock(ac, av);
+    if (strcmp(c, "now") == 0) return cmd_now(ac, av);
+    if (strcmp(c, "armstatus") == 0) return cmd_armstatus(ac, av);
+    if (strcmp(c, "killbrake") == 0) return cmd_killbrake(ac, av);
     return usage("unknown command");
 }
