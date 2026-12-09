@@ -72,6 +72,16 @@ py-test:
 	fi; \
 	"$(PYTHON)" -m pytest -q tests/py
 
+# The realtime plant tests time the host's own scheduling (the gap between state replies, the
+# reply rate), so they fail when other jobs take the CPU: 3 of 10 runs on a laptop that other jobs
+# kept at 100% (BUG-024). py-test still runs this file too; no check is removed. Run this target
+# alone, with nothing else running, when a red result from it must be told apart from a busy host.
+py-test-realtime:
+	@if [ ! -f "$(PYTHON)" ] && ! command -v "$(PYTHON)" >/dev/null 2>&1; then \
+	    echo "py-test-realtime: NOT RUN: $(PYTHON) missing"; exit 1; \
+	fi; \
+	"$(PYTHON)" -m pytest -q tests/py/test_plant_realtime.py
+
 clean:
 	rm -rf build
 
@@ -149,7 +159,7 @@ scenes:
 	@if [ ! -f tests/gen_scenes.py ]; then echo "scenes: NOT RUN: tests/gen_scenes.py missing"; exit 1; fi
 	"$(PYTHON)" tests/gen_scenes.py --seed 20261208
 
-.PHONY: all image demo test versions host-build host-test test-host py-test clean
+.PHONY: all image demo test versions host-build host-test test-host py-test py-test-realtime clean
 .PHONY: models scenes bench-referee
 
 # Host-mode results: unit.txt, py.txt and summary.md in results/host (see tools/run_tests.sh --host).

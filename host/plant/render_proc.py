@@ -33,10 +33,15 @@ def _serve(scene_path, host, port, conn):
         model = scene.load_model(scene_path)
         cam = camera.Camera(model)
         server = bridges.FrameServer(host, port)
+        data = mujoco.MjData(model)
+        # The first render costs about ten times a steady one (GL set-up on first use, the JPEG
+        # codec: 0.7 to 0.9 s of CPU against 0.08 to 0.12 s). On a loaded host that was 5 to 13 s
+        # of wall time before the first frame reached a client (BUG-024), so a client saw one late
+        # frame and the plant was gone. Pay it here, before "ready", while nobody waits for a frame.
+        cam.capture(data, 0, 0)
     except Exception as e:   # the GL context is the usual failure; say so, do not die silent
         conn.send(("error", f"{type(e).__name__}: {e}"))
         return
-    data = mujoco.MjData(model)
     conn.send(("ready", server.port))
     clients = 0
     try:
