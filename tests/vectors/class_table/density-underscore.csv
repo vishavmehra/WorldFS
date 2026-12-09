@@ -1,0 +1,6 @@
+# expect: refuse
+# why: 7_800 is a Python number, not a decimal
+class,density_kg_m3,fill_factor,fragile
+gear,7_800,0.7,0
+vial,2500,0.24,1
+unknown,1000,0.5,1

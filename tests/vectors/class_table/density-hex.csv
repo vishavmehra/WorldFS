@@ -1,0 +1,6 @@
+# expect: refuse
+# why: hex floats are not decimals
+class,density_kg_m3,fill_factor,fragile
+gear,0x1p3,0.7,0
+vial,2500,0.24,1
+unknown,1000,0.5,1

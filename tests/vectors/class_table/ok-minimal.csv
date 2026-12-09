@@ -1,0 +1,5 @@
+# expect: accept
+# why: the smallest good table
+class,density_kg_m3,fill_factor,fragile
+vial,2500,0.24,1
+unknown,1000,0.5,1

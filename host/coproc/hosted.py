@@ -301,9 +301,38 @@ def mass_max_kg(path=None):
     return float(m.group(1))
 
 
+_PLAIN_NUMBER = re.compile(r"[0-9]+(?:\.[0-9]+)?\Z")
+_FLAG_COLUMNS = ("container", "graspable", "stack_on")     # optional; fragile is required
+
+
+def _cell(text):
+    """What qnx/scene/mass.c trims from a field: spaces, tabs and a carriage return."""
+    return text.strip(" \t\r")
+
+
+def _plain_number(text):
+    """SEC-68: digits with an optional fraction and nothing else. float() alone would take 7_800,
+    inf, nan and 1e3, and the C reader's strtod takes hex and inf: the two must not disagree."""
+    t = _cell(text)
+    if not _PLAIN_NUMBER.match(t):
+        raise ValueError(t)
+    return float(t)
+
+
+def _flag(text):
+    """SEC-68: exactly the string 0 or 1. "true", "1.0" and "01" are errors, not false."""
+    t = _cell(text)
+    if t not in ("0", "1"):
+        raise ValueError(t)
+    return t == "1"
+
+
 def load_classes(path=None):
     """{class name: ClassRow} from data/class_properties.csv. The names are the only labels a
-    model may give; the rows are what its fragile flag and mass are checked against."""
+    model may give; the rows are what its fragile flag and mass are checked against.
+    SEC-68, with tests/vectors/class_table: a flag is 0 or 1, a number is a plain decimal, a class
+    in two rows is an error. Each is refused, never guessed, so this reader and qnx/scene/mass.c
+    cannot read one file two ways."""
     path = Path(path or CLASS_TABLE)
     try:
         with open(path, newline="", encoding="utf-8") as f:
@@ -317,14 +346,20 @@ def load_classes(path=None):
     if any(h not in head for h in need):
         raise ConfigError(f"{path.name}: columns {', '.join(need)} are required")
     col = {h: head.index(h) for h in need}
+    flags = [head.index(h) for h in _FLAG_COLUMNS if h in head]
     classes = {}
     for r in rows[1:]:
         name = r[0].strip() if r else ""
         if not LABEL_RE.match(name):
             continue
+        if name in classes:
+            raise ConfigError(f"{path.name}: {name} is in more than one row")
         try:
-            row = ClassRow(float(r[col["density_kg_m3"]]), float(r[col["fill_factor"]]),
-                           r[col["fragile"]].strip() == "1")
+            row = ClassRow(_plain_number(r[col["density_kg_m3"]]),
+                           _plain_number(r[col["fill_factor"]]), _flag(r[col["fragile"]]))
+            for i in flags:             # a short row leaves the optional flag at its default
+                if i < len(r):
+                    _flag(r[i])
         except (ValueError, IndexError):
             raise ConfigError(f"{path.name}: bad row for {name}") from None
         if not (math.isfinite(row.density) and row.density > 0 and 0 < row.fill <= 1):
