@@ -1,0 +1,210 @@
+/* qnx/tree/views_logic.c -- by-class and by-color views (pure; see views_logic.h). */
+#include "views_logic.h"
+
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "../eyes/color.h"
+#include "../eyes/sanitize.h"
+
+#define CHAIN_MAX 16   /* deepest nesting a path may have; the scene holds 96 nodes in all */
+
+/* Table of refusals for a node BELOW a view directory (D-96, FS-89): every change fails with
+ * EROFS, so `rm` says "Read-only file system". The one exception is link(): hard links fail
+ * everywhere with EMLINK (FS-65, FS-93). The view directories themselves (/world/by-class and
+ * /world/by-color) are NOT covered here: they keep the fixed-directory rows (rmdir EPERM per
+ * FS-29, chmod EPERM per FS-37, and so on), which the glue applies. */
+static const int op_errno[VOP_COUNT] = {
+    [VOP_CREATE]      = EROFS,   /* D-96 */
+    [VOP_SYMLINK]     = EROFS,   /* D-96 */
+    [VOP_MKDIR]       = EROFS,   /* D-96 (was EPERM from FS-25) */
+    [VOP_RMDIR]       = EROFS,   /* D-96 (was EPERM from FS-29) */
+    [VOP_LINK]        = EMLINK,  /* FS-65, FS-93: the one exception in D-96 */
+    [VOP_RENAME_FROM] = EROFS,   /* D-96 */
+    [VOP_RENAME_INTO] = EROFS,   /* D-96 (was ENOTDIR from FS-54) */
+    [VOP_UNLINK]      = EROFS,   /* D-96 (was EPERM from FS-62) */
+    [VOP_CHMOD]       = EROFS,   /* D-96 (was EPERM from FS-37) */
+    [VOP_CHOWN]       = EROFS,   /* D-96 (was spec silent) */
+};
+
+int views_op_errno(views_op_e op) {
+    return (unsigned)op < VOP_COUNT ? op_errno[op] : EINVAL;
+}
+
+/* ---- membership ------------------------------------------------------------------------- */
+
+static int count_of(const wfs_scene_t *sc) {
+    return sc->n_objects > WFS_MAX_OBJECTS ? WFS_MAX_OBJECTS : (int)sc->n_objects;
+}
+
+static int is_view(int view) {
+    return view == RES_VIEW_CLASS || view == RES_VIEW_COLOR;
+}
+
+/* The group object i is in, or NULL if it is in none (lost, or a class that is not a safe name).
+ * The colour is color_name_rgb of the stored colour, the same call resolve.c makes, so the view
+ * and the resolver cannot disagree; it is always one of the eleven D-72 words. */
+static const char *group_of(const wfs_scene_t *sc, int i, int view) {
+    const wfs_object_t *o = &sc->objects[i];
+
+    if (o->state == ST_LOST) {
+        return NULL;
+    }
+    if (view == RES_VIEW_CLASS) {
+        return sanitize_name_ok(o->cls, WFS_CLASS_LEN - 1) ? o->cls : NULL;
+    }
+    return color_name_rgb(o->color_rgb);
+}
+
+int views_groups(const wfs_scene_t *sc, int view, const char **out, int max) {
+    int n = 0;
+
+    if (sc == NULL || out == NULL || max < 0 || !is_view(view)) {
+        return -1;
+    }
+    for (int i = 0; i < count_of(sc); i++) {
+        const char *g = group_of(sc, i, view);
+        int at = 0;
+
+        while (g != NULL && at < n && strcmp(out[at], g) < 0) {
+            at++;
+        }
+        if (g == NULL || (at < n && strcmp(out[at], g) == 0)) {
+            continue;                       /* none, or a repeat */
+        }
+        if (n == max) {                     /* full: keep the first max in sorted order */
+            if (at >= n) {
+                continue;
+            }
+            n--;
+        }
+        memmove(&out[at + 1], &out[at], (size_t)(n - at) * sizeof out[0]);
+        out[at] = g;
+        n++;
+    }
+    return n;
+}
+
+int views_entries(const wfs_scene_t *sc, int view, const char *group, int *idx_out, int max) {
+    int n = 0;
+
+    if (sc == NULL || group == NULL || idx_out == NULL || max < 0 || !is_view(view)) {
+        return -1;
+    }
+    for (int i = 0; i < count_of(sc); i++) {
+        const char *g = group_of(sc, i, view);
+        const wfs_object_t *o = &sc->objects[i];
+        int at = 0;
+
+        if (g == NULL || strcmp(g, group) != 0 || !sanitize_name_ok(o->name, WFS_NAME_LEN - 1)) {
+            continue;
+        }
+        for (; at < n; at++) {              /* by name; the id breaks a tie so order is fixed */
+            const wfs_object_t *p = &sc->objects[idx_out[at]];
+            int c = strcmp(p->name, o->name);
+            if (c > 0 || (c == 0 && p->id > o->id)) {
+                break;
+            }
+        }
+        if (n == max) {                     /* full: keep the first max in sorted order */
+            if (at >= n) {
+                continue;
+            }
+            n--;
+        }
+        memmove(&idx_out[at + 1], &idx_out[at], (size_t)(n - at) * sizeof idx_out[0]);
+        idx_out[at] = i;
+        n++;
+    }
+    return n;
+}
+
+/* ---- the link target -------------------------------------------------------------------- */
+
+typedef struct {
+    const char *name;
+    uint32_t    up;         /* id of what holds it; 0 = the root            */
+    int         is_place;
+    int         lost;       /* an object the tree has dropped               */
+} holder_t;
+
+/* The place or object with this id. Returns 1 if there is one. */
+static int find_holder(const wfs_scene_t *sc, uint32_t id, holder_t *h) {
+    for (uint32_t i = 0; i < sc->n_places && i < WFS_MAX_PLACES; i++) {
+        if (sc->places[i].id == id) {
+            h->name = sc->places[i].name;
+            h->up = sc->places[i].parent_id;
+            h->is_place = 1;
+            h->lost = 0;
+            return 1;
+        }
+    }
+    for (int i = 0; i < count_of(sc); i++) {
+        if (sc->objects[i].id == id) {
+            h->name = sc->objects[i].name;
+            h->up = sc->objects[i].parent_id;
+            h->is_place = 0;
+            h->lost = sc->objects[i].state == ST_LOST;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Appends "/" and name; 0 if it does not fit. */
+static int append(char *out, size_t n, size_t *used, const char *name) {
+    int k = snprintf(out + *used, n - *used, "/%s", name);
+    if (k < 0 || (size_t)k >= n - *used) {
+        return 0;
+    }
+    *used += (size_t)k;
+    return 1;
+}
+
+int views_target(const wfs_scene_t *sc, int idx, char *out, size_t n) {
+    const char *chain[CHAIN_MAX];
+    int depth = 0, in_lostfound = 0, is_object = 1;
+    uint32_t up;
+    size_t used = 0;
+
+    if (out == NULL || n == 0) {
+        return -1;
+    }
+    out[0] = '\0';
+    if (sc == NULL || idx < 0 || idx >= count_of(sc) || sc->objects[idx].state == ST_LOST) {
+        return -1;
+    }
+    chain[depth++] = sc->objects[idx].name;
+    up = sc->objects[idx].parent_id;
+    for (;;) {                              /* climb until something has no known holder */
+        holder_t h;
+
+        if (up == 0 || !find_holder(sc, up, &h)) {
+            if (up != 0 && !is_object) {
+                return -1;                  /* a place whose holder is unknown is unreachable */
+            }
+            in_lostfound = is_object;       /* an object nothing supports (resolve_in_lostfound) */
+            break;
+        }
+        if (h.lost || depth == CHAIN_MAX) {
+            return -1;                      /* a lost container, a loop, or too deep */
+        }
+        chain[depth++] = h.name;
+        up = h.up;
+        is_object = !h.is_place;
+    }
+    used = (size_t)snprintf(out, n, "/world");
+    if (used >= n || (in_lostfound && !append(out, n, &used, "lost+found"))) {
+        out[0] = '\0';
+        return -1;
+    }
+    for (int i = depth - 1; i >= 0; i--) {
+        /* nothing with a '/' or ".." in it may reach a link target */
+        if (!sanitize_name_ok(chain[i], WFS_NAME_LEN - 1) || !append(out, n, &used, chain[i])) {
+            out[0] = '\0';
+            return -1;
+        }
+    }
+    return (int)used;
+}

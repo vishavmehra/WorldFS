@@ -1,28 +1,31 @@
 /* qnx/tree/props.c -- property names and text (pure; see props.h). */
 #include "props.h"
 
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 
+#include "../eyes/color.h"
+
 static const prop_info_t table[] = {
-    { ".pos",        PROP_POS,        PROP_ON_OBJECT, 0 },
-    { ".size",       PROP_SIZE,       PROP_ON_OBJECT, 0 },
-    { ".mass",       PROP_MASS,       PROP_ON_OBJECT, 1 },
-    { ".class",      PROP_CLASS,      PROP_ON_OBJECT, 1 },
-    { ".color",      PROP_COLOR,      PROP_ON_OBJECT, 0 },
-    { ".conf",       PROP_CONF,       PROP_ON_OBJECT, 0 },
-    { ".fragile",    PROP_FRAGILE,    PROP_ON_OBJECT, 1 },
-    { ".state",      PROP_STATE,      PROP_ON_OBJECT, 0 },
-    { ".seen",       PROP_SEEN,       PROP_ON_OBJECT, 0 },
-    { ".pose",       PROP_POSE,       PROP_ON_OBJECT, 0 },
-    { ".shape",      PROP_SHAPE,      PROP_ON_OBJECT, 0 },
-    { ".confidence", PROP_CONFIDENCE, PROP_ON_OBJECT, 0 },
-    { ".history",    PROP_HISTORY,    PROP_ON_OBJECT, 0 },
-    { ".image.jpg",  PROP_IMAGE,      PROP_ON_OBJECT, 0 },
-    { ".picklist",   PROP_PICKLIST,   PROP_ON_PLACE,  1 },
-    { ".status",     PROP_STATUS,     PROP_ON_PLACE,  0 },
-    { ".min",        PROP_MIN,        PROP_ON_PLACE,  1 },
+    { ".pos",        PROP_POS,        PROP_ON_OBJECT, 0, 0 },
+    { ".size",       PROP_SIZE,       PROP_ON_OBJECT, 0, 0 },
+    { ".mass",       PROP_MASS,       PROP_ON_OBJECT, 1, 0 },
+    { ".class",      PROP_CLASS,      PROP_ON_OBJECT, 1, 1 },
+    { ".color",      PROP_COLOR,      PROP_ON_OBJECT, 0, 0 },
+    { ".conf",       PROP_CONF,       PROP_ON_OBJECT, 0, 0 },
+    { ".fragile",    PROP_FRAGILE,    PROP_ON_OBJECT, 1, 1 },
+    { ".state",      PROP_STATE,      PROP_ON_OBJECT, 0, 0 },
+    { ".seen",       PROP_SEEN,       PROP_ON_OBJECT, 0, 0 },
+    { ".pose",       PROP_POSE,       PROP_ON_OBJECT, 0, 0 },
+    { ".shape",      PROP_SHAPE,      PROP_ON_OBJECT, 0, 0 },
+    { ".confidence", PROP_CONFIDENCE, PROP_ON_OBJECT, 0, 0 },
+    { ".history",    PROP_HISTORY,    PROP_ON_OBJECT, 0, 0 },
+    { ".image.jpg",  PROP_IMAGE,      PROP_ON_OBJECT, 0, 0 },
+    { ".picklist",   PROP_PICKLIST,   PROP_ON_PLACE,  1, 0 },
+    { ".status",     PROP_STATUS,     PROP_ON_PLACE,  0, 0 },
+    { ".min",        PROP_MIN,        PROP_ON_PLACE,  1, 0 },
 };
 
 const prop_info_t *props_find(const char *name, size_t len) {
@@ -46,37 +49,23 @@ const prop_info_t *props_info(prop_id_e id) {
     return NULL;
 }
 
-/* ---- colour names ----------------------------------------------------------------------- */
+int props_check_write(prop_id_e id, const wfs_cred_t *cred, const perm_owner_t *node,
+                      uint32_t operator_gid, const char **why) {
+    const prop_info_t *info = props_info(id);
 
-/* Reference colours. A lookup of the nearest one, not a measurement. */
-static const struct { const char *name; uint8_t rgb[3]; } colours[] = {
-    { "black",  {  20,  20,  20 } }, { "white",  { 240, 240, 240 } },
-    { "grey",   { 128, 128, 128 } }, { "red",    { 200,  30,  30 } },
-    { "green",  {  40, 160,  60 } }, { "blue",   {  40,  70, 200 } },
-    { "yellow", { 230, 210,  40 } }, { "orange", { 240, 140,  30 } },
-    { "purple", { 130,  50, 160 } }, { "pink",   { 240, 150, 180 } },
-    { "brown",  { 110,  70,  40 } },
-};
-
-const char *props_color_name(const uint8_t rgb[3]) {
-    long best = -1;
-    const char *name = "grey";
-
-    if (rgb == NULL) {
-        return name;
+    if (why != NULL) {
+        *why = NULL;
     }
-    for (size_t i = 0; i < sizeof colours / sizeof colours[0]; i++) {
-        long d = 0;
-        for (int k = 0; k < 3; k++) {
-            long e = (long)rgb[k] - (long)colours[i].rgb[k];
-            d += e * e;
-        }
-        if (best < 0 || d < best) {
-            best = d;
-            name = colours[i].name;
-        }
+    if (info == NULL || !info->writable || cred == NULL || node == NULL) {
+        return EACCES;                                  /* FS-76, and no caller means no */
     }
-    return name;
+    if (info->operator_only && !perm_is_operator(cred, operator_gid)) {
+        if (why != NULL) {
+            *why = PROPS_WHY_OPERATOR_ONLY;
+        }
+        return EACCES;
+    }
+    return perm_check_cred(cred, node, PERM_W);
 }
 
 const char *props_shape_word(uint32_t shape) {
@@ -141,6 +130,29 @@ static void rpy_deg(const double q[4], int out[3]) {
     }
 }
 
+/* .class is the object's class word (gear, motor), not its shape (BUG-029). It comes from the
+ * scene block, so bytes outside the printable range show as '?' (SEC-07); no class at all reads
+ * "unknown", as the name table does. */
+static int class_text(const wfs_object_t *o, char *buf, size_t n) {
+    char w[WFS_CLASS_LEN + 1];
+    size_t k = 0;
+
+    for (; k < WFS_CLASS_LEN && o->cls[k] != '\0'; k++) {
+        unsigned char c = (unsigned char)o->cls[k];
+        w[k] = (c < 0x21 || c >= 0x7F) ? '?' : (char)c;
+    }
+    w[k] = '\0';
+    return snprintf(buf, n, "%s\n", k == 0 ? "unknown" : w);
+}
+
+/* height_unknown (FS-124, D-117): the camera did not measure the height. size[2] then holds the
+ * largest height the system knows and pose.p[2] is the bottom plus half of it; neither may be
+ * shown as a measurement, so .size, .pos and .pose print the word "unknown" for that value. Any
+ * non-zero flag counts: the field is 0 or 1, and anything else is a damaged block. */
+static int z_unknown(const wfs_object_t *o) {
+    return o->height_unknown != 0;
+}
+
 static int done(int len, size_t n) {
     return (len < 0 || (size_t)len >= n) ? -1 : len;
 }
@@ -154,30 +166,46 @@ int props_format(prop_id_e id, const wfs_object_t *o, uint64_t now_ns, char *buf
     }
     switch (id) {
     case PROP_POS:
-        len = snprintf(buf, n, "%.3f %.3f %.3f\n", mm(o->pose.p[0]), mm(o->pose.p[1]),
-                       mm(o->pose.p[2]));
+        if (z_unknown(o)) {
+            len = snprintf(buf, n, "%.3f %.3f unknown\n", mm(o->pose.p[0]), mm(o->pose.p[1]));
+        } else {
+            len = snprintf(buf, n, "%.3f %.3f %.3f\n", mm(o->pose.p[0]), mm(o->pose.p[1]),
+                           mm(o->pose.p[2]));
+        }
         break;
     case PROP_POSE: {
         int a[3];
         rpy_deg(o->pose.q, a);
-        len = snprintf(buf, n, "x=%.3f y=%.3f z=%.3f roll=%d pitch=%d yaw=%d\n",
-                       mm(o->pose.p[0]), mm(o->pose.p[1]), mm(o->pose.p[2]), a[0], a[1], a[2]);
+        if (z_unknown(o)) {
+            len = snprintf(buf, n, "x=%.3f y=%.3f z=unknown roll=%d pitch=%d yaw=%d\n",
+                           mm(o->pose.p[0]), mm(o->pose.p[1]), a[0], a[1], a[2]);
+        } else {
+            len = snprintf(buf, n, "x=%.3f y=%.3f z=%.3f roll=%d pitch=%d yaw=%d\n",
+                           mm(o->pose.p[0]), mm(o->pose.p[1]), mm(o->pose.p[2]),
+                           a[0], a[1], a[2]);
+        }
         break;
     }
     case PROP_SIZE:
         bounds(o, d);
-        len = snprintf(buf, n, "%.3f %.3f %.3f\n", mm(d[0]), mm(d[1]), mm(d[2]));
+        if (z_unknown(o)) {
+            len = snprintf(buf, n, "%.3f %.3f unknown\n", mm(d[0]), mm(d[1]));
+        } else {
+            len = snprintf(buf, n, "%.3f %.3f %.3f\n", mm(d[0]), mm(d[1]), mm(d[2]));
+        }
         break;
     case PROP_MASS:
         len = snprintf(buf, n, "%.3f kg (%s)\n", mm(o->mass_kg),
                        o->mass_src == MASS_MEASURED ? "measured" : "estimated");
         break;
     case PROP_CLASS:
+        len = class_text(o, buf, n);
+        break;
     case PROP_SHAPE:
         len = snprintf(buf, n, "%s\n", props_shape_word(o->shape));
         break;
     case PROP_COLOR:
-        len = snprintf(buf, n, "%s\n", props_color_name(o->color_rgb));
+        len = snprintf(buf, n, "%s\n", color_name_rgb(o->color_rgb));
         break;
     case PROP_CONF:
     case PROP_CONFIDENCE: {

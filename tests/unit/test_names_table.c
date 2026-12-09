@@ -163,7 +163,10 @@ static void test_set_find_evict(void) {
     }
     CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
     e = entry(1000, "newest", "c", 0664, 0);
-    CHECK_EQ_INT(names_set(&t, &e), 0);                        /* evicts the oldest non-user one */
+    CHECK_EQ_INT(names_set(&t, &e), NAMES_E_FULL);             /* never makes room (SEC-85) */
+    CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
+    CHECK(names_find(&t, 1000) == NULL && names_find(&t, 2) != NULL);
+    CHECK_EQ_INT(names_set_live(&t, &e, NULL, 0), 0);          /* evicts the oldest non-user one */
     CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
     CHECK(names_find(&t, 1) != NULL);                          /* the user-named entry stays */
     CHECK(names_find(&t, 2) == NULL);                          /* oldest ordinary one is gone */
@@ -175,6 +178,7 @@ static void test_set_find_evict(void) {
     }
     e = entry(2000, "overflow", "c", 0664, 0);
     CHECK_EQ_INT(names_set(&t, &e), NAMES_E_FULL);
+    CHECK_EQ_INT(names_set_live(&t, &e, NULL, 0), NAMES_E_FULL);
     CHECK(names_find(&t, 2000) == NULL);
 }
 
@@ -293,7 +297,232 @@ static void test_load_refuses_oversize_file(void) {
     remove(FILE_PATH);
 }
 
+/* SEC-13: names the tree uses itself, and names that would clash with a property file, are
+ * refused by both doors (names_set and the parser). FS-5, FS-6, FS-10. */
+static void test_reserved_names(void) {
+    static wfs_name_table_t t;
+    static const char *const bad[] = { "", ".", "..", ".wfs", ".hidden", ".x.y", ".class",
+                                       "by-class", "by-color", "-x", "a b", "a/b", "A",
+                                       "lost+found", "caf\xc3\xa9" };
+    char line[128];
+
+    names_init(&t);
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        wfs_name_entry_t e = entry(7, bad[i], "gear", 0664, 0);
+        CHECK_EQ_INT(names_set(&t, &e), NAMES_E_PARSE);
+        CHECK_EQ_INT(t.n, 0);
+        if (bad[i][0] != '\0' && strchr(bad[i], ' ') == NULL) {   /* a line needs a name field */
+            snprintf(line, sizeof line, "7 %s gear 1001 100 0664 0\n", bad[i]);
+            expect_bad(line, 1);
+        }
+    }
+    /* Only the exact reserved words: a name that merely contains or extends one is fine. */
+    static const char *const good[] = { "by-class.2", "by-classes", "xby-class", "by-colour",
+                                        "gear", "a", "0", "a.b", "a-b", "a.", "9.9" };
+    for (size_t i = 0; i < sizeof good / sizeof good[0]; i++) {
+        wfs_name_entry_t e = entry(100 + (uint32_t)i, good[i], "gear", 0664, 0);
+        CHECK_EQ_INT(names_set(&t, &e), 0);
+    }
+    CHECK_EQ_INT(t.n, sizeof good / sizeof good[0]);
+}
+
+/* SEC-13: no two identities hold one name (FS-7: unique in the whole world, so within a parent
+ * too). A rename that keeps the identity's own name is not a duplicate. */
+static void test_duplicate_names(void) {
+    static wfs_name_table_t t, u;
+    wfs_name_entry_t a = entry(1, "gear", "gear", 0664, 0);
+    wfs_name_entry_t b = entry(2, "gear", "gear", 0664, 0);
+    wfs_name_entry_t c = entry(2, "gear.2", "gear", 0664, 0);
+    char text[WFS_NAMES_FILE_MAX];
+
+    names_init(&t);
+    CHECK_EQ_INT(names_set(&t, &a), 0);
+    CHECK_EQ_INT(names_set(&t, &b), NAMES_E_DUP);              /* another id, same name */
+    CHECK_EQ_INT(t.n, 1);
+    CHECK(names_find(&t, 2) == NULL);                          /* and nothing was stored */
+    CHECK_EQ_INT(names_set(&t, &c), 0);
+    CHECK_EQ_INT(names_set(&t, &a), 0);                        /* same id, same name: replaces */
+    CHECK_EQ_INT(t.n, 2);
+    c = entry(2, "gear", "gear", 0664, 1);                     /* renaming 2 onto 1's name */
+    CHECK_EQ_INT(names_set(&t, &c), NAMES_E_DUP);
+    CHECK_STR_EQ(names_find(&t, 2)->name, "gear.2");           /* the old name is unchanged */
+    c = entry(1, "gear.2", "gear", 0664, 1);                   /* and 1 onto 2's name */
+    CHECK_EQ_INT(names_set(&t, &c), NAMES_E_DUP);
+    CHECK_STR_EQ(names_find(&t, 1)->name, "gear");
+
+    /* A damaged file with two identities on one name is not half trusted. */
+    expect_bad("1 gear gear 1001 100 0664 0\n2 gear gear 1001 100 0664 0\n", 2);
+    expect_bad("1 a gear 1001 100 0664 0\n2 b gear 1001 100 0664 0\n3 a gear 1001 100 0664 0\n", 3);
+    CHECK_EQ_INT(names_format(&t, text, sizeof text) > 0, 1);
+    CHECK_EQ_INT(names_parse(&u, text, strlen(text), NULL), 2);   /* what was saved loads again */
+    CHECK_EQ_INT(names_parse(&u, EXAMPLE, sizeof EXAMPLE - 1, NULL), 3);
+}
+
+/* SEC-79 (FS-9): the person's rename wins. A model's entry never replaces a user-named one, by
+ * either door, and not even to change the owner or the mode; a person may rename again. */
+static void test_user_rename_wins(void) {
+    static wfs_name_table_t t;
+    wfs_name_entry_t model = entry(1, "gear", "gear", 0664, 0);
+    wfs_name_entry_t person = entry(1, "my-gear", "gear", 0600, 1);
+    wfs_name_entry_t again = entry(1, "my-gear", "gear", 0664, 0);   /* a model agrees: no */
+    wfs_name_entry_t other = entry(2, "sprocket", "gear", 0664, 0);
+    const wfs_name_entry_t *f;
+
+    names_init(&t);
+    CHECK_EQ_INT(names_set(&t, &model), 0);
+    CHECK_EQ_INT(names_set(&t, &person), 0);                   /* a person renames it */
+    CHECK_EQ_INT(names_set(&t, &other), 0);
+    model.name[0] = 'x';                                       /* "xear": a different model label */
+    CHECK_EQ_INT(names_set(&t, &model), NAMES_E_USERNAMED);
+    CHECK_EQ_INT(names_set_live(&t, &model, NULL, 0), NAMES_E_USERNAMED);
+    CHECK_EQ_INT(names_set(&t, &again), NAMES_E_USERNAMED);
+    f = names_find(&t, 1);
+    CHECK(f != NULL && f->user_named == 1 && f->mode == 0600);
+    CHECK_STR_EQ(f != NULL ? f->name : "(none)", "my-gear");
+    CHECK_EQ_INT(t.n, 2);
+    person = entry(1, "our-gear", "gear", 0600, 1);            /* the person renames again */
+    CHECK_EQ_INT(names_set(&t, &person), 0);
+    CHECK_STR_EQ(names_find(&t, 1)->name, "our-gear");
+    other = entry(2, "sprocket-2", "gear", 0664, 1);           /* a person renames a model's name */
+    CHECK_EQ_INT(names_set(&t, &other), 0);
+    CHECK_EQ_INT(names_find(&t, 2)->user_named, 1);
+    other = entry(2, "sprocket-3", "gear", 0664, 0);           /* and now it is theirs too */
+    CHECK_EQ_INT(names_set(&t, &other), NAMES_E_USERNAMED);
+    CHECK_STR_EQ(names_find(&t, 2)->name, "sprocket-2");
+}
+
+/* SEC-80: reserved names and names held by another identity are refused by names_set and by the
+ * parser alike, whoever holds the name and whether or not the line is user-named. (The two rules
+ * came in with SEC-13; test_reserved_names and test_duplicate_names go further.) */
+static void test_set_and_parse_agree(void) {
+    static wfs_name_table_t t;
+    static const char *const reserved[] = { "by-class", "by-color" };
+    char line[128];
+
+    for (size_t i = 0; i < 2; i++) {
+        for (int user = 0; user <= 1; user++) {
+            wfs_name_entry_t e = entry(3, reserved[i], "gear", 0664, user);
+            names_init(&t);
+            CHECK_EQ_INT(names_set(&t, &e), NAMES_E_PARSE);
+            CHECK_EQ_INT(names_set_live(&t, &e, NULL, 0), NAMES_E_PARSE);
+            snprintf(line, sizeof line, "3 %s gear 1001 100 0664 %d\n", reserved[i], user);
+            expect_bad(line, 1);
+        }
+    }
+    for (int user = 0; user <= 1; user++) {                    /* the first holder either way */
+        wfs_name_entry_t a = entry(1, "gear", "gear", 0664, user);
+        wfs_name_entry_t b = entry(2, "gear", "gear", 0664, 1 - user);
+        names_init(&t);
+        CHECK_EQ_INT(names_set(&t, &a), 0);
+        CHECK_EQ_INT(names_set(&t, &b), NAMES_E_DUP);
+        CHECK_EQ_INT(names_set_live(&t, &b, NULL, 0), NAMES_E_DUP);
+        snprintf(line, sizeof line, "1 gear gear 1001 100 0664 %d\n2 gear gear 1001 100 0664 %d\n",
+                 user, 1 - user);
+        expect_bad(line, 2);
+    }
+}
+
+/* SEC-85 (FS-8): a full table never drops the name of an object that is in the scene. */
+static void test_full_table_keeps_live_names(void) {
+    static wfs_name_table_t t;
+    wfs_name_entry_t e;
+    uint32_t live[WFS_NAMES_MAX];
+    char name[16];
+
+    names_init(&t);
+    for (uint32_t i = 1; i <= WFS_NAMES_MAX; i++) {
+        snprintf(name, sizeof name, "n%u", i);
+        e = entry(i, name, "c", 0664, 0);
+        CHECK_EQ_INT(names_set(&t, &e), 0);
+    }
+    e = entry(1000, "newest", "c", 0664, 0);
+    for (uint32_t i = 0; i < WFS_NAMES_MAX; i++) {
+        live[i] = i + 1;                                       /* every id is in the scene ... */
+    }
+    CHECK_EQ_INT(names_set_live(&t, &e, live, WFS_NAMES_MAX), NAMES_E_FULL);   /* nothing goes */
+    CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
+    CHECK(names_find(&t, 1000) == NULL && names_find(&t, 1) != NULL);
+    live[6] = 0;                                               /* ... except 7: not the oldest */
+    CHECK_EQ_INT(names_set_live(&t, &e, live, WFS_NAMES_MAX), 0);
+    CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
+    CHECK(names_find(&t, 7) == NULL);
+    CHECK(names_find(&t, 1) != NULL && names_find(&t, 8) != NULL && names_find(&t, 1000) != NULL);
+    CHECK_STR_EQ(names_find(&t, 1000)->name, "newest");
+
+    /* An idle user-named one is never the one: 3 is idle and the oldest, 1000 is idle too. */
+    live[2] = 0;
+    t.e[2].user_named = 1;
+    e = entry(1001, "newer", "c", 0664, 0);
+    CHECK_EQ_INT(names_set_live(&t, &e, live, WFS_NAMES_MAX), 0);
+    CHECK(names_find(&t, 3) != NULL);                          /* user-named: kept */
+    CHECK(names_find(&t, 8) != NULL);                          /* 8 is live */
+    CHECK(names_find(&t, 1000) == NULL);                       /* idle, not user-named: dropped */
+    CHECK(names_find(&t, 1001) != NULL);
+    CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
+
+    /* An id that is already in the table is replaced in place, however full it is. */
+    e = entry(4, "n4", "c", 0600, 0);
+    CHECK_EQ_INT(names_set(&t, &e), 0);
+    CHECK_EQ_INT(names_find(&t, 4)->mode, 0600);
+    CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
+    CHECK_EQ_INT(names_set_live(&t, &e, NULL, 0), 0);
+}
+
+/* SEC-13: names_make_name is the one door to a new name. It always gives a name that names_set
+ * accepts, whatever the label is. */
+static void test_make_name(void) {
+    static wfs_name_table_t t;
+    char name[WFS_NAME_LEN];
+    static const char *const hostile[] = { "", ".", "..", ".wfs", "../../etc", "by-class",
+                                           "BY-COLOR", "by-color", "Gear!", "caf\xc3\xa9", "a/b",
+                                           "\x1b[2J", "gear", "gear.2" };
+
+    names_init(&t);
+    CHECK_EQ_INT(names_make_name(&t, 1, "Gear", 4, "gear", name), 0);
+    CHECK_STR_EQ(name, "gear");
+    {
+        wfs_name_entry_t e = entry(1, name, "gear", 0664, 0);
+        CHECK_EQ_INT(names_set(&t, &e), 0);
+    }
+    CHECK_EQ_INT(names_make_name(&t, 2, "gear", 4, "gear", name), 0);
+    CHECK_STR_EQ(name, "gear.2");                               /* FS-7 */
+    CHECK_EQ_INT(names_make_name(&t, 1, "gear", 4, "gear", name), 0);
+    CHECK_STR_EQ(name, "gear");                                 /* its own name is free to it */
+    CHECK_EQ_INT(names_make_name(&t, 2, "by-class", 8, NULL, name), 0);
+    CHECK_STR_EQ(name, "by-class.2");                           /* a reserved word is suffixed */
+    CHECK_EQ_INT(names_make_name(&t, 2, "..", 2, NULL, name), 0);
+    CHECK_STR_EQ(name, "unknown");                              /* nothing usable: FS-11 */
+    CHECK_EQ_INT(names_make_name(&t, 2, "..", 2, "Bottle", name), 0);
+    CHECK_STR_EQ(name, "bottle");
+
+    CHECK_EQ_INT(names_make_name(NULL, 2, "x", 1, NULL, name), NAMES_E_ARG);
+    CHECK_EQ_INT(names_make_name(&t, 2, "x", 1, NULL, NULL), NAMES_E_ARG);
+
+    /* Many objects, hostile labels: every name is valid, unique, and accepted by names_set. */
+    names_init(&t);
+    for (uint32_t id = 1; id <= WFS_NAMES_MAX; id++) {
+        const char *l = hostile[id % (sizeof hostile / sizeof hostile[0])];
+        wfs_name_entry_t e;
+        CHECK_EQ_INT(names_make_name(&t, id, l, strlen(l), "part", name), 0);
+        e = entry(id, name, "part", 0664, 0);
+        CHECK_EQ_INT(names_set(&t, &e), 0);
+    }
+    CHECK_EQ_INT(t.n, WFS_NAMES_MAX);
+    for (uint32_t i = 0; i < t.n; i++) {
+        CHECK(t.e[i].name[0] != '.' && t.e[i].name[0] != '\0');
+        for (uint32_t j = i + 1; j < t.n; j++) {
+            CHECK(strcmp(t.e[i].name, t.e[j].name) != 0);
+        }
+    }
+}
+
 int main(void) {
+    test_reserved_names();
+    test_duplicate_names();
+    test_user_rename_wins();
+    test_set_and_parse_agree();
+    test_full_table_keeps_live_names();
+    test_make_name();
     test_parse_example();
     test_format_is_the_example();
     test_parse_tolerances();

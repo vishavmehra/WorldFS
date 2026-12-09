@@ -4,6 +4,8 @@
 #include <errno.h>
 #include <string.h>
 
+#include "../eyes/color.h"
+
 #define DEPTH_MAX 64    /* a path can only go as deep as the scene's 96 nodes allow */
 
 typedef struct {
@@ -186,7 +188,7 @@ static int in_group(const wfs_object_t *o, int view, const char *g, size_t len) 
     if (view == RES_VIEW_CLASS) {
         return stored_is(o->cls, WFS_CLASS_LEN, g, len);
     }
-    const char *colour = props_color_name(o->color_rgb);
+    const char *colour = color_name_rgb(o->color_rgb);
     return strlen(colour) == len && memcmp(colour, g, len) == 0;
 }
 

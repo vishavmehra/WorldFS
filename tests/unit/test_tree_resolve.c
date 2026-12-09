@@ -1,4 +1,4 @@
-// SOURCES: qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c
+// SOURCES: qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c qnx/eyes/color.c
 /* tests/unit/test_tree_resolve.c -- every path form in filesystem-spec 1.3, 5.2, 6, 7, 8.1 and
  * the worked examples in 15, resolved over one fixed scene. */
 #include <errno.h>

@@ -61,6 +61,20 @@ static void test_hostile_fields(void) {
     CHECK(strstr(buf, "ev?il  refused mv? a?b -> c?d E?") != NULL);
 }
 
+/* SEC-07: a name from a client never puts raw UTF-8 or an escape sequence into the log. */
+static void test_no_high_bytes(void) {
+    audit_rec_t r = { at(1, 2, 3, 4, 5, 0), "caf\xC3\xA9", AUDIT_REFUSED, "mv\x1b[2J",
+                      "g\xE2\x82\xAC" "ar", "\x80\xFF" "x", -1.0, "E\xF0\x9F\x98\x80" };
+    char buf[512];
+
+    audit_format(buf, sizeof buf, &r);
+    CHECK(strstr(buf, "caf??  refused mv?[2J g???ar -> ??x E????") != NULL);
+    for (const char *p = buf; *p != '\0'; p++) {
+        unsigned char c = (unsigned char)*p;
+        CHECK(c >= 0x20 && c < 0x7F);                  /* only printable ASCII in the line */
+    }
+}
+
 static void test_bad_input(void) {
     audit_rec_t r = { at(1, 2, 3, 4, 5, 0), "u", AUDIT_OK, "mv", "a", "b", -1.0, NULL };
     char buf[32];
@@ -105,6 +119,7 @@ int main(void) {
     test_content_md_examples();
     test_offsets_and_options();
     test_hostile_fields();
+    test_no_high_bytes();
     test_bad_input();
     test_words_and_errno_names();
     return UT_DONE();

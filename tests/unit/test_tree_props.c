@@ -1,4 +1,4 @@
-// SOURCES: qnx/tree/props.c
+// SOURCES: qnx/tree/props.c qnx/tree/perm_logic.c qnx/eyes/color.c
 /* tests/unit/test_tree_props.c -- property text against the literal examples in docs/content.md
  * section 5 (and filesystem-spec 5.2 for .pose). */
 #include <math.h>
@@ -13,6 +13,7 @@
 static wfs_object_t gear(void) {
     wfs_object_t o;
     memset(&o, 0, sizeof o);
+    snprintf(o.cls, sizeof o.cls, "gear");
     o.shape = SHAPE_CYLINDER;
     o.size[0] = 0.030;
     o.size[1] = 0.030;
@@ -45,7 +46,8 @@ static void test_content_md_examples(void) {
     expect(PROP_POS, &o, 0, "0.412 -0.180 0.335\n");
     expect(PROP_SIZE, &o, 0, "0.060 0.060 0.020\n");
     expect(PROP_MASS, &o, 0, "0.310 kg (estimated)\n");
-    expect(PROP_CLASS, &o, 0, "cylinder\n");
+    expect(PROP_CLASS, &o, 0, "gear\n");                      /* the class, not the shape */
+    expect(PROP_SHAPE, &o, 0, "cylinder\n");
     expect(PROP_COLOR, &o, 0, "grey\n");
     expect(PROP_CONF, &o, 0, "0.91\n");
     expect(PROP_FRAGILE, &o, 0, "no\n");
@@ -74,14 +76,43 @@ static void test_variants(void) {
     o.size[0] = 0.06;
     o.size[1] = 0.04;
     o.size[2] = 0.02;
-    expect(PROP_CLASS, &o, 0, "box\n");
+    expect(PROP_SHAPE, &o, 0, "box\n");
     expect(PROP_SIZE, &o, 0, "0.060 0.040 0.020\n");          /* a box keeps its w, d, h */
     o.shape = SHAPE_SPHERE;
     o.size[0] = o.size[1] = o.size[2] = 0.025;
-    expect(PROP_CLASS, &o, 0, "sphere\n");
+    expect(PROP_SHAPE, &o, 0, "sphere\n");
     expect(PROP_SIZE, &o, 0, "0.050 0.050 0.050\n");          /* a sphere stores its radius */
     o.shape = 77;
-    expect(PROP_CLASS, &o, 0, "other\n");
+    expect(PROP_SHAPE, &o, 0, "other\n");
+    expect(PROP_CLASS, &o, 0, "gear\n");                      /* whatever the shape */
+}
+
+/* BUG-029: .class is the class word of the object, .shape is its shape. */
+static void test_class_is_not_the_shape(void) {
+    wfs_object_t o = gear();
+
+    snprintf(o.cls, sizeof o.cls, "motor");
+    o.shape = SHAPE_BOX;
+    expect(PROP_CLASS, &o, 0, "motor\n");
+    expect(PROP_SHAPE, &o, 0, "box\n");
+    snprintf(o.cls, sizeof o.cls, "sensor-box");
+    expect(PROP_CLASS, &o, 0, "sensor-box\n");
+    memset(o.cls, 0, sizeof o.cls);                            /* no class: as the name table */
+    expect(PROP_CLASS, &o, 0, "unknown\n");
+    memcpy(o.cls, "a b\x01\xc3\xa9z\x7f", 9);                  /* SEC-07: unprintable bytes */
+    expect(PROP_CLASS, &o, 0, "a?b???z?\n");
+    o.shape = 77;                                              /* a non-zero byte after cls */
+    memset(o.cls, 'q', sizeof o.cls);                          /* full width, no NUL at all */
+    {
+        char want[WFS_CLASS_LEN + 2];
+        memset(want, 'q', WFS_CLASS_LEN);
+        want[WFS_CLASS_LEN] = '\n';
+        want[WFS_CLASS_LEN + 1] = '\0';
+        char buf[WFS_CLASS_LEN + 2];
+        CHECK_EQ_INT(props_format(PROP_CLASS, &o, 0, buf, sizeof buf), WFS_CLASS_LEN + 1);
+        CHECK_STR_EQ(buf, want);
+        CHECK_EQ_INT(props_format(PROP_CLASS, &o, 0, buf, WFS_CLASS_LEN + 1), -1);
+    }
 }
 
 static void test_numbers_never_print_negative_zero(void) {
@@ -127,19 +158,67 @@ static void test_pose_spec_format(void) {
     expect(PROP_POSE, &o, 0, "x=0.412 y=-0.087 z=0.031 roll=90 pitch=0 yaw=0\n");
 }
 
+/* FS-124, D-117: a camera without depth gave where the object stands and how wide it is, not how
+ * tall. The scene block then holds the largest height the system knows in size[2] and the bottom
+ * plus half of it in pose.p[2]; .size, .pos and .pose print the word instead of those numbers. */
+static void test_height_unknown(void) {
+    wfs_object_t o = gear();
+    char buf[64];
+    double yaw = 37.0 * PI / 180.0;
+
+    o.height_unknown = 1;
+    o.size[2] = 0.80;                                         /* the placeholder bound */
+    o.pose.p[2] = 0.40;                                       /* bottom plus half of it */
+    expect(PROP_SIZE, &o, 0, "0.060 0.060 unknown\n");         /* a cylinder: diameters */
+    expect(PROP_POS, &o, 0, "0.412 -0.180 unknown\n");
+    expect(PROP_POSE, &o, 0, "x=0.412 y=-0.180 z=unknown roll=0 pitch=0 yaw=0\n");
+    o.pose.q[0] = cos(yaw / 2);                               /* the orientation is unchanged */
+    o.pose.q[3] = sin(yaw / 2);
+    expect(PROP_POSE, &o, 0, "x=0.412 y=-0.180 z=unknown roll=0 pitch=0 yaw=37\n");
+    o.shape = SHAPE_BOX;                                      /* a box keeps its w and d */
+    o.size[0] = 0.06;
+    o.size[1] = 0.04;
+    expect(PROP_SIZE, &o, 0, "0.060 0.040 unknown\n");
+    o.height_unknown = 7;                                     /* a damaged flag is not a 0 */
+    expect(PROP_SIZE, &o, 0, "0.060 0.040 unknown\n");
+    /* nothing else changes, and no file shows the placeholder */
+    o.height_unknown = 1;
+    expect(PROP_MASS, &o, 0, "0.310 kg (estimated)\n");
+    expect(PROP_CLASS, &o, 0, "gear\n");
+    expect(PROP_SHAPE, &o, 0, "box\n");
+    expect(PROP_CONF, &o, 0, "0.91\n");
+    static const prop_id_e shows_z[] = { PROP_POS, PROP_POSE, PROP_SIZE };
+    for (size_t i = 0; i < sizeof shows_z / sizeof shows_z[0]; i++) {
+        CHECK(props_format(shows_z[i], &o, 0, buf, sizeof buf) > 0);
+        CHECK(strstr(buf, "0.800") == NULL && strstr(buf, "0.400") == NULL);
+    }
+    /* the flag off: the numbers are back, the height included */
+    o.height_unknown = 0;
+    expect(PROP_SIZE, &o, 0, "0.060 0.040 0.800\n");
+    expect(PROP_POS, &o, 0, "0.412 -0.180 0.400\n");
+    /* the shorter line needs its own room: 21 bytes and a NUL */
+    o.height_unknown = 1;
+    CHECK_EQ_INT(props_format(PROP_POS, &o, 0, buf, 21), -1);
+    CHECK_EQ_INT(props_format(PROP_POS, &o, 0, buf, 22), 21);
+}
+
+/* .color is color_name_rgb of the stored colour (one source, D-72); the rule itself is tested in
+ * test_color_name.c. These swatches pin that props reaches it and ends the line. */
 static void test_colour_names(void) {
     static const struct { uint8_t rgb[3]; const char *name; } c[] = {
-        { { 0, 0, 0 }, "black" },       { { 255, 255, 255 }, "white" },
-        { { 128, 128, 128 }, "grey" },  { { 210, 20, 20 }, "red" },
-        { { 30, 170, 60 }, "green" },   { { 20, 60, 220 }, "blue" },
-        { { 250, 220, 30 }, "yellow" }, { { 250, 130, 20 }, "orange" },
-        { { 140, 40, 170 }, "purple" }, { { 250, 160, 190 }, "pink" },
-        { { 100, 60, 30 }, "brown" },
+        { { 0, 0, 0 }, "black\n" },       { { 255, 255, 255 }, "white\n" },
+        { { 128, 128, 128 }, "grey\n" },  { { 255, 0, 0 }, "red\n" },
+        { { 0, 255, 0 }, "green\n" },     { { 0, 0, 255 }, "blue\n" },
+        { { 255, 255, 0 }, "yellow\n" },  { { 255, 165, 0 }, "orange\n" },
+        { { 128, 0, 128 }, "purple\n" },  { { 255, 192, 203 }, "pink\n" },
+        { { 139, 69, 19 }, "brown\n" },
     };
+    wfs_object_t o = gear();
+
     for (size_t i = 0; i < sizeof c / sizeof c[0]; i++) {
-        CHECK_STR_EQ(props_color_name(c[i].rgb), c[i].name);
+        memcpy(o.color_rgb, c[i].rgb, 3);
+        expect(PROP_COLOR, &o, 0, c[i].name);
     }
-    CHECK_STR_EQ(props_color_name(NULL), "grey");
 }
 
 static void test_table(void) {
@@ -167,12 +246,14 @@ static void test_table(void) {
 static void test_unformatted_and_small_buffers(void) {
     wfs_object_t o = gear();
     char buf[8];
+    char tight[6];                                                      /* "gear\n" and a NUL */
 
     CHECK_EQ_INT(props_format(PROP_HISTORY, &o, 0, buf, sizeof buf), -1);
     CHECK_EQ_INT(props_format(PROP_IMAGE, &o, 0, buf, sizeof buf), -1);
     CHECK_EQ_INT(props_format(PROP_NONE, &o, 0, buf, sizeof buf), -1);
     CHECK_EQ_INT(props_format(PROP_POS, &o, 0, buf, sizeof buf), -1);   /* 19 bytes into 8 */
-    CHECK_EQ_INT(props_format(PROP_CLASS, &o, 0, buf, 9), -1);          /* no room for the NUL */
+    CHECK_EQ_INT(props_format(PROP_CLASS, &o, 0, tight, 5), -1);        /* no room for the NUL */
+    CHECK_EQ_INT(props_format(PROP_CLASS, &o, 0, tight, sizeof tight), 5);
     CHECK_EQ_INT(props_format(PROP_POS, NULL, 0, buf, sizeof buf), -1);
     CHECK_EQ_INT(props_format(PROP_POS, &o, 0, NULL, 4), -1);
     CHECK_EQ_INT(props_format(PROP_POS, &o, 0, buf, 0), -1);
@@ -181,9 +262,11 @@ static void test_unformatted_and_small_buffers(void) {
 int main(void) {
     test_content_md_examples();
     test_variants();
+    test_class_is_not_the_shape();
     test_numbers_never_print_negative_zero();
     test_seen();
     test_pose_spec_format();
+    test_height_unknown();
     test_colour_names();
     test_table();
     test_unformatted_and_small_buffers();

@@ -31,11 +31,13 @@ const char *audit_errno_name(int err) {
     return NULL;
 }
 
+/* Copies src to dst; every control byte and every byte of 0x80 or above becomes '?', so a name
+ * from a client never puts raw UTF-8 or an escape sequence into the log (SEC-07). */
 static void clean(char *dst, size_t n, const char *src) {
     size_t i = 0;
     for (; src != NULL && src[i] != '\0' && i + 1 < n; i++) {
         unsigned char c = (unsigned char)src[i];
-        dst[i] = (c < 0x20 || c == 0x7F) ? '?' : (char)c;
+        dst[i] = (c < 0x20 || c >= 0x7F) ? '?' : (char)c;
     }
     dst[i] = '\0';
 }
