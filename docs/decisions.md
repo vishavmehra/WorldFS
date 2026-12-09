@@ -1724,6 +1724,40 @@ Revisit if: a judge's rule or the user's other apps need the mirror to be shared
 
 ---
 
+## D-131 — Inventory and report CSV formats; the order credit rule; the cookbook folder (coordinator ruling, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling on lane L10 batch, 2026-12-09)
+Area:      docs, host, tools
+Context:   The inventory and report exports were described differently in ui-design, content and the features list. The order credit for the report was not defined. The cookbook had no fixed folder.
+Options:   A. Leave the formats per document. B. Fix one format and one credit rule (chosen).
+Decision:  1. `wfs inventory` writes CSV with the header `place,name,class,mass_g,state,x_m,y_m,z_m`. Any cell that begins with `=`, `+`, `-` or `@` is prefixed with a single quote so a spreadsheet does not run it as a formula.
+ 2. `wfs report` writes CSV with the columns `moves,refused,failed,orders`. An order is credited to the user whose last `ok` `mv` into that order today left its `.status` as `complete`.
+ 3. The cookbook lives in `qnx/tools/cookbook/`. It serves features H2 and H7.
+Why:       One column list and one credit rule can be checked by a test and by a judge reading the file.
+Consequences:
+ - ui-design 2.1 and 2.6 and content.md 8 list `inventory` and `report` with these rules.
+ - The formula guard and the credit rule need host tests before the features are marked done.
+
+---
+
+## D-132 — `.status` latch, `low` re-arm, malformed writes refused, thumbnails (coordinator ruling, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling on lane L24, 2026-12-09). Amends flow.md 7.3 "nothing cached"
+Area:      docs, tree, eyes, shm
+Context:   flow.md 7.3 said status was never cached, so a tote that had been complete and lost a part looked the same as one never complete. OP-7 asked for the `low` and `short` kinds.
+Options:   A. Stateless status: `short` never appears. B. A one-bit "was complete" latch per order (chosen).
+Decision:  1. `.status` keeps a "was complete" latch. A missing part after `complete` gives `short`; a missing part before it gives `open`. The latch is the only state kept across reads.
+ 2. `low` re-arms when the bin count is `.min` or more. Until then it does not fire again.
+ 3. A malformed property write is refused with `EINVAL`. It is not repaired.
+ 4. An object counts as in a tote unless it is marked lost.
+ 5. Thumbnails are at most 128 px on the long side and 8 KB. They move through a seqlock shared-memory block. The shared-memory request is pending.
+Why:       `short` must differ from `open` to mean anything to the operator. Refusing a bad write keeps the errno contract (filesystem-spec 8.1) honest.
+Consequences:
+ - content.md 7.1 has the `low` and `short` kinds (closes OP-7 in part; `stale` and `fresh` remain open).
+ - The shm request for the thumbnail block is pending, so the thumbnail path is not built yet.
+
+---
+
 # 8. Worked example: recording a decision well
 
 **Situation.** On 2026-12-09 the first loop test shows torque control oscillating in the simulator, and position control working at once.
