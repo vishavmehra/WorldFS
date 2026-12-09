@@ -1,4 +1,4 @@
-// SOURCES: qnx/referee/rules.c
+// SOURCES: qnx/referee/rules.c qnx/referee/rules_form.c
 /* tests/unit/test_rules_parse.c -- site rules parser: the demo file of design-doc 11.3,
  * comments, blank lines, CRLF, and malformed lines that must report their line number. */
 #include <stdio.h>
@@ -69,14 +69,44 @@ static void test_comments_blanks_crlf(void) {
     CHECK_EQ_INT(g_tab.r[0].unless_kind, RULE_UNLESS_NONE);
 }
 
+/* SEC-64: a file with no rule in it is a FAILED load, never "no rules". The first form of this
+ * test said such a file loads with n == 0; that let a solvent move go after a failed write, so
+ * the decision was reversed and the expectations with it. */
+static void expect_empty_fails(const char *txt, size_t len) {
+    wfs_rules_error_t e = {99, 99};
+    CHECK_EQ_INT(rules_parse(txt, len, &g_tab, &e), -1);
+    CHECK_EQ_INT(e.code, RULES_ERR_EMPTY);
+    CHECK_EQ_INT(e.line, 0);                       /* the whole file is at fault */
+    CHECK_EQ_INT(g_tab.failed, 1);
+    CHECK_EQ_INT(g_tab.n, 0);
+    CHECK_EQ_INT(g_tab.fail_line, 0);
+    CHECK_EQ_INT(g_tab.fail_code, RULES_ERR_EMPTY);
+}
+
 static void test_empty(void) {
+    static const char *const none[] = {
+        "", "\n", "\r\n", "\n\n\n", "   \t\n", "   \t\n\n", "# only a comment\n\n",
+        "# a\n# b\n   # c\n", "# cut in a comment", "   \t  ",
+    };
+    for (size_t i = 0; i < sizeof none / sizeof none[0]; i++) {
+        expect_empty_fails(none[i], strlen(none[i]));
+    }
+    expect_empty_fails(NULL, 0);
+    CHECK(strstr(rules_error_text(RULES_ERR_EMPTY), "no rules") != NULL);
     wfs_rules_error_t e;
-    CHECK_EQ_INT(rules_parse("", 0, &g_tab, &e), 0);
-    CHECK_EQ_INT(g_tab.n, 0);
-    CHECK_EQ_INT(rules_parse(NULL, 0, &g_tab, NULL), 0);
-    CHECK_EQ_INT(parse("# only a comment\n\n", &e), 0);
-    CHECK_EQ_INT(g_tab.n, 0);
-    CHECK_EQ_INT(parse("deny move any", &e), 0);   /* no newline at the end of the file */
+    CHECK_EQ_INT(parse("# a comment\ndeny move any\n", &e), 0);   /* one rule among comments: fine */
+    CHECK_EQ_INT(g_tab.n, 1);
+    CHECK_EQ_INT(g_tab.failed, 0);
+    CHECK_EQ_INT(rules_load("/world/.wfs/rules", "", 0, &g_tab), -1);       /* the boot path too */
+    CHECK_EQ_INT(g_tab.failed, 1);
+    CHECK_STR_EQ(g_tab.fail_file, "/world/.wfs/rules");
+    CHECK_EQ_INT(g_tab.fail_code, RULES_ERR_EMPTY);
+    /* SEC-65 reverses the first form of this line, which accepted a last rule with no newline:
+     * the file may be cut mid-rule, so it fails (test_rules_load.c has the rest). */
+    CHECK_EQ_INT(parse("deny move any", &e), -1);
+    CHECK_EQ_INT(e.code, RULES_ERR_CUT);
+    CHECK_EQ_INT(e.line, 1);
+    CHECK_EQ_INT(parse("deny move any\n", &e), 0);
     CHECK_EQ_INT(g_tab.n, 1);
 }
 

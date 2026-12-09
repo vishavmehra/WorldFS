@@ -17,7 +17,7 @@ The expected errno per check below is transcribed BY HAND from docs/filesystem-s
 read from qnx/common/errmap.h, so a wrong errmap cannot hide behind a copy of itself.
 
 Entry fields:
-  id        M-001 .. M-200, in order
+  id        M-001 .. M-200 (testing.md 7), then M-201 on (EXTRA), in order
   scene     demo | scene_NN
   group     the testing.md 7 table row (see COMPOSITION)
   cmd       mv <src> <dst> | rm -r <path> | wfs rm <path>   (paths start with /world)
@@ -51,12 +51,20 @@ COMPOSITION = {
                "payload": 6, "graspable": 5, "not-empty": 5, "capacity": 6, "load": 5, "fit": 5,
                "stability": 6, "reach": 5, "path": 5},
 }
+# Entries beyond testing.md 7's 200, each group added by a ruling that the table does not have:
+# D-117 (a moved object whose height is unknown), D-119 and D-122 (a fragile object over the
+# fragile mass cap). They are numbered after M-200 and counted here.
+EXTRA = {
+    "succeed": {"height-unknown-ok": 2, "fragile-mass-ok": 2},
+    "refuse": {"height-unknown": 3, "fragile-mass": 2},
+}
 # the table's words for a refusal row -> the check of design-doc 11.2 that refuses it
 GROUP_CHECK = {"mode": "mode", "existence": "existence", "permission": "permission",
                "freshness": "freshness", "busy": "availability", "rules": "rules",
                "payload": "payload", "graspable": "graspable", "not-empty": "clear",
                "capacity": "capacity", "load": "load", "fit": "fit", "stability": "stability",
-               "reach": "reach", "path": "path"}
+               "reach": "reach", "path": "path", "height-unknown": "fit",
+               "fragile-mass": "payload"}
 # filesystem-spec 8.1, by hand. The mode check answers ECANCELED when the world is stopped (FS-105).
 SPEC_ERRNO = {"mode": "EROFS", "existence": "ENOENT", "permission": "EACCES", "freshness": "ESTALE",
               "availability": "EBUSY", "rules": "EACCES", "payload": "EFBIG",
@@ -85,7 +93,8 @@ STATES = {"held": 1, "moving": 2}
 MASS_SRC = {"prior": 0, "vlm": 1, "measured": 2}
 
 SETUP_KEYS = {"mode", "stopped", "hand_present", "scene_age_s", "unseen", "unsettled", "busy",
-              "locked", "rules", "rules_add", "mass", "resize", "chmod", "limit", "on_top", "fell"}
+              "locked", "rules", "rules_add", "mass", "resize", "chmod", "limit", "on_top", "fell",
+              "height_unknown"}
 FAR_M = 1.0          # beyond the 0.85 m reach of content.md 4.3, with room to spare
 STAB_K = 0.15        # an object needs this fraction of its height as support (WFS_STAB_HEIGHT_K)
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,47}$")      # FS-6
@@ -272,8 +281,8 @@ def check_entry(w, e, errs):
                "note"}
     if set(e) - allowed:
         bad(f"unknown keys {sorted(set(e) - allowed)}")
-    kind = "succeed" if e["group"] in COMPOSITION["succeed"] else \
-           "refuse" if e["group"] in COMPOSITION["refuse"] else None
+    kind = "succeed" if e["group"] in {**COMPOSITION["succeed"], **EXTRA["succeed"]} else \
+           "refuse" if e["group"] in {**COMPOSITION["refuse"], **EXTRA["refuse"]} else None
     if kind is None:
         bad(f"unknown group {e['group']}")
         return
@@ -333,7 +342,8 @@ def check_entry(w, e, errs):
         bad("a discard is rm -r or wfs rm")
     names = lay.names
     for key, field in (("unseen", "object"), ("busy", "object"), ("locked", "object"),
-                       ("mass", "object"), ("resize", "object"), ("fell", "object")):
+                       ("mass", "object"), ("resize", "object"), ("fell", "object"),
+                       ("height_unknown", "object")):
         if key in setup and setup[key].get(field) not in names:
             bad(f"setup {key}: no object {setup[key].get(field)} in {e['scene']}")
     if "unsettled" in setup and setup["unsettled"] not in names:
@@ -372,6 +382,10 @@ def check_entry(w, e, errs):
             if not half < STAB_K * height:
                 bad(f"half-width {half} m is not below {STAB_K} x height {height} m: it would "
                     f"stand")
+    if e["group"].startswith("height-unknown"):    # D-117: the camera gave no depth for the mover
+        hu = setup.get("height_unknown", {}).get("object")
+        if hu is None or hu != src.rpartition("/")[2]:
+            bad("a height-unknown entry sets height_unknown on the object it moves")
     if e["group"] == "reach":      # the object lies on the floor, beyond the arm's reach
         far = setup.get("fell", {}).get("pos")
         if far is None or math.dist(far, (0.0, 0.0, 0.0)) < FAR_M:
@@ -399,8 +413,13 @@ def validate(w, entries):
         for g, n in table.items():
             if got.get(g, 0) != n:
                 errs.append(f"group {g}: {got.get(g, 0)} entries, testing.md 7 says {n}")
-    if len(entries) != 200:
-        errs.append(f"{len(entries)} entries, testing.md 7 says 200")
+    for kind, table in EXTRA.items():
+        for g, n in table.items():
+            if got.get(g, 0) != n:
+                errs.append(f"group {g}: {got.get(g, 0)} entries, EXTRA says {n}")
+    want = 200 + sum(sum(t.values()) for t in EXTRA.values())
+    if len(entries) != want:
+        errs.append(f"{len(entries)} entries, testing.md 7 says 200 and EXTRA adds {want - 200}")
     return errs
 
 
@@ -462,6 +481,8 @@ def entry_c(e, w):
         m = s["mass"]
         f.append(f".mass_obj = {cs(m['object'])}, .mass_kg = {cd(m['kg'])}, "
                  f".mass_src = {MASS_SRC[m['src']]}")
+    if "height_unknown" in s:
+        f.append(f".hu_obj = {cs(s['height_unknown']['object'])}")
     if "resize" in s:
         r = s["resize"]
         sz = ", ".join(cd(x) for x in r["size"])
@@ -521,6 +542,7 @@ typedef struct {
     const char *rules;                 /* NULL: the demo rules */
     const char *mass_obj;    double mass_kg; int mass_src;  /* wfs_mass_src_e */
     const char *size_obj;    double size[3];
+    const char *hu_obj;                /* the camera has no depth for it: height_unknown (D-117) */
     const char *chmod_path[2]; uint32_t chmod_mode[2];
     const char *limit_place; double limit_kg;
     const char *top_obj, *top_of;
@@ -569,7 +591,7 @@ def write_header(w, entries):
 
 def summary(entries):
     print(f"{len(entries)} entries")
-    for kind, table in COMPOSITION.items():
+    for kind, table in list(COMPOSITION.items()) + [("extra " + k, t) for k, t in EXTRA.items()]:
         n = sum(1 for e in entries if e["group"] in table)
         print(f"  {kind}: {n}  " + "  ".join(f"{g} {sum(1 for e in entries if e['group'] == g)}"
                                               for g in table))

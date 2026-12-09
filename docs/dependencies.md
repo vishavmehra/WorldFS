@@ -71,6 +71,9 @@ This file lists everything WorldFS depends on, why, under what licence, and what
 | DEP-20 | Node.js 20 or newer, runtime only: built-in modules, no npm packages | Host, `host/cloud/` only | The cloud mirror writer (D-101) | Optional | MIT. VERIFY. Approved by user directive 2026-12-09 |
 | DEP-21 | Firebase JavaScript SDK 13.4.0, loaded from Google's gstatic CDN, pinned | The hosted dashboard page only, never the local dashboard | Sign-in and reading the mirror in the browser (D-101) | Optional | Apache-2.0. VERIFY. Approved by user directive 2026-12-09 |
 | DEP-22 | ffmpeg (external executable, not a Python package) | Host, `host/camera/` only | Real-camera source only (D-104). `host/camera/sources.py` runs it as a subprocess to read a DirectShow webcam as an MJPEG pipe and to list device names | Optional. The folder and url sources, and everything else, run without it | The installed build is Gyan "full" 9.0.2, configured with `--enable-gpl --enable-version3`, so GPL-3.0 (VERIFY on the build's page; build details reported by L19). A tool we run, not linked or redistributed. Approved by the user's yes to the camera segment |
+| DEP-24 | Blender 5.2 (headless, a tool run, not linked or shipped) | Host, only for generating the procedural meshes and renders | Headless asset generation (`host/plant/assets/`, `host/plant/assets/blender/`). Scripts run from the command line | Optional. The repository's OBJ files are committed, so the simulator runs without it | GPL-3.0 (VERIFY on the install). Installed at `C:/Program Files/Blender Foundation/Blender 5.2` |
+| DEP-25 | Google Chrome 158.0.8127.109 (headless, for screenshots; a tool run) | Host, only for the browser checks | Screenshots and console checks of the dashboard | Optional | Chrome is proprietary; the headless run is a tool, not shipped (VERIFY) |
+| DEP-26 | firebase-tools 15.36.0 (npm global, a CLI) | Host, `host/cloud/` deploy and emulator steps only | Firebase emulator and project commands for the cloud mirror (L18). Nothing is deployed by this row | Optional. Needs the user's yes before any cloud write | MIT (VERIFY) |
 | DEP-23 | Java 21 or newer (a runtime, not a package) | Host, `tests/cloud/emu/` only | The Firestore emulator rehearsals of the cloud mirror (L18). Point `WFS_EMU_JAVA` at the `java` binary if the one on PATH is older | Optional. The plant, the coprocessor and `make demo` run without it | Depends on the distribution installed: VERIFY. Not installed by this change |
 
 "Tool" licences (GPL for QEMU, make, git) do not affect our code's licence: we run them; we do not link or ship them.
@@ -135,16 +138,17 @@ This file lists everything WorldFS depends on, why, under what licence, and what
 ## 3.1 Python environment
 
 ```
-# host/requirements.txt — pin exact versions on install day
-mujoco==<pin on install>
-numpy==<pin on install>
-PyYAML==<pin on install>
-Pillow==<pin on install>
+# host/requirements.txt — pinned 2026-12-08 from pip freeze on Python 3.12.10
+mujoco==4.1.0
+numpy==2.5.5
+PyYAML==6.0.4
+Pillow==13.0.0
 ```
 
 ```
 # host/requirements-dev.txt
-pytest==<pin on install>
+-r requirements.txt
+pytest==9.2.0
 ```
 
 | Rule | Detail |
@@ -153,7 +157,7 @@ pytest==<pin on install>
 | Pinning | Exact versions (`==`), written the day of install from `pip freeze`, limited to what we import |
 | Hashes | Optional; nice to have |
 | No compiled extensions of our own | Pure Python on the host |
-| Python version | The oldest the simulator's current release supports, 3.10 or newer; record the exact version used |
+| Python version | 3.10 or newer. Used: 3.12.10 (the shared `.venv` in the main folder) |
 
 ## 3.2 Per-dependency notes
 
@@ -369,6 +373,11 @@ Add a row whenever something is installed, upgraded or removed.
 | 2026-12-09 | Firebase JavaScript SDK (DEP-21) | 13.4.0 (pinned in the L18 hosted page) | Approved; not added by this change | The user, by directive 2026-12-09 | Hosted dashboard sign-in and read (D-101) | Not yet |
 | 2026-12-09 | ffmpeg (DEP-22) | Gyan "full" 9.0.2 (reported by L19) | Approved; not installed by this change | The user, by the yes to the camera segment (D-104) | Optional real-camera source | Not yet |
 | 2026-12-09 | Java (DEP-23) | not yet recorded | Not installed or approved by this change; L18's emulator rehearsals need 21 or newer | Needs the user's yes before installation | Optional Firestore emulator rehearsals (L18) | Not yet |
+| 2026-12-09 | Node.js (DEP-20) | v24.18.1 (read on the machine) | Recorded; not changed by this note | The user, by directive 2026-12-09 | Cloud mirror writer | VERIFY |
+| 2026-12-09 | Java on PATH (DEP-23) | openjdk 17.0.21 (read on the machine) | Recorded. Below the 21 that DEP-23 needs; a 21 binary is needed for `WFS_EMU_JAVA`, not verified | The user | Emulator rehearsals | Not checked |
+| 2026-12-09 | Blender (DEP-24) | 5.2 | Recorded | Not recorded in the brief | Headless asset scripts | VERIFY |
+| 2026-12-09 | Google Chrome (DEP-25) | 158.0.8127.109 | Recorded | Not recorded in the brief | Headless screenshots | VERIFY |
+| 2026-12-09 | firebase-tools (DEP-26) | 15.36.0 | Recorded (global npm install) | Not recorded in the brief | Emulator and project commands | VERIFY |
 | | | | | | | |
 
 ---

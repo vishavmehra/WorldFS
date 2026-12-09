@@ -101,9 +101,8 @@ int names_make_name_in(const wfs_name_table_t *t, uint32_t id, const char *label
  * order it was confirmed, as before. The 3 s window is 9 times the 0.33 s a track needs to
  * confirm (WFS_TRACK_CONFIRM_HITS at WFS_CAM_FPS), enough for dropped frames and for a replayed
  * or local model to label every object; a live hosted model, which may take up to
- * WFS_COPROC_TIMEOUT_MS (5 s), would need the window raised to 5000. */
-#define WFS_NAMES_SETTLE_MS  3000      /* CONFIG-REQUEST: move to config.h */
-#define WFS_NAMES_ROW_M      0.02      /* CONFIG-REQUEST: move to config.h */
+ * WFS_COPROC_TIMEOUT_MS (5 s), would need the window raised to 5000. WFS_NAMES_SETTLE_MS and
+ * WFS_NAMES_ROW_M are in config.h section 5. */
 #define NAMES_NO_PLACE       UINT32_MAX
 
 /* One confirmed track in the scene; it may already have a name. */

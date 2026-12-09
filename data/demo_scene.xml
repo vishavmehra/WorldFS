@@ -39,7 +39,7 @@
     <material name="place_orders_1044" rgba="0.2 0.35 0.75 1" specular="0.45" shininess="0.4"/>
     <material name="place_inbox" rgba="0.9 0.5 0.2 1" specular="0.45" shininess="0.4"/>
     <material name="place_bin" rgba="0.22 0.22 0.25 1" specular="0.45" shininess="0.4"/>
-    <mesh name="gear" file="../host/plant/assets/gear.obj"/>
+    <mesh name="gso_gear" file="../host/plant/assets/gso_gear.obj"/>
     <mesh name="bracket" file="../host/plant/assets/bracket.obj"/>
     <mesh name="sensor_base" file="../host/plant/assets/sensor_base.obj"/>
     <mesh name="sensor_lid" file="../host/plant/assets/sensor_lid.obj"/>
@@ -65,7 +65,7 @@
     <mesh name="shelf_12x76x10_top" file="../host/plant/assets/shelf_12x76x10_top.obj"/>
     <mesh name="shelf_12x76x10_frame" file="../host/plant/assets/shelf_12x76x10_frame.obj"/>
     <mesh name="tote_34x34x12" file="../host/plant/assets/tote_34x34x12.obj"/>
-    <mesh name="tote_34x34x3" file="../host/plant/assets/tote_34x34x3.obj"/>
+    <mesh name="gso_tray_34x34x3" file="../host/plant/assets/gso_tray_34x34x3.obj"/>
   </asset>
   <worldbody>
     <light name="key" pos="-0.45 0.95 2.1" dir="0.55 -0.65 -1.4" directional="true"
@@ -119,7 +119,7 @@
       <geom name="place_inbox_wall_xm" type="box" size="0.005 0.17 0.01" pos="-0.165 0.45 0.02" rgba="0.9 0.5 0.2 1" friction="0.9 0.005 0.0001" group="3"/>
       <geom name="place_inbox_wall_yp" type="box" size="0.16 0.005 0.01" pos="0 0.615 0.02" rgba="0.9 0.5 0.2 1" friction="0.9 0.005 0.0001" group="3"/>
       <geom name="place_inbox_wall_ym" type="box" size="0.16 0.005 0.01" pos="0 0.285 0.02" rgba="0.9 0.5 0.2 1" friction="0.9 0.005 0.0001" group="3"/>
-      <geom name="place_inbox_v0" type="mesh" mesh="tote_34x34x3" material="place_inbox" pos="0 0.45 0" mass="0" contype="0" conaffinity="0" group="2"/>
+      <geom name="place_inbox_v0" type="mesh" mesh="gso_tray_34x34x3" material="place_inbox" pos="0 0.45 0" mass="0" contype="0" conaffinity="0" group="2"/>
     </body>
     <body name="place_bin">
       <geom name="place_bin_floor" type="box" size="0.17 0.17 0.005" pos="0 -0.45 0.005" rgba="0.22 0.22 0.25 1" friction="0.9 0.005 0.0001" group="3"/>
@@ -133,17 +133,17 @@
     <body name="gear" pos="0.73 -0.15 0.1105" quat="1 0 0 0">
       <freejoint name="gear_free"/>
       <geom name="gear_g0" type="cylinder" size="0.03 0.01" pos="0 0 0" rgba="0.55 0.57 0.6 1" mass="0.31" friction="0.9 0.005 0.0001" solimp="0.99 0.999 0.001 0.5 2" group="3"/>
-      <geom name="gear_v0" type="mesh" mesh="gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
+      <geom name="gear_v0" type="mesh" mesh="gso_gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
     </body>
     <body name="gear.2" pos="0.73 0 0.1105" quat="1 0 0 0">
       <freejoint name="gear.2_free"/>
       <geom name="gear.2_g0" type="cylinder" size="0.03 0.01" pos="0 0 0" rgba="0.55 0.57 0.6 1" mass="0.31" friction="0.9 0.005 0.0001" solimp="0.99 0.999 0.001 0.5 2" group="3"/>
-      <geom name="gear.2_v0" type="mesh" mesh="gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
+      <geom name="gear.2_v0" type="mesh" mesh="gso_gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
     </body>
     <body name="gear.3" pos="0.73 0.15 0.1105" quat="1 0 0 0">
       <freejoint name="gear.3_free"/>
       <geom name="gear.3_g0" type="cylinder" size="0.03 0.01" pos="0 0 0" rgba="0.55 0.57 0.6 1" mass="0.31" friction="0.9 0.005 0.0001" solimp="0.99 0.999 0.001 0.5 2" group="3"/>
-      <geom name="gear.3_v0" type="mesh" mesh="gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
+      <geom name="gear.3_v0" type="mesh" mesh="gso_gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
     </body>
     <body name="bracket" pos="0.73 -0.3 0.1255" quat="1 0 0 0">
       <freejoint name="bracket_free"/>
@@ -200,42 +200,42 @@
     <body name="gear.4" pos="0.36 0.27 0.0205" quat="1 0 0 0">
       <freejoint name="gear.4_free"/>
       <geom name="gear.4_g0" type="cylinder" size="0.03 0.01" pos="0 0 0" rgba="0.55 0.57 0.6 1" mass="0.31" friction="0.9 0.005 0.0001" solimp="0.99 0.999 0.001 0.5 2" group="3"/>
-      <geom name="gear.4_v0" type="mesh" mesh="gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
+      <geom name="gear.4_v0" type="mesh" mesh="gso_gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
     </body>
     <body name="gear.5" pos="0.36 0.45 0.0205" quat="1 0 0 0">
       <freejoint name="gear.5_free"/>
       <geom name="gear.5_g0" type="cylinder" size="0.03 0.01" pos="0 0 0" rgba="0.55 0.57 0.6 1" mass="0.31" friction="0.9 0.005 0.0001" solimp="0.99 0.999 0.001 0.5 2" group="3"/>
-      <geom name="gear.5_v0" type="mesh" mesh="gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
+      <geom name="gear.5_v0" type="mesh" mesh="gso_gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
     </body>
     <body name="gear.6" pos="0.235 0.235 0.0205" quat="1 0 0 0">
       <freejoint name="gear.6_free"/>
       <geom name="gear.6_g0" type="cylinder" size="0.03 0.01" pos="0 0 0" rgba="0.55 0.57 0.6 1" mass="0.31" friction="0.9 0.005 0.0001" solimp="0.99 0.999 0.001 0.5 2" group="3"/>
-      <geom name="gear.6_v0" type="mesh" mesh="gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
+      <geom name="gear.6_v0" type="mesh" mesh="gso_gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
     </body>
     <body name="gear.7" pos="0.485 0.235 0.0205" quat="1 0 0 0">
       <freejoint name="gear.7_free"/>
       <geom name="gear.7_g0" type="cylinder" size="0.03 0.01" pos="0 0 0" rgba="0.55 0.57 0.6 1" mass="0.31" friction="0.9 0.005 0.0001" solimp="0.99 0.999 0.001 0.5 2" group="3"/>
-      <geom name="gear.7_v0" type="mesh" mesh="gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
+      <geom name="gear.7_v0" type="mesh" mesh="gso_gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
     </body>
     <body name="gear.8" pos="0.235 0.485 0.0205" quat="1 0 0 0">
       <freejoint name="gear.8_free"/>
       <geom name="gear.8_g0" type="cylinder" size="0.03 0.01" pos="0 0 0" rgba="0.55 0.57 0.6 1" mass="0.31" friction="0.9 0.005 0.0001" solimp="0.99 0.999 0.001 0.5 2" group="3"/>
-      <geom name="gear.8_v0" type="mesh" mesh="gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
+      <geom name="gear.8_v0" type="mesh" mesh="gso_gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
     </body>
     <body name="gear.9" pos="0.485 0.485 0.0205" quat="1 0 0 0">
       <freejoint name="gear.9_free"/>
       <geom name="gear.9_g0" type="cylinder" size="0.03 0.01" pos="0 0 0" rgba="0.55 0.57 0.6 1" mass="0.31" friction="0.9 0.005 0.0001" solimp="0.99 0.999 0.001 0.5 2" group="3"/>
-      <geom name="gear.9_v0" type="mesh" mesh="gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
+      <geom name="gear.9_v0" type="mesh" mesh="gso_gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
     </body>
     <body name="gear.10" pos="0.235 0.36 0.0205" quat="1 0 0 0">
       <freejoint name="gear.10_free"/>
       <geom name="gear.10_g0" type="cylinder" size="0.03 0.01" pos="0 0 0" rgba="0.55 0.57 0.6 1" mass="0.31" friction="0.9 0.005 0.0001" solimp="0.99 0.999 0.001 0.5 2" group="3"/>
-      <geom name="gear.10_v0" type="mesh" mesh="gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
+      <geom name="gear.10_v0" type="mesh" mesh="gso_gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
     </body>
     <body name="gear.11" pos="0.485 0.36 0.0205" quat="1 0 0 0">
       <freejoint name="gear.11_free"/>
       <geom name="gear.11_g0" type="cylinder" size="0.03 0.01" pos="0 0 0" rgba="0.55 0.57 0.6 1" mass="0.31" friction="0.9 0.005 0.0001" solimp="0.99 0.999 0.001 0.5 2" group="3"/>
-      <geom name="gear.11_v0" type="mesh" mesh="gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
+      <geom name="gear.11_v0" type="mesh" mesh="gso_gear" material="steel" pos="0 0 0" mass="0" contype="0" conaffinity="0" group="2"/>
     </body>
   </worldbody>
   <contact>

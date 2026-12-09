@@ -90,8 +90,8 @@ drwxrwxr-x  2 stock     stock        18 Dec 12 10:41 vial
 ## 1.3 `ls -a` on an object
 
 ```
-$ ls -a /world/shelf/gear
-.  ..  .class  .color  .conf  .fragile  .mass  .pos  .seen  .size  .state
+$ ls -a /world/shelf/upper/gear
+.  ..  .class  .color  .conf  .fragile  .mass  .pose  .seen  .size  .state
 ```
 
 - Dot-files so a plain `ls` of an object is empty and tidy.
@@ -100,11 +100,11 @@ $ ls -a /world/shelf/gear
 ## 1.4 `cat` on properties
 
 ```
-$ cat /world/shelf/gear/.pos
-0.412 -0.180 0.335
-$ cat /world/shelf/gear/.mass
+$ cat /world/shelf/upper/gear/.pose
+x=0.412 y=-0.087 z=0.031 roll=0 pitch=0 yaw=37
+$ cat /world/shelf/upper/gear/.mass
 0.310 kg (estimated)
-$ cat /world/shelf/gear/.state
+$ cat /world/shelf/upper/gear/.state
 visible
 ```
 
@@ -118,7 +118,7 @@ visible
 ## 1.5 A successful move
 
 ```
-$ mv /world/shelf/gear /world/orders/1042/
+$ mv /world/shelf/upper/gear /world/orders/1042/
 $ 
 ```
 
@@ -127,8 +127,8 @@ Nothing is printed. The prompt returns after about eight seconds. **The pause is
 ## 1.6 A refused move
 
 ```
-$ mv /world/bench/motor /world/shelf/top/
-mv: cannot move '/world/bench/motor' to '/world/shelf/top/motor': File too large
+$ mv /world/bench/motor /world/shelf/lower/
+mv: cannot move '/world/bench/motor' to '/world/shelf/lower/motor': File too large
 $ cat /world/.wfs/why
 motor is about 3.1 kg (estimated, treated as 4.7 kg). The arm's limit is 3.0 kg.
 ```
@@ -160,7 +160,11 @@ A small program for things that are awkward with plain tools. It adds nothing th
 | `wfs mv <src> <dst>` | A move with live progress | `mv` |
 | `wfs rm <object>` | Discard one object: the same as a move to `/world/bin/`. No `-r`, no pattern (D-116) | `mv <object> /world/bin/` |
 | `wfs why` | The last refusal's reason | `cat /world/.wfs/why` |
-| `wfs plan <src> <dst>` | A dry run: would it work, and how | Write to `plan`, read it back |
+| `wfs dry <src> <dst>` (also `wfs plan`, the same command) | A dry run: would it work, and how | Write to `plan`, read it back |
+| `wfs undo` | Move the last object back, from its `.history` | `mv` back by hand |
+| `wfs inventory` | Write the inventory CSV (D-131) | None |
+| `wfs report` | Write the report CSV (D-131) | None |
+| `wfs ask <text>` | Hand a sentence to the optional language agent | No plain equivalent; needs `wfs-ask` |
 | `wfs watch` | Follow events | `tail -f /world/.wfs/events` |
 | `wfs stop` / `wfs clear` | Emergency stop and release | `echo 1 > estop` / `echo 0 > estop` |
 | `wfs mode [observe\|simulate\|act]` | Show or set the mode | `cat` / `echo` on `mode` |
@@ -173,7 +177,7 @@ WorldFS 0.1.0   mode: act   stop: clear
 arm     idle at home                loop 1000 Hz  worst late 41 us  overruns 0
 scene   7 objects, 0.07 s old       camera 15 fps
 queue   0 waiting
-last    10:41:07 ok   mv shelf/gear -> orders/1042   8.2 s   by vishav
+last    10:41:07 ok   mv shelf/upper/gear -> orders/1042   8.2 s   by vishav
 ```
 
 | Rule | Detail |
@@ -199,7 +203,7 @@ top/      (place)   2 objects
 ## 2.4 `wfs mv` with progress
 
 ```
-$ wfs mv shelf/gear orders/1042
+$ wfs mv shelf/upper/gear orders/1042
 checking    ok        reach, payload, space, stability, rules
 planning    ok        0.31 s, 4 segments
 moving      [#########...........]  grasp
@@ -272,7 +276,7 @@ A single web page on the host, shown beside the terminal in the video. It is **d
 | worst 41   overruns 0                | ctrl ● armdrv ● safety●|
 |                                      | scene ● eyes ● ask ●  |
 +--------------------------------------+-----------------------+
-| 10:41:07 ok   mv shelf/gear -> orders/1042   8.2 s   vishav  |
+| 10:41:07 ok   mv shelf/upper/gear -> orders/1042   8.2 s   vishav  |
 +--------------------------------------------------------------+
 ```
 
@@ -384,7 +388,7 @@ All wording is governed by `content.md`. The patterns:
 | Refusal | Sentence |
 | --- | --- |
 | Payload | "motor is about 3.1 kg (estimated, treated as 4.7 kg). The arm's limit is 3.0 kg." |
-| Space | "No free spot for vial on shelf/top: it needs 21.5 mm from every edge and 10 mm from neighbours." |
+| Space | "No free spot for vial on shelf/lower: it needs 21.5 mm from every edge and 10 mm from neighbours." |
 | Reach | "orders/1044 is 0.93 m from the arm's base. The arm reaches 0.85 m." |
 | Permission | "solvent belongs to group supervisor. You are vishav (groups: stock)." |
 | Stale | "The scene is 2.4 s old. Requests are refused after 2.0 s." |
@@ -414,7 +418,7 @@ Fixed vocabulary: `ok`, `refused`, `failed`, `stopped`, `visible`, `occluded`, `
 1. Open the `world` folder. See `shelf`, `bench`, `orders`.
 2. Open `shelf`. See folders named for parts.
 3. Drag `bearing` onto `orders/1043`. The cursor shows busy. The arm moves. The folder appears in its new place.
-4. Drag `motor` onto `shelf/top`. A standard error dialog: the file is too large.
+4. Drag `motor` onto `shelf/lower`. A standard error dialog: the file is too large.
 
 Nothing about the file manager is customised. That is the point.
 

@@ -26,13 +26,47 @@ static size_t sanitize_class(char dst[WFS_CLASS_LEN], const char src[WFS_CLASS_L
     return sanitize_label(src, n, dst, WFS_CLASS_LEN);
 }
 
+/* A number beyond these is a fault upstream, not an object. They do not gate: they keep every
+ * product the tracker, the Kalman update and the mass prior form finite (WFS_DEPTH_MAX_M and
+ * WFS_OBJ_MAX_M are far inside them). CONFIG-REQUEST: WFS_TRACK_CENTRE_MAX_M,
+ * WFS_TRACK_SIZE_MAX_M. PLACEHOLDER. */
+#ifndef WFS_TRACK_CENTRE_MAX_M
+#define WFS_TRACK_CENTRE_MAX_M 10.0
+#endif
+#ifndef WFS_TRACK_SIZE_MAX_M
+#define WFS_TRACK_SIZE_MAX_M (4.0 * WFS_OBJ_MAX_M)
+#endif
+
+static int in_range(double v, double limit) {
+    return isfinite(v) && fabs(v) <= limit;
+}
+
+static int size_ok(double v) {
+    return isfinite(v) && v >= 0.0 && v <= WFS_TRACK_SIZE_MAX_M;
+}
+
+/* Finite and inside the room, size 0 to WFS_TRACK_SIZE_MAX_M (a missing height is det_effective's
+ * business), finite confidence. */
 static int det_valid(const wfs_detection_t *d) {
     for (int k = 0; k < 3; k++) {
-        if (!isfinite(d->centre[k]) || (!isfinite(d->size[k]) && !(k == 2 && d->height_unknown))) {
+        if (!in_range(d->centre[k], WFS_TRACK_CENTRE_MAX_M) ||
+            (!size_ok(d->size[k]) && !(k == 2 && d->height_unknown))) {
             return 0;
         }
     }
-    return 1;
+    return isfinite(d->confidence);
+}
+
+/* A pose to compose with: a position inside the room and a quaternion of about unit length (NaN,
+ * inf and zero all fail). A refused pose never reaches the pose maths, so the object keeps the
+ * last pose it had. */
+static int pose_ok(const wfs_pose_t *p) {
+    double n2 = 0.0;
+    for (int k = 0; k < 4; k++) {
+        n2 += p->q[k] * p->q[k];
+    }
+    return in_range(p->p[0], WFS_TRACK_CENTRE_MAX_M) && in_range(p->p[1], WFS_TRACK_CENTRE_MAX_M) &&
+           in_range(p->p[2], WFS_TRACK_CENTRE_MAX_M) && n2 >= 0.25 && n2 <= 4.0;
 }
 
 /* The detection as the tracker uses it: a height the camera did not give becomes the bound
@@ -219,7 +253,7 @@ static void mark_unseen(wfs_track_t *t, const wfs_tracker_frame_t *f) {
 static void follow_tool(wfs_track_t *t, const wfs_pose_t *tool, uint64_t t_ns) {
     t->state = ST_HELD;
     t->t_seen_ns = t_ns;   /* the arm knows where it is, even when the camera does not */
-    if (tool == NULL) {
+    if (tool == NULL || !pose_ok(tool)) {
         return;
     }
     if (!t->held_init) {
@@ -390,7 +424,8 @@ int tracker_attach(wfs_tracker_t *tr, uint32_t id, const wfs_pose_t *tool,
     wfs_track_t *t = find_confirmed(tr, id);
     wfs_pose_t inv;
 
-    if (t == NULL || t->state == ST_LOST || tool == NULL || object == NULL) {
+    if (t == NULL || t->state == ST_LOST || tool == NULL || object == NULL || !pose_ok(tool) ||
+        !pose_ok(object)) {
         return -1;
     }
     t->pose = *object;
@@ -411,7 +446,7 @@ int tracker_detach(wfs_tracker_t *tr, uint32_t id, const wfs_pose_t *expected_re
     if (t == NULL || !t->held) {
         return -1;
     }
-    if (expected_release != NULL) {
+    if (expected_release != NULL && pose_ok(expected_release)) {   /* else keep the last pose */
         t->pose = *expected_release;
         math3d_normalize_quat(t->pose.q);
     }
@@ -432,7 +467,7 @@ int tracker_detach(wfs_tracker_t *tr, uint32_t id, const wfs_pose_t *expected_re
 
 int tracker_set_mass(wfs_tracker_t *tr, uint32_t id, double kg, uint32_t mass_src) {
     wfs_track_t *t = find_confirmed(tr, id);
-    if (t == NULL) {
+    if (t == NULL || !isfinite(kg) || kg < 0.0) {
         return -1;
     }
     t->mass_kg = kg;

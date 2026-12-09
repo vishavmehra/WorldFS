@@ -294,6 +294,8 @@ One line per change, for `tail -f`.
 | `clear` | `10:47:55.090 clear by lead` |
 | `proc` | `10:49:10.220 proc wfs-eyes restarted` |
 | `refused` | `10:42:19.553 refused bench/motor EFBIG` |
+| `low` | `10:45:00.120 low bench/bolts 3` (count below the bin's `.min`; re-arms when the count is `.min` or more) |
+| `short` | `10:46:11.004 short orders/1043 bracket` (a complete order lost a part; D-132) |
 
 A `refused` line is written for every refused request (filesystem-spec FS-111). The subject is the path of the refused request; the detail is the errno name.
 
@@ -334,6 +336,8 @@ Stage names, in order, never changed: `checking`, `planning`, `moving`, `verifyi
 | Mode set | `mode: simulate (was act)` |
 
 Help text is in `ui-design.md` section 2.6.
+
+Commands the helper accepts: `status`, `ls`, `mv`, `rm`, `dry` (same as `plan`), `why`, `undo`, `inventory`, `report`, `ask`, `watch`, `stop`, `clear`, `mode`, `timing`, `help`.
 
 ---
 
@@ -423,7 +427,7 @@ ls -lS /world/shelf
 
 ```sh
 # Would it work? Ask without moving anything.
-echo "shelf/gear orders/1042" > /world/.wfs/plan && cat /world/.wfs/plan
+echo "mv shelf/gear orders/1042/" > /world/.wfs/plan && cat /world/.wfs/plan
 ```
 
 ---

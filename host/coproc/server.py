@@ -423,7 +423,7 @@ def main(argv=None):
                     help="hosted: accept a WFS_*_BASE_URL on a host other than the provider's own")
     ap.add_argument("--detect-dir", type=Path, default=None,
                     help="folder with the detect.json to answer DETECT from (default: --cache-dir),"
-                         " for example data/camera/eval")
+                         " for example host/coproc/recordings")
     args = ap.parse_args(argv)
 
     if args.mode == "local":

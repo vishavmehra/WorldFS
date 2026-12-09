@@ -81,10 +81,10 @@ Most mistakes on a software project can be undone. A few cannot, or cost a day t
 | No robotics framework (no ROS, no motion-planning library) | "No robotics framework" is a claim in the demo; ports to QNX are a project in themselves | The planner in `qnx/plan/` |
 | No Linux-only calls in `qnx/` | They do not exist on QNX | QNX equivalents, marked `VERIFY` until checked |
 | No package added to `host/` without a row in `dependencies.md` and the user's yes | Hallucinated packages; licence drift | Ask first |
-| No AGPL or research-only-licensed code or models as a dependency | The repo is Apache-2.0 and public | Apache-2.0, BSD or MIT |
+| No AGPL or research-only-licensed code or models as a dependency | The repo is MIT and public (D-126) | Apache-2.0, BSD or MIT |
 | No paid service as a requirement | Free tools only; judges must run it | Replay mode |
 | No framework or build step for the dashboard | One HTML file a judge can open | Plain HTML, CSS, JavaScript |
-| No database | Files are the point | Text files |
+| No database on QNX or in the `/world` tree | Files are the point; the /world files stay the only source of truth | Text files. One exception: the one-way cloud mirror (D-130), under its conditions |
 | No network call from `wfs-ctrl`, `wfs-safety`, `wfs-armdrv` except the driver's plant link | Real-time and safety paths must not depend on a network stack's timing | Keep networking in `wfs-eyes` and the driver back end |
 
 ---
@@ -178,7 +178,7 @@ Full digest: `competition-rules.md`. The official pages win.
 | --- | --- |
 | Must run on or target QNX 8.0 | Real SDP 8.0 build; shown running in QEMU |
 | Deadline 2026-12-15 14:00 Eastern | Submit by 2026-12-15 21:00 IST |
-| Public repo with a visible open-source licence | Apache-2.0 `LICENSE` at the root |
+| Public repo with a visible open-source licence | MIT `LICENSE` at the root |
 | README states QNX version, target and toolchain | In the first screen of the README |
 | Video under three minutes, public, shows it running on the intended device | 2:50; QEMU on screen |
 | No third-party trademarks or unlicensed music in the video | Unbranded scene; no music or licensed music |
