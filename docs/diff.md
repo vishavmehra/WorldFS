@@ -1257,7 +1257,7 @@ Section 6 (summary by day) gives the build story.
 | Files | `wfs` helper and its help |
 | Tests | not recorded in this entry |
 
-**What and why.** `wfs ask` execs `wfs-ask` with the sentence as one argument. If `wfs-ask` is not installed, it prints `wfs: ask: wfs-ask is not installed on this system` and exits 1. That sentence is in content.md section 8 and is a PLACEHOLDER until the user-facing wording is confirmed. Why: scene 7 types `wfs ask "pack order 1044"`.
+**What and why.** `wfs ask` execs `wfs-ask` with the sentence as one argument. If `wfs-ask` is not installed, it prints `wfs: ask: wfs-ask is not installed on this system` and exits 1. That sentence is in content.md section 8; its wording is approved by Opus. Why: scene 7 types `wfs ask "pack order 1044"`.
 
 ---
 
