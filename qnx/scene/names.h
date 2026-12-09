@@ -82,6 +82,15 @@ int names_parse(wfs_name_table_t *t, const char *text, size_t len, int *err_line
 int names_make_name(const wfs_name_table_t *t, uint32_t id, const char *label, size_t label_len,
                     const char *cls, char *out);
 
+/* As names_make_name, and the names of the places and zones in the same directory as the
+ * object, the entries of places[0..n_places) whose parent_id is parent_id (0 is the root), are
+ * taken too. The resolver lets a place or zone beat an object of the same name, so an object
+ * named "left" next to the zone bench/left could never be reached; it becomes "left.2" (SEC-81).
+ * places may be NULL. */
+int names_make_name_in(const wfs_name_table_t *t, uint32_t id, const char *label,
+                       size_t label_len, const char *cls, const wfs_place_t *places,
+                       uint32_t n_places, uint32_t parent_id, char *out);
+
 /* ---- deterministic names at boot --------------------------------------------------------
  *
  * Every track confirmed within WFS_NAMES_SETTLE_MS of the scene's start is named as ONE batch,
@@ -118,10 +127,13 @@ uint32_t names_place_rank(const wfs_place_t *places, uint32_t n, uint32_t parent
  * (NULL table, more than WFS_MAX_OBJECTS candidates), or the error names_set_live gave: the ones
  * named before it stay.
  *
- * A name is never reused (names_make_name). When the table is full, only an entry whose id is
+ * A name is never reused (names_make_name), and it is never the name of a place or zone in the
+ * object's own directory (names_make_name_in; places[0..n_places) is the place list that
+ * place_rank indexes, NULL for none, SEC-81). When the table is full, only an entry whose id is
  * not in c is dropped to make room, so a live object never loses its name (SEC-85). */
-int names_assign(wfs_name_table_t *t, const names_cand_t *c, size_t n, uint64_t start_ns,
-                 uint64_t now_ns, uint32_t uid, uint32_t gid, uint32_t mode);
+int names_assign(wfs_name_table_t *t, const names_cand_t *c, size_t n, const wfs_place_t *places,
+                 uint32_t n_places, uint64_t start_ns, uint64_t now_ns, uint32_t uid,
+                 uint32_t gid, uint32_t mode);
 
 /* Writes the text form, header line first. Returns its length, or -1 if buf is too small. */
 int names_format(const wfs_name_table_t *t, char *buf, size_t n);

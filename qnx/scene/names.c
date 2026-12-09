@@ -218,9 +218,10 @@ bad:
     return NAMES_E_PARSE;
 }
 
-int names_make_name(const wfs_name_table_t *t, uint32_t id, const char *label, size_t label_len,
-                    const char *cls, char *out) {
-    const char *held[WFS_NAMES_MAX];
+int names_make_name_in(const wfs_name_table_t *t, uint32_t id, const char *label,
+                       size_t label_len, const char *cls, const wfs_place_t *places,
+                       uint32_t n_places, uint32_t parent_id, char *out) {
+    const char *held[WFS_NAMES_MAX + WFS_MAX_PLACES];
     size_t n = 0;
 
     if (t == NULL || out == NULL || t->n > WFS_NAMES_MAX) {
@@ -231,7 +232,20 @@ int names_make_name(const wfs_name_table_t *t, uint32_t id, const char *label, s
             held[n++] = t->e[i].name;
         }
     }
+    /* resolve lets a place or zone beat an object of the same name in one directory (SEC-81), so
+     * such a name is as good as taken. The shared block is not trusted to end a name with NUL. */
+    for (uint32_t i = 0; places != NULL && i < n_places && i < WFS_MAX_PLACES; i++) {
+        if (places[i].parent_id == parent_id
+            && memchr(places[i].name, '\0', WFS_NAME_LEN) != NULL) {
+            held[n++] = places[i].name;
+        }
+    }
     return sanitize_make_name(label, label_len, cls, held, n, out) == 0 ? NAMES_OK : NAMES_E_ARG;
+}
+
+int names_make_name(const wfs_name_table_t *t, uint32_t id, const char *label, size_t label_len,
+                    const char *cls, char *out) {
+    return names_make_name_in(t, id, label, label_len, cls, NULL, 0, 0, out);
 }
 
 /* ---- deterministic names at boot --------------------------------------------------------- */
@@ -281,17 +295,20 @@ static int late_before(const names_cand_t *a, const names_cand_t *b) {
     return a->confirmed_ns != b->confirmed_ns ? a->confirmed_ns < b->confirmed_ns : a->id < b->id;
 }
 
-static int name_one(wfs_name_table_t *t, const names_cand_t *c, const uint32_t *live,
-                    size_t n_live, uint32_t uid, uint32_t gid, uint32_t mode) {
+static int name_one(wfs_name_table_t *t, const names_cand_t *c, const wfs_place_t *places,
+                    uint32_t n_places, const uint32_t *live, size_t n_live, uint32_t uid,
+                    uint32_t gid, uint32_t mode) {
     wfs_name_entry_t e;
     const char *cls = c->cls != NULL ? c->cls : "";
+    uint32_t parent = places != NULL && c->place_rank < n_places ? places[c->place_rank].id : 0;
 
     memset(&e, 0, sizeof e);
     e.id = c->id;
     e.uid = uid;
     e.gid = gid;
     e.mode = mode;
-    if (names_make_name(t, c->id, cls, strlen(cls), NULL, e.name) != NAMES_OK) {
+    if (names_make_name_in(t, c->id, cls, strlen(cls), NULL, places, n_places, parent, e.name)
+        != NAMES_OK) {
         return NAMES_E_ARG;
     }
     if (sanitize_label(cls, strlen(cls), e.cls, sizeof e.cls) == 0) {
@@ -300,8 +317,9 @@ static int name_one(wfs_name_table_t *t, const names_cand_t *c, const uint32_t *
     return names_set_live(t, &e, live, n_live);
 }
 
-int names_assign(wfs_name_table_t *t, const names_cand_t *c, size_t n, uint64_t start_ns,
-                 uint64_t now_ns, uint32_t uid, uint32_t gid, uint32_t mode) {
+int names_assign(wfs_name_table_t *t, const names_cand_t *c, size_t n, const wfs_place_t *places,
+                 uint32_t n_places, uint64_t start_ns, uint64_t now_ns, uint32_t uid,
+                 uint32_t gid, uint32_t mode) {
     uint8_t done[WFS_MAX_OBJECTS];
     uint32_t live[WFS_MAX_OBJECTS];
     uint64_t span = (uint64_t)WFS_NAMES_SETTLE_MS * 1000000ULL;
@@ -336,7 +354,7 @@ int names_assign(wfs_name_table_t *t, const names_cand_t *c, size_t n, uint64_t 
                 break;
             }
             done[best] = 1;
-            int rc = name_one(t, &c[best], live, n, uid, gid, mode);
+            int rc = name_one(t, &c[best], places, n_places, live, n, uid, gid, mode);
             if (rc != NAMES_OK) {
                 return rc;
             }
