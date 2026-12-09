@@ -309,6 +309,53 @@ static void test_table_full(void) {
     CHECK_EQ_INT(g_t.n_rows, 0);
 }
 
+/* SEC-69: a density or fill outside the range is a typo or an attack. 1e-320 gave a prior mass
+ * of 0 kg, so the payload check could never fail; 1e308 gave one no arm could lift. */
+static int row_loads(const char *row, const char *name, double *density, double *fill) {
+    static char text[512];
+    int n = snprintf(text, sizeof text, "%sunknown,1000,0.5,1\n%s\n", HEAD, row);
+    int rc = mass_parse_table(&g_t, text, (size_t)n);
+    wfs_class_row_t r;
+    if (rc >= 1 && mass_lookup_class(&g_t, name, &r) == 1 && density != NULL) {
+        *density = r.density_kg_m3;
+        *fill = r.fill_factor;
+        return 1;
+    }
+    return 0;
+}
+
+static void test_density_and_fill_range(void) {
+    double d = 0.0, f = 0.0;
+    /* The four bounds are in range: the edge is part of the range. */
+    CHECK(row_loads("edge,1,0.5,0", "edge", &d, &f));
+    CHECK_NEAR(d, WFS_MASS_DENSITY_MIN_KG_M3, 0.0);
+    CHECK(row_loads("edge,30000,0.5,0", "edge", &d, &f));
+    CHECK_NEAR(d, WFS_MASS_DENSITY_MAX_KG_M3, 0.0);
+    CHECK(row_loads("edge,1000,0.01,0", "edge", &d, &f));
+    CHECK_NEAR(f, WFS_MASS_FILL_MIN, 0.0);
+    CHECK(row_loads("edge,1000,1,0", "edge", &d, &f));
+    CHECK_NEAR(f, WFS_MASS_FILL_MAX, 0.0);
+    /* Just outside each bound is refused. */
+    CHECK(!row_loads("edge,0.99,0.5,0", "edge", NULL, NULL));
+    CHECK(!row_loads("edge,30000.5,0.5,0", "edge", NULL, NULL));
+    CHECK(!row_loads("edge,1000,0.0099,0", "edge", NULL, NULL));
+    CHECK(!row_loads("edge,1000,1.0001,0", "edge", NULL, NULL));
+    CHECK_EQ_INT(g_t.n_rows, 0);
+    CHECK_EQ_INT(g_t.first_bad_line, 3);
+    /* L13 M4a and M4b: tiny and huge. */
+    CHECK(!row_loads("tiny,1e-320,0.5,0", "tiny", NULL, NULL));
+    CHECK(!row_loads("tiny,0.000000000000000001,0.5,0", "tiny", NULL, NULL));
+    CHECK(!row_loads("huge,1e308,0.5,0", "huge", NULL, NULL));
+    CHECK(!row_loads("huge,99999999999999999999,0.5,0", "huge", NULL, NULL));
+    CHECK(!row_loads("thin,1000,1e-320,0", "thin", NULL, NULL));
+    CHECK(!row_loads("fat,1000,1e308,0", "fat", NULL, NULL));
+    /* The unknown row is held to the same range, so the fallback is never a nonsense row. */
+    static char text[256];
+    int n = snprintf(text, sizeof text, "%sunknown,0.5,0.5,1\n", HEAD);
+    CHECK_EQ_INT(mass_parse_table(&g_t, text, (size_t)n), -1);
+    CHECK_EQ_INT(g_t.first_bad_line, 2);
+}
+
 /* data/class_properties.csv is what the scene process loads. It must load cleanly: the tests run
  * from the repository root. */
 static void test_the_demo_table_loads(void) {
@@ -342,6 +389,7 @@ int main(void) {
     test_a_table_without_rows_or_unknown_is_refused();
     test_fragile_is_required();
     test_table_full();
+    test_density_and_fill_range();
     test_the_demo_table_loads();
     return UT_DONE();
 }

@@ -152,9 +152,11 @@ static int read_row(const columns_t *c, field_t *f, int nf, wfs_class_row_t *r) 
     }
     memset(r, 0, sizeof *r);
     memcpy(r->name, name.p, name.n);
-    if (parse_double(f[c->density], &r->density_kg_m3) != 0 || !(r->density_kg_m3 > 0.0) ||
+    if (parse_double(f[c->density], &r->density_kg_m3) != 0 ||
+        !(r->density_kg_m3 >= WFS_MASS_DENSITY_MIN_KG_M3 &&
+          r->density_kg_m3 <= WFS_MASS_DENSITY_MAX_KG_M3) ||
         parse_double(f[c->fill], &r->fill_factor) != 0 ||
-        !(r->fill_factor > 0.0 && r->fill_factor <= 1.0)) {
+        !(r->fill_factor >= WFS_MASS_FILL_MIN && r->fill_factor <= WFS_MASS_FILL_MAX)) {
         return -1;
     }
     r->graspable = 1;   /* default when the column is absent */

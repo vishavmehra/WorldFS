@@ -17,12 +17,30 @@
 
 /* The class table size WFS_CLASS_TABLE_MAX and the row for an unknown class
  * (WFS_MASS_UNKNOWN_*, used when the table has no row named "unknown" of its own) are in
- * config.h section 6. */
+ * config.h section 6.
+ *
+ * The range a table row may have. Outside it the row is a typo or an attack, not a material:
+ * a density of 1e-320 gave a prior mass of 0 kg, so the payload check could never fail, and 1e308
+ * gave one no arm could lift. 30000 kg/m3 is above osmium (22600), so no real part is refused;
+ * 1 kg/m3 is below the lightest foam; a fill of 0.01 is a very thin shell. */
+/* CONFIG-REQUEST: move to config.h (lane L1 owns it), with the SEC-69 rationale above. */
+#ifndef WFS_MASS_DENSITY_MIN_KG_M3
+#define WFS_MASS_DENSITY_MIN_KG_M3  1.0
+#endif
+#ifndef WFS_MASS_DENSITY_MAX_KG_M3
+#define WFS_MASS_DENSITY_MAX_KG_M3  30000.0
+#endif
+#ifndef WFS_MASS_FILL_MIN
+#define WFS_MASS_FILL_MIN           0.01
+#endif
+#ifndef WFS_MASS_FILL_MAX
+#define WFS_MASS_FILL_MAX           1.0
+#endif
 
 typedef struct {
     char    name[WFS_CLASS_LEN];   /* class name as written in the table */
     double  density_kg_m3;
-    double  fill_factor;           /* fraction of the fitted volume that is solid, 0 < f <= 1 */
+    double  fill_factor;           /* fraction of the fitted volume that is solid */
     uint8_t fragile, container, graspable, stack_on;
 } wfs_class_row_t;
 
@@ -44,7 +62,8 @@ typedef struct {
  *
  * Returns the number of rows loaded (at least 1, and one of them is "unknown"), or -1 if
  *   - the header lacks a required column or has more than 16, or
- *   - any data line is bad (malformed; a class name that is not [a-z0-9]+(-[a-z0-9]+)* of at
+ *   - any data line is bad (malformed; a density outside WFS_MASS_DENSITY_MIN_KG_M3 to
+ *     _MAX_KG_M3 or a fill outside WFS_MASS_FILL_MIN to _MAX; a class name that is not [a-z0-9]+(-[a-z0-9]+)* of at
  *     most WFS_LABEL_MAX characters, the shape sanitize_label gives; a duplicate; or past
  *     WFS_CLASS_TABLE_MAX rows), or
  *   - there is no data row at all, or no row named "unknown".
