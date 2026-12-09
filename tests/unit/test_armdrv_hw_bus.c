@@ -1,7 +1,7 @@
 // SOURCES: qnx/armdrv/hw_bus.c qnx/armdrv/hw_cal.c qnx/armdrv/hw_proto.c qnx/common/conf.c
 /* tests/unit/test_armdrv_hw_bus.c -- start-up, cycle and fail-safe of the servo bus (P1-13).
  *
- * The bus talks to a fake servo board built here from the same frame code: eight servos with a
+ * The bus talks to an emulated servo board built here from the same frame code: eight servos with a
  * register file each, an instant follower, and a switch for every fault the hardware can show:
  * a silent servo, a damaged checksum, a reply from the wrong id, a cut-off reply, an error byte,
  * a reply with an impossible position, input that arrives one byte at a time, an echoing line.
@@ -29,14 +29,15 @@ typedef struct {
     size_t chunk;                 /* most bytes one read returns; 0 = all there is */
     int echo;                     /* the line hands the host's bytes back */
     int no_ack;                   /* the servos do not answer a WRITE (return level 1) */
+    int lose_sync;                /* a broadcast that never arrives */
     int silent[HW_NCH], garble[HW_NCH], wrongid[HW_NCH], trunc[HW_NCH], shortp[HW_NCH];
     int err_on_torque[HW_NCH];    /* the servo raises an error the moment torque goes on */
     uint8_t err[HW_NCH];
     int torque[HW_NCH];
     int torque_writes, sync_writes, jump_risk;
-} fake_t;
+} emu_t;
 
-static void put_reply(fake_t *f, int i, const uint8_t *params, size_t np) {
+static void put_reply(emu_t *f, int i, const uint8_t *params, size_t np) {
     uint8_t fr[HW_FRAME_MAX];
     if (f->silent[i]) return;
     if (f->shortp[i] && np > 2) np = 2;     /* a sound frame with too few parameters */
@@ -49,11 +50,11 @@ static void put_reply(fake_t *f, int i, const uint8_t *params, size_t np) {
 }
 
 /* The servo follows its goal at once when torque is on. */
-static void follow(fake_t *f, int i) {
+static void follow(emu_t *f, int i) {
     if (f->torque[i]) memcpy(&f->regs[i][REG_PRESENT], &f->regs[i][REG_GOAL], 2);
 }
 
-static void store(fake_t *f, int i, uint8_t addr, const uint8_t *d, size_t n) {
+static void store(emu_t *f, int i, uint8_t addr, const uint8_t *d, size_t n) {
     memcpy(&f->regs[i][addr], d, n);
     if (addr == REG_TORQUE) {
         f->torque_writes++;
@@ -67,7 +68,7 @@ static void store(fake_t *f, int i, uint8_t addr, const uint8_t *d, size_t n) {
 }
 
 static int f_write(void *ctx, const uint8_t *b, size_t n) {
-    fake_t *f = ctx;
+    emu_t *f = ctx;
     memcpy(f->seen + f->seen_n, b, n);
     f->seen_n += n;
     f->now_ns += 100000;
@@ -78,6 +79,7 @@ static int f_write(void *ctx, const uint8_t *b, size_t n) {
     size_t np = (size_t)b[3] - 2;
     if (instr == HW_INSTR_SYNC_WRITE) {
         f->sync_writes++;
+        if (f->lose_sync) return (int)n;
         for (size_t k = 2; k + 1 + p[1] <= np; k += 1u + p[1]) {
             int i = (int)p[k] - 1;
             if (i >= 0 && i < HW_NCH) store(f, i, p[0], p + k + 1, p[1]);
@@ -96,7 +98,7 @@ static int f_write(void *ctx, const uint8_t *b, size_t n) {
 }
 
 static int f_read(void *ctx, uint8_t *buf, size_t cap, uint32_t timeout_us) {
-    fake_t *f = ctx;
+    emu_t *f = ctx;
     size_t avail = f->rx_n - f->rx_pos;
     if (avail == 0) {
         f->now_ns += (uint64_t)timeout_us * 1000u;
@@ -110,8 +112,8 @@ static int f_read(void *ctx, uint8_t *buf, size_t cap, uint32_t timeout_us) {
     return (int)k;
 }
 
-static uint64_t f_now(void *ctx) { return ((fake_t *)ctx)->now_ns; }
-static void f_drain(void *ctx) { fake_t *f = ctx; f->rx_pos = f->rx_n; }
+static uint64_t f_now(void *ctx) { return ((emu_t *)ctx)->now_ns; }
+static void f_drain(void *ctx) { emu_t *f = ctx; f->rx_pos = f->rx_n; }
 
 static hw_cal_set_t example_cal(void) {
     char text[4096], why[96];
@@ -122,12 +124,12 @@ static hw_cal_set_t example_cal(void) {
     return c;
 }
 
-static void put_pos(fake_t *f, int i, int raw) {
+static void put_pos(emu_t *f, int i, int raw) {
     hw_put_u16(&f->regs[i][REG_PRESENT], (uint16_t)raw, 0);
     hw_put_u16(&f->regs[i][REG_GOAL], (uint16_t)raw, 0);      /* a servo that was parked here */
 }
 
-static void fake_init(fake_t *f, const hw_cal_set_t *c) {
+static void emu_init(emu_t *f, const hw_cal_set_t *c) {
     memset(f, 0, sizeof *f);
     for (int i = 0; i < NJ; i++) {
         double mid = 0.5 * (WFS_ARM_Q_MIN[i] + WFS_ARM_Q_MAX[i]);
@@ -140,7 +142,7 @@ static void fake_init(fake_t *f, const hw_cal_set_t *c) {
     put_pos(f, HW_CH_GRIP, g);
 }
 
-static hw_io_t io_of(fake_t *f, int with_drain) {
+static hw_io_t io_of(emu_t *f, int with_drain) {
     hw_io_t io = { f, f_write, f_read, f_now, with_drain ? f_drain : NULL };
     return io;
 }
@@ -157,15 +159,15 @@ static wfs_arm_cmd_t mid_cmd(double dq, double grip_m, double force_n) {
     return m;
 }
 
-static int goal_reg(const fake_t *f, int i) { return hw_get_u16(&f->regs[i][REG_GOAL], 0); }
+static int goal_reg(const emu_t *f, int i) { return hw_get_u16(&f->regs[i][REG_GOAL], 0); }
 
 /* ---- start-up --------------------------------------------------------------------------- */
 
 static void test_start_is_safe_and_complete(void) {
     hw_cal_set_t c = example_cal();
-    fake_t f;
+    emu_t f;
     hw_bus_t b;
-    fake_init(&f, &c);
+    emu_init(&f, &c);
     hw_io_t io = io_of(&f, 1);
     hw_bus_init(&b, &io, &c);
     CHECK_EQ_INT(hw_bus_start(&b), HW_OK);
@@ -191,12 +193,12 @@ static void test_start_is_safe_and_complete(void) {
 
 static void test_start_refuses_and_leaves_torque_off(void) {
     hw_cal_set_t c = example_cal();
-    fake_t f;
+    emu_t f;
     hw_bus_t b;
     hw_io_t io = io_of(&f, 1);
 
     for (int dead = 0; dead < HW_NCH; dead++) {          /* any one servo silent */
-        fake_init(&f, &c);
+        emu_init(&f, &c);
         f.silent[dead] = 1;
         hw_bus_init(&b, &io, &c);
         CHECK_EQ_INT(hw_bus_start(&b), HW_E_NOSERVO);
@@ -206,7 +208,7 @@ static void test_start_refuses_and_leaves_torque_off(void) {
         CHECK_EQ_INT(f.sync_writes, 0);
     }
 
-    fake_init(&f, &c);                                   /* a servo that already reports an error */
+    emu_init(&f, &c);                                   /* a servo that already reports an error */
     f.err[3] = 0x20;
     hw_bus_init(&b, &io, &c);
     CHECK_EQ_INT(hw_bus_start(&b), HW_E_FAULT);
@@ -214,26 +216,26 @@ static void test_start_refuses_and_leaves_torque_off(void) {
     CHECK_EQ_INT(f.torque_writes, 0);
 
     /* parked far outside its calibrated range */
-    fake_init(&f, &c);
+    emu_init(&f, &c);
     put_pos(&f, 2, c.ch[2].raw_max + WFS_HW_START_MARGIN_RAW + 1);
     hw_bus_init(&b, &io, &c);
     CHECK_EQ_INT(hw_bus_start(&b), HW_E_RANGE);
     CHECK_EQ_INT(b.bad_ch, 2);
     CHECK_EQ_INT(f.torque_writes, 0);
 
-    fake_init(&f, &c);                                   /* just inside the margin is accepted */
+    emu_init(&f, &c);                                   /* just inside the margin is accepted */
     put_pos(&f, 2, c.ch[2].raw_max + WFS_HW_START_MARGIN_RAW);
     hw_bus_init(&b, &io, &c);
     CHECK_EQ_INT(hw_bus_start(&b), HW_OK);
 
-    fake_init(&f, &c);                                   /* a position no servo can report */
+    emu_init(&f, &c);                                   /* a position no servo can report */
     put_pos(&f, 1, 5000);
     hw_bus_init(&b, &io, &c);
     CHECK(hw_bus_start(&b) != HW_OK);
     CHECK_EQ_INT(f.torque_writes, 0);
 
     /* an error that only appears at torque on */
-    fake_init(&f, &c);
+    emu_init(&f, &c);
     f.err_on_torque[5] = 1;
     hw_bus_init(&b, &io, &c);
     CHECK_EQ_INT(hw_bus_start(&b), HW_E_FAULT);
@@ -242,7 +244,7 @@ static void test_start_refuses_and_leaves_torque_off(void) {
     CHECK_EQ_INT(f.jump_risk, 0);                        /* and it held where it was */
 
     c.prof.ack_writes = 0;                               /* same, with writes unanswered */
-    fake_init(&f, &c);
+    emu_init(&f, &c);
     f.no_ack = 1;
     f.err_on_torque[5] = 1;
     hw_bus_init(&b, &io, &c);
@@ -251,7 +253,16 @@ static void test_start_refuses_and_leaves_torque_off(void) {
     CHECK_EQ_INT(b.state, HW_BUS_NEW);
     c.prof.ack_writes = 1;
 
-    fake_init(&f, &c);                                   /* a damaged ping reply */
+    emu_init(&f, &c);                                   /* the goal broadcast is lost */
+    f.lose_sync = 1;                                     /* goal registers hold a stale 0 */
+    for (int i = 0; i < HW_NCH; i++) hw_put_u16(&f.regs[i][REG_GOAL], 0, 0);
+    hw_bus_init(&b, &io, &c);
+    CHECK_EQ_INT(hw_bus_start(&b), HW_E_REPLY);
+    CHECK_EQ_INT(b.bad_ch, 0);
+    CHECK_EQ_INT(f.torque_writes, 0);                    /* so torque never went on */
+    CHECK_EQ_INT(f.jump_risk, 0);
+
+    emu_init(&f, &c);                                   /* a damaged ping reply */
     f.garble[4] = 1;
     hw_bus_init(&b, &io, &c);
     CHECK_EQ_INT(hw_bus_start(&b), HW_E_NOSERVO);
@@ -262,9 +273,9 @@ static void test_start_refuses_and_leaves_torque_off(void) {
 
 static void test_goal_reaches_the_servos_and_state_comes_back(void) {
     hw_cal_set_t c = example_cal();
-    fake_t f;
+    emu_t f;
     hw_bus_t b;
-    fake_init(&f, &c);
+    emu_init(&f, &c);
     hw_io_t io = io_of(&f, 1);
     hw_bus_init(&b, &io, &c);
     CHECK_EQ_INT(hw_bus_start(&b), HW_OK);
@@ -294,9 +305,9 @@ static void test_goal_reaches_the_servos_and_state_comes_back(void) {
 
 static void test_garbage_command_sends_nothing(void) {
     hw_cal_set_t c = example_cal();
-    fake_t f;
+    emu_t f;
     hw_bus_t b;
-    fake_init(&f, &c);
+    emu_init(&f, &c);
     hw_io_t io = io_of(&f, 1);
     hw_bus_init(&b, &io, &c);
     CHECK_EQ_INT(hw_bus_start(&b), HW_OK);
@@ -335,9 +346,9 @@ static void test_garbage_command_sends_nothing(void) {
 
 static void test_a_bad_reply_publishes_nothing_and_holds_the_goals(void) {
     hw_cal_set_t c = example_cal();
-    fake_t f;
+    emu_t f;
     hw_bus_t b;
-    fake_init(&f, &c);
+    emu_init(&f, &c);
     hw_io_t io = io_of(&f, 1);
     hw_bus_init(&b, &io, &c);
     CHECK_EQ_INT(hw_bus_start(&b), HW_OK);
@@ -376,9 +387,9 @@ static void test_a_bad_reply_publishes_nothing_and_holds_the_goals(void) {
 
 static void test_a_dead_bus_stops_and_restarts_only_by_handshake(void) {
     hw_cal_set_t c = example_cal();
-    fake_t f;
+    emu_t f;
     hw_bus_t b;
-    fake_init(&f, &c);
+    emu_init(&f, &c);
     hw_io_t io = io_of(&f, 1);
     hw_bus_init(&b, &io, &c);
     CHECK_EQ_INT(hw_bus_start(&b), HW_OK);
@@ -413,9 +424,9 @@ static void test_a_dead_bus_stops_and_restarts_only_by_handshake(void) {
 
 static void test_a_servo_error_latches_a_fault(void) {
     hw_cal_set_t c = example_cal();
-    fake_t f;
+    emu_t f;
     hw_bus_t b;
-    fake_init(&f, &c);
+    emu_init(&f, &c);
     hw_io_t io = io_of(&f, 1);
     hw_bus_init(&b, &io, &c);
     CHECK_EQ_INT(hw_bus_start(&b), HW_OK);
@@ -441,12 +452,12 @@ static void test_a_servo_error_latches_a_fault(void) {
 
 static void test_odd_inputs(void) {
     hw_cal_set_t c = example_cal();
-    fake_t f;
+    emu_t f;
     hw_bus_t b;
     wfs_arm_state_t st;
     hw_io_t io = io_of(&f, 1);
 
-    fake_init(&f, &c);                                        /* bytes arrive one at a time */
+    emu_init(&f, &c);                                        /* bytes arrive one at a time */
     f.chunk = 1;
     hw_bus_init(&b, &io, &c);
     CHECK_EQ_INT(hw_bus_start(&b), HW_OK);
@@ -456,7 +467,7 @@ static void test_odd_inputs(void) {
     CHECK_EQ_INT(hw_bus_cycle(&b, &st), HW_OK);
     CHECK_NEAR(st.q[2], m.val[2], 1.0 / c.ch[2].raw_per_unit);
 
-    fake_init(&f, &c);                                        /* an echoing line, profile says so */
+    emu_init(&f, &c);                                        /* an echoing line, profile says so */
     f.echo = 1;
     hw_cal_set_t ce = c;
     ce.prof.echo_tx = 1;
@@ -468,20 +479,20 @@ static void test_odd_inputs(void) {
     CHECK_NEAR(st.q[2], m.val[2], 1.0 / c.ch[2].raw_per_unit);
 
     /* the same line, profile wrong: refused */
-    fake_init(&f, &c);
+    emu_init(&f, &c);
     f.echo = 1;
     hw_bus_init(&b, &io, &c);
     CHECK(hw_bus_start(&b) != HW_OK);
     CHECK_EQ_INT(f.torque_writes, 0);
 
-    fake_init(&f, &c);                                        /* no drain function: still correct */
+    emu_init(&f, &c);                                        /* no drain function: still correct */
     hw_io_t nodrain = io_of(&f, 0);
     hw_bus_init(&b, &nodrain, &c);
     CHECK_EQ_INT(hw_bus_start(&b), HW_OK);
     CHECK_EQ_INT(hw_bus_cycle(&b, &st), HW_OK);
 
     /* a position over raw_full in a reply */
-    fake_init(&f, &c);
+    emu_init(&f, &c);
     hw_bus_init(&b, &io, &c);
     CHECK_EQ_INT(hw_bus_start(&b), HW_OK);
     hw_put_u16(&f.regs[0][REG_PRESENT], 0x7000, 0);
@@ -491,10 +502,10 @@ static void test_odd_inputs(void) {
 
 static void test_grip_contact(void) {
     hw_cal_set_t c = example_cal();
-    fake_t f;
+    emu_t f;
     hw_bus_t b;
     wfs_arm_state_t st;
-    fake_init(&f, &c);
+    emu_init(&f, &c);
     hw_io_t io = io_of(&f, 1);
     hw_bus_init(&b, &io, &c);
     CHECK_EQ_INT(hw_bus_start(&b), HW_OK);

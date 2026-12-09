@@ -228,6 +228,26 @@ static int start_find(hw_bus_t *b) {
     return HW_OK;
 }
 
+/* The goal register of every servo must read back as the position it was just given, and no
+ * servo may report an error. A broadcast has no acknowledgement: a goal that never arrived
+ * would send the arm to a stale target the moment torque goes on. */
+static int verify_goals(hw_bus_t *b) {
+    uint8_t req[HW_FRAME_MAX];
+    for (int ch = 0; ch < HW_NCH; ch++) {
+        uint8_t id = b->cal.ch[ch].id;
+        size_t n = hw_enc_read(id, b->cal.prof.reg_goal_pos, 2, req, sizeof req);
+        int r = xfer(b, id, req, n);
+        if (r != HW_OK) return start_fail(b, ch, r == HW_E_TIMEOUT ? HW_E_NOSERVO : r);
+        if (b->parser.err != 0) return start_fail(b, ch, HW_E_FAULT);
+        if (b->parser.np != 2) return start_fail(b, ch, HW_E_REPLY);
+        int goal = hw_get_u16(b->parser.params, b->cal.prof.big_endian);
+        if (abs(goal - b->pos_raw[ch]) > WFS_HW_GOAL_VERIFY_RAW) {
+            return start_fail(b, ch, HW_E_REPLY);
+        }
+    }
+    return HW_OK;
+}
+
 int hw_bus_start(hw_bus_t *b) {
     b->state = HW_BUS_NEW;
     b->bad_ch = -1;
@@ -241,6 +261,7 @@ int hw_bus_start(hw_bus_t *b) {
     }
     /* The goal of every servo becomes where it is, and only then does torque go on. */
     if ((r = sync_goal(b, b->pos_raw)) != HW_OK) return start_fail(b, -1, r);
+    if ((r = verify_goals(b)) != HW_OK) return r;       /* torque is still off */
     for (int ch = 0; ch < HW_NCH; ch++) {
         uint8_t on = 1;
         if ((r = write_reg(b, ch, b->cal.prof.reg_torque_enable, &on, 1)) != HW_OK) {

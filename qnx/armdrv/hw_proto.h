@@ -17,7 +17,7 @@
  * the format of the frames, the instruction codes and every default register address.
  *
  * Nothing here has run on a real servo. The only counterpart it has been tested against is the
- * emulated device in host/hwemu/ and the fake servos in tests/unit/: "emulated device, host".
+ * emulated device in host/hwemu/ and the emulated servos in tests/unit/: "emulated device, host".
  */
 #ifndef WFS_ARMDRV_HW_PROTO_H
 #define WFS_ARMDRV_HW_PROTO_H

@@ -9,8 +9,9 @@
  *  - Motion is never sent on garbage. A command that is not a finite position command inside the
  *    calibrated range is refused before one byte reaches the line (hw_bus_set_goal).
  *  - Start-up does not jump the arm. Before torque goes on, the goal of every servo is set to
- *    where that servo already is; a servo that does not answer, answers with an error, or sits
- *    outside its calibrated range stops the start-up with torque still off.
+ *    where that servo already is and read back to prove it; a servo that does not answer,
+ *    answers with an error, sits outside its calibrated range or did not take the goal stops the
+ *    start-up with torque still off.
  *  - A damaged or missing reply is never turned into state. A cycle with any bad channel
  *    publishes nothing, so the state ages and the driver's link watchdog (WFS_ARM_LINK_TIMEOUT_MS)
  *    raises the fault; no goals are sent in the cycle after a bad one.
@@ -39,6 +40,8 @@
 #define WFS_HW_FAIL_MAX             5      /* CONFIG-REQUEST: move to config.h */
 /* Start-up accepts a servo this many counts outside [raw_min, raw_max]. */
 #define WFS_HW_START_MARGIN_RAW     60     /* CONFIG-REQUEST: move to config.h */
+/* Start-up: a goal register may differ from the position by this many counts, no more. */
+#define WFS_HW_GOAL_VERIFY_RAW      3      /* CONFIG-REQUEST: move to config.h */
 /* PLACEHOLDER: the servo acceleration setting; tune it on hardware. */
 #define WFS_HW_ACCEL_RAW            50     /* CONFIG-REQUEST: move to config.h */
 /* The gripper's rated closing speed, m/s: the plant's GRIP_V_MAX. */
