@@ -1183,103 +1183,135 @@ Happens: 3 of 3 runs
 
 Found by L13's fuzz run on the host, with gcc UBSan. No memory-safety, undefined-behaviour or bounds defect was found in the JPEG decoder, `framerec` or the `wfs-ask` grammar, across about 3.9 million fuzz inputs in this task and 4.5 million earlier. There is no QNX number for any of these. Only the owner lanes' descriptions are known here; the L13 task 7 report holds the detail.
 
-## BUG-036 — SEC-86: finding from L13 task 7
+## Security findings from lane L13, task 7 (BUG-036 to BUG-042)
+
+Found by L13 task 7 on the host with gcc 16.1 and UBSan in trap mode, with guard pages: 3,935,400 inputs in the final run plus 4,460,400 earlier, and 0 crashes. Coverage: `grammar.c` 100%, `framerec.c` 100%, `jpeg.c` 99.67%, `jpeg_huff.c` 99.03%. No memory-safety, undefined-behaviour or bounds defect was found in the JPEG decoder, `framerec` or the `wfs-ask` grammar. Repro: `C:/Users/ASUS/AppData/Local/Temp/claude/s/420824918698/scratchpad/L13-task7/probe`. These are host results; there is no QNX number.
+
+## BUG-036 — SEC-86: the two CANNOT parsers disagree on the reason text
 
 | Field | Value |
 | --- | --- |
 | Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
-| Severity | unknown (not in the relay) |
-| Status | open, fix assigned to L11 |
-| Area | unknown |
-| Commit seen on | not recorded |
-| Test | none yet |
-| Tag | security |
-
-**Expected, actual, reproduce.** Not in the relay. Read the L13 task 7 report before acting on this entry.
-
-## BUG-037 — SEC-87: finding from L13 task 7
-
-| Field | Value |
-| --- | --- |
-| Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
-| Severity | unknown (not in the relay) |
-| Status | open, fix assigned to L3 |
-| Area | eyes |
-| Commit seen on | not recorded |
-| Test | none yet |
-| Tag | security |
-
-**Expected, actual, reproduce.** Not in the relay. Read the L13 task 7 report before acting on this entry.
-
-## BUG-038 — SEC-88: finding from L13 task 7
-
-| Field | Value |
-| --- | --- |
-| Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
-| Severity | unknown (not in the relay) |
-| Status | open, fix assigned to L11 |
-| Area | unknown |
-| Commit seen on | not recorded |
-| Test | none yet |
-| Tag | security |
-
-**Expected, actual, reproduce.** Not in the relay. Read the L13 task 7 report before acting on this entry.
-
-## BUG-039 — SEC-89: finding from L13 task 7
-
-| Field | Value |
-| --- | --- |
-| Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
-| Severity | unknown (not in the relay) |
-| Status | open, fix assigned to L8 (glue) |
+| Severity | low |
+| Status | open, fix assigned to L11 (confirmed) |
 | Area | ask |
 | Commit seen on | not recorded |
 | Test | none yet |
 | Tag | security |
 
-**Expected, actual, reproduce.** Not in the relay. Read the L13 task 7 report before acting on this entry.
+**Actual.** `qnx/ask/grammar.c:121-125`. `ask_is_cannot` returns the raw reason bytes (ESC, `%n`, any length, edge spaces, trailing newline), while `ask_parse_reply` refuses the same text.
 
-## BUG-040 — SEC-90: finding from L13 task 7
+**Fix.** Delete `ask_is_cannot` if it has no caller. Otherwise give it `cannot_head`'s rules: 1 to 100 characters, 0x20 to 0x7e, no edge space. The glue prints a reason only through `%s`.
+
+**Evidence.** Confirmed by L13 task 7. Host only.
+
+## BUG-037 — SEC-87: a refused frame record leaves bad values in its output
 
 | Field | Value |
 | --- | --- |
 | Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
-| Severity | unknown (not in the relay) |
-| Status | open, fix assigned to L3 |
+| Severity | low |
+| Status | open, fix assigned to L3 (confirmed) |
 | Area | eyes |
 | Commit seen on | not recorded |
 | Test | none yet |
 | Tag | security |
 
-**Expected, actual, reproduce.** Not in the relay. Read the L13 task 7 report before acting on this entry.
+**Actual.** `qnx/eyes/framerec.c:80-148`. After a refusal, `out->hdr` still holds bad values (`color_len` = 4294967295, a NaN pose), though the header comment says `out` is zeroed.
 
-## BUG-041 — SEC-91: finding from L13 task 7
+**Fix.** `memset` `out` on every error path, and add a whole-struct test.
+
+**Evidence.** Confirmed by L13 task 7. Host only.
+
+## BUG-038 — SEC-88: NULL arguments crash the grammar
 
 | Field | Value |
 | --- | --- |
 | Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
-| Severity | unknown (not in the relay) |
-| Status | open, fix assigned to L8 (glue) |
+| Severity | info |
+| Status | open, fix assigned to L11 (confirmed; segfault, exit 139) |
 | Area | ask |
 | Commit seen on | not recorded |
 | Test | none yet |
 | Tag | security |
 
-**Expected, actual, reproduce.** Not in the relay. Read the L13 task 7 report before acting on this entry.
+**Actual.** `grammar.c:81` and `124`. `ask_parse_line(NULL, ...)`, a NULL `why`, and `ask_is_cannot(NULL, ...)` crash. Programmer error only; a model cannot reach it.
 
-## BUG-042 — SEC-92: finding from L13 task 7
+**Fix.** Add NULL guards.
+
+**Evidence.** Confirmed by L13 task 7. Host only.
+
+## BUG-039 — SEC-89: the decoder's size can differ from the record header's
 
 | Field | Value |
 | --- | --- |
 | Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
-| Severity | unknown (not in the relay) |
-| Status | open, fix assigned to L3 |
+| Severity | info |
+| Status | open, fix assigned to L8 glue (suspected) |
 | Area | eyes |
 | Commit seen on | not recorded |
 | Test | none yet |
 | Tag | security |
 
-**Expected, actual, reproduce.** Not in the relay. Read the L13 task 7 report before acting on this entry.
+**Actual.** `jpeg.c:454-458`. The decoder returns the JPEG's own width and height, which can differ from the record header's 640x480.
+
+**Fix.** The glue refuses on a mismatch, and ignores `rgb` after any error.
+
+**Evidence.** Suspected by L13 task 7; not confirmed. Host only.
+
+## BUG-040 — SEC-90: no named record ceiling in framerec
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
+| Severity | info |
+| Status | open, fix assigned to L3 (confirmed) |
+| Area | eyes |
+| Commit seen on | not recorded |
+| Test | none yet |
+| Tag | security |
+
+**Actual.** `framerec.h` has no named record ceiling. At 640x480 a record may be 1,536,104 bytes.
+
+**Fix.** Add `FRAMEREC_MAX_RECORD_BYTES` and a test.
+
+**Evidence.** Confirmed by L13 task 7. Host only.
+
+## BUG-041 — SEC-91: a failure partway through a command list leaves earlier commands applied
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
+| Severity | info |
+| Status | open, fix assigned to L8 glue (suspected) |
+| Area | ask |
+| Commit seen on | not recorded |
+| Test | none yet |
+| Tag | security |
+
+**Actual.** `wfs-ask` runs `CMDS k` one command after another, so a failure partway leaves the earlier commands applied. "Never partly applied" holds only at parse level.
+
+**Fix.** Stop at the first failure and report "n of k done".
+
+**Evidence.** Suspected by L13 task 7; not confirmed. Host only.
+
+## BUG-042 — SEC-92: extreme intrinsics and pose are accepted
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
+| Severity | info |
+| Status | open, optional fix assigned to L3 (confirmed; no downstream defect) |
+| Area | eyes |
+| Commit seen on | not recorded |
+| Test | none yet |
+| Tag | security |
+
+**Actual.** `framerec.c:140-147` accepts extreme finite intrinsics and pose (for example fx = 1e-45, camera position 1e300). In 3 million probe cases, `plane_box_footprint` never returned `PLANE_OK` with a non-finite output.
+
+**Fix.** Optional: bound them with `config.h` numbers.
+
+**Evidence.** Confirmed by L13 task 7; accepted with no downstream defect. Host only.
 
 ---
 
@@ -1324,13 +1356,13 @@ Keep this table in step with section 6.
 | BUG-033 | SEC-61: A padding leak | S3 | open, fix assigned | eyes | 2026-12-09 | — |
 | BUG-034 | SEC-62: framerec does not check the quaternion norm | S3 | open, fix assigned | eyes | 2026-12-09 | — |
 | BUG-035 | A merge script died under load and left two broken test binaries; host-test then failed with Exec format error | S3 | fixed (delete the two .exe files and rerun; no code change) | build | 2026-12-09 | — |
-| BUG-036 | SEC-86 (L13 task 7; detail in the L13 report) | unknown | open, fix assigned | unknown | 2026-12-09 | — |
-| BUG-037 | SEC-87 (L13 task 7; detail in the L13 report) | unknown | open, fix assigned | eyes | 2026-12-09 | — |
-| BUG-038 | SEC-88 (L13 task 7; detail in the L13 report) | unknown | open, fix assigned | unknown | 2026-12-09 | — |
-| BUG-039 | SEC-89 (L13 task 7; detail in the L13 report) | unknown | open, fix assigned (L8 glue) | ask | 2026-12-09 | — |
-| BUG-040 | SEC-90 (L13 task 7; detail in the L13 report) | unknown | open, fix assigned | eyes | 2026-12-09 | — |
-| BUG-041 | SEC-91 (L13 task 7; detail in the L13 report) | unknown | open, fix assigned (L8 glue) | ask | 2026-12-09 | — |
-| BUG-042 | SEC-92 (L13 task 7; detail in the L13 report) | unknown | open, fix assigned | eyes | 2026-12-09 | — |
+| BUG-036 | SEC-86: the two CANNOT parsers disagree on the reason text | low | open, fix assigned | ask | 2026-12-09 | — |
+| BUG-037 | SEC-87: a refused frame record leaves bad values in its output | low | open, fix assigned | eyes | 2026-12-09 | — |
+| BUG-038 | SEC-88: NULL arguments crash the grammar | info | open, fix assigned | ask | 2026-12-09 | — |
+| BUG-039 | SEC-89: the decoder's size can differ from the record header's | info | open, fix assigned (L8 glue) | eyes | 2026-12-09 | — |
+| BUG-040 | SEC-90: no named record ceiling in framerec | info | open, fix assigned | eyes | 2026-12-09 | — |
+| BUG-041 | SEC-91: a failure partway through a command list leaves earlier commands applied | info | open, fix assigned (L8 glue) | ask | 2026-12-09 | — |
+| BUG-042 | SEC-92: extreme intrinsics and pose are accepted | info | open, optional fix | eyes | 2026-12-09 | — |
 
 ---
 
