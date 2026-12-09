@@ -301,9 +301,13 @@ def test_accessibility_basics_are_in_the_markup_and_css():
     ann = t.by_id("announce")["attrs"]
     assert ann["aria-live"] == "polite" and ann["aria-atomic"] == "true"      # one voice, no timer
     assert t.by_id("safety")["attrs"]["role"] == "status"                       # the stop plate
-    # pass 4: the two lists are the scrollers (the panels no longer scroll), so the lists take focus
-    assert t.by_id("tree")["attrs"]["tabindex"] == "0"            # a scroller must take focus
-    assert t.by_id("log")["attrs"]["tabindex"] == "0"
+    # pass 4: the two lists are the scrollers (the panels no longer scroll), so a list that scrolls takes focus.
+    # Pass 5 item 10: only while it scrolls. A list with nothing below it is not a place to stop, so the markup carries
+    # no tabindex and cue() in app.js sets it while "+n more" is showing and takes it off again
+    assert "tabindex" not in t.by_id("tree")["attrs"] and "tabindex" not in t.by_id("log")["attrs"]
+    app = read("app.js")
+    assert 'list.setAttribute("tabindex", "0")' in app and 'list.removeAttribute("tabindex")' in app
+    assert "list.scrollHeight - list.clientHeight > 1" in app
     assert t.by_id("tree")["tag"] == "ul" and t.by_id("lights")["tag"] == "ul"  # real lists
     assert t.by_id("log")["tag"] == "ol"
     for page in PAGES:
@@ -370,17 +374,20 @@ def test_fake_stream_needs_two_frames_and_otherwise_says_no_camera(tmp_path, mon
     d = bridge.Dashboard(fake=True)
     assert len(dash_fake.frame_files()) >= 1                 # the neutral card is committed
     one = dash_fake.has_stream()
-    assert d.state(6)["frame"]["available"] is one
+    # pass 5 item 5: the stream is only there when asked for (?cam=1), so the board states stay board views
+    assert d.state(6)["frame"]["available"] is False
+    assert d.state(6, cam=True)["frame"]["available"] is one
     monkeypatch.setattr(dash_fake, "FRAME_DIR", str(tmp_path))
     (tmp_path / "frame_00.jpg").write_bytes(b"\xff\xd8" + b"a" * 2000)
     assert dash_fake.has_stream() is False                   # one file is not a stream
-    assert d.state(6)["frame"] == {"available": False, "age_s": None, "source": "simulated"}
+    assert d.state(6, cam=True)["frame"] == {"available": False, "age_s": None, "source": "simulated"}
     assert dash_fake.frame_bytes(6)[:2] == b"\xff\xd8"       # still served, for the old contract
     for i in (1, 2):
         (tmp_path / ("frame_%02d.jpg" % i)).write_bytes(b"\xff\xd8" + bytes([i]) * 2000)
     assert dash_fake.has_stream() is True
-    assert d.state(6)["frame"]["available"] is True
-    assert d.state(37)["frame"]["available"] is False        # disconnected: no camera either
+    assert d.state(6)["frame"]["available"] is False         # not asked for
+    assert d.state(6, cam=True)["frame"]["available"] is True
+    assert d.state(37, cam=True)["frame"]["available"] is False   # disconnected: no camera either
     seen = [dash_fake.frame_bytes(t)[2] for t in (0, 14, 28)]
     assert seen == [0x61, 1, 2] or sorted(set(seen)) == sorted(seen)   # all three, in order
 
@@ -613,8 +620,10 @@ def test_the_rail_shows_whole_rows_and_says_how_many_more():
     css, app = read("style.css"), read("app.js")
     t = Tree(read("index.html"))
     for ident in ("tree", "log"):
-        assert t.by_id(ident)["attrs"]["tabindex"] == "0"                # focusable: the arrow keys scroll it
+        # pass 5 item 10: focusable (the arrow keys scroll it) only while something is below; cue() sets and clears it
+        assert "tabindex" not in t.by_id(ident)["attrs"]
         assert t.by_id(ident + "-more")["attrs"]["aria-hidden"] == "true"   # the cue is not read twice
+    assert 'list.setAttribute("tabindex", "0")' in app
     assert re.search(r"#tree, #log \{[^}]*overflow-y: auto[^}]*scroll-snap-type: y mandatory", css)
     assert re.search(r"#rail > #logpanel \{[^}]*min-height: 1[2-9]rem", css) or re.search(r"#rail > #logpanel \{ min-height: 12rem", css)
     assert "linear-gradient(to bottom, transparent, var(--panel)" in rule(css, ".more")      # the fade
@@ -626,7 +635,9 @@ def test_a_large_stage_gets_large_tiles_and_a_small_one_keeps_the_compact_tile()
     big = css[css.index("@media (min-width: 1600px) and (min-height: 801px)"):css.index("@media (max-width: 1100px)")]
     assert "min-height: 3.5rem" in big and re.search(r"\.tile \.nm \{ font-size: var\(--f4\)", big)
     assert "--tile-extra" in big and ".dense" in big                      # grows into spare height, backs off when full
-    assert re.search(r"\.tile \.nm, \.slot \.nm \{[^}]*-webkit-line-clamp: 2", css)     # a long name wraps
+    # pass 5 item 7: a long name wraps over up to four lines (it was two, and ended in an ellipsis that hid the
+    # part of the name that tells two parts apart); the whole name is on screen
+    assert re.search(r"\.tile \.nm, \.slot \.nm \{[^}]*-webkit-line-clamp: 4", css)
     assert "white-space: nowrap" not in rule(css, ".tile .nm, .slot .nm")
     app = read("app.js")
     assert "--tile-extra" in app and 'classList.add("dense")' in app and "TILE_LONG" in app
@@ -718,7 +729,11 @@ def test_the_lateness_axis_is_fixed_at_a_minute_and_anchored_on_the_right():
     assert "var HIST_N = 120;" in js and "var POLL_MS = 500;" in js                 # 120 polls of 0.5 s = the 60 s axis
     assert "function X(i) { return right - (hist.length - 1 - i) * step; }" in js     # the newest sample is the right edge
     assert "cv.dataset.plot = [left, right," in js                                    # the page can be asked where "now" is
-    assert '"collecting, " + span + " of 60 s"' in js and "c.fillRect(left, top, edge - left" in js   # the unrecorded part
+    # pass 5 item 2: the unrecorded part is hatched with hairlines inside a clip (it was a filled slab that covered
+    # 95% of the plot), and the label is in --text on a cleared patch
+    assert '"collecting, " + span + " of 60 s"' in js and "c.fillRect(left, top, edge - left" not in js
+    assert "c.rect(left, top, edge - left, bot - top); c.clip();" in js and "hx += 9" in js and "function knock(" in js
+    assert 'c.fillStyle = colour.text; c.textAlign = "left";' in js and "c.fillText(note, left + 8, ny)" in js
     assert 'c.fillText("-60 s", left, ty)' in js and 'c.fillText("now", right, ty)' in js
     assert re.search(r"cv\.hasAttribute\(\"data-compact\"\)", js) and "data-compact" in read("strip.html")
 

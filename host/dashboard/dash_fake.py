@@ -5,9 +5,11 @@ script, as the same text the real tree serves, so the real parsers run on it. Th
 visits every state the page designs for (ui-design 3.5) so the page can be checked without
 QNX, a plant or a camera. The page labels all of it FAKE DATA.
 
-Camera frames: the fake stream cycles whatever frame_*.jpg files sit in fake/. With fewer than
-two there is no stream (one file is only the neutral grid card), and the page shows its own
-'no camera link' state rather than a drawing.
+Camera frames: with ?cam=1 the fake stream cycles whatever frame_*.jpg files sit in fake/. They
+are two renders of the simulated demo scene (copied from data/camera/eval: frame_00 overhead,
+frame_01 front), simulated, not photographs. Without ?cam=1, or with fewer than two files, there
+is no stream and the page draws the board from /world instead. The boxes the page draws on a
+frame are the projected object boxes of those two renders (truth.json there), keyed by frame.
 """
 import glob
 import os
@@ -42,8 +44,35 @@ def frame_files():
 
 
 def has_stream():
-    """True when there are rendered frames to cycle, not just the neutral card."""
+    """True when there are rendered frames to cycle: one file is not a stream."""
     return len(frame_files()) >= 2
+
+
+FRAME_W, FRAME_H = 640, 480
+# Pixel boxes (x0, y0, x1, y1) of the fake tree's objects in each of the two shipped frames, from the renders' own
+# projected boxes. "gear" has two: on the shelf, and in a tote (a blue bin in the render).
+BOXES = (
+    {"apple": (591, 230, 637, 271), "motor": (206, 90, 259, 157), "bearing": (21, 241, 41, 259),
+     "solvent": (267, 93, 311, 148), "vial": (340, 115, 356, 136),
+     "gear": (389, 33, 426, 71), "gear@tote": (168, 245, 203, 277)},
+    {"apple": (91, 186, 123, 216), "motor": (368, 225, 412, 285),
+     "solvent": (326, 217, 362, 279), "vial": (290, 244, 302, 271),
+     "gear": (226, 280, 258, 312), "gear@tote": (404, 190, 428, 212)},
+)
+
+
+def box_of(name, in_tote, k):
+    """[x, y, w, h] as fractions of frame k, or None if that frame does not show the object."""
+    b = BOXES[k].get(name + "@tote" if in_tote and name == "gear" else name)
+    if not b:
+        return None
+    return [round(b[0] / FRAME_W, 4), round(b[1] / FRAME_H, 4),
+            round((b[2] - b[0]) / FRAME_W, 4), round((b[3] - b[1]) / FRAME_H, 4)]
+
+
+def frame_age_s(t):
+    """How old the picture is: fresh, except while the scripted scene is stale (the camera has stopped confirming)."""
+    return 2.4 if 25.0 <= t % PERIOD < 29.0 else 0.1
 
 
 P99_US, P999_US = 44, 52                         # invented, and never above the worst so far
@@ -69,7 +98,7 @@ def move_s(t):
     return round(t - 4.0, 2) if 4.0 <= t < 12.0 else None
 
 
-def _tree(t):
+def _tree(t, cam=False):
     if t >= EMPTY_FROM:                  # the empty-world state: connected, nothing seen yet
         return []
     gear_in_tote = 12.0 <= t < 36.0
@@ -85,13 +114,19 @@ def _tree(t):
     rows += [("shelf/solvent", "object", "480 g"), ("shelf/vial", "object", "18 g"),
              ("unsorted", "place", None)]
     out = []
+    files = len(frame_files())
+    k = frame_index(t, files) if cam and files == len(BOXES) else None     # boxes only for the two renders they fit
     for path, kind, mass in rows:
         name = path.rsplit("/", 1)[-1]
         state = "visible" if kind == "object" else None
         if name == "gear" and 4.0 <= t < 12.0:
             state = "moving"
-        out.append({"path": path, "name": name, "depth": path.count("/"), "kind": kind,
-                    "mass": mass, "state": state})
+        row = {"path": path, "name": name, "depth": path.count("/"), "kind": kind, "mass": mass, "state": state}
+        if k is not None and kind == "object":
+            box = box_of(name, path.startswith("orders/"), k)
+            if box:
+                row["box"] = box
+        out.append(row)
     return out
 
 
@@ -102,7 +137,8 @@ def _last(t):
         return "%s refused   mv bench/motor -> shelf/top   EFBIG" % clock(15.0)
     if 12.0 <= t < 15.0:
         return "%s ok   mv shelf/gear -> orders/1042   8.2 s   by operator" % clock(12.0)
-    return "10:39:02 ok   mv bench/apple -> inbox   5.4 s   by lead"
+    # the vial is on the shelf in the tree below, so the last move agrees with what the first frame shows
+    return "10:39:02 ok   mv unsorted/vial -> shelf   5.4 s   by lead"
 
 
 def _long(x):
@@ -122,16 +158,17 @@ def lost_s(t):
     return t - 36.0 if 36.0 <= t < 38.0 else None
 
 
-def scenario(t, long=False, up=None):
+def scenario(t, long=False, up=None, cam=False):
     """Raw source data at second t, or None while the script plays 'disconnected'.
     With long=True one object has a name of 39 characters. `up` is how long the pretend loop has been
     running: it feeds the since-start numbers, so the script itself still repeats every PERIOD while
-    the timing keeps counting. Without it the timing repeats with the script (a pure function of t)."""
-    raw = _scenario(t, t % PERIOD if up is None else up)
+    the timing keeps counting. Without it the timing repeats with the script (a pure function of t).
+    With cam=True the tree rows carry the boxes of the camera frame shown at t."""
+    raw = _scenario(t, t % PERIOD if up is None else up, cam)
     return _long(raw) if long and raw else raw
 
 
-def _scenario(t, up):
+def _scenario(t, up, cam=False):
     t %= PERIOD
     if 36.0 <= t < 38.0:
         return None
@@ -139,7 +176,7 @@ def _scenario(t, up):
     stale = 25.0 <= t < 29.0
     moving = 4.0 <= t < 12.0
     eyes = "dead" if 30.0 <= t < 32.0 else "restarting" if 32.0 <= t < 34.0 else "healthy"
-    tree = _tree(t)
+    tree = _tree(t, cam)
     n_obj = sum(1 for r in tree if r["kind"] == "object")
     arm = ("moving shelf/gear -> orders/1042" if moving else
            "holding position" if stopped else "idle at home")

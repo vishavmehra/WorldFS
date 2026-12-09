@@ -23,6 +23,9 @@
   --tx: 0.625rem;                              /* a tile's side padding */
 }
 html { font-size: clamp(14px, calc(0.5vw + 6.4px), 18px); }    /* 16 px at 1920, 14 px at 1280 */
+/* a 1080p recording is watched on a phone as often as on a monitor: from 1900 px the smallest step is 18 px. The
+   108 px strip has no room for that and keeps 16 px. */
+@media (min-width: 1900px) { :root { --f1: 1.125rem; } body.strip { --f1: 1rem; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
@@ -97,6 +100,11 @@ body.stale #scene { color: var(--warn); }
 #alert b { letter-spacing: 0.14em; }
 #stale { margin-left: auto; }
 #stale b { font-family: var(--sans); font-stretch: 72%; font-weight: 800; }
+/* a stale scene: an amber bar over the row, and only the STALE segment is amber and bold; the process count on the
+   left keeps its muted colour and size */
+#alert[data-stale="1"] { background: var(--amber); border-top-color: var(--warn); }
+#alert[data-stale="1"] #stale { color: var(--warn); font: 700 var(--f3)/1.25 var(--mono); }
+#alert[data-level="dead"] #stale, #alert[data-level="warn"] #stale { color: inherit; }
 #alert[data-level="dead"] { background: var(--stop); color: var(--bg); font: 700 var(--f3)/1.25 var(--mono); border-top-color: var(--stop); }
 #alert[data-level="warn"] { background: var(--amber); color: var(--warn); font: 700 var(--f3)/1.25 var(--mono); border-top-color: var(--warn); }
 body.down #alert > * { visibility: hidden; }
@@ -142,11 +150,20 @@ main { display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) 27rem
 #r-cmd[data-len="long"] { font-size: var(--f3); }               /* a long command keeps to one line, a size down */
 #r-cmd[hidden] { display: flex !important; visibility: hidden; }  /* keeps the ribbon the same height */
 #r-cmd .ps { font-style: normal; color: var(--muted); flex: none; }
+/* with no command to show (stale, stopped) the row holds a line of what the source says: no prompt, a size down, muted */
+#r-cmd[data-mode="info"] .ps { display: none; }
+#r-cmd[data-mode="info"] { color: var(--muted); font-size: var(--f3); }
 /* the tail: the reason for a refusal (a paper label that stays until the next command), or a quiet line of
    detail. Two lines of the label are always reserved: the longest sentence in content.md wraps at 1280 */
-#r-tail { min-height: calc(0.75rem + 1.5rem + var(--f3) * 2.8); }
+#r-tail { min-height: calc(0.75rem + 1.5rem + var(--f3) * 2.8); display: flex; flex-direction: column; }
 #r-meta { font: 500 var(--f2)/1.5 var(--mono); color: var(--muted); }
 #r-metarow { margin-top: 0.25rem; }
+/* what the arm is doing, from the arm line of the status: one line, never wrapped (it must not push the board) */
+#r-armrow { display: flex; gap: 0.75rem; align-items: baseline; margin-top: 0.25rem; min-width: 0; }
+#r-armrow .k { flex: none; font: 500 var(--f1)/1.5 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+#r-arm { min-width: 0; font: 500 var(--f3)/1.4 var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* after a command the line about the command (how long it took, who) comes first; otherwise the arm does */
+#ribbon[data-kind="idle"] #r-metarow, #ribbon[data-kind="done"] #r-metarow { order: -1; }
 #ribbon[data-kind="move"] #r-label, #ribbon[data-kind="move"] #r-obj { color: var(--accent); }
 #ribbon[data-kind="move"] .arrow { color: var(--accent); }
 #ribbon[data-kind="done"] #r-label, #ribbon[data-kind="done"] #r-obj { color: var(--ok); }
@@ -154,8 +171,7 @@ main { display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) 27rem
 #ribbon[data-kind="move"] #r-to { color: var(--text); }
 #ribbon[data-kind="refused"] #r-label, #ribbon[data-kind="refused"] #r-obj,
 #ribbon[data-kind="stopped"] #r-label { color: var(--stop); }
-#ribbon[data-kind="stopped"] #r-obj { font-size: var(--f5); line-height: 1.15; }
-#ribbon[data-kind="stopped"] #r-meta { color: var(--text); }
+#ribbon[data-kind="stopped"] #r-meta, #ribbon[data-kind="stopped"] #r-cmd { color: var(--text); }
 #ribbon[data-kind="stale"] #r-label, #ribbon[data-kind="stale"] #r-obj { color: var(--warn); }
 #ribbon[data-kind="stopped"] { background: var(--held); }
 #ribbon.swap .what { animation: rise 180ms var(--ease); }
@@ -195,16 +211,16 @@ main { display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) 27rem
                align-content: center; gap: 0.125rem 0.625rem; padding: var(--pad) var(--tx); min-height: 2.5rem; max-width: 26rem;
                background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); position: relative; }
 .tile .nm, .slot .nm { flex: 1 1 auto; min-width: min-content; max-width: 100%; font: 700 var(--f3)/1.35 var(--mono);
-                       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+                       display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
                        overflow-wrap: anywhere; }
 .tile.long .nm, .slot.long .nm { font-size: var(--f2); line-height: 1.3; }
 .tile .ms { flex: none; color: var(--muted); font-size: var(--f1); }
 .tile .st, .slot .st { flex: none; margin-left: auto; font: 700 var(--f1)/1.25 var(--mono); letter-spacing: 0.12em;
                        text-transform: uppercase; color: var(--muted); }
 .tile .st:empty, .tile .ms:empty { display: none; }
-.slot .st { margin-left: 0; }
-/* a tile with news: the name has its own row, the mass and the state word share the next */
-.tile.moving .nm, .tile.quiet .nm, .tile.refused .nm, .tile.arrived .nm, .slot .nm { flex-basis: 100%; }
+/* a tile with news: the state word takes the place of the mass, on the same row, so a tile never gets taller (and
+   its neighbours never move) because of news. A name too long for the row still wraps; the word goes under it. */
+.tile.news .ms { display: none; }
 .tile.moving { background: var(--moving); border: 2px solid var(--accent); padding: calc(var(--pad) - 1px) calc(var(--tx) - 1px); }
 .tile.moving .nm, .tile.moving .st { color: var(--accent); }
 .tile.quiet .st { color: var(--warn); }
@@ -224,13 +240,26 @@ main { display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) 27rem
 body.stale .tile .nm { color: var(--muted); }
 body.stale .tile.moving .nm { color: var(--accent); }
 
-#camera { position: absolute; inset: 0; background: var(--bg); container-type: size; display: grid; place-items: center; }
-#frame { --ar: 1.3333; position: relative; width: min(100cqw, calc(100cqh * var(--ar))); aspect-ratio: var(--ar); }
+/* with a camera the view is two columns: the picture (as tall as the view, its own aspect) and beside it the same
+   lanes the board draws, so the picture and the filesystem are read together. app.js places each box's label
+   where it overlaps no other label (placeLabels). */
+#view[data-view="camera"] { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+#camera { position: relative; height: calc(100% - 1.375rem); margin: 0.875rem 0 0.5rem var(--inset);
+          aspect-ratio: var(--ar, 1.3333); background: var(--bg); }
+#frame { position: absolute; inset: 0; overflow: hidden; }
+#view[data-view="camera"] #camera { grid-area: 1 / 1; }
+#view[data-view="camera"] #board { grid-area: 1 / 2; position: static; border-left: 1px solid var(--line); padding-left: 1.25rem; }
+/* beside a picture the lanes are narrow (1280 px: name over mass, two rows a tile), so the name drops one step and the
+   tallest lane stays in view */
+@media (max-width: 1500px) {
+  #view[data-view="camera"] #board .tile .nm, #view[data-view="camera"] #board .slot .nm { font-size: var(--f2); line-height: 1.2; }
+}
 #cam { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 body.stale #cam { opacity: 0.45; }
 #boxes { position: absolute; inset: 0; }
 .box { position: absolute; border: 2px solid var(--text); border-radius: 2px; }
 .box.moving { border-color: var(--accent); }
+body.stale .box { border-style: dashed; }              /* the scene is not confirmed: the boxes say so with a shape too */
 .bl { position: absolute; left: -2px; bottom: 100%; padding: 0 0.375rem; font: 700 var(--f1)/1.25 var(--mono);
       background: var(--panel); color: var(--text); border: 1px solid var(--line); white-space: nowrap; }
 .box.moving .bl { color: var(--accent); border-color: var(--accent); }
@@ -273,7 +302,7 @@ body.stopped::before { content: ""; position: fixed; z-index: 20; left: 0; right
 #tree li { display: flex; align-items: baseline; gap: 0.5rem; min-height: 1.5rem; padding: 0 0.25rem; margin: 0 -0.25rem;
            border-radius: 2px; position: relative; }
 #tree .path { flex: 1; min-width: 0; font-size: var(--f2); line-height: 1.35;
-              display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+              display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 #tree .pre { color: var(--muted); }
 #tree li.place .nm { font-weight: 700; }
 .state { font: 700 var(--f1)/1.25 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--warn); }
@@ -326,6 +355,7 @@ body.waiting #tree:empty::before { content: "connecting"; }
 .readouts .minor dd { font-size: var(--f4); line-height: 1.5; }
 .readouts .readouts dd { letter-spacing: 0; }
 .win { font: 500 var(--f2)/1.3 var(--mono); letter-spacing: 0; color: var(--text); min-height: 2.6em; }
+.win span { display: block; white-space: nowrap; }       /* each line is one unit: it wraps between them, never inside */
 .u { font: 500 var(--f1)/1.25 var(--mono); color: var(--muted); margin-left: 0.375rem; letter-spacing: 0; }
 #period-cap { font: 500 var(--f1)/1.25 var(--mono); color: var(--muted); white-space: nowrap; margin-left: 1rem; }
 .tick { animation: tick 300ms var(--ease); }
@@ -385,6 +415,18 @@ body.strip #lights .name { grid-area: auto; }
 body.strip #lights .word { grid-area: auto; grid-column: 3; line-height: 18px; }
 body.strip #caption { margin: 0; text-align: left; }
 body.strip #conn { color: var(--warn); font-size: var(--f1); }
+/* The 1920 layout does not fit a 1280 strip: the trace column collapsed to 38 px and its heading ran across the
+   readouts. Here the period (the dashboard header also shows it) and the window note give way, the rest is tightened,
+   and whatever is left of the heading is clipped inside its own column instead of spilling into the next one. */
+@media (max-width: 1500px) {
+  body.strip > * { padding-left: 10px; padding-right: 10px; }
+  body.strip .trace-wrap { padding-right: 16px; overflow: hidden; }
+  body.strip .timing-head { flex-wrap: wrap; row-gap: 0; }
+  body.strip #scale, body.strip .readouts > div:last-child { display: none; }
+  body.strip .readouts { grid-template-columns: repeat(3, 4.75rem) 5.5rem; gap: 0 0.75rem; padding: 0 12px; }
+  body.strip dt, body.strip dt small { letter-spacing: 0; }   /* "since start" wraps to two lines in the narrow columns */
+  body.strip #lights { grid-template-columns: 12px auto 3.75rem 6px 12px auto 3.75rem 6px 12px auto 3.75rem; gap: 4px 6px; }
+}
 
 /* ============================ other windows ============================================== */
 @media (min-width: 1101px) { body.dash { height: 100vh; } main { overflow: hidden; } }
@@ -449,6 +491,13 @@ body.strip #conn { color: var(--warn); font-size: var(--f1); }
   #board:not(.dense) .tile .ms, #board:not(.dense) .tile .st { line-height: 1.25; }
   #board:not(.dense) .tote { padding: 0.5rem; }
 }
+/* the 18 px smallest step: "OVERRUNS" with its letter-spacing is wider than the 6 rem column it had at 16 px */
+@media (min-width: 1900px) {
+  .readwrap { width: 32rem; }
+  .readouts { grid-template-columns: repeat(3, 7.25rem) 6.75rem; }
+  /* at 18 px "restarting" is wider than the room beside the dot: the state word goes under the dot, the full width */
+  #lights li { grid-template-areas: "d n" "w w"; }
+}
 @media (max-width: 1100px) {
   header { grid-template-columns: 1fr auto; }
   #facts { grid-column: 1 / -1; justify-content: flex-start; order: 5; }
@@ -484,12 +533,15 @@ body.strip #conn { color: var(--warn); font-size: var(--f1); }
   #r-cmd, #r-cmd[data-len="long"] { font-size: var(--f2); }
   #r-cmd-text { min-width: 0; }
   #r-tail { min-height: 0; }
+  #ribbon { grid-template-columns: minmax(0, 1fr); }           /* a nowrap line may not widen the page */
+  #r-arm { white-space: normal; overflow-wrap: anywhere; }     /* the arm line wraps here: there is no board to keep still */
   #r-why { flex-wrap: wrap; gap: 0.25rem 0.75rem; padding: 0.5rem 0.75rem; }
   #view { height: auto; min-height: 12rem; }
-  #view[data-view="camera"] { height: calc(100vw * 0.75); }
+  #view[data-view="camera"] { display: block; height: auto; }            /* the picture first, the lanes under it */
   #board { position: static; grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-auto-columns: auto;
            overflow: visible; padding-bottom: 0.5rem; }
-  #camera { inset: 0; }
+  #camera { height: auto; width: calc(100% - var(--inset) * 2); }
+  #view[data-view="camera"] #board { border-left: 0; padding-left: var(--inset); }
   .msg { position: static; padding: 1.5rem 0; }
   .lane, .lane:first-child, .lane:last-child { padding: 0.75rem 0; }
   .lane + .lane { border-left: 0; border-top: 1px solid var(--line); }

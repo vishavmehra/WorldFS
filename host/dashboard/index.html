@@ -43,6 +43,7 @@
       <p class="what"><span id="r-obj"></span><span id="r-route"><span id="r-from"></span><i class="arrow" aria-hidden="true"></i><span id="r-to"></span></span></p>
       <p id="r-cmd" hidden><i class="ps" aria-hidden="true">$</i><span id="r-cmd-text"></span></p>
       <div id="r-tail">
+        <p id="r-armrow" hidden><span class="k">arm</span><span id="r-arm"></span></p>
         <p id="r-metarow" hidden><span id="r-meta"></span></p>
         <p id="r-why" hidden><span id="r-code"></span><span id="r-why-text"></span></p>
       </div>
@@ -85,19 +86,19 @@
           <div class="minor"><dt>overruns</dt>
             <dd><span id="r-over" class="tk"></span></dd></div>
         </dl>
-        <p class="win" id="win-all"></p>
+        <p class="win" id="win-all"><span id="win-a"></span><span id="win-b"></span></p>
       </div>
     </div>
   </section>
   <aside id="rail" aria-label="Objects, events and processes">
     <section id="treepanel" aria-labelledby="tree-h">
       <h2 id="tree-h"><span class="cmd">find /world</span><span id="tree-n"></span><b class="fk">FAKE</b></h2>
-      <ul id="tree" role="list" tabindex="0" aria-label="Every place and object, with its full path"></ul>
+      <ul id="tree" role="list" aria-label="Every place and object, with its full path"></ul>
       <p id="tree-more" class="more" aria-hidden="true"></p>
     </section>
     <section id="logpanel" aria-labelledby="log-h">
       <h2 id="log-h"><span>Events</span><b class="fk">FAKE</b></h2>
-      <ol id="log" tabindex="0" aria-label="Recent events, newest first"></ol>
+      <ol id="log" aria-label="Recent events, newest first"></ol>
       <p id="log-empty" hidden>nothing yet</p>
       <p id="log-more" class="more" aria-hidden="true"></p>
     </section>
