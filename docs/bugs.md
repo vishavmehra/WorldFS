@@ -1179,6 +1179,110 @@ Happens: 3 of 3 runs
 
 ---
 
+## Security findings from lane L13, task 7 (BUG-036 to BUG-042)
+
+Found by L13's fuzz run on the host, with gcc UBSan. No memory-safety, undefined-behaviour or bounds defect was found in the JPEG decoder, `framerec` or the `wfs-ask` grammar, across about 3.9 million fuzz inputs in this task and 4.5 million earlier. There is no QNX number for any of these. Only the owner lanes' descriptions are known here; the L13 task 7 report holds the detail.
+
+## BUG-036 — SEC-86: finding from L13 task 7
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
+| Severity | unknown (not in the relay) |
+| Status | open, fix assigned to L11 |
+| Area | unknown |
+| Commit seen on | not recorded |
+| Test | none yet |
+| Tag | security |
+
+**Expected, actual, reproduce.** Not in the relay. Read the L13 task 7 report before acting on this entry.
+
+## BUG-037 — SEC-87: finding from L13 task 7
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
+| Severity | unknown (not in the relay) |
+| Status | open, fix assigned to L3 |
+| Area | eyes |
+| Commit seen on | not recorded |
+| Test | none yet |
+| Tag | security |
+
+**Expected, actual, reproduce.** Not in the relay. Read the L13 task 7 report before acting on this entry.
+
+## BUG-038 — SEC-88: finding from L13 task 7
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
+| Severity | unknown (not in the relay) |
+| Status | open, fix assigned to L11 |
+| Area | unknown |
+| Commit seen on | not recorded |
+| Test | none yet |
+| Tag | security |
+
+**Expected, actual, reproduce.** Not in the relay. Read the L13 task 7 report before acting on this entry.
+
+## BUG-039 — SEC-89: finding from L13 task 7
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
+| Severity | unknown (not in the relay) |
+| Status | open, fix assigned to L8 (glue) |
+| Area | ask |
+| Commit seen on | not recorded |
+| Test | none yet |
+| Tag | security |
+
+**Expected, actual, reproduce.** Not in the relay. Read the L13 task 7 report before acting on this entry.
+
+## BUG-040 — SEC-90: finding from L13 task 7
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
+| Severity | unknown (not in the relay) |
+| Status | open, fix assigned to L3 |
+| Area | eyes |
+| Commit seen on | not recorded |
+| Test | none yet |
+| Tag | security |
+
+**Expected, actual, reproduce.** Not in the relay. Read the L13 task 7 report before acting on this entry.
+
+## BUG-041 — SEC-91: finding from L13 task 7
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
+| Severity | unknown (not in the relay) |
+| Status | open, fix assigned to L8 (glue) |
+| Area | ask |
+| Commit seen on | not recorded |
+| Test | none yet |
+| Tag | security |
+
+**Expected, actual, reproduce.** Not in the relay. Read the L13 task 7 report before acting on this entry.
+
+## BUG-042 — SEC-92: finding from L13 task 7
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09, L13 task 7 (host, gcc UBSan) |
+| Severity | unknown (not in the relay) |
+| Status | open, fix assigned to L3 |
+| Area | eyes |
+| Commit seen on | not recorded |
+| Test | none yet |
+| Tag | security |
+
+**Expected, actual, reproduce.** Not in the relay. Read the L13 task 7 report before acting on this entry.
+
+---
+
 # 7. Index
 
 Keep this table in step with section 6.
@@ -1220,6 +1324,13 @@ Keep this table in step with section 6.
 | BUG-033 | SEC-61: A padding leak | S3 | open, fix assigned | eyes | 2026-12-09 | — |
 | BUG-034 | SEC-62: framerec does not check the quaternion norm | S3 | open, fix assigned | eyes | 2026-12-09 | — |
 | BUG-035 | A merge script died under load and left two broken test binaries; host-test then failed with Exec format error | S3 | fixed (delete the two .exe files and rerun; no code change) | build | 2026-12-09 | — |
+| BUG-036 | SEC-86 (L13 task 7; detail in the L13 report) | unknown | open, fix assigned | unknown | 2026-12-09 | — |
+| BUG-037 | SEC-87 (L13 task 7; detail in the L13 report) | unknown | open, fix assigned | eyes | 2026-12-09 | — |
+| BUG-038 | SEC-88 (L13 task 7; detail in the L13 report) | unknown | open, fix assigned | unknown | 2026-12-09 | — |
+| BUG-039 | SEC-89 (L13 task 7; detail in the L13 report) | unknown | open, fix assigned (L8 glue) | ask | 2026-12-09 | — |
+| BUG-040 | SEC-90 (L13 task 7; detail in the L13 report) | unknown | open, fix assigned | eyes | 2026-12-09 | — |
+| BUG-041 | SEC-91 (L13 task 7; detail in the L13 report) | unknown | open, fix assigned (L8 glue) | ask | 2026-12-09 | — |
+| BUG-042 | SEC-92 (L13 task 7; detail in the L13 report) | unknown | open, fix assigned | eyes | 2026-12-09 | — |
 
 ---
 
