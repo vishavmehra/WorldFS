@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/assets.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Draft 1, 2026-12-08. No asset exists yet. Every "licence" cell marked VERIFY must be checked on the asset's own page before use |
+| Status | Updated 2026-12-09 to the repository. Procedural meshes exist (`host/plant/assets/*.obj`, written by `make_assets.py`); the scene is `data/demo_scene.xml`; the test set is 50 scenes. Every "licence" cell marked VERIFY must be checked on the asset's own page before use |
 | Owner / authority | The user |
 | Edit policy | Update whenever an asset is added, replaced or removed. An asset that is not in the register (section 3) may not be committed |
 | Related | `datasets.md`, `dependencies.md`, `ui-design.md`, `demo.md`, `submission.md`, `competition-rules.md` (trademark and licence rules) |
@@ -43,9 +43,9 @@ This file prevents all three with one register and a few rules.
 | Class | Examples | Made by | Lives in |
 | --- | --- | --- | --- |
 | A. Robot model | Arm description file, meshes | Third party | `host/plant/models/arm/` |
-| B. Scene models | Bench, shelf, totes, parts | Us | `host/plant/models/scene/` |
-| C. Object models | Gear, bearing, motor, vial, solvent bottle, apple | Us (one scanned object at most) | `host/plant/models/objects/` |
-| D. Textures and materials | Bench surface, flat colours | Us (procedural or flat) | `host/plant/models/textures/` |
+| B. Scene models | Bench, shelf, totes, parts | Us | `host/plant/assets/` |
+| C. Object models | Gear, bearing, motor, vial, solvent bottle, apple | Us (one scanned object at most) | `host/plant/assets/` |
+| D. Textures and materials | Bench surface, flat colours | Us (procedural or flat) | `host/plant/assets/` |
 | E. Scene definitions | Which objects, where | Us | `tests/scenes/*.yaml` |
 | F. Recorded frames | Colour and depth sequences for replay | Generated | `data/replay/` (not committed, except one small set) |
 | G. Cached model answers | Label and agent responses for replay mode | Generated | `data/cache/` (a small set committed) |
@@ -122,7 +122,7 @@ One row per asset or asset group. **Nothing is committed without a row.**
 | AS-009 | Vial (thin cylinder, fragile) | C | Us | MIT | None | Hand-written | Yes | ⏳ |
 | AS-010 | Solvent bottle (cylinder, plain label "SOLVENT") | C | Us | MIT | None; the label is our own text | Hand-written | Yes | ⏳ |
 | AS-011 | Apple | C | Us (a sphere with a stem) or one scanned fruit | Ours, or VERIFY | None for fruit | Hand-written, or download | Yes | ⏳ |
-| AS-012 | Scene definitions, 40 | E | Us | MIT | None | `tests/gen_scenes.py --seed 1` | Yes | ⏳ |
+| AS-012 | Scene definitions, 50 | E | Us | MIT | None | `tests/gen_scenes.py` (default seed 20261208, D-68) | Yes | ⏳ |
 | AS-013 | Demo scene | E | Us | MIT | None | Hand-written | Yes | ⏳ |
 | AS-014 | Replay frames, demo-small | F | Generated from AS-013 | Ours | Check frames for the arm maker's mark | `make record-replay` | Yes, if under 20 MB | ⏳ |
 | AS-015 | Replay frames, full | F | Generated | Ours | Same | Same | No | ⏳ |
@@ -160,7 +160,7 @@ Status: ⏳ planned · ✅ in place and checked · ❌ dropped.
 
 ## 4.2 Scene and object models (AS-002 to AS-011)
 
-We make these from primitives in the simulator's own XML: boxes, cylinders, spheres, capsules.
+We make these as procedural OBJ meshes (`host/plant/assets/*.obj`, written by `host/plant/assets/make_assets.py`) for the visual geoms. The collision geoms are primitives in the simulator's XML (boxes, cylinders, spheres, capsules), as `data/demo_scene.xml` uses.
 
 | Rule | Why |
 | --- | --- |
@@ -177,7 +177,7 @@ We make these from primitives in the simulator's own XML: boxes, cylinders, sphe
 | --- | --- | --- | --- | --- | --- |
 | gear | Cylinder | 6 cm across, 2 cm tall | 0.310 kg | Steel grey | Bore not modelled for collision |
 | bearing | Cylinder | 4 cm across, 1.2 cm tall | 0.142 kg | Dark grey | |
-| motor | Box plus cylinder | 10 × 8 × 8 cm | 3.1 kg | Black | Deliberately over the payload limit |
+| motor | Box plus cylinder | 10 × 8 × 8 cm | 3.1 kg (two bodies in the scene: a 2.0 kg box and a 1.1 kg cylinder) | Black | Deliberately over the payload limit |
 | vial | Cylinder | 2.5 cm across, 6 cm tall | 0.018 kg | Clear-blue, opaque in depth | Fragile; real transparent objects are out of scope |
 | solvent | Cylinder | 7 cm across, 12 cm tall | 0.480 kg | Amber with a white band | Group `supervisor` |
 | apple | Sphere | 7.5 cm | 0.180 kg | Red | The stray item for the tidy scene |
@@ -342,7 +342,7 @@ Every generated asset has one command. These go in the `Makefile`.
 | Target | Produces | Needs |
 | --- | --- | --- |
 | `make models` | Checks every model loads in the simulator | Python, the simulator |
-| `make scenes` | The 40 test scenes from a fixed seed | Python |
+| `make scenes` | The 50 test scenes from a fixed seed | Python |
 | `make record-replay` | Replay frames for the demo scene | The plant |
 | `make cache-labels` | The label cache | A model endpoint or local model; run once by the user |
 | `make cache-agent` | The agent cache | Same |

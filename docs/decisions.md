@@ -1660,6 +1660,34 @@ Revisit if: the user changes the licence again, or a dependency is found whose l
 
 ---
 
+## D-127 — Amendment to D-61: the tool point is 0.2099 m from link 7
+Date:      2026-12-09
+Status:    proposed in lane L2; not merged. Decision text recorded here; D-61 is not edited
+Area:      plan
+Context:   D-61 put the tool point at the midpoint between the fingertips, 0.219258 m from link 7.
+Options:   Not recorded in the lane report beyond the change.
+Decision:  The tool point is 0.2099 m from link 7, the middle of the finger pad in the model. This amends D-61; D-61's hand-frame axes are unchanged.
+Why:       The lane L2 report (not merged) gives this point as the grasp contact, from the model's finger pads.
+Consequences:
+ - Grasp and approach numbers that use the tool point change when L2 merges. Their measured values are L2's, not this note's.
+ - Until L2 merges, main still uses 0.219258 m.
+Revisit if: L2's merge changes the value again, or the grasp tests fail after the merge.
+
+## D-128 — The arm model licence is Apache-2.0 (corrects D-48 and datasets.md)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling; the vendored file is the truth)
+Area:      docs, licence
+Context:   D-48 and datasets.md gave the arm model's licence as BSD-3-Clause. The vendored LICENSE file is Apache-2.0 text.
+Options:   Not recorded in the ruling.
+Decision:  The Menagerie franka_emika_panda model is Apache-2.0. The vendored file `assets/LICENSES/franka_emika_panda-LICENSE` comes from the pinned Menagerie commit (526cc49), so it is the truth. This corrects D-48; D-48 is left as written.
+Why:       The file in the repository, from the pinned commit, is the licence the model ships under.
+Consequences:
+ - datasets.md line 94 now says Apache-2.0.
+ - Apache-2.0 is compatible with an MIT repository (D-126). The licence text stays in `assets/LICENSES/`.
+Revisit if: the Menagerie commit is changed or re-pinned.
+
+---
+
 # 8. Worked example: recording a decision well
 
 **Situation.** On 2026-12-09 the first loop test shows torque control oscillating in the simulator, and position control working at once.
