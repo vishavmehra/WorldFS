@@ -27,6 +27,9 @@ static const double WFS_CTRL_KD[7] = {  50,  50,  50,  50,  30,  25, 15 };
 #define WFS_SAFE_PAUSE_DIST_M       0.10
 #define WFS_SAFE_INTRUDER_MIN_PTS   1500
 #define WFS_SAFE_DRV_SILENCE_MS     20
+#define WFS_GID_OPERATOR            100      /* group id of "operator", which may re-arm the stop
+                                              * (qnx/safety/estop.h). PLACEHOLDER: the real id
+                                              * comes from the image's /etc/group */
 static const double WFS_SAFE_WORKSPACE_MIN[3] = { -0.2, -0.7, 0.0 };
 static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 
@@ -49,11 +52,18 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_CAM_FPS                 15
 #define WFS_DEPTH_MIN_M             0.3
 #define WFS_DEPTH_MAX_M             2.0
+#define WFS_FRAMEREC_Q_NORM_TOL     1e-3     /* a camera quaternion whose norm differs from 1 by
+                                              * more than this is refused (SEC-62): a mis-scaled
+                                              * one would skew every ray (qnx/eyes/framerec.h) */
 #define WFS_PLANE_ITERS             200
 #define WFS_PLANE_TOL_M             0.004
 #define WFS_PLANE_MAX               4
 #define WFS_PLANE_NORMAL_DEG        10.0
 #define WFS_PLANE_MIN_PTS           3000
+#define WFS_PLANE_MIN_RAY_ANGLE_RAD 0.05     /* a ray closer than this to the desk plane counts
+                                              * as parallel: the meeting point moves 1 / sin(angle)
+                                              * times as fast as the pixel, 20 times at 0.05 rad
+                                              * (qnx/eyes/plane_ray.h) */
 #define WFS_VOXEL_M                 0.005
 #define WFS_CLUSTER_MIN_PTS         80
 #define WFS_CLUSTER_MAX_PTS         60000
@@ -107,6 +117,13 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_ON_TOL_M                0.008
 #define WFS_ON_OVERLAP_FRAC         0.5
 #define WFS_NAME_RETRY_S            10
+#define WFS_NAMES_SETTLE_MS         3000     /* boot naming window: tracks confirmed inside it are
+                                              * named as one batch, in layout order. A few camera
+                                              * frames plus confirmation. TARGET, not measured; a
+                                              * live hosted model may need 5000 (names.h) */
+#define WFS_NAMES_ROW_M             0.02     /* y band of one row in the boot-name order, so
+                                              * sub-centimetre jitter does not reorder two
+                                              * neighbours (qnx/scene/names.h) */
 
 /* ---- 6. Referee ------------------------------------------------------ */
 #define WFS_STALE_LIMIT_NS          2000000000ULL
@@ -217,6 +234,10 @@ static const double WFS_ARM_PARK_Q[WFS_ARM_NJOINTS] = {
 #define WFS_HISTORY_LINES           100
 #define WFS_NAMETABLE_SAVE_S        10
 #define WFS_EVENT_RING              1024
+#define WFS_CTL_CALLERS_MAX         16       /* callers with a stored why or plan text at once
+                                              * (qnx/tree/control_logic.h) */
+#define WFS_CTL_PATH_MAX            256      /* bytes of one plan path, NUL included */
+#define WFS_CTL_PLAN_TEXT_MAX       768      /* bytes of one stored plan result, NUL included */
 
 /* ---- 9. Coprocessor and agent ---------------------------------------- */
 #define WFS_COPROC_TIMEOUT_MS       5000
@@ -230,6 +251,13 @@ static const double WFS_ARM_PARK_Q[WFS_ARM_NJOINTS] = {
 #define WFS_COPROC_MASS_MAX_KG      50.0
 #define WFS_LABEL_MAX               32
 #define WFS_ASK_MAX_CMDS            20
+#define WFS_ASK_PATH_MAX            256      /* bytes of one path in a wfs-ask command, NUL
+                                              * included (qnx/ask/grammar.h) */
+#define WFS_ASK_LINE_MAX            600      /* longest reply line wfs-ask parses; a wfs plan of
+                                              * two maximal paths is 520 bytes, so it fits */
+#define WFS_ASK_REASON_MAX          100      /* characters of a CANNOT reason; the same cut the
+                                              * coprocessor makes (host/coproc/hosted.py
+                                              * MAX_REASON_CHARS) */
 #define WFS_ASK_TIMEOUT_MS          20000
 
 /* ---- 10. Shared memory ------------------------------------------------ */
