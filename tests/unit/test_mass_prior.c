@@ -171,6 +171,77 @@ static void test_a_bad_line_refuses_the_table(void) {
     REFUSED("averyveryverylongclassnamethatcannotfit,1000,0.5,0\n", "name too long");
 }
 
+/* SEC-68: a number is a plain decimal and a flag is the text 0 or 1, as host/coproc/hosted.py
+ * reads them. strtod would take every one of these. */
+static void test_plain_decimals_and_flags_only(void) {
+    REFUSED("hex,0x1F40,0.5,0\n", "hex integer");
+    REFUSED("hexf,0x1p3,0.5,0\n", "hex float");
+    REFUSED("exp,1e3,0.5,0\n", "exponent in the density");
+    REFUSED("exp,1000,5e-1,0\n", "exponent in the fill");
+    REFUSED("exp,1000,5E-1,0\n", "capital exponent");
+    REFUSED("under,7_800,0.5,0\n", "underscore");
+    REFUSED("plus,+1000,0.5,0\n", "leading plus");
+    REFUSED("plus,1000,+0.5,0\n", "leading plus on the fill");
+    REFUSED("lead,.5,0.5,0\n", "no digit before the point");
+    REFUSED("trail,1000,5.,0\n", "no digit after the point");
+    REFUSED("two,1.0.0,0.5,0\n", "two points");
+    REFUSED("gap,1 000,0.5,0\n", "a space inside a number");
+    REFUSED("comma,1000,0,5,0\n", "a comma where a point was meant: the fill reads 0");
+    REFUSED("empty,,0.5,0\n", "empty density");
+    REFUSED("empty,1000,,0\n", "empty fill");
+    REFUSED("empty,1000,0.5,\n", "empty fragile");
+    REFUSED("f01,1000,0.5,01\n", "01 is not the flag 1");
+    REFUSED("f10,1000,0.5,1.0\n", "1.0 is a number, not the flag 1");
+    REFUSED("f2,1000,0.5,2\n", "a flag other than 0 and 1 is refused, not rounded");
+    REFUSED("fm,1000,0.5,-1\n", "a negative flag");
+    REFUSED("fp,1000,0.5,+1\n", "a signed flag");
+    REFUSED("fnz,1000,0.5,0.5\n", "a fraction was read as true");
+    REFUSED("fyes,1000,0.5,yes\n", "a word");
+    REFUSED("fy,1000,0.5,true\n", "true");
+    REFUSED("fx,1000,0.5,0x1\n", "hex flag");
+    REFUSED("fexp,1000,0.5,1e0\n", "exponent flag");
+    REFUSED("fnan,1000,0.5,nan\n", "nan flag");
+    REFUSED("fi,1000,0.5,0 1\n", "two characters");
+}
+
+/* The optional flag columns are held to the same grammar as fragile, and they keep their defaults
+ * (container 0, graspable 1, stack_on 0) only when the column is absent. */
+static void test_optional_flags_are_strict(void) {
+    static const char HEAD7[] =
+        "class,density_kg_m3,fill_factor,fragile,container,graspable,stack_on\n";
+    static const char *const bad[] = {
+        "x,1000,0.5,0,1.0,1,0\n", "x,1000,0.5,0,0,2,0\n", "x,1000,0.5,0,0,1,true\n",
+        "x,1000,0.5,0,,1,0\n",
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        static char text[512];
+        int n = snprintf(text, sizeof text, "%sunknown,1000,0.5,1,0,1,0\n%s", HEAD7, bad[i]);
+        CHECK_EQ_INT(mass_parse_table(&g_t, text, (size_t)n), -1);
+        CHECK_EQ_INT(g_t.first_bad_line, 3);
+    }
+    static const char GOOD[] =
+        "class,density_kg_m3,fill_factor,fragile,container,graspable,stack_on\n"
+        "unknown,1000,0.5,1,0,1,0\n"
+        "box,950,0.08,0,1,0,1\n"
+        "pad,950,0.08,0\n";                      /* short row: the defaults */
+    CHECK_EQ_INT(mass_parse_table(&g_t, GOOD, sizeof GOOD - 1), 3);
+    wfs_class_row_t r;
+    CHECK_EQ_INT(mass_lookup_class(&g_t, "box", &r), 1);
+    CHECK_EQ_INT(r.container, 1);
+    CHECK_EQ_INT(r.graspable, 0);
+    CHECK_EQ_INT(r.stack_on, 1);
+    CHECK_EQ_INT(mass_lookup_class(&g_t, "pad", &r), 1);
+    CHECK_EQ_INT(r.container, 0);
+    CHECK_EQ_INT(r.graspable, 1);
+    CHECK_EQ_INT(r.stack_on, 0);
+    /* Leading zeros and trailing zeros are still plain decimals. */
+    static const char FORMS[] = "class,density_kg_m3,fill_factor,fragile\n"
+                                "unknown,1000.0,0.50,1\n" "gear,007800,1,0\n" "vial,2500,00.24,1\n";
+    CHECK_EQ_INT(mass_parse_table(&g_t, FORMS, sizeof FORMS - 1), 3);
+    CHECK_EQ_INT(mass_lookup_class(&g_t, "gear", &r), 1);
+    CHECK_NEAR(r.density_kg_m3, 7800.0, 0.0);
+}
+
 static void test_several_bad_lines(void) {
     static const char BAD[] =
         "# a comment\n"                    /* 1 */
@@ -272,7 +343,7 @@ static void test_fragile_is_required(void) {
     CHECK_EQ_INT(mass_parse_table(&g_t, WIDE_17, sizeof WIDE_17 - 1), -1);
     CHECK_EQ_INT(g_t.first_bad_line, 1);
     CHECK_EQ_INT(g_t.n_rows, 0);
-    static const char WIDE_17_EARLY[] =                 /* fragile read fine; the 17th column is not */
+    static const char WIDE_17_EARLY[] =           /* fragile read fine; the 17th column is not */
         "class,density_kg_m3,fill_factor,fragile,a,b,c,d,e,f,g,h,i,j,k,l,m\n"
         "vial,2500,0.24,1,,,,,,,,,,,,,\nunknown,1000,0.5,1,,,,,,,,,,,,,\n";
     CHECK_EQ_INT(mass_parse_table(&g_t, WIDE_17_EARLY, sizeof WIDE_17_EARLY - 1), -1);
@@ -373,7 +444,9 @@ static void test_the_demo_table_loads(void) {
     CHECK_EQ_INT(g_t.n_bad, 0);
     CHECK_EQ_INT(g_t.first_bad_line, 0);
     wfs_class_row_t r;
-    static const char *const demo[] = { "gear", "vial", "solvent", "tote", "oil-bottle", "unknown" };
+    static const char *const demo[] = {
+        "gear", "vial", "solvent", "tote", "oil-bottle", "unknown",
+    };
     for (size_t i = 0; i < sizeof demo / sizeof demo[0]; i++) {
         CHECK_EQ_INT(mass_lookup_class(&g_t, demo[i], &r), 1);
     }
@@ -385,6 +458,8 @@ int main(void) {
     test_unknown_class();
     test_text_variants();
     test_a_bad_line_refuses_the_table();
+    test_plain_decimals_and_flags_only();
+    test_optional_flags_are_strict();
     test_several_bad_lines();
     test_a_table_without_rows_or_unknown_is_refused();
     test_fragile_is_required();

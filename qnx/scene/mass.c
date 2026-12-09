@@ -35,7 +35,7 @@ static int field_is(field_t f, const char *word) {
         return 0;
     }
     for (size_t i = 0; i < n; i++) {
-        if (f.p[i] != word[i]) {   /* exact: host/coproc/hosted.py matches the header the same way */
+        if (f.p[i] != word[i]) {   /* exact: hosted.py matches the header the same way */
             return 0;
         }
     }
@@ -60,29 +60,56 @@ static int split_line(const char *line, size_t n, field_t out[MAX_FIELDS]) {
     return k;
 }
 
+static int is_digit(char c) {
+    return c >= '0' && c <= '9';
+}
+
+/* A plain decimal and nothing else: digits, then optionally a point and more digits. strtod also
+ * takes hex floats, inf, nan, an exponent and a sign, and Python's float() takes 7_800: two
+ * readers of one file must not take different numbers (SEC-68, tests/vectors/class_table). */
+static int plain_decimal(field_t f) {
+    size_t i = 0;
+    while (i < f.n && is_digit(f.p[i])) {
+        i++;
+    }
+    if (i == 0) {
+        return 0;
+    }
+    if (i < f.n && f.p[i] == '.') {
+        size_t frac = ++i;
+        while (i < f.n && is_digit(f.p[i])) {
+            i++;
+        }
+        if (i == frac) {
+            return 0;
+        }
+    }
+    return i == f.n;
+}
+
 static int parse_double(field_t f, double *v) {
     char buf[FIELD_BUF];
     f = trim(f);
-    if (f.n == 0 || f.n >= sizeof buf) {
+    if (!plain_decimal(f) || f.n >= sizeof buf) {
         return -1;
     }
     memcpy(buf, f.p, f.n);
     buf[f.n] = '\0';
-    char *end = NULL;
-    double d = strtod(buf, &end);
-    if (end == buf || *end != '\0' || !isfinite(d)) {
+    double d = strtod(buf, NULL);
+    if (!isfinite(d)) {
         return -1;
     }
     *v = d;
     return 0;
 }
 
+/* A flag is the text 0 or 1. "01", "1.0", "2" and "true" are errors, not rounded or read as 0. */
 static int parse_flag(field_t f, uint8_t *v) {
-    double d;
-    if (parse_double(f, &d) != 0) {
+    f = trim(f);
+    if (f.n != 1 || (f.p[0] != '0' && f.p[0] != '1')) {
         return -1;
     }
-    *v = d != 0.0 ? 1 : 0;
+    *v = (uint8_t)(f.p[0] - '0');
     return 0;
 }
 
