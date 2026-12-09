@@ -81,8 +81,6 @@ def test_a_new_park_keeps_every_demo_object_in_clear_view(world, name):
         assert not vis._covered_by_arm(p, cam, bodies, pose, xy), place
 
 
-@pytest.mark.xfail(reason="WFS_ARM_PARK_Q in config.h still holds the old 1.6 mm pose; lane L1 "
-                          "sets it to PARK_A or PARK_B (config request from L7). Remove this mark then.")
 def test_the_configured_park_clears_the_margin(world):
     p, _ = world
     best, _ = _clearance(p, cfg.get_array("WFS_ARM_PARK_Q"))

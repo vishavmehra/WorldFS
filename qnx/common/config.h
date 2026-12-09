@@ -272,12 +272,16 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
                                               * configuration */
 #define WFS_TRAJ_GRIP_DWELL_MS      400      /* the arm stands still while the gripper opens or
                                               * closes; PLACEHOLDER, not measured */
-/* The arm's rest pose between moves, rad (L12): inverse kinematics for the tool at
- * (0, -0.30, 0.30) in the bench frame, pointing down. From there the arm is out of the
- * camera's view of the bench: 0 of 15 demo objects are hidden by it, against 12 of 15 at the
- * plant's start pose (HOME_Q). Inside every joint limit (test_arm_park_pose.c). */
+/* The arm's rest pose between moves, rad (PARK_A of lane L7's search, an Opus decision):
+ * inverse kinematics for the tool at (0, -0.30, 0.30) in the bench frame, pointing down. From
+ * there the arm is out of the camera's view of the bench: 0 of 15 demo objects are hidden by it,
+ * against 12 of 15 at the plant's start pose (HOME_Q). Its closest pair of links (link2 and
+ * link5) is 22.55 mm apart on the host, against the 20 mm that WFS_COLLISION_MARGIN_M plus 5 mm
+ * of slack asks for, so a move can be planned back to it. The pose it replaces had link1 and
+ * link5 1.6 mm apart, inside the margin. Inside every joint limit by 0.1 rad or more
+ * (test_arm_park_pose.c, tests/py/test_park_clearance.py). */
 static const double WFS_ARM_PARK_Q[WFS_ARM_NJOINTS] = {
-    -0.563, -1.224, -0.851, -2.753, -0.788, 1.650, -0.067
+    -1.636, -0.804, 0.063, -2.823, 0.050, 2.021, -0.067
 };
 
 /* ---- 8. Tree and queue ----------------------------------------------- */
