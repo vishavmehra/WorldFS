@@ -27,8 +27,9 @@
  *   OK samples=<n> min_us=<x> median_us=<x> p99_us=<x> p999_us=<x> max_us=<x> clock_ns=<n> ...
  *   ERR <ENAME> [text]      a sample could not be taken (exit 1)
  *   ERR USAGE <text>        wrong arguments (exit 2)
- * Values are microseconds with three decimals. Percentiles use the nearest-rank method,
- * rank = max(1, ceil(p / 100 * n)), the method of tests/timing_summary.py, so the two agree.
+ * Values are microseconds with three decimals. Percentiles use the nearest-rank method with the
+ * exact rank ceil(p * n / 100) (see nearest_rank); tests/timing_summary.py differs from it by one
+ * rank at p99.9 for some n, because it rounds in floating point.
  *
  * Build for the host:   gcc -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -o latprobe latprobe.c
  * Build for the target: qcc -Vgcc_ntox86_64 (or gcc_ntoaarch64le) -std=c11 -Wall -Wextra -Werror
@@ -94,11 +95,13 @@ static int cmp_u64(const void *a, const void *b) {
     return x < y ? -1 : x > y;
 }
 
-/* Nearest rank: the smallest sample such that p percent of the samples are at or below it. */
-static uint64_t nearest_rank(const uint64_t *sorted, size_t n, double p) {
-    double x = p / 100.0 * (double)n;
-    size_t rank = (size_t)x;
-    if ((double)rank < x) rank++;
+/* Nearest rank: the smallest sample such that p percent of the samples are at or below it.
+ * p is in tenths of a percent (500, 990, 999) and the rank is whole-number arithmetic,
+ * rank = ceil(p * n / 1000), so there is no rounding error in it. tests/timing_summary.py computes
+ * ceil(p / 100.0 * n) in floating point, which is one rank high at p99.9 for n = 1,000, 10,000 and
+ * 100,000 (it gives 1000, 9991, 99901 where the exact ranks are 999, 9990, 99900). */
+static uint64_t nearest_rank(const uint64_t *sorted, size_t n, unsigned tenths) {
+    uint64_t rank = ((uint64_t)tenths * (uint64_t)n + 999U) / 1000U;
     if (rank < 1) rank = 1;
     if (rank > n) rank = n;
     return sorted[rank - 1];
@@ -123,8 +126,8 @@ static uint64_t clock_cost_ns(void) {
 static void report(const char *extra, uint64_t *v, size_t n) {
     qsort(v, n, sizeof v[0], cmp_u64);
     printf("OK samples=%zu min_us=%.3f median_us=%.3f p99_us=%.3f p999_us=%.3f max_us=%.3f clock_ns=%llu%s%s\n",
-           n, us(v[0]), us(nearest_rank(v, n, 50.0)), us(nearest_rank(v, n, 99.0)),
-           us(nearest_rank(v, n, 99.9)), us(v[n - 1]), (unsigned long long)clock_cost_ns(),
+           n, us(v[0]), us(nearest_rank(v, n, 500)), us(nearest_rank(v, n, 990)),
+           us(nearest_rank(v, n, 999)), us(v[n - 1]), (unsigned long long)clock_cost_ns(),
            extra[0] ? " " : "", extra);
 }
 
@@ -298,7 +301,7 @@ static int cmd_stop(int ac, char **av) {
     qsort(wr, n, sizeof wr[0], cmp_u64);
     char extra[160];
     snprintf(extra, sizeof extra, "write_median_us=%.3f write_max_us=%.3f devctl_rtt_median_us=%.3f",
-             us(nearest_rank(wr, n, 50.0)), us(wr[n - 1]), us(nearest_rank(rtt, n, 50.0)));
+             us(nearest_rank(wr, n, 500)), us(wr[n - 1]), us(nearest_rank(rtt, n, 500)));
     report(extra, brake, n);
     return 0;
 }
