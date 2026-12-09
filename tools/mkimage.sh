@@ -19,6 +19,7 @@
 #              wfs-ask   from build/wfs-<name>   (the Makefile "all" target)
 #   /system/bin/wfs  from build/wfs, /system/bin/pack.sh from qnx/tools/pack.sh
 #   /system/bin/wfs-start  from tools/wfs-start.sh      /system/bin/qnx_smoke  from tools/qnx_smoke.c
+#   /system/bin/plant_probe  from tools/plant_probe.c (UDP/TCP client of the plant)
 #   /data/wfs/class_properties.csv rules.demo orders.csv  from data/, wfs.conf from tools/wfs.conf
 #   /data/wfs/tests/<name>  host unit tests built for the target (WFS_GUEST_TESTS lists them)
 # and the image calls wfs-start at the end of its boot.
@@ -117,13 +118,25 @@ cp "$here/wfs-start.sh" "$STAGE/bin/wfs-start"
 # a product process. Flags verified: see the header of tools/qnx_smoke.c.
 qcc -V$QTARGET -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O2 \
     -o "$STAGE/bin/qnx_smoke" "$here/qnx_smoke.c" -lsocket || die "qnx_smoke did not build"
+qcc -V$QTARGET -std=gnu11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O2 -I"$root/qnx/common" \
+    -o "$STAGE/bin/plant_probe" "$here/plant_probe.c" -lsocket || die "plant_probe did not build"
 # Carriage returns are stripped from the text files copied in: a Windows checkout with autocrlf on
 # turns these files into CRLF, and the guest shell would read "vtnet0<CR>" as a value.
 for f in class_properties.csv rules.demo orders.csv; do
     [ -f "$root/data/$f" ] || die "data/$f is missing"
     tr -d '\r' < "$root/data/$f" > "$STAGE/data/$f"
 done
-tr -d '\r' < "$here/wfs.conf" > "$STAGE/data/wfs.conf"
+# Where the plant and the coprocessor run, as the guest must address them. Under WSL2 they run on
+# Windows, i.e. the WSL default gateway (QEMU's 10.0.2.2 is the WSL machine itself); elsewhere
+# 10.0.2.2. Verified: results/qnx/qemu_bringup.md sections 5.2 and 12.
+HOST_IP=${WFS_HOST_IP:-}
+if [ -z "$HOST_IP" ] && [ -n "${WSL_DISTRO_NAME:-}" ]; then
+    HOST_IP=$(ip route 2>/dev/null | awk '/^default/ {print $3; exit}')
+fi
+[ -n "$HOST_IP" ] || HOST_IP=10.0.2.2
+tr -d '\r' < "$here/wfs.conf" | sed "s|^WFS_HOST_IP=.*|WFS_HOST_IP=$HOST_IP|" > "$STAGE/data/wfs.conf"
+grep -q "^WFS_HOST_IP=$HOST_IP$" "$STAGE/data/wfs.conf" || die "could not set WFS_HOST_IP in wfs.conf"
+echo "mkimage: guest will address the plant host as $HOST_IP"
 
 # A few of the pure-logic host unit tests are built for the target too, so the guest runs our own
 # code even while the QNX processes do not all compile yet. Same recipe as the Makefile: the test
@@ -171,7 +184,7 @@ grep -q "^OPT_ARCH='$ARCH'" local/options || die "$DIR was made for another arch
     for p in $PROCS; do
         [ -f "$STAGE/bin/wfs-$p" ] && echo "[uid=0 gid=0 perms=0555] bin/wfs-$p=$STAGE/bin/wfs-$p"
     done
-    for f in wfs pack.sh wfs-start qnx_smoke; do
+    for f in wfs pack.sh wfs-start qnx_smoke plant_probe; do
         echo "[uid=0 gid=0 perms=0555] bin/$f=$STAGE/bin/$f"
     done
 } > local/snippets/system_files.custom
@@ -188,6 +201,7 @@ grep -q "^OPT_ARCH='$ARCH'" local/options || die "$DIR was made for another arch
 } > local/snippets/data_files.custom
 # Run at the end of post_startup.sh (header of inputs/post_start.custom). PATH has /system/bin.
 echo "wfs-start" > local/snippets/post_start.custom
+echo "$HOST_IP" > local/host_ip    # read by run_demo.sh to warn about a stale address
 
 # ---- 4. build ---------------------------------------------------------------------------------
 mkqnximage --build || { arm_hint; die "mkqnximage failed; read the message above"; }
