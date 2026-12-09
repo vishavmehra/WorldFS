@@ -105,12 +105,12 @@ typedef struct {
 
 /* ---- Trajectory buffer (technical-doc 4.3: trajectories pass by handle) ------------------ */
 
-#define WFS_TRAJ_VERSION      1
+#define WFS_TRAJ_VERSION      2
 
 // VERIFY IN QNX 8.0: shm_open() name rules and read-only mapping by non-owner processes.
 #define WFS_TRAJ_SHM_NAME     "/wfs_traj"
 
-#define WFS_TRAJ_MAX_SAMPLES  20000   /* 20 s at 1 kHz; array size */
+#define WFS_TRAJ_MAX_SAMPLES  40000   /* 40 s at 1 kHz; array size */
 #define WFS_TRAJ_SLOTS        2
 
 typedef struct {
@@ -142,7 +142,7 @@ _Static_assert(sizeof(wfs_object_t) == 256, "wfs_object_t size");
 _Static_assert(sizeof(wfs_place_t) == 184, "wfs_place_t size");
 _Static_assert(sizeof(wfs_scene_t) == 22296, "wfs_scene_t size");
 _Static_assert(sizeof(wfs_traj_sample_t) == 176, "wfs_traj_sample_t size");
-_Static_assert(sizeof(wfs_traj_slot_t) == 3520024, "wfs_traj_slot_t size");
-_Static_assert(sizeof(wfs_traj_buf_t) == 7040056, "wfs_traj_buf_t size");
+_Static_assert(sizeof(wfs_traj_slot_t) == 7040024, "wfs_traj_slot_t size");
+_Static_assert(sizeof(wfs_traj_buf_t) == 14080056, "wfs_traj_buf_t size");
 
 #endif /* WFS_SHM_H */
