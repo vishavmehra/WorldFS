@@ -37,4 +37,8 @@ int stability_on_surface(double ex, double ey, double cx, double cy, double sx, 
 int stability_stack_ok(uint32_t support_shape, int support_fragile, double support_top_m2,
                        double footprint_m2);
 
+/* Area of the flat top of an object that something may be stacked on: its footprint for a box or
+ * the end of a cylinder, 0 for any other shape. */
+double stability_top_area_m2(const wfs_object_t *support);
+
 #endif /* WFS_STABILITY_H */

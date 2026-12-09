@@ -1,4 +1,4 @@
-// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c
+// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/referee/rules_form.c
 /* tests/unit/test_rules_security.c -- the five findings of the L13 security review of rules.c
  * (SEC-01, 02, 04, 05, 06), one test per finding. Each asserts that the rule now FIRES, or the
  * parse is now REFUSED, for the input that used to slip through.
@@ -239,6 +239,49 @@ static void test_sec04_zone_covers_its_subtree(void) {
     CHECK_EQ_INT(zone_hit(zh, "bench/leftover", "shelf", 1), 0);
 }
 
+/* ---- SEC-47: a missing object or destination fails closed instead of being dereferenced ------ */
+
+static void test_sec47_null_things_fail_closed(void) {
+    wfs_rules_caller_t w = who(1, 100, 0);
+    wfs_rules_thing_t o = thing("gear", "gear", "shelf", 0.9);
+    wfs_rules_thing_t d = thing("", "1042", "orders/1042", 1.0);
+    wfs_rules_effect_t e;
+
+    /* A zone rule used to read dst->path and obj->path: a NULL thing now counts as covered. */
+    e = judge("zone bench closed\n", &o, NULL, &w, 0);
+    CHECK_EQ_INT(e.deny_line, 1);
+    CHECK_EQ_INT(e.deny_uncertain, 2);                      /* the destination is the unknown one */
+    e = judge("zone bench closed\n", NULL, &d, &w, 0);
+    CHECK_EQ_INT(e.deny_line, 1);
+    CHECK_EQ_INT(e.deny_uncertain, 1);
+    e = judge("zone bench closed\n", NULL, NULL, &w, 0);
+    CHECK_EQ_INT(e.deny_line, 1);
+    CHECK_EQ_INT(e.deny_uncertain, 3);
+    e = judge("zone bench closed when hand_present\n", NULL, NULL, &w, 0);
+    CHECK_EQ_INT(e.deny_line, 0);                           /* the hand condition still counts */
+    e = judge("zone bench closed\n", &o, &d, &w, 0);        /* both given and outside: no hit */
+    CHECK_EQ_INT(e.deny_line, 0);
+
+    /* No class: every class= test on a missing thing is unsure, so deny fires and slow slows. */
+    e = judge("deny move class=solvent\n", NULL, &d, &w, 0);
+    CHECK_EQ_INT(e.deny_line, 1);
+    CHECK_EQ_INT(e.deny_uncertain, 1);
+    e = judge("deny move any on class=solvent\n", &o, NULL, &w, 0);
+    CHECK_EQ_INT(e.deny_line, 1);
+    CHECK_EQ_INT(e.deny_uncertain, 2);
+    e = judge("slow class=solvent speed<=0.3\n", NULL, &d, &w, 0);
+    CHECK_EQ_INT(e.slow_line, 1);
+    CHECK_EQ_INT(e.slow_uncertain, 1);
+    e = judge("keep class=solvent upright\n", NULL, &d, &w, 0);
+    CHECK_EQ_INT(e.upright, 1);
+
+    /* A path or name test cannot match a thing that has none: unchanged, and no crash. */
+    e = judge("limit place on=shelf/upper load<=1000\n", &o, NULL, &w, 0);
+    CHECK_EQ_INT(e.limit_line, 0);
+    e = judge("deny move name=gear\n", NULL, &d, &w, 0);
+    CHECK_EQ_INT(e.deny_line, 0);
+}
+
 /* ---- SEC-05: a number that does not fit uint32 is refused, never wrapped (P5) -------------- */
 
 static void test_sec05_numbers_are_checked(void) {
@@ -404,6 +447,7 @@ int main(void) {
     test_sec04_malformed_class_and_name();
     test_sec04_good_forms_still_parse();
     test_sec04_zone_covers_its_subtree();
+    test_sec47_null_things_fail_closed();
     test_sec05_numbers_are_checked();
     test_sec06_long_lines_load();
     test_sec06_short_buffer_keeps_the_sentence_whole();

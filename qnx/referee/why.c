@@ -56,6 +56,8 @@ int why_format_not_visible(char *buf, size_t len, const char *obj, double age_s)
                obj, num(age_s).s);
 }
 
+/* Also the ESTALE sentence for a number the referee cannot read (inputs.c). "Try again" is only
+   true if the next scene is clean, so the tracker must never publish a non-finite value. */
 int why_format_pos_uncertain(char *buf, size_t len, const char *obj) {
     return OUT("The position of %s is not settled yet. Try again in a moment.\n", obj);
 }
@@ -79,12 +81,26 @@ int why_format_fragile_support(char *buf, size_t len, const char *place) {
     return OUT("%s is fragile. Nothing can be stacked on it.\n", place);
 }
 
+int why_format_height_unknown(char *buf, size_t len, const char *name, why_hu_action_e action) {
+    /* PLACEHOLDER sentence, see why.h. */
+    static const char *const what[] = {"stacking onto it", "placing anything in it",
+                                       "fitting it into a container", "standing it on a surface"};
+    return OUT("%s was seen by a camera without depth, so its height is unknown; %s is refused "
+               "to be safe.\n", name, what[(unsigned)action < 4 ? action : 0]);
+}
+
 int why_format_too_heavy(char *buf, size_t len, const char *obj, double mass_kg, int estimated,
                          double treated_kg, double limit_kg) {
     /* "about" belongs to estimated values only (content.md 4.1); a measured mass is exact. */
     return OUT("%s is %s%s kg (%s, treated as %s kg). The arm's limit is %s kg.\n",
                obj, estimated ? "about " : "", num(mass_kg).s, estimated ? "estimated" : "measured",
                num(treated_kg).s, num(limit_kg).s);
+}
+
+int why_format_fragile_heavy(char *buf, size_t len, const char *obj, double mass_kg,
+                             double limit_kg) {
+    return OUT("%s is fragile and weighs about %s g; the gentle grip carries fragile parts only up "
+               "to %s g.\n", obj, num(mass_kg * 1000.0).s, num(limit_kg * 1000.0).s);
 }
 
 int why_format_too_wide(char *buf, size_t len, const char *obj, double width_m, double max_m) {

@@ -1,4 +1,4 @@
-// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c
+// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/rules_form.c
 /* tests/unit/test_rules_match.c -- site rules matcher: first deny wins, unless, limit, slow,
  * keep, closed zones, and the label-confidence gate on class= conditions (an uncertain label
  * fails closed since SEC-01; the other SEC cases are in test_rules_security.c). */

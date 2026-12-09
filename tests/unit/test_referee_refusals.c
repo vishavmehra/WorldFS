@@ -1,5 +1,5 @@
 // SOURCES: qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c
-// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c
+// SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/referee/rules_form.c qnx/referee/upright.c qnx/referee/inputs.c
 // SOURCES: qnx/referee/payload.c qnx/plan/kin.c qnx/plan/ik.c
 // SOURCES: qnx/common/math3d.c qnx/common/matn.c
 /* tests/unit/test_referee_refusals.c -- one constructed scene per refusal row of content.md 4.2

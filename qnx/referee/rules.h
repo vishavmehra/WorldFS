@@ -21,6 +21,18 @@
  * Matching walks the table top to bottom. The FIRST deny or closed zone that matches wins;
  * limit, keep and slow accumulate (tightest limit, lowest speed).
  *
+ * move and place (the docs give no more than the examples, so this is the module's reading):
+ * every request moves one object and places it at one destination, so `deny move S on D` and
+ * `deny place S on D` are the same test and fire together. The word says which half the site
+ * is thinking of; it changes nothing. A deny that matches is a refusal either way, so reading
+ * the word the wrong way can only refuse more, never less. limit takes `place` only: its
+ * on=<path> is the destination.
+ *
+ * keep <subject> upright: the referee refuses to move a matching object that is tilted more
+ * than WFS_LOADED_TILT_MAX_RAD now (upright.h), with the rule's line in the why, and always
+ * rests it upright (placement turns about z only). It does not and cannot check the carry: that
+ * is the planner's, which grasps top-down, and no message carries the rule to it.
+ *
  *   class=<c>  Fails closed (SEC-01). When the label confidence is below WFS_LABEL_CONF_MIN, or
  *              is NaN, or the class is unknown, the thing could be anything, so the condition
  *              counts as matched; the effect says so (deny_uncertain) and the why says the
@@ -32,7 +44,12 @@
  *
  * A parse error leaves nothing half-loaded for the caller: parse into a scratch table and
  * swap it in only on success, so the old rules stay active (technical-doc 5.17). At boot there
- * are no old rules: call rules_load(), which never yields "no rules" (SEC-06, see below).
+ * are no old rules: call rules_load(), which never yields "no rules" (SEC-06, see below). A file
+ * that holds no rule at all (empty, blank, or only comments) is a failed load too (SEC-64): it is
+ * what a file cut short or emptied by a failed write looks like. A last line that holds a rule but
+ * has no newline after it is refused too (SEC-65): the file may have been cut in the middle of the
+ * rule, and "deny move class=solvent" cut after "class=sol" reads as a rule that never matches.
+ * A last line that is only blank or a comment may lack the newline.
  */
 #ifndef WFS_RULES_H
 #define WFS_RULES_H
@@ -40,14 +57,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "config.h"      /* WFS_RULE_TEXT_LEN: one stored rule text holds any line accepted */
 #include "ipc.h"
 
 #define WFS_RULES_MAX       64
 #define WFS_RULE_VAL_LEN    48
-/* CONFIG-REQUEST: move to config.h. Was 96. Why: the line limit is 255 characters, but a rule
- * text over 95 made the whole file unloadable (SEC-06); one stored text must hold any line the
- * parser accepts, so it is the line limit plus the terminating NUL. */
-#define WFS_RULE_TEXT_LEN   256
 #define WFS_RULE_LINE_MAX   255
 #define WFS_RULE_TOKENS_MAX 12
 #define WFS_RULE_FILE_LEN   64      /* a file name kept for the failure sentence, cut to fit */
@@ -73,7 +87,9 @@ typedef enum {
     RULES_ERR_CHAR,        /* a control or non-ASCII character           */
     RULES_ERR_TOO_BIG,     /* text longer than WFS_RULES_MAX_BYTES       */
     RULES_ERR_FORM,        /* a value that could never match: see the top */
-    RULES_ERR_UNREADABLE   /* the file could not be read at all          */
+    RULES_ERR_UNREADABLE,  /* the file could not be read at all          */
+    RULES_ERR_EMPTY,       /* the file holds no rule at all (SEC-64)     */
+    RULES_ERR_CUT          /* the last line has no end of line (SEC-65)  */
 } wfs_rules_err_e;
 
 typedef struct {
@@ -84,7 +100,7 @@ typedef struct {
 
 typedef struct {
     uint8_t  verb;                     /* wfs_rule_verb_e             */
-    uint8_t  op;                       /* wfs_rule_op_e (deny)        */
+    uint8_t  op;                       /* wfs_rule_op_e (deny): a label, see the top */
     uint8_t  unless_kind;              /* wfs_rule_unless_e           */
     uint8_t  when_hand;                /* zone: closed only while a hand is present */
     uint8_t  upright;                  /* keep                        */
@@ -118,9 +134,11 @@ typedef struct {
     int      code;                     /* wfs_rules_err_e                            */
 } wfs_rules_error_t;
 
-/* Parses len bytes of text into *out (cleared first). Returns 0, or -1 with *err (may be
- * NULL) naming the first bad line. On -1 *out is a failed table (failed = 1, n = 0): a caller
- * that keeps old rules on a bad reload throws it away; one that uses it refuses every move. */
+/* Parses len bytes of text into *out (cleared first). A UTF-8 byte order mark at the very start
+ * is skipped (editors on Windows add one). Returns 0, or -1 with *err (may be NULL) naming the
+ * first bad line, or line 0 when the whole file is at fault (too big, or no rule in it). On -1
+ * *out is a failed table (failed = 1, n = 0): a caller that keeps old rules on a bad reload
+ * throws it away; one that uses it refuses every move. */
 int rules_parse(const char *text, size_t len, wfs_rules_t *out, wfs_rules_error_t *err);
 
 /* BOOT. For the process that reads the rules file (wfs-referee's main, lane L8): call this once
@@ -176,9 +194,12 @@ typedef struct {
     double   speed_frac;               /* 1.0 when no slow rule matched                */
     int      slow_uncertain;           /* the slowest rule matched an uncertain label  */
     int      upright;                  /* a matching keep rule asks for upright        */
+    uint32_t upright_line;             /* the first such rule; 0 = none                */
 } wfs_rules_effect_t;
 
-/* t may be NULL (no rules). hand_present: a person's hand is in the work area now. */
+/* t may be NULL (no rules). obj or dst may be NULL: that thing has no path and no class, so every
+ * class= test on it is unsure and every closed zone covers it (fails closed, SEC-47).
+ * hand_present: a person's hand is in the work area now. */
 void rules_match(const wfs_rules_t *t, const wfs_rules_caller_t *who,
                  const wfs_rules_thing_t *obj, const wfs_rules_thing_t *dst, int hand_present,
                  wfs_rules_effect_t *eff);
