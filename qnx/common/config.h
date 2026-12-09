@@ -86,7 +86,7 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
                                               * WFS_PLANE_TOL_M, that sets its height */
 #define WFS_FRAME_VOX_CAP           (1u << 17) /* voxel table entries per frame */
 /* Focal lengths a 640 x 480 depth camera can have, pixels (qnx/eyes/frame.h, SEC-57): a 5 degree
- * field of view is about 3700 px across the width and a 170 degree one about 28. This range
+ * field of view is about 7300 px across the width and a 170 degree one about 28. This range
  * leaves room either side and keeps (u - cx) / fx * z finite: a focal length of 4e-7 sent every
  * point to 1e9 m. The principal point must also lie inside the image. */
 #define WFS_FRAME_FOCAL_MIN_PX      10.0
@@ -127,10 +127,11 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
                                               * and walls are removed to this far out, and the fit
                                               * uses only the footprint this far in, away from edge
                                               * pixels that mix two surfaces. PLACEHOLDER */
-#define WFS_KNOWN_MIN_AREA_M2       0.0010   /* least visible area (10 cm x 10 cm) of a place's
-                                              * surface for it to count as a support: a 12 cm shelf
-                                              * top or a tote floor with a few parts in it is far
-                                              * above, a place the arm hides is not. PLACEHOLDER */
+#define WFS_KNOWN_MIN_AREA_M2       0.0010   /* least visible area (10 square centimetres, about
+                                              * 3 cm x 3 cm) of a place's surface for it to count
+                                              * as a support: a 12 cm shelf top or a tote floor
+                                              * with a few parts in it is far above, a place the
+                                              * arm hides is not. PLACEHOLDER */
 #define WFS_KNOWN_RMS_M             0.0025   /* largest RMS residual of a place's surface points
                                               * about the fitted plane: 1 mm of depth noise gives
                                               * 1.1 mm, a window of object tops does not */
