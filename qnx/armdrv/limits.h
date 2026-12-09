@@ -50,9 +50,9 @@ void armdrv_limits_init(armdrv_limits_t *l);
  * WHAT THE GLUE MUST DO WITH A NOT_FINITE STATE. The result cannot tell a bad command from a bad
  * state; the glue knows which it passed. When it is the STATE that is not finite (the plant or
  * the encoder gave a NaN or an infinity), the driver must NEVER build a hold command from it
- * (armdrv_limits_hold_cmd would copy the NaN into the motors' target). It sends no command at
- * all and raises a fault to wfs-safety, which owns the stop. This pure code cannot do that; it
- * only refuses to trust the state. */
+ * (armdrv_limits_hold_cmd refuses it too, but the glue should not get that far). It sends no
+ * command at all and raises a fault to wfs-safety, which owns the stop. This pure code cannot
+ * do that; it only refuses to trust the state. */
 armdrv_lim_e armdrv_limits_check(armdrv_limits_t *l, const wfs_arm_cmd_t *cmd,
                                  const wfs_arm_state_t *state);
 
@@ -64,15 +64,17 @@ int armdrv_limits_errno(armdrv_lim_e reason);
  * hold command above), which armdrv_limits_check never saw. The next command is then compared
  * with what the motors really got. A change of mode against this baseline falls back to the
  * measured state, like any other mode change. Counts nothing and does not touch the last
- * rejection. */
+ * rejection. A cmd with a NaN or an infinity is not recorded: it clears the baseline instead
+ * (a NaN baseline would let every later step pass the speed and rate checks). */
 void armdrv_limits_note_sent(armdrv_limits_t *l, const wfs_arm_cmd_t *cmd);
 
 /* A command that holds the arm where state says it is: position mode, joints clamped into
  * their limits, gripper kept at its opening with the full closing force. Built by the driver
  * itself when it brakes, so it skips the speed and rate checks of armdrv_limits_check.
- * PRECONDITION: state holds finite numbers (a NaN passes through the clamp unchanged). The
- * caller sends no hold when it does not. */
-void armdrv_limits_hold_cmd(const wfs_arm_state_t *state, wfs_arm_cmd_t *out);
+ * Returns 0, or -1 when a joint angle or the gripper opening in state is NaN or infinite. Then
+ * *out is all zero (header and mode 0, so armdrv_limits_check refuses it as BAD_MSG) and the
+ * caller must send nothing and raise a fault to wfs-safety, as for a NOT_FINITE state above. */
+int armdrv_limits_hold_cmd(const wfs_arm_state_t *state, wfs_arm_cmd_t *out);
 
 /* WFS_ARM_F_REJECTED while the most recent command was rejected, else 0. */
 uint32_t armdrv_limits_state_flags(const armdrv_limits_t *l);

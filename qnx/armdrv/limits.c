@@ -138,6 +138,13 @@ int armdrv_limits_errno(armdrv_lim_e reason) {
 }
 
 void armdrv_limits_note_sent(armdrv_limits_t *l, const wfs_arm_cmd_t *cmd) {
+    /* A NaN baseline would make every later step compare false, so the speed and rate checks
+     * would pass. A command that is not finite is no baseline: forget it, so the next command is
+     * compared with the measured state. */
+    if (!finite_all(cmd)) {
+        l->have_last = 0;
+        return;
+    }
     l->last = *cmd;
     l->have_last = 1;
 }
@@ -150,8 +157,12 @@ static double clamp(double v, double lo, double hi) {
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
-void armdrv_limits_hold_cmd(const wfs_arm_state_t *state, wfs_arm_cmd_t *out) {
-    memset(out, 0, sizeof *out);
+int armdrv_limits_hold_cmd(const wfs_arm_state_t *state, wfs_arm_cmd_t *out) {
+    memset(out, 0, sizeof *out);   /* all zero: no valid header, mode 0: the driver refuses it */
+    for (int i = 0; i < WFS_ARM_NJOINTS; i++) {
+        if (!isfinite(state->q[i])) return -1;   /* clamp() passes a NaN through to the motors */
+    }
+    if (!isfinite(state->grip_m)) return -1;
     wfs_hdr_init(&out->hdr, WFS_MSG_ARM_CMD, state->hdr.req_id);
     out->tick = state->tick;
     out->mode = WFS_ARM_MODE_POSITION;
@@ -160,4 +171,5 @@ void armdrv_limits_hold_cmd(const wfs_arm_state_t *state, wfs_arm_cmd_t *out) {
     }
     out->grip_target_m = clamp(state->grip_m, WFS_ARM_GRIP_MIN_M, WFS_ARM_GRIP_MAX_M);
     out->grip_force_n = WFS_ARM_GRIP_FORCE_N;
+    return 0;
 }

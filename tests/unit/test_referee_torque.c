@@ -179,11 +179,63 @@ static void test_judge(void) {
     CHECK_NEAR(r.limit_kg, 3.0, 0.0);
 }
 
+/* Fail closed (L5 finding): every limit test is "above the limit", false for a NaN, so a NaN
+ * mass or a NaN torque used to pass for "fits". Each of these is refused or gives no room. */
+static void test_non_finite_refuses(void) {
+    const double a[3] = {0.30, 0.20, 0.42}, b[3] = {0.20, -0.30, 0.30};
+    const double bad[4] = {NAN, INFINITY, -INFINITY, -1.0};
+    payload_result_t r;
+    CHECK_EQ_INT(payload_judge(2.4, a, b, &r), 0);                    /* the control: it fits */
+    for (int k = 0; k < 4; k++) {
+        CHECK_EQ_INT(payload_judge(bad[k], a, b, &r), 1);             /* the mass */
+        CHECK_EQ_INT(r.points, 0);                                    /* nothing was solved */
+        CHECK_NEAR(r.limit_kg, WFS_ARM_PAYLOAD_KG, 0.0);
+        CHECK_EQ_INT(r.joint, -1);
+    }
+    for (int k = 0; k < 3; k++) {                                     /* a point: NaN, +-inf */
+        for (int c = 0; c < 3; c++) {
+            double pa[3] = {a[0], a[1], a[2]}, pb[3] = {b[0], b[1], b[2]};
+            pa[c] = bad[k];
+            pb[c] = bad[k];
+            CHECK_EQ_INT(payload_judge(2.4, pa, b, &r), 1);
+            CHECK_EQ_INT(payload_judge(2.4, a, pb, &r), 1);
+        }
+    }
+    CHECK_EQ_INT(payload_judge(2.4, NULL, b, &r), 1);
+    CHECK_EQ_INT(payload_judge(2.4, a, NULL, &r), 1);
+    /* A mass sum that overflowed to inf or NaN (the referee adds masses) is the same case. */
+    CHECK_EQ_INT(payload_judge(INFINITY - INFINITY, a, b, &r), 1);
+
+    /* The torque bound: a q with a NaN or an infinity has no torque, so no room (0 kg), and the
+     * joint that has none is named. It used to be skipped, so the cap alone (3 kg) answered. */
+    for (int k = 0; k < 3; k++) {
+        for (int i = 0; i < NJ; i++) {
+            double q[NJ] = {0.3, 1.2, 0.2, -0.5, 0.1, 1.9, 0.4};
+            int j = -2;
+            q[i] = bad[k];
+            CHECK_NEAR(payload_torque_limit_at_q(q, &j), 0.0, 0.0);
+            CHECK(j >= 0 && j < NJ);
+            CHECK_NEAR(payload_limit_at_q(q, &j), 0.0, 0.0);
+            CHECK(j >= 0 && j < NJ);
+        }
+    }
+    double l = -1.0;
+    int j;
+    for (int k = 0; k < 3; k++) {
+        for (int c = 0; c < 3; c++) {
+            double p[3] = {0.40, 0.0, 0.30};
+            p[c] = bad[k];
+            CHECK_EQ_INT(payload_limit_at_point(p, &l, &j), -1);      /* no number, no solution */
+        }
+    }
+}
+
 int main(void) {
     test_arm_torque_is_the_energy_gradient();
     test_limit_matches_the_reference();
     test_the_torque_bound_binds();
     test_limit_at_a_point();
     test_judge();
+    test_non_finite_refuses();
     return UT_DONE();
 }

@@ -393,6 +393,64 @@ static void test_note_sent(void) {
     CHECK_EQ_INT(l.last_reason, ARMDRV_LIM_POSITION);
 }
 
+/* Fail closed (L5 finding, same class): a NaN baseline makes every later step compare false, so
+ * the speed and rate checks would pass. A non-finite command is no baseline, and a hold is not
+ * built from a state that is not finite. */
+static void test_non_finite_baseline_and_hold(void) {
+    const double bad[3] = {NAN, INFINITY, -INFINITY};
+    armdrv_limits_t l;
+    wfs_arm_state_t s = mid_state();
+    wfs_arm_state_t away = mid_state();
+    away.q[0] += 0.5;                                  /* the arm is half a radian from cmd */
+    for (int k = 0; k < 3; k++) {
+        /* position mode: a hold with a non-finite joint is no baseline */
+        for (int field = 0; field < NJ + 2; field++) {
+            wfs_arm_cmd_t good = pos_cmd(&s, 40), nanned = pos_cmd(&s, 40), c;
+            if (field < NJ) nanned.val[field] = bad[k];
+            else if (field == NJ) nanned.grip_target_m = bad[k];
+            else nanned.grip_force_n = bad[k];
+            armdrv_limits_init(&l);
+            armdrv_limits_note_sent(&l, &good);        /* a good baseline ... */
+            CHECK_EQ_INT(l.have_last, 1);
+            armdrv_limits_note_sent(&l, &nanned);      /* ... replaced by a bad one */
+            CHECK_EQ_INT(l.have_last, 0);              /* gone, not kept stale and not NaN */
+            c = pos_cmd(&s, 41);
+            c.val[0] += WFS_ARM_QD_MAX[0] * DT_S;
+            /* With a NaN baseline both steps would be NaN and pass. With none, the measured
+             * state is the comparison, and the arm is 0.5 rad from the command: too fast. */
+            CHECK_EQ_INT(armdrv_limits_check(&l, &c, &away), ARMDRV_LIM_VELOCITY);
+        }
+        /* torque mode */
+        wfs_arm_cmd_t tgood = tau_cmd(40), tbad = tau_cmd(40), tc = tau_cmd(41);
+        tbad.val[2] = bad[k];
+        armdrv_limits_init(&l);
+        armdrv_limits_note_sent(&l, &tgood);
+        armdrv_limits_note_sent(&l, &tbad);
+        CHECK_EQ_INT(l.have_last, 0);
+        tc.val[0] = 0.9 * WFS_ARM_TAU_MAX[0];          /* from a measured tau of 0: a jump */
+        CHECK_EQ_INT(armdrv_limits_check(&l, &tc, &s), ARMDRV_LIM_RATE);
+    }
+
+    /* The hold: a NaN or an infinity in q or in the gripper opening refuses, writes nothing the
+     * driver would accept, and the control with a sane state builds one. */
+    wfs_arm_cmd_t h, zero;
+    memset(&zero, 0, sizeof zero);
+    CHECK_EQ_INT(armdrv_limits_hold_cmd(&s, &h), 0);
+    CHECK_EQ_INT(h.mode, WFS_ARM_MODE_POSITION);
+    for (int k = 0; k < 3; k++) {
+        for (int field = 0; field < NJ + 1; field++) {
+            wfs_arm_state_t st = mid_state();
+            if (field < NJ) st.q[field] = bad[k];
+            else st.grip_m = bad[k];
+            memset(&h, 0xA5, sizeof h);                /* so "left untouched" would show */
+            CHECK_EQ_INT(armdrv_limits_hold_cmd(&st, &h), -1);
+            CHECK(memcmp(&h, &zero, sizeof h) == 0);   /* all zero: mode 0, no valid header */
+            armdrv_limits_init(&l);
+            CHECK_EQ_INT(armdrv_limits_check(&l, &h, &s), ARMDRV_LIM_BAD_MSG);
+        }
+    }
+}
+
 int main(void) {
     test_position_range();
     test_position_speed();
@@ -405,5 +463,6 @@ int main(void) {
     test_errno_and_counters();
     test_hold_cmd();
     test_note_sent();
+    test_non_finite_baseline_and_hold();
     return UT_DONE();
 }

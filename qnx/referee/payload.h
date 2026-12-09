@@ -34,7 +34,7 @@ void payload_arm_torque(const double q[WFS_ARM_NJOINTS], double tau[WFS_ARM_NJOI
 /* What the joints alone allow at the tool point at joint angles q, kg, with no cap:
  * min_i (TAU_MAX_i - |tau_arm_i|) / |s_i|. *joint (may be NULL) is the joint that sets it;
  * HUGE_VAL and -1 if no joint feels a payload. 0 if a joint is already overloaded by the arm
- * alone. */
+ * alone, and 0 too when q is not finite (a NaN torque is never "room"). */
 double payload_torque_limit_at_q(const double q[WFS_ARM_NJOINTS], int *joint);
 
 /* Largest payload at the tool point at joint angles q, kg, capped at WFS_ARM_PAYLOAD_KG. *joint
@@ -47,7 +47,9 @@ double payload_limit_at_q(const double q[WFS_ARM_NJOINTS], int *joint);
 int payload_limit_at_point(const double p[3], double *limit_kg, int *joint);
 
 /* Judges a treated mass m_eff_kg carried from obj_p to dst_p (bench frame, metres). Returns 1 to
- * refuse and 0 to allow; *out is filled in both cases (limit to quote in the sentence). */
+ * refuse and 0 to allow; *out is filled in both cases (limit to quote in the sentence).
+ * Fails closed: a mass that is NaN, infinite or negative, or a point with a NaN or an infinity
+ * (or NULL), is refused (1) with out->limit_kg the flat limit and out->points 0. */
 int payload_judge(double m_eff_kg, const double obj_p[3], const double dst_p[3],
                   payload_result_t *out);
 
