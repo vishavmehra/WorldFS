@@ -33,7 +33,7 @@ import plant as plant_mod
 ROOT = cfg.REPO
 SCENE = ROOT / "data" / "demo_scene.xml"
 NJ = 7
-MAX_SAMPLES = 20000
+MAX_SAMPLES = 40000
 
 SOURCES = ["tests/py/ctrl_shim.c", "qnx/ctrl/law.c", "qnx/ctrl/exec.c", "qnx/armdrv/limits.c",
            "qnx/plan/kin.c", "qnx/plan/traj.c", "qnx/common/math3d.c"]
