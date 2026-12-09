@@ -303,11 +303,22 @@ def mass_max_kg(path=None):
 
 _PLAIN_NUMBER = re.compile(r"[0-9]+(?:\.[0-9]+)?\Z")
 _FLAG_COLUMNS = ("container", "graspable", "stack_on")     # optional; fragile is required
+# SEC-68: a class name in the table: lower-case letters and digits, single hyphens between groups.
+# (LABEL_RE, which a model's label must match, has no digits; no class needs one today.)
+_CLASS_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 
 
 def _cell(text):
     """What qnx/scene/mass.c trims from a field: spaces, tabs and a carriage return."""
     return text.strip(" \t\r")
+
+
+def _table_lines(lines):
+    """The lines of a table that carry data: not blank and not a comment, as mass.c skips them."""
+    for ln in lines:
+        text = _cell(ln.rstrip("\n"))
+        if text and not text.startswith("#"):
+            yield ln
 
 
 def _plain_number(text):
@@ -331,17 +342,19 @@ def load_classes(path=None):
     """{class name: ClassRow} from data/class_properties.csv. The names are the only labels a
     model may give; the rows are what its fragile flag and mass are checked against.
     SEC-68, with tests/vectors/class_table: a flag is 0 or 1, a number is a plain decimal, a class
-    in two rows is an error. Each is refused, never guessed, so this reader and qnx/scene/mass.c
-    cannot read one file two ways."""
+    in two rows is an error, a class name is [a-z0-9]+(-[a-z0-9]+)*, and the fragile column is
+    required. Each is refused, never guessed, and a leading byte order mark is skipped, so this
+    reader and qnx/scene/mass.c cannot read one file two ways."""
     path = Path(path or CLASS_TABLE)
     try:
-        with open(path, newline="", encoding="utf-8") as f:
-            rows = [r for r in csv.reader(ln for ln in f if ln.strip() and not ln.startswith("#"))]
+        with open(path, newline="", encoding="utf-8-sig") as f:      # -sig: skip a leading BOM
+            # QUOTE_NONE: split on commas only, as mass.c does; a quote stays in the field
+            rows = list(csv.reader(_table_lines(f), quoting=csv.QUOTE_NONE))
     except (OSError, ValueError, csv.Error) as e:
         raise ConfigError(f"cannot read {path.name}: {type(e).__name__}") from None
-    if not rows or rows[0][:1] != ["class"]:
+    if not rows or _cell(rows[0][0]) != "class":
         raise ConfigError(f"{path.name}: header must start with class")
-    head = [h.strip() for h in rows[0]]
+    head = [_cell(h) for h in rows[0]]
     need = ("density_kg_m3", "fill_factor", "fragile")
     if any(h not in head for h in need):
         raise ConfigError(f"{path.name}: columns {', '.join(need)} are required")
@@ -349,9 +362,10 @@ def load_classes(path=None):
     flags = [head.index(h) for h in _FLAG_COLUMNS if h in head]
     classes = {}
     for r in rows[1:]:
-        name = r[0].strip() if r else ""
-        if not LABEL_RE.match(name):
-            continue
+        name = _cell(r[0]) if r else ""
+        if not _CLASS_NAME.match(name):
+            raise ConfigError(f"{path.name}: a class name is lower case letters, digits and "
+                              f"single hyphens")
         if name in classes:
             raise ConfigError(f"{path.name}: {name} is in more than one row")
         try:

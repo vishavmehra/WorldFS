@@ -507,7 +507,7 @@ HEAD = "class,density_kg_m3,fill_factor,fragile,notes\n"
 def test_load_classes(tmp_path):
     f = tmp_path / "c.csv"
     f.write_text(HEAD + "# note\ngear,7800,0.70,0,steel\nvial,2500,0.24,1,glass\n"
-                 "ball-bearing,7800,1.00,0,x\nunknown,1000,0.50,1,x\n\nBad Name,1,1,0,x\n",
+                 "ball-bearing,7800,1.00,0,x\nunknown,1000,0.50,1,x\n\n",
                  encoding="utf-8")
     rows = hosted.load_classes(f)
     assert set(rows) == {"gear", "vial", "ball-bearing", "unknown"}
@@ -516,7 +516,9 @@ def test_load_classes(tmp_path):
                  "class,density_kg_m3\ngear,7800\nunknown,1000\n",         # no mass columns
                  HEAD + "gear,heavy,0.7,0,x\nunknown,1000,0.5,1,x\n",      # bad numbers
                  HEAD + "gear,7800,1.5,0,x\nunknown,1000,0.5,1,x\n",
-                 HEAD + "gear,7800,0.7,0,x\n"):                            # no unknown row
+                 HEAD + "gear,7800,0.7,0,x\n",                           # no unknown row
+                 # SEC-68: a name that is not [a-z0-9]+(-[a-z0-9]+)* is refused, not skipped
+                 HEAD + "Bad Name,1,1,0,x\nunknown,1000,0.5,1,x\n"):
         f.write_text(text, encoding="utf-8")
         with pytest.raises(hosted.ConfigError):
             hosted.load_classes(f)

@@ -17,7 +17,8 @@ from test_coproc_hosted_fakes import ROOT, block_network, hosted  # noqa: F401
 
 VECTORS = ROOT / "tests" / "vectors" / "class_table"
 FILES = sorted(VECTORS.glob("*.csv"))
-EXPECT_RE = re.compile(rb"\A# expect: (accept|refuse)\r?\n")
+# bom-ok starts with a UTF-8 byte order mark, so the expectation may follow one
+EXPECT_RE = re.compile(rb"\A(?:\xef\xbb\xbf)?# expect: (accept|refuse)\r?\n")
 
 
 def expectation(path):
@@ -27,9 +28,9 @@ def expectation(path):
 
 
 def test_the_vector_set_is_there_and_covers_both_answers():
-    assert len(FILES) >= 10
+    assert len(FILES) >= 15
     answers = [expectation(f) for f in FILES]
-    assert answers.count("accept") >= 2 and answers.count("refuse") >= 8
+    assert answers.count("accept") >= 4 and answers.count("refuse") >= 11
     assert (VECTORS / ".gitattributes").read_text().strip() == "* -text"   # bytes stay as they are
 
 
@@ -94,3 +95,32 @@ def test_a_duplicate_row_is_refused_whichever_comes_first(tmp_path):
                      encoding="utf-8")
         with pytest.raises(hosted.ConfigError, match="more than one row"):
             hosted.load_classes(p)
+
+
+@pytest.mark.parametrize("name, ok", [
+    ("gear", True), ("ball-bearing", True), ("m3-bolt", True), ("2x4", True), (" gear\t", True),
+    ("Gear", False), ("oil_bottle", False), ("oil bottle", False), ('"gear"', False),
+    ("-gear", False), ("gear-", False), ("ge--ar", False), ("", False), ("g\u00e9ar", False)])
+def test_a_class_name_is_lower_case_letters_digits_and_single_hyphens(tmp_path, name, ok):
+    p = tmp_path / "t.csv"
+    p.write_text(f"class,density_kg_m3,fill_factor,fragile\n{name},7800,0.7,0\nunknown,1000,0.5,1\n",
+                 encoding="utf-8")
+    if ok:
+        assert name.strip(" \t") in hosted.load_classes(p)
+    else:
+        with pytest.raises(hosted.ConfigError):
+            hosted.load_classes(p)
+
+
+def test_comments_blank_lines_and_a_bom_are_skipped_as_the_c_reader_skips_them(tmp_path):
+    p = tmp_path / "t.csv"
+    p.write_bytes(b"\xef\xbb\xbf\n  # indented comment\n\r\nclass,density_kg_m3,fill_factor,fragile\n"
+                  b"# gear,1,1,1\n  \t\ngear,7800,0.7,0\nunknown,1000,0.5,1\n")
+    assert set(hosted.load_classes(p)) == {"gear", "unknown"}
+
+
+def test_a_comma_inside_quotes_still_splits_the_field_as_the_c_reader_splits_it(tmp_path):
+    p = tmp_path / "t.csv"
+    p.write_text('class,density_kg_m3,fill_factor,fragile,notes\ngear,7800,0.7,0,"a,b"\n'
+                 "unknown,1000,0.5,1,x\n", encoding="utf-8")
+    assert hosted.load_classes(p)["gear"].density == 7800.0     # the quote lives in the notes field
