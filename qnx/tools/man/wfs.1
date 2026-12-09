@@ -36,6 +36,19 @@ when there is no bin.
 .BI plan " object place"
 Check a move without doing it.
 .TP
+.BI ask " sentence"
+Hand a sentence in plain words, such as "pack order 1044", to
+.BR wfs-ask ,
+which turns it into moves under the same rules as a typed
+.BR mv .
+The words are passed as one argument.
+Standard input, standard output and the exit status are those of
+.BR wfs-ask .
+It does not need /world to be mounted.
+If
+.B wfs-ask
+is not found it prints a message and exits 1.
+.TP
 .B why
 Reason for the last refusal.
 .TP

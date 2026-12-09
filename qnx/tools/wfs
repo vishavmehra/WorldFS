@@ -56,6 +56,7 @@ usage: wfs <command> [args]
   rm <object>            discard an object: a move to the bin
   plan <object> <place>  check a move without doing it
   why                    reason for the last refusal
+  ask <sentence>         ask in plain words; the same rules apply
   watch                  follow events
   mode [observe|simulate|act]
   stop | clear           emergency stop | release
@@ -298,6 +299,17 @@ w_watch() {
     exec tail -f "$EVENTS"
 }
 
+# w_ask WORDS...: hand a plain-words sentence to wfs-ask as one argument. The exec means stdin, stdout
+# and the exit status are wfs-ask's own. It does not need /world to be mounted: wfs-ask reads it itself.
+# VERIFY IN QNX 8.0: that /proc/boot is on the PATH of the login shell, so wfs-ask in the boot image is
+# found by name.
+w_ask() {
+    if [ -z "$*" ]; then w_usage "wfs ask <sentence>"; fi
+    if command -v wfs-ask > /dev/null 2>&1; then exec wfs-ask "$*"; fi
+    echo "wfs: ask: wfs-ask is not installed on this system" >&2
+    exit 1
+}
+
 if [ $# -eq 0 ]; then
     w_help >&2
     exit 3
@@ -312,6 +324,7 @@ case $w_cmd in
     plan) w_plan "$@" ;;
     why) w_why ;;
     watch) w_watch ;;
+    ask) w_ask "$@" ;;
     mode) w_mode "$@" ;;
     stop) w_stopcmd ;;
     clear) w_clear ;;
