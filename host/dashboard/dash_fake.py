@@ -46,9 +46,27 @@ def has_stream():
     return len(frame_files()) >= 2
 
 
-def late_us(t):
-    """Invented worst lateness at second t: a small, repeatable wobble so the trace has a shape."""
-    return 44 + (int(t % PERIOD) * 7) % 9          # never below the invented p99_us of 44
+P99_US, P999_US = 44, 52                         # invented, and never above the worst so far
+
+
+def window_us(k):
+    """Invented worst lateness inside poll window k (500 ms): a small repeatable wobble. Always above
+    the invented p99, because 500 samples at 1 kHz hold about five that are."""
+    return 46 + (k * 7 + k // 4) % 13
+
+
+def since_start(up):
+    """(samples, worst_us, window_us) as the loop would report them `up` seconds after it started.
+    The worst is a running maximum, so it never falls, and the sample count grows with every poll."""
+    k = int(up * 2)
+    worst = max(window_us(i) for i in range(min(k, 64) + 1))      # the wobble repeats: 64 windows hold its peak
+    return 500 * (k + 1), worst, window_us(k)
+
+
+def move_s(t):
+    """Seconds the scripted move has been running (it starts at the 'state ... moving' event), or None."""
+    t %= PERIOD
+    return round(t - 4.0, 2) if 4.0 <= t < 12.0 else None
 
 
 def _tree(t):
@@ -104,14 +122,16 @@ def lost_s(t):
     return t - 36.0 if 36.0 <= t < 38.0 else None
 
 
-def scenario(t, long=False):
+def scenario(t, long=False, up=None):
     """Raw source data at second t, or None while the script plays 'disconnected'.
-    With long=True one object has a name of 39 characters."""
-    raw = _scenario(t)
+    With long=True one object has a name of 39 characters. `up` is how long the pretend loop has been
+    running: it feeds the since-start numbers, so the script itself still repeats every PERIOD while
+    the timing keeps counting. Without it the timing repeats with the script (a pure function of t)."""
+    raw = _scenario(t, t % PERIOD if up is None else up)
     return _long(raw) if long and raw else raw
 
 
-def _scenario(t):
+def _scenario(t, up):
     t %= PERIOD
     if 36.0 <= t < 38.0:
         return None
@@ -123,6 +143,7 @@ def _scenario(t):
     n_obj = sum(1 for r in tree if r["kind"] == "object")
     arm = ("moving shelf/gear -> orders/1042" if moving else
            "holding position" if stopped else "idle at home")
+    samples, worst, window = since_start(up)
     status = (
         "WorldFS 0.1.0   mode: act   stop: %s\n"
         "arm     %-27s loop 1000 Hz  worst late %d us  overruns 0\n"
@@ -131,13 +152,13 @@ def _scenario(t):
         "last    %s\n"
         "tree=healthy referee=healthy plan=healthy ctrl=healthy armdrv=healthy\n"
         "safety=healthy scene=healthy eyes=%s ask=absent\n"
-    ) % ("STOPPED" if stopped else "clear", arm, late_us(t), n_obj, "2.4" if stale else "0.07",
+    ) % ("STOPPED" if stopped else "clear", arm, worst, n_obj, "2.4" if stale else "0.07",
          0 if stale else 15, _last(t), eyes)
     shown = [] if t >= EMPTY_FROM else [e for e in EVENTS if e[0] <= t][-6:]
     why = ("motor is about 3.1 kg (estimated, treated as 4.7 kg). The arm's limit is 3.0 kg.\n"
            if t >= 15.0 else "")
-    timing = ("period_us 1000\nsamples 600000\nmedian_us 18\np99_us 44\nmax_us %d\noverruns 0\n"
-              % late_us(t))
+    timing = ("period_us 1000\nsamples %d\nmedian_us 18\np99_us %d\np999_us %d\nmax_us %d\n"
+              "window_max_us %d\noverruns 0\n" % (samples, P99_US, min(P999_US, worst), worst, window))
     raw = {"status": status, "timing": timing, "why": why, "tree": tree,
            "events": ["%s %s" % (clock(s), txt) for s, txt in shown], "clock": clock(t)}
     if 15.0 <= t < 15.0 + HOLD_S:            # the real source finds this by watching for a change

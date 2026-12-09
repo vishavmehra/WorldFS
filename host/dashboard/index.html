@@ -16,8 +16,8 @@
   </div>
   <div id="safety" data-state="unknown" role="status" aria-label="Emergency stop">
     <span class="mark" aria-hidden="true"></span>
-    <span id="safety-word" class="word">...</span>
-    <span id="safety-sub" class="sub"></span>
+    <span id="safety-word" class="word">WAITING</span>
+    <span id="safety-sub" class="sub">connecting to /world</span>
   </div>
   <dl id="facts">
     <div><dt>mode</dt><dd id="mode">-</dd></div>
@@ -36,7 +36,7 @@
     <h2 id="stage-h" class="sr">The world</h2>
     <p id="announce" class="sr" role="status" aria-live="polite" aria-atomic="true"></p>
     <div id="ribbon" data-kind="waiting">
-      <p class="top"><span id="r-label">CONNECTING</span><b class="fk">FAKE</b><span id="r-timer"></span></p>
+      <p class="top"><span id="r-label">CONNECTING</span><b class="fk">FAKE</b><span id="r-timer"></span><span id="r-age"></span></p>
       <p class="what"><span id="r-obj"></span><span id="r-route"><span id="r-from"></span><i class="arrow" aria-hidden="true"></i><span id="r-to"></span></span></p>
       <p id="r-cmd" hidden><i class="ps" aria-hidden="true">$</i><span id="r-cmd-text"></span></p>
       <p id="r-metarow" hidden><span id="r-meta"></span></p>
@@ -65,35 +65,34 @@
     <div class="timing-head">
       <h2 id="timing-h">Loop lateness</h2>
       <span id="measured" class="prov"></span>
-      <b class="fk">FAKE</b>
       <span id="scale"></span>
+      <p id="period-cap">period (set) <span id="r-period" class="tk"></span><span class="u">us</span></p>
     </div>
     <div class="timing-body">
       <div class="trace"><canvas id="trace" aria-hidden="true"></canvas></div>
-      <dl class="readouts">
-        <div class="hero"><dt>worst</dt>
-          <dd><span id="r-worst" class="tk"></span><span class="u">us</span></dd>
-          <dd class="win" id="win-worst"></dd></div>
-        <div class="hero"><dt>p99</dt>
-          <dd><span id="r-p99" class="tk"></span><span class="u">us</span></dd>
-          <dd class="win" id="win-p99"></dd></div>
-        <div class="minor"><dt>overruns</dt>
-          <dd><span id="r-over" class="tk"></span></dd>
-          <dd class="win" id="win-over"></dd></div>
-      </dl>
+      <div class="readwrap">
+        <dl class="readouts">
+          <div class="hero"><dt>worst</dt>
+            <dd><span id="r-worst" class="tk"></span><span class="u">us</span></dd></div>
+          <div class="hero"><dt>p99</dt>
+            <dd><span id="r-p99" class="tk"></span><span class="u">us</span></dd></div>
+          <div class="hero"><dt>p99.9</dt>
+            <dd><span id="r-p999" class="tk"></span><span class="u">us</span></dd></div>
+          <div class="minor"><dt>overruns</dt>
+            <dd><span id="r-over" class="tk"></span></dd></div>
+        </dl>
+        <p class="win" id="win-all"></p>
+      </div>
     </div>
-    <p id="period-cap">period (set) <span id="r-period" class="tk"></span> us</p>
   </section>
   <aside id="rail" aria-label="Objects, commands and processes">
     <section id="treepanel" aria-labelledby="tree-h" tabindex="0">
       <h2 id="tree-h"><span class="cmd">ls -R /world</span><span id="tree-n"></span><b class="fk">FAKE</b></h2>
       <ul id="tree" role="list" aria-label="Every place and object, with its full path"></ul>
-      <p id="tree-more" hidden></p>
     </section>
     <section id="logpanel" aria-labelledby="log-h" tabindex="0">
       <h2 id="log-h"><span>Commands</span><b class="fk">FAKE</b></h2>
       <ol id="log" aria-label="Recent commands, newest first"></ol>
-      <p id="log-more" hidden></p>
       <p id="log-empty" hidden>nothing yet</p>
     </section>
     <section id="procs" aria-labelledby="procs-h">

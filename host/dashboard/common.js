@@ -5,7 +5,6 @@
 var WFS = (function () {
   var POLL_MS = 500;       // state, 2 Hz
   var HIST_N = 120;        // trace window: 120 polls = 60 s
-  var MIN_N = 10;          // fewer polls than this is not a trace yet: say "collecting", draw no lone dot
   var Y_FLOOR_US = 100;    // the trace never zooms in below 0 to 100 us, so noise stays small
   var BUDGET_US = 100;     // docs/performance.md P-3: loop lateness p99.9 under 100 us. A target, not a result
   var q = location.search; // ?t=17 freezes the fake stream at second 17 (fake mode only)
@@ -15,7 +14,8 @@ var WFS = (function () {
     dead: "dead", absent: "absent", unknown: "unknown"});
   var HALF = Object.assign(Object.create(null), { restarting: 1, starting: 1, degraded: 1 });   // up, not yet ready
   var PROCS = ["tree", "referee", "plan", "ctrl", "armdrv", "safety", "scene", "eyes", "ask"];
-  // The caption and the "measured" chip come from one flag, so they cannot disagree (demo.md section 2).
+  // The caption and the "measured" chip both come from the timing file's `where`, so they cannot disagree
+  // (demo.md section 2).
   var CAPTION_QEMU = "QNX 8.0 in QEMU.\nSimulated arm and scene.";
   var CAPTION_HOST = "Run on the host, not on QNX.\nSimulated arm and scene.";
   var CAPTION_NONE = "Simulated arm and scene.";                  // where the timing ran was not reported
@@ -90,32 +90,34 @@ var WFS = (function () {
   }
 
   // ---- loop timing -------------------------------------------------------------------------
-  // The three numbers are what /world reports since the loop started (worst, p99, overruns), each
-  // labelled with its window. The trace is the worst figure as this page polled it, last 60 s.
+  // The four numbers are what /world reports since the loop started, and the page says so once, under
+  // them. The trace is something else: the worst lateness inside each 0.5 s poll window, newest on the
+  // right, so a number can fall as well as rise. Sixty seconds fills the width, then it scrolls.
   function num(x) { return typeof x === "number" && isFinite(x) ? x : null; }
+  function group(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
 
   function renderLoop(lp, tm, up) {
     var periodUs = lp && lp.hz ? Math.round(1e6 / lp.hz) : null;
     var worst = lp ? num(lp.worst_us) : null;
-    var p99 = tm ? num(tm.p99_us) : null, n = tm ? num(tm.samples) : null, med = tm ? num(tm.median_us) : null;
+    var p99 = tm ? num(tm.p99_us) : null, p999 = tm ? num(tm.p999_us) : null;
+    var n = tm ? num(tm.samples) : null, med = tm ? num(tm.median_us) : null;
     text($("r-period"), periodUs != null ? String(periodUs) : "-");
     text($("r-worst"), worst != null ? String(worst) : "-");
     text($("r-p99"), p99 != null ? String(p99) : "-");
+    text($("r-p999"), p999 != null ? String(p999) : "-");
     text($("r-over"), lp && lp.overruns != null ? String(lp.overruns) : "-");
-    var win = up ? "since start" + (n != null ? ", n=" + n : "") : "";
-    text($("win-worst"), win);
-    text($("win-p99"), win && p99 != null ? win + (med != null ? "; median " + med : "") : "");
-    text($("win-over"), up && lp && lp.overruns != null ? "since start" : "");
+    text($("win-all"), up ? "all since start" + (n != null ? ", n=" + group(n) : "") +
+         (med != null ? "; median " + med + " us" : "") : "");
     if (!up) { hist.length = 0; }
-    else if (worst != null) {
-      hist.push({ w: worst, o: lp.overruns || 0 });
+    else {
+      hist.push({ w: tm ? num(tm.window_us) : null, o: lp && lp.overruns || 0 });
       if (hist.length > HIST_N) { hist.shift(); }
     }
     drawTrace();
   }
 
   function yMax() {
-    var m = hist.reduce(function (a, h) { return Math.max(a, h.w); }, 0);
+    var m = hist.reduce(function (a, h) { return h.w == null ? a : Math.max(a, h.w); }, 0);
     return Math.max(Y_FLOOR_US, Math.ceil(m * 1.25 / 50) * 50);
   }
 
@@ -130,12 +132,12 @@ var WFS = (function () {
     }
     var c = cv.getContext("2d"), ymax = yMax();
     var fs = parseFloat(getComputedStyle($("scale") || cv).fontSize) || 14;     // the page's smallest text size
-    var left = Math.ceil(fs * 2.6), top = Math.ceil(fs * 1.2), bot = h - Math.ceil(fs * 0.5);
+    var left = Math.ceil(fs * 2.6), top = Math.ceil(fs * 1.2), bot = h - Math.ceil(fs * 1.5);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, w, h);
     c.font = "500 " + fs + "px " + (colour.mono || "monospace");
     c.textBaseline = "middle";
-    text($("scale"), hist.length >= MIN_N ? "0 to " + ymax + " us, last " + Math.round(HIST_N * POLL_MS / 1000) + " s" : "");
+    text($("scale"), hist.length ? "worst per 0.5 s window, 0 to " + ymax + " us" : "");
     function Y(v) { return bot - (bot - top) * Math.min(v, ymax) / ymax; }
     c.lineWidth = 1;
     [0, ymax / 2, ymax].forEach(function (v) {         // labelled gridlines, in the same unit as the numbers
@@ -145,24 +147,25 @@ var WFS = (function () {
       c.fillStyle = colour.muted; c.textAlign = "right";
       c.fillText(String(Math.round(v)), left - 6, Math.min(Math.max(y, fs * 0.6), h - fs * 0.6));
     });
-    if (ymax >= BUDGET_US) {                            // the budget: a dashed line with its own label
+    if (ymax >= BUDGET_US) {                            // the target: a dashed line with its own label
       var yb = Math.round(Y(BUDGET_US)) + 0.5;
       c.strokeStyle = colour.warn; c.setLineDash([5, 4]);
       c.beginPath(); c.moveTo(left, yb); c.lineTo(w, yb); c.stroke();
       c.setLineDash([]);
       c.fillStyle = colour.warn; c.textAlign = "right";
-      c.fillText("budget " + BUDGET_US + " us (target)", w - 2, yb - fs * 0.7);
+      c.fillText("target: p99.9 < " + BUDGET_US + " us", w - 2, yb - fs * 0.7);
     }
-    if (hist.length < MIN_N) {                          // never a lone dot: say what is happening instead
-      var msg = hist.length ? "collecting..." : "no samples", cx = left + (w - left) / 2, cy = (top + bot) / 2;
+    var seen = hist.some(function (p) { return p.w != null; });
+    if (!seen) {                                        // nothing to draw: say why, never a lone dot
+      var msg = hist.length ? "no per-window figure reported" : "no samples", cx = left + (w - left) / 2, cy = (top + bot) / 2;
       c.textAlign = "center";
       c.clearRect(cx - c.measureText(msg).width / 2 - 8, cy - fs * 0.8, c.measureText(msg).width + 16, fs * 1.6);
       c.fillStyle = colour.muted;
       c.fillText(msg, cx, cy);
       return;
     }
-    var step = (w - left) / (HIST_N - 1), x0 = w - (hist.length - 1) * step;
-    function X(i) { return Math.max(left, Math.min(w - 3, x0 + i * step)); }
+    var step = (w - left - 3) / (HIST_N - 1);           // left-aligned from the first sample; full at 60 s
+    function X(i) { return left + i * step; }
     c.strokeStyle = colour.warn;                       // an overrun: one thin mark where it happened
     hist.forEach(function (p, i) {
       if (i && p.o > hist[i - 1].o) {
@@ -173,12 +176,30 @@ var WFS = (function () {
     c.lineWidth = 2;
     c.lineJoin = "round";
     c.strokeStyle = colour.text;
-    c.beginPath();
-    hist.forEach(function (p, i) { if (i) { c.lineTo(X(i), Y(p.w)); } else { c.moveTo(X(i), Y(p.w)); } });
-    c.stroke();
-    var n = hist.length - 1;
     c.fillStyle = colour.text;
-    c.beginPath(); c.arc(X(n), Y(hist[n].w), 3.5, 0, 2 * Math.PI); c.fill();
+    var pen = false, last = -1;
+    c.beginPath();
+    hist.forEach(function (p, i) {
+      if (p.w == null) { pen = false; return; }
+      var alone = (i === 0 || hist[i - 1].w == null) && (i === hist.length - 1 || hist[i + 1].w == null);
+      if (alone) { c.fillRect(X(i) - 2, Y(p.w) - 2, 4, 4); }       // one reading between gaps: a dot, not a line
+      if (pen) { c.lineTo(X(i), Y(p.w)); } else { c.moveTo(X(i), Y(p.w)); pen = true; }
+      last = i;
+    });
+    c.stroke();
+    c.beginPath(); c.arc(X(last), Y(hist[last].w), 3.5, 0, 2 * Math.PI); c.fill();
+    // the time axis: "now" under the newest sample, and how far back the oldest one is
+    var ty = h - fs * 0.55, head = X(hist.length - 1);
+    c.strokeStyle = colour.muted; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(Math.round(head) + 0.5, bot); c.lineTo(Math.round(head) + 0.5, bot + 4); c.stroke();
+    c.fillStyle = colour.muted;
+    c.textAlign = "right";
+    c.fillText("now", Math.min(w, Math.max(head + 12, left + c.measureText("now").width)), ty);
+    var span = Math.round((hist.length - 1) * POLL_MS / 1000), back = "-" + span + " s";
+    if (head - c.measureText(back).width > left + c.measureText("now").width + fs * 3) {
+      c.textAlign = "left";
+      c.fillText(back, left, ty);
+    }
   }
 
   // ---- one poll ----------------------------------------------------------------------------
@@ -198,7 +219,10 @@ var WFS = (function () {
     document.title = baseTitle + (fake ? " (FAKE DATA)" : "");
     if (s) {
       text($("caption"), captionFor(s));
-      text($("measured"), up && s.measured ? "measured " + (s.measured === "host" ? "on host" : "in QEMU") : "");
+      // The label comes from the timing file (`where`), never from a flag. A scripted stream measured
+      // nothing, so it says FAKE and never "measured"; an unlabelled file says so.
+      text($("measured"), s.fake ? "FAKE" : !up ? "" : s.measured
+           ? "measured " + (s.measured === "host" ? "on host" : "in QEMU") : "origin not stated");
     }
     renderLights(up ? s.processes : PROCS.map(function (n) { return { name: n, state: "unknown" }; }));
     renderLoop(up ? s.loop : null, up ? s.timing : null, up);

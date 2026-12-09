@@ -246,7 +246,7 @@ def test_sec18_t_means_nothing_to_a_real_source(tmp_path):
     try:
         a = json.loads(get(srv, "/api/state?t=6")[2])
         assert a["fake"] is False and a["clock"] != "10:40:06"    # the real clock, not a scripted one
-        assert a["measured"] is None                           # no --measured given: no label, no guess
+        assert a["measured"] is None                           # the timing file does not say: no label, no guess
     finally:
         srv.shutdown()
         srv.server_close()
@@ -259,14 +259,13 @@ class Frames:
         return b"\xff\xd8abc", 1.25
 
 
-def test_measured_and_camera_options_reach_the_state(tmp_path):
-    w = world(tmp_path, GOOD)
-    s = bridge.Dashboard(world=w, measured="host", frames=Frames(), camera="camera").state()
+def test_where_and_camera_reach_the_state(tmp_path):
+    w = world(tmp_path, GOOD, timing="period_us 1000\nmax_us 40\noverruns 0\nwhere host\n")
+    s = bridge.Dashboard(world=w, frames=Frames(), camera="camera").state()
     assert s["measured"] == "host" and s["frame"] == {"available": True, "age_s": 1.25, "source": "camera"}
     s = bridge.Dashboard(world=w, frames=Frames()).state()
-    assert s["measured"] is None and s["frame"]["source"] == "simulated"        # no silent QEMU default
-    s = bridge.Dashboard(world=w, measured="guaranteed", camera="anything").state()
-    assert s["measured"] is None                                                # only the known words
+    assert s["measured"] == "host" and s["frame"]["source"] == "simulated"      # the file says it, the flag does not
+    s = bridge.Dashboard(world=w, camera="anything").state()
     assert s["frame"]["source"] == "camera"                                      # unknown fails closed
     assert bridge.Dashboard(fake=True).state(6)["measured"] is None
 

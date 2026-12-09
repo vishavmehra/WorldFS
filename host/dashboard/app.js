@@ -10,6 +10,9 @@
   var FRAME_MS = 80;                  // camera image, about 12 fps
   var EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
   var LONG_NAME = 14;                 // a name longer than this is set one size down, so it still fits
+  var TILE_LONG = 17;                 // the same for a board tile, where the name shares its row with the mass
+  var DONE_S = 6;                     // a move that just finished is called MOVED for this long
+  var AGED_S = 20;                    // a refusal this old is dimmed: it is no longer the news
   var calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   var MOVING = /^moving (\S+) -> (\S+)$/;                      // the arm line while a job runs
   var CMD = /^mv (\S+) -> (\S+)(?:\s+([A-Z][A-Z0-9]+))?\s*(.*)$/;   // a command as the log prints it
@@ -22,6 +25,21 @@
     return { dir: i < 0 ? "" : path.slice(0, i), base: path.slice(i + 1) };
   }
   function num(x) { return typeof x === "number" && isFinite(x) ? x : null; }
+  // Every "how long ago" on the page is the server's clock minus the time the event was logged, so it
+  // always agrees with the log, and it is the same after a reload. Wall times are HH:MM:SS.
+  function secOf(hms) {
+    var m = /^(\d\d):(\d\d):(\d\d)/.exec(hms || "");
+    return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : null;
+  }
+  function ago(now, then) {
+    var a = secOf(now), b = secOf(then);
+    if (a == null || b == null) { return null; }
+    var d = a - b;
+    return d < -60 ? d + 86400 : Math.max(0, d);        // a clock that wrapped past midnight; a hair of skew is zero
+  }
+  function agoText(d) {
+    return d == null ? "" : d < 1 ? "just now" : d < 120 ? d + " s ago" : Math.floor(d / 60) + " min ago";
+  }
   // Masses and sizes come from a class table and a depth estimate, not a scale: say so with a "~".
   function mass(r) { return r.mass ? "~" + r.mass : ""; }
   // The ledger and the lane heads print real paths: /world/shelf/gear, and a slash after a place.
@@ -51,7 +69,7 @@
   }
 
   // ---- the move ribbon: what is happening, to which object, from where to where ------------
-  var moveKey = "", moveT0 = 0, announced = "";
+  var announced = "";
 
   function route(path) { return path ? cut(path) : { dir: "", base: "" }; }
 
@@ -64,7 +82,7 @@
 
   function ribbon(s, up) {
     var r = { kind: "quiet", label: "no commands yet", obj: "", from: "", to: "", cmd: "", meta: "", code: "",
-              why: "", timer: "" };
+              why: "", timer: "", age: null, arrived: "" };
     var rows = up ? s.tree || [] : [];
     var mv = up ? MOVING.exec(s.arm || "") : null;
     var last = up ? LAST.exec(s.last_event || "") : null;
@@ -82,33 +100,34 @@
       var from = route(c[1]);
       r.kind = "refused"; r.label = (ban.kind || "refused").toUpperCase(); r.obj = from.base;
       r.from = from.dir; r.to = c[2] || ""; r.cmd = cmdLine(c[1], c[2], rows); r.code = c[3] || "";
-      r.why = ban.text; r.timer = ev ? ev.time : "";
+      r.why = ban.text; r.timer = ev ? "at " + ev.time : ""; r.age = ev ? ago(s.clock, ev.time) : null;
     } else if (mv) {
       var m = route(mv[1]);
       r.kind = "move"; r.label = "MOVING"; r.obj = m.base; r.from = m.dir; r.to = mv[2];
       r.cmd = cmdLine(mv[1], mv[2], rows);
+      if (num(s.move_s) != null) { r.timer = "elapsed " + s.move_s.toFixed(1) + " s"; }
     } else if (s.stale) {
       var age = num(s.scene_age_s);
       r.kind = "stale"; r.label = "STALE"; r.obj = age != null ? age + " s old" : "not confirmed";
       r.meta = "arm: " + (s.arm || "unknown");
     } else if (last) {
       var d = CMD.exec(last[3]);
-      r.timer = last[1];
+      r.timer = "at " + last[1];
+      r.age = ago(s.clock, last[1]);
       r.kind = last[2] === "ok" ? "idle" : "refused";
       r.label = last[2] === "ok" ? "LAST MOVE" : last[2].toUpperCase();
+      if (last[2] === "ok" && r.age != null && r.age < DONE_S) { r.kind = "done"; r.label = "MOVED"; }
       if (d) {
         var o = route(d[1]);
         r.obj = o.base; r.from = o.dir; r.to = d[2]; r.cmd = cmdLine(d[1], d[2], rows);
-        if (last[2] === "ok") { r.meta = (d[3] ? d[3] + " " : "") + d[4]; }
+        if (last[2] === "ok") {
+          r.meta = (d[3] ? d[3] + " " : "") + d[4];
+          if (r.kind === "done") { r.arrived = d[2] + "/" + o.base; }
+        }
         else { r.code = d[3] || ""; r.why = s.why || ""; if (!r.why) { r.meta = r.code; r.code = ""; } }
       } else { r.obj = last[3]; }
     }
-    var key = r.kind + "|" + r.obj + "|" + r.to + "|" + r.why;
-    if (r.kind === "move") {
-      if (key !== moveKey) { moveKey = key; moveT0 = performance.now(); }
-      r.timer = ((performance.now() - moveT0) / 1000).toFixed(1) + " s";
-    } else { moveKey = ""; }
-    return { r: r, key: key };
+    return { r: r, key: r.kind + "|" + r.obj + "|" + r.to + "|" + r.why };
   }
 
   function renderRibbon(s, up) {
@@ -116,6 +135,8 @@
     el.dataset.kind = r.kind;
     text($("r-label"), r.label);
     text($("r-timer"), r.timer);
+    text($("r-age"), agoText(r.age));
+    el.dataset.aged = r.kind === "refused" && r.age != null && r.age >= AGED_S ? "1" : "0";
     text($("r-obj"), r.obj);
     $("r-obj").title = r.obj;
     $("r-obj").dataset.len = r.obj.length > LONG_NAME ? "long" : "short";
@@ -141,21 +162,29 @@
   // ---- a process that is not up gets a strip under the header, with how long it has been so ----
   var down = Object.create(null);
 
+  // How long it has been so: from the log row that announced it, so the strip and the row agree; failing
+  // that, from the first poll that saw it, still on the server's clock.
+  function downFor(s, name, state) {
+    var ev = (s.log || []).filter(function (e) { return e.kind === "proc" && e.text === "wfs-" + name + " " + state; }).pop();
+    var n = ev ? ago(s.clock, ev.time) : null;
+    return n != null ? n : ago(s.clock, down[name].t0);
+  }
+
   function renderAlert(s, up) {
-    var now = performance.now(), list = up ? (s.processes || []).filter(function (p) { return NOT_UP[p.state]; }) : [];
+    var list = up ? (s.processes || []).filter(function (p) { return NOT_UP[p.state]; }) : [];
     Object.keys(down).forEach(function (k) {
       if (!list.some(function (p) { return p.name === k; })) { delete down[k]; }
     });
     list.forEach(function (p) {
-      if (!down[p.name] || down[p.name].state !== p.state) { down[p.name] = { state: p.state, t0: now }; }
+      if (!down[p.name] || down[p.name].state !== p.state) { down[p.name] = { state: p.state, t0: s.clock }; }
     });
     var dead = list.some(function (p) { return p.state === "dead"; });
     $("alert").hidden = !list.length;
     $("alert").dataset.level = dead ? "dead" : "warn";
     text($("alert-kind"), "PROCESS");
     text($("alert-text"), list.map(function (p) {
-      var n = Math.round((now - down[p.name].t0) / 1000);
-      return "wfs-" + p.name + " " + p.state + (p.state === "dead" ? " for " : ", ") + n + " s";
+      var n = downFor(s, p.name, p.state);
+      return "wfs-" + p.name + " " + p.state + (p.state === "dead" ? " for " : ", ") + (n == null ? "?" : n) + " s";
     }).join("; "));
   }
 
@@ -200,7 +229,8 @@
       if (fresh && !calm.matches) { el.classList.add("arrive"); }
     }
     el.dataset.path = r.path;
-    el.title = r.name;                                  // a long name is cut with an ellipsis: the whole of it is here
+    el.title = r.name;                                  // a long name wraps to two lines: the whole of it is here too
+    el.classList.toggle("long", r.name.length > TILE_LONG);
     text(el.children[0], r.name);
     text(el.children[1], mass(r));
     var st = r.state && r.state !== "visible" ? r.state : "";
@@ -242,13 +272,48 @@
       if (into) {
         var none = into.querySelector(".none");
         if (none) { none.remove(); }
-        var slot = make("div", "slot");
+        var slot = make("div", "slot" + ((objName || "").length > TILE_LONG ? " long" : ""));
+        slot.title = objName || "object";
         slot.append(make("span", "nm", objName || "object"), make("span", "st", "arriving"));
         into.append(slot);
       }
     }
+    fitBoard();
     if (!calm.matches && !boardFirst) { fly(first); }
     boardFirst = false;
+  }
+
+  // A big stage with few objects gets big tiles: whatever height the tallest lane leaves unused is shared
+  // out between its tiles (all tiles alike, so no lane looks emptier than the rest). Small windows
+  // keep the compact tile; the stylesheet only reads --tile-extra from 1600 px up.
+  var MAX_EXTRA = 240;
+  function fitBoard() {
+    var board = $("board"), extra = MAX_EXTRA;
+    board.classList.remove("dense");
+    board.style.setProperty("--tile-extra", "0px");
+    var room = board.clientHeight - parseFloat(getComputedStyle(board).paddingTop) - 4;
+    board.querySelectorAll(".lane").forEach(function (ln) {
+      var head = ln.querySelector(".lane-head"), n = ln.querySelectorAll(".tile, .slot").length;
+      if (!n) { return; }
+      var used = head.offsetHeight + parseFloat(getComputedStyle(head).marginBottom) + ln.querySelector(".lane-body").offsetHeight;
+      extra = Math.min(extra, Math.floor((room - used) / n));      // the lane that has the least to spare sets it
+    });
+    if (extra < 0) { board.classList.add("dense"); }               // too full for the big tile: the compact one fits
+    board.style.setProperty("--tile-extra", Math.max(0, extra) + "px");
+    alignFacts();
+  }
+
+  // MODE / SCENE / QUEUE start on the left edge of a lane, so the header and the board share a grid.
+  function alignFacts() {
+    var f = $("facts"), board = $("board");
+    f.style.marginLeft = "";
+    var dt = f.querySelector("dt"), lanes = board.querySelectorAll(".lane");
+    if (!dt || board.hidden || !lanes.length || window.innerWidth <= 1100) { return; }
+    var x = dt.getBoundingClientRect().left;
+    for (var i = 0; i < lanes.length; i++) {
+      var L = lanes[i].getBoundingClientRect().left;
+      if (L >= x - 0.5) { f.style.marginLeft = (L - x).toFixed(2) + "px"; return; }
+    }
   }
 
   // Where a tile is on the board itself: the board moving as a whole (the ribbon above it growing,
@@ -280,8 +345,16 @@
   }
 
   // The object a refusal is about gets a red edge on the board, so the sentence has a place to point at.
-  function markRefused(path) {
-    tiles.forEach(function (el) { el.classList.toggle("refused", !!path && el.dataset.path === path); });
+  function markRefused(path, aged) {
+    tiles.forEach(function (el) {
+      var on = !!path && el.dataset.path === path;
+      el.classList.toggle("refused", on);
+      el.classList.toggle("aged", on && aged);
+    });
+  }
+  // The object that just arrived keeps a green edge for the few seconds the ribbon says MOVED.
+  function markArrived(path) {
+    tiles.forEach(function (el) { el.classList.toggle("arrived", !!path && el.dataset.path === path); });
   }
 
   // ---- camera view: labelled boxes over a frame, from whatever the source can place -------
@@ -356,7 +429,6 @@
     var s = sigOf(rows);
     if (s !== sig) { buildTree(rows); sig = s; }
     values(rows);
-    fitAll();
   }
 
   function renderTree(rows) {
@@ -390,25 +462,6 @@
       if (e.why) { li.append(make("span", "wy", e.why)); }
       ol.append(li);
     });
-    fitAll();
-  }
-
-  // The rail never scrolls: whatever does not fit is hidden from the oldest end and counted.
-  function fit(list, panel, more, word) {
-    var items = Array.prototype.slice.call(list.children), n = 0;
-    items.forEach(function (li) { li.hidden = false; });
-    more.hidden = true;
-    for (var i = items.length - 1; i > 0 && panel.scrollHeight > panel.clientHeight + 1; i--) {
-      items[i].hidden = true;
-      n++;
-      text(more, "+" + n + " " + word);
-      more.hidden = false;
-    }
-  }
-
-  function fitAll() {
-    fit($("tree"), $("treepanel"), $("tree-more"), "more");
-    fit($("log"), $("logpanel"), $("log-more"), "earlier");
   }
 
   // ---- what the stage shows when there is no board to show ----------------------------------
@@ -463,13 +516,15 @@
     var r = renderRibbon(s, up);
     renderAlert(s, up);
     renderStage(s, up, r, lost);
-    markRefused(r.kind === "refused" ? (r.from ? r.from + "/" : "") + r.obj : "");
+    markRefused(r.kind === "refused" ? (r.from ? r.from + "/" : "") + r.obj : "", $("ribbon").dataset.aged === "1");
+    markArrived(r.arrived);
     renderTree(up ? s.tree : []);
     renderLog(up ? s.log || [] : [], up);
     // The count is of objects, never of places, so the header, the lanes and the ledger agree.
     var n = up ? s.tree.filter(function (r) { return r.kind === "object"; }).length : 0;
     text($("tree-n"), up ? n + (n === 1 ? " object" : " objects") : "");
     $("tree-h").dataset.n = n;
+    alignFacts();                 // the header can change width after the board did (fonts arriving, a new age)
   }
 
   // ---- camera image: swap in each new frame once it has loaded -----------------------------
@@ -492,6 +547,7 @@
   }
 
   WFS.start(render);
-  if (window.ResizeObserver) { new ResizeObserver(fitAll).observe($("rail")); }
+  if (window.ResizeObserver) { new ResizeObserver(fitBoard).observe($("board")); }
+  if (document.fonts && document.fonts.addEventListener) { document.fonts.addEventListener("loadingdone", alignFacts); }
   nextFrame();
 })();

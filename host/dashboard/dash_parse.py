@@ -133,6 +133,20 @@ def parse_timing(text):
     return d
 
 
+def parse_where(text):
+    """Where the producer says the timing was measured: 'where host' or 'where=qemu' -> 'host' or
+    'QEMU'; anything else, or no such line, -> None. The bridge never guesses (and never takes a flag)."""
+    for line in (text or "").split("\n"):
+        toks = line.split()
+        pairs = [t.partition("=")[::2] for t in toks if "=" in t]
+        if not pairs and len(toks) == 2:
+            pairs = [(toks[0], toks[1])]
+        for k, v in pairs:
+            if k == "where":
+                return {"host": "host", "qemu": "QEMU"}.get(v.lower())
+    return None
+
+
 def parse_events(lines):
     """'<time> <kind> <subject> [detail]' -> dicts. The kind is lower-cased: MOVE == moved-ish."""
     out = []

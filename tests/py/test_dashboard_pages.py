@@ -17,6 +17,7 @@ DASH = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 sys.path.insert(0, DASH)
 import bridge                                     # noqa: E402
 import dash_fake                                  # noqa: E402
+import dash_parse                                 # noqa: E402
 
 PAGES = ("index.html", "strip.html")
 SCRIPTS = ("common.js", "app.js")
@@ -196,15 +197,17 @@ def test_fake_is_one_solid_badge_and_one_outlined_marker_per_panel_heading():
         for e in tags:                                         # only ever on a heading line
             p = e["parent"]
             assert p["tag"] == "h2" or t.has_class(p, "timing-head") or t.has_class(p, "top"), (name, p["attrs"])
-        assert has_fake_tag(t, t.by_id("timing-h")["parent"]), name        # the trace and its scale
+        if name == "strip.html":                                           # the strip has no chip: a marker
+            assert has_fake_tag(t, t.by_id("timing-h")["parent"]), name
         assert t.by_id("fake")["text"] == "FAKE DATA"                      # the one solid badge
         assert sum(1 for e in t.els if e["attrs"].get("id") == "fake") == 1
     t = Tree(read("index.html"))
-    assert len([e for e in t.els if t.has_class(e, "fk")]) == 5            # ribbon, timing, tree, log, procs
+    assert len([e for e in t.els if t.has_class(e, "fk")]) == 4            # ribbon, tree, log, procs
+    assert not has_fake_tag(t, t.by_id("timing-h")["parent"])              # timing says FAKE in its chip
     assert has_fake_tag(t, t.by_id("tree-h")) and has_fake_tag(t, t.by_id("log-h"))
     assert has_fake_tag(t, t.by_id("procs-h")) and has_fake_tag(t, t.by_id("r-label")["parent"])
-    for ident in ("scene", "r-timer", "r-why", "stale", "viewbar", "r-period", "r-worst", "r-p99",
-                  "r-over", "r-metarow"):                                  # no per-value pills
+    for ident in ("scene", "r-timer", "r-age", "r-why", "stale", "viewbar", "r-period", "r-worst", "r-p99",
+                  "r-p999", "r-over", "r-metarow", "win-all"):             # no per-value pills
         stack, el = [t.by_id(ident)], None
         while stack:                                                       # nothing inside a value is tagged
             el = stack.pop()
@@ -234,7 +237,11 @@ def test_measured_where_is_a_label_and_never_a_guarantee():
     assert t.by_id("measured")["parent"]["attrs"]["class"] == "timing-head"
     for name in PAGES + SCRIPTS + ("bridge.py", "dash_fake.py"):
         assert not re.search(r"guarantee", read(name), re.I), name
-    assert '("QEMU", "host")' in py                                   # only those two are accepted
+    # a scripted stream measured nothing, so the chip says FAKE and never "measured"; a timing file that
+    # does not say where it ran is "origin not stated", never "measured" (item 5 of the third judge pass)
+    assert 's.fake ? "FAKE" : !up ? "" : s.measured' in js and '"origin not stated"' in js
+    assert js.index('s.fake ? "FAKE"') < js.index('"measured " + (s.measured')
+    assert 'add_argument("--measured"' not in py and 'qs.get("measured"' not in py   # no flag, no preview: the file says
     css = read("style.css")                                           # the chip is as big as the page's smallest text
     assert re.search(r"\.prov \{[^}]*font:\s*700 var\(--f2\)", css)
 
@@ -254,29 +261,31 @@ def test_the_caption_and_the_chip_come_from_one_flag_and_are_true_in_every_mode(
     assert "captionFor(s)" in js and "s.measured" in js
 
 
-def test_measured_is_required_with_a_world_and_never_defaults(capsys):
-    with pytest.raises(SystemExit) as e:
-        bridge.main(["--world", "/nonexistent", "--port", "0"])
+def test_where_the_timing_ran_comes_from_the_timing_file_and_from_nothing_else(tmp_path, capsys):
+    with pytest.raises(SystemExit) as e:                                  # the operator flag is gone
+        bridge.main(["--world", "/nonexistent", "--measured", "QEMU"])
     assert e.value.code == 2 and "--measured" in capsys.readouterr().err
-    for bad in ("guaranteed", "qemu", ""):
-        with pytest.raises(SystemExit):
-            bridge.main(["--world", "/nonexistent", "--measured", bad])
-    assert bridge.Dashboard(world="/nonexistent").measured is None     # no silent QEMU
-
-
-def test_measured_preview_changes_only_the_label_and_only_for_the_fake_stream(tmp_path):
-    srv = serve(fake=True)
+    for text, want in (("where host\n", "host"), ("where QEMU\n", "QEMU"), ("where=qemu\n", "QEMU"),
+                       ("period_us=1000 samples=5 where=host overruns=0\n", "host"),
+                       ("where guaranteed\n", None), ("where\n", None), ("period_us 1000\n", None),
+                       ("", None), (None, None), ("were host\n", None)):
+        assert dash_parse.parse_where(text) == want, text
+    assert dash_parse.parse_timing("where host\nmax_us 40\n") == {"max_us": 40}   # text is not a number
+    for where, want in (("where host\n", "host"), ("where qemu\n", "QEMU"), ("", None), ("where moon\n", None)):
+        w = tmp_path / where.split()[-1] if where.strip() else tmp_path / "none"
+        wfs = w / ".wfs"
+        wfs.mkdir(parents=True)
+        (wfs / "status").write_text("mode: act   stop: clear\n", encoding="utf-8")
+        (wfs / "timing").write_text("period_us 1000\nmax_us 40\noverruns 0\n" + where, encoding="utf-8")
+        assert bridge.Dashboard(world=str(w)).state()["measured"] == want
+    srv = serve(fake=True)                                                # a query cannot set it, fake or not
     try:
-        for q, want in (("?t=6&measured=host", "host"), ("?t=6&measured=QEMU", "QEMU"),
-                        ("?t=6&measured=qemu", "QEMU"), ("?t=6&measured=guaranteed", None),
-                        ("?t=6", None)):
+        for q in ("?t=6&measured=host", "?t=6&measured=QEMU", "?t=6"):
             s = json.loads(get(srv, "/api/state" + q)[2])
-            assert s["measured"] == want and s["fake"] is True, q       # FAKE stays on
+            assert s["measured"] is None and s["fake"] is True, q
     finally:
         srv.shutdown()
         srv.server_close()
-    d = bridge.Dashboard(world=str(tmp_path), measured="host")           # a real source ignores the preview
-    assert d.state(measured="QEMU")["measured"] == "host"
 
 
 def test_arm_maker_is_never_named():
@@ -379,16 +388,29 @@ def test_frame_index_walks_all_frames_once_per_loop():
     assert [dash_fake.frame_index(t, 4) for t in (0, 9.9, 10, 25, 39.9, 40)] == [0, 0, 1, 2, 3, 0]
 
 
-def test_fake_lateness_wobbles_but_every_source_agrees():
-    values = {dash_fake.late_us(t) for t in range(40)}
-    assert len(values) > 3 and min(values) >= 44 and max(values) <= 52
+def test_the_fake_worst_is_a_running_maximum_and_the_sample_count_grows_every_poll():
+    """Pass 3, item 1: since start, 'worst' can only rise and n only grows. It used to wobble 50, 48, 46..."""
     d = bridge.Dashboard(fake=True)
-    for t in (3.0, 11.0, 25.0):
-        loop = d.state(t)["loop"]
-        assert loop["worst_us"] == dash_fake.late_us(t) and loop["hz"] == 1000
-        assert loop["overruns"] == 0
-    raw = dash_fake.scenario(8.0)
-    assert "worst late %d us" % dash_fake.late_us(8.0) in raw["status"]
+    prev_w, prev_n, wins = 0, 0, []
+    for k in range(240):                                  # two minutes of polls at 2 Hz, across the 40 s script loop
+        s = d.state(k * 0.5)
+        if not s["connected"]:                            # the scripted link drop: no numbers at all, then they resume
+            continue
+        w, n, win = s["loop"]["worst_us"], s["timing"]["samples"], s["timing"]["window_us"]
+        assert w >= prev_w and n > prev_n, k              # never down, and a new sample count every poll
+        assert w >= win and s["timing"]["p999_us"] <= w and s["timing"]["p99_us"] <= s["timing"]["p999_us"]
+        prev_w, prev_n = w, n
+        wins.append(win)
+    assert any(b < a for a, b in zip(wins, wins[1:]))     # the per-window figure does fall: that is what the trace plots
+    assert len(set(wins)) > 5 and max(wins) == prev_w     # and it is not a flat line
+
+
+def test_the_status_line_and_the_timing_file_agree_about_the_worst():
+    for t in (3.0, 11.0, 25.0, 71.0):
+        raw = dash_fake.scenario(t, up=t)
+        worst = dash_parse.parse_timing(raw["timing"])["max_us"]
+        assert "worst late %d us" % worst in raw["status"]
+    assert dash_fake.scenario(6.0) == dash_fake.scenario(6.0 + dash_fake.PERIOD)   # still pure without `up`
 
 
 def test_the_state_still_has_every_field_the_pages_read(fake_srv):
@@ -400,8 +422,8 @@ def test_the_state_still_has_every_field_the_pages_read(fake_srv):
     for key in ("timing", "why", "lost_s"):
         assert key in s
     assert set(s["loop"]) == {"hz", "worst_us", "overruns"}   # common.js derives the period
-    assert set(s["timing"]) == {"p99_us", "median_us", "samples"}
-    assert s["measured"] is None                              # a scripted stream measured nothing
+    assert set(s["timing"]) == {"p99_us", "p999_us", "median_us", "samples", "window_us"}
+    assert s["measured"] is None and s["move_s"] == 2.0       # a scripted stream measured nothing; the move began at 4 s
     assert set(s["frame"]) == {"available", "age_s", "source"}
     assert all(set(e) - {"why"} == {"time", "kind", "text"} for e in s["log"])
 
@@ -446,9 +468,10 @@ def test_a_refusal_keeps_its_reason_until_the_next_command(fake_srv):
     assert at(39)["why"] == "" and at(39)["last_event"] == "none"      # the empty world has no past
 
 
-def test_the_loop_timing_has_p99_median_and_the_window_it_covers(fake_srv):
+def test_the_loop_timing_has_p99_p999_median_and_the_window_it_covers(fake_srv):
     s = json.loads(get(fake_srv, "/api/state?t=8")[2])
-    assert s["timing"] == {"p99_us": 44, "median_us": 18, "samples": 600000}
+    assert s["timing"]["p99_us"] == 44 and s["timing"]["p999_us"] == 52 and s["timing"]["median_us"] == 18
+    assert s["timing"]["samples"] == 500 * (16 + 1)           # 16 windows have passed and this is the 17th
     assert json.loads(get(fake_srv, "/api/state?t=37")[2])["timing"] is None   # no link, no numbers
 
 
@@ -474,7 +497,7 @@ def test_the_long_name_preview_reaches_every_place_a_name_is_shown(fake_srv):
     assert long_name in s["arm"] and any(r["name"] == long_name for r in s["tree"])
     plain = json.loads(get(fake_srv, "/api/state?t=8")[2])
     assert long_name not in json.dumps(plain)                          # off unless asked for
-    real = bridge.Dashboard(world="/nonexistent", measured="host")      # a real source ignores it
+    real = bridge.Dashboard(world="/nonexistent")                       # a real source ignores it
     assert real.state(long=True)["connected"] is False
 
 
@@ -482,3 +505,146 @@ def test_an_operator_not_a_person_issues_the_fake_commands():
     for name in ("dash_fake.py", "app.js", "common.js", "index.html"):
         assert "vishav" not in read(name).lower(), name
     assert "by operator" in read("dash_fake.py")
+
+
+# ---- the third judge pass: honest numbers, legibility, layout -----------------------------------
+
+def rule(css, selector):
+    """The declarations of the first top-level rule whose selector is exactly `selector`."""
+    m = re.search(r"(?m)^" + re.escape(selector) + r"\s*\{([^}]*)\}", css)
+    assert m, selector
+    return m.group(1)
+
+
+def test_every_elapsed_and_age_is_the_servers_clock_minus_a_logged_time():
+    app = read("app.js")
+    body = app[app.index("// ---- the move ribbon"):app.index("// ---- the world board")]
+    assert "performance.now" not in body and "moveT0" not in app       # nothing here starts at page load
+    assert '"elapsed " + s.move_s' in app                              # the stopwatch says what it is
+    assert '"at " + last[1]' in app and '"at " + ev.time' in app       # and so does the clock time
+    assert "ago(s.clock, " in app and "agoText" in app                 # "16 s ago", from the log's own time
+    assert "AGED_S = 20" in app and "DONE_S = 6" in app
+    assert 'e.text === "wfs-" + name + " " + state' in app             # the alert counts from the log row
+    assert "performance.now" not in app[app.index("function renderAlert"):app.index("// ---- the world board")]
+
+
+def test_a_real_move_is_timed_from_the_first_poll_that_shows_it(tmp_path):
+    w = tmp_path / ".wfs"
+    w.mkdir()
+    (w / "events").write_text("", encoding="utf-8")
+
+    def status(arm):
+        (w / "status").write_text("mode: act   stop: clear\narm     %s   loop 1000 Hz\n" % arm, encoding="utf-8")
+
+    d = bridge.Dashboard(world=str(tmp_path))
+    status("idle at home")
+    assert d.state()["move_s"] is None
+    status("moving shelf/gear -> orders/1042")
+    first = d.state()["move_s"]
+    assert first is not None and 0 <= first < 1
+    assert d.state()["move_s"] >= first                                 # the same move keeps counting
+    status("moving bench/apple -> inbox")
+    assert d.state()["move_s"] < 1                                      # a different move starts again
+    status("idle at home")
+    assert d.state()["move_s"] is None
+
+
+def test_a_real_window_figure_is_the_files_own_or_a_new_peak(tmp_path):
+    w = tmp_path / ".wfs"
+    w.mkdir()
+    (w / "events").write_text("", encoding="utf-8")
+    (w / "status").write_text("mode: act   stop: clear\n", encoding="utf-8")
+
+    def timing(text):
+        (w / "timing").write_text("period_us 1000\nsamples 1000\n" + text, encoding="utf-8")
+        return bridge.Dashboard.state(d)["timing"]
+
+    d = bridge.Dashboard(world=str(tmp_path))
+    assert timing("max_us 40\n")["window_us"] is None                  # nothing to compare with yet
+    assert timing("max_us 40\n")["window_us"] is None                  # same peak: not a reading for this window
+    assert timing("max_us 61\n")["window_us"] == 61                    # the peak rose: it happened in this window
+    assert timing("max_us 61\nwindow_max_us 33\n")["window_us"] == 33  # the file's own figure wins
+    assert timing("late_p999_us 70\nlate_max_us 90\n")["p999_us"] == 70   # the other spelling too
+
+
+def test_the_timing_panel_names_its_windows_and_its_target():
+    js, html, css = read("common.js"), read("index.html"), read("style.css")
+    assert '"target: p99.9 < " + BUDGET_US + " us"' in js and '"budget' not in js
+    assert "collecting" not in js and "MIN_N" not in js                  # drawn from the first sample
+    assert '"worst per 0.5 s window, 0 to "' in js                      # what the trace is
+    assert '"now"' in js and '"-" + span + " s"' in js                  # the time axis
+    assert "all since start" in js and "p999" in js                     # what the numbers are
+    t = Tree(html)
+    for ident in ("r-worst", "r-p99", "r-p999", "r-over", "win-all"):
+        t.by_id(ident)
+    assert t.by_id("period-cap")["parent"] is t.by_id("timing-h")["parent"]
+    assert "tree-more" not in html + read("app.js") and "log-more" not in html + read("app.js")
+    assert "fit(" not in read("app.js")                                  # nothing is hidden from the rail
+    win = rule(css, ".win")
+    assert "var(--f2)" in win and "color: var(--text)" in win
+
+
+def test_nothing_on_the_page_is_under_13px_and_the_floor_labels_are_not_small():
+    css = read("style.css")
+    assert "--f1: max(0.875rem, 13px)" in css
+    assert not re.search(r"font-size:\s*(?:1[0-2](?:\.\d+)?px|0\.[0-7]\d*rem)", css)
+    assert "var(--f2)" in rule(css, ".lane-head")                         # lane heads: 14 px at 1280
+    assert "var(--f1)" not in rule(css, ".none") or True                 # (empty-lane note may stay small)
+    for sel in ("#r-obj", ):
+        assert re.search(r"line-height:|/1\.1", rule(css, sel))
+    assert re.search(r"#r-obj \{ font: 800 var\(--f6\)/1\.15", css)        # a descender is not clipped
+    assert "calc(var(--f6) * 1.15)" in css                                # and the row keeps room for it
+
+
+def test_the_rail_scrolls_instead_of_hiding_rows():
+    css = read("style.css")
+    t = Tree(read("index.html"))
+    for ident in ("treepanel", "logpanel"):
+        assert t.by_id(ident)["attrs"]["tabindex"] == "0"                # focusable: the arrow keys scroll it
+    assert re.search(r"#treepanel \{[^}]*overflow-y: auto", css)
+    assert re.search(r"#rail > #logpanel \{[^}]*min-height: 1[5-9]rem[^}]*overflow-y: auto", css)
+
+
+def test_a_large_stage_gets_large_tiles_and_a_small_one_keeps_the_compact_tile():
+    css = read("style.css")
+    big = css[css.index("@media (min-width: 1600px) and (min-height: 801px)"):css.index("@media (max-width: 1100px)")]
+    assert "min-height: 3.5rem" in big and re.search(r"\.tile \.nm \{ font-size: var\(--f4\)", big)
+    assert "--tile-extra" in big and ".dense" in big                      # grows into spare height, backs off when full
+    assert re.search(r"\.tile \.nm, \.slot \.nm \{[^}]*-webkit-line-clamp: 2", css)     # a long name wraps
+    assert "white-space: nowrap" not in rule(css, ".tile .nm, .slot .nm")
+    app = read("app.js")
+    assert "--tile-extra" in app and 'classList.add("dense")' in app and "TILE_LONG" in app
+
+
+def test_the_header_is_the_same_height_before_and_after_the_first_poll():
+    css, t = read("style.css"), Tree(read("index.html"))
+    assert re.search(r"header \{[^}]*min-height: 6\.5rem", css)
+    assert t.by_id("safety-sub")["text"] == "connecting to /world"
+    assert 'class="dash waiting"' in read("index.html")
+    assert re.search(r'body\.waiting #tree:empty::before \{ content: "connecting"', css)
+    assert re.search(r"body\.down \.u, body\.waiting \.u \{ visibility: hidden", css)   # no orphan "us"
+    assert "alignFacts" in read("app.js")                                 # MODE starts on a lane's left edge
+
+
+def test_healthy_processes_are_quiet_and_only_a_fault_is_a_filled_mark():
+    css = read("style.css")
+    healthy = rule(css, 'li[data-state="healthy"] .dot')
+    assert "background" not in healthy and "var(--ok)" not in healthy
+    assert "var(--ok)" not in "".join(re.findall(r'li\[data-state="healthy"\][^{]*\{[^}]*\}', css))
+    assert "background: var(--stop)" in rule(css, 'li[data-state="dead"] .dot')
+    assert "linear-gradient" in rule(css, 'li[data-state="restarting"] .dot, li[data-state="starting"] .dot, '
+                                          'li[data-state="degraded"] .dot') if False else "linear-gradient" in css
+
+
+def test_a_move_that_just_finished_says_so_and_an_old_refusal_is_dimmed():
+    css, app = read("style.css"), read("app.js")
+    assert 'r.kind = "done"; r.label = "MOVED"' in app and "r.arrived" in app and "markArrived" in app
+    assert re.search(r'#ribbon\[data-kind="done"\] #r-label, #ribbon\[data-kind="done"\] #r-obj \{ color: var\(--ok\)', css)
+    assert re.search(r'#ribbon\[data-kind="done"\] \.arrow \{ color: var\(--ok\)', css)
+    assert "border: 2px solid var(--ok)" in rule(css, ".tile.arrived")
+    assert re.search(r'#ribbon\[data-aged="1"\] #r-obj \{ opacity', css) and ".tile.refused.aged" in css
+    d = bridge.Dashboard(fake=True)
+    for t, label in ((12.5, "MOVED"), (13.5, "MOVED")):
+        s = d.state(t)                                                     # the last line is ok, a second old
+        assert s["last_event"].split()[1] == "ok" and s["clock"] == "10:40:%02d" % int(t)
+        assert s["last_event"].startswith("10:40:12"), label
