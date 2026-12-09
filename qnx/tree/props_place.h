@@ -20,11 +20,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "config.h"
 #include "shm.h"
 
 /* ---- Limits ------------------------------------------------------------------------------- */
 
-#define WFS_PICKLIST_LINES_MAX  16   /* CONFIG-REQUEST: move to config.h */
 /* One class per line: at most WFS_LABEL_MAX characters plus the newline. */
 #define WFS_PICKLIST_BYTES_MAX  (WFS_PICKLIST_LINES_MAX * (WFS_LABEL_MAX + 1))
 /* A count of objects in a place cannot exceed what the scene block holds. */

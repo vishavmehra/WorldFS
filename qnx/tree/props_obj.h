@@ -22,9 +22,6 @@
 
 /* ---- .history ----------------------------------------------------------------------------- */
 
-#define WFS_HISTORY_LINE_MAX    192  /* CONFIG-REQUEST: move to config.h; bytes per line with NUL */
-#define WFS_HISTORY_PATH_MAX    72   /* CONFIG-REQUEST: move to config.h; characters per path     */
-
 /* The 21-byte time and " -> " and " uid=" and ten digits leave room for two paths of
  * WFS_HISTORY_PATH_MAX and the NUL. */
 _Static_assert(21 + 2 * WFS_HISTORY_PATH_MAX + 4 + 5 + 10 + 1 <= WFS_HISTORY_LINE_MAX,
@@ -58,9 +55,6 @@ int props_push_history(logring_t *r, int64_t unix_s, const char *src, const char
 int props_format_history(const logring_t *r, char *buf, size_t n);
 
 /* ---- .image.jpg --------------------------------------------------------------------------- */
-
-#define WFS_THUMB_MAX_BYTES     8192 /* CONFIG-REQUEST: move to config.h; bytes of one thumbnail */
-#define WFS_THUMB_MAX_PX        128  /* CONFIG-REQUEST: move to config.h; width and height cap   */
 
 /* Is d[0..n) a thumbnail the tree may serve? Returns 0, or EINVAL when it is empty, longer than
  * WFS_THUMB_MAX_BYTES, does not begin with a readable baseline JPEG header (qnx/eyes/jpeg.h),
