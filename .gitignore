@@ -35,3 +35,23 @@ host/plant/models/
 *firebase-adminsdk*.json
 *service-account*.json
 .secret.local
+# more secret-looking names (L18 history scan, 2026-12-09); the pre-commit hook blocks the same names
+*.env
+.envrc
+env.local
+id_rsa*
+id_ed25519*
+*.p12
+*.pfx
+*.jks
+.npmrc
+.netrc
+*service_account*.json
+*serviceaccount*.json
+*serviceAccount*.json
+credentials*.json
+secrets.json
+google-services.json
+GoogleService-Info.plist
+firebase-debug.log
+.firebase/
