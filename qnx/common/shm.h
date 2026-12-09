@@ -1,7 +1,9 @@
-/* qnx/common/shm.h -- shared-memory layouts: the scene block and the trajectory buffer.
+/* qnx/common/shm.h -- shared-memory layouts: the scene block, the trajectory buffer and the
+ * thumbnail block.
  *
  * PROTECTED (docs/constraints.md section 1). Bump WFS_SCENE_VERSION on any layout change of
- * the scene types, and WFS_TRAJ_VERSION on any layout change of the trajectory types.
+ * the scene types, WFS_TRAJ_VERSION on any layout change of the trajectory types, and
+ * WFS_THUMB_VERSION on any layout change of the thumbnail types.
  *
  * Layout rule (checklist C3/C4): the same bytes on x86_64 and aarch64le. So enums are stored as
  * uint32_t, padding is written out as _padN fields, and every size is pinned by _Static_assert.
@@ -10,6 +12,7 @@
 #ifndef WFS_SHM_H
 #define WFS_SHM_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "config.h"
@@ -144,5 +147,36 @@ _Static_assert(sizeof(wfs_scene_t) == 22296, "wfs_scene_t size");
 _Static_assert(sizeof(wfs_traj_sample_t) == 176, "wfs_traj_sample_t size");
 _Static_assert(sizeof(wfs_traj_slot_t) == 3520024, "wfs_traj_slot_t size");
 _Static_assert(sizeof(wfs_traj_buf_t) == 7040056, "wfs_traj_buf_t size");
+
+/* ---- Thumbnail block (wfs-eyes writes, wfs-tree reads; protocol in qnx/eyes/thumb_shm.h) --- */
+
+#define WFS_THUMB_VERSION   1
+
+// VERIFY IN QNX 8.0: shm_open() name rules and read-only mapping by non-owner processes.
+#define WFS_THUMB_SHM_NAME  "/wfs_thumb"
+
+/* The newest picture of one object, for its .image.jpg: a baseline JPEG, at most
+ * WFS_THUMB_MAX_BYTES long. One slot per object the scene can hold, found by object_id. */
+typedef struct {
+    volatile uint32_t seq;      /* odd while the writer is writing this slot (own seqlock)    */
+    uint32_t  object_id;        /* wfs_object_t.id the picture belongs to; 0 = slot unused    */
+    uint32_t  len;              /* bytes of jpeg in use: 1..WFS_THUMB_MAX_BYTES, 0 = unused   */
+    uint32_t  generation;       /* +1 on every write to this slot; a reader that sees the same
+                                 * object_id and generation again has the same picture        */
+    uint64_t  t_ns;             /* time stamp of the frame it was cut from (as t_seen_ns)     */
+    uint8_t   jpeg[WFS_THUMB_MAX_BYTES];
+} wfs_thumb_slot_t;
+
+typedef struct {
+    uint32_t  version;          /* WFS_THUMB_VERSION                                          */
+    uint32_t  n_slots;          /* WFS_MAX_OBJECTS                                            */
+    wfs_thumb_slot_t slot[WFS_MAX_OBJECTS];
+} wfs_thumb_block_t;
+
+_Static_assert(offsetof(wfs_thumb_slot_t, jpeg) == 24, "wfs_thumb_slot_t jpeg offset");
+_Static_assert(sizeof(wfs_thumb_slot_t) == 24 + WFS_THUMB_MAX_BYTES, "wfs_thumb_slot_t size");
+_Static_assert(offsetof(wfs_thumb_block_t, slot) == 8, "wfs_thumb_block_t slot offset");
+_Static_assert(sizeof(wfs_thumb_block_t) == 8 + WFS_MAX_OBJECTS * (24 + WFS_THUMB_MAX_BYTES),
+               "wfs_thumb_block_t size");
 
 #endif /* WFS_SHM_H */

@@ -7,14 +7,10 @@
  * and keeps the copy only if seq was even before and unchanged after. A reader never blocks the
  * writer, and a slow reader of one object never delays a write for another.
  *
- * SHM-REQUEST: the two structs, the version and the name below are to move to shm.h, next to
- * the trajectory buffer (Opus edits that file, lane L24 does not). Until then they live here and
- * the size pins below are the contract. Moving them is a cut and paste: nothing else here names
- * the file they are in.
- *
- * Layout rules of shm.h: fixed-width fields, no hidden padding, every size pinned. The block
- * starts with its version; a reader that finds another version or another slot count must not
- * touch the slots (CLAUDE.md 4.5). */
+ * The layout (wfs_thumb_slot_t, wfs_thumb_block_t, WFS_THUMB_VERSION, WFS_THUMB_SHM_NAME) and its
+ * size pins are in shm.h, with the scene and the trajectory buffer. The block starts with its
+ * version; a reader that finds another version or another slot count must not touch the slots
+ * (CLAUDE.md 4.5). */
 #ifndef WFS_THUMB_SHM_H
 #define WFS_THUMB_SHM_H
 
@@ -25,34 +21,7 @@
 #include "config.h"
 #include "seqlock.h"
 #include "shm.h"
-
-/* ---- SHM-REQUEST: move to shm.h ------------------------------------------------------- */
-
-#define WFS_THUMB_VERSION   1
-// VERIFY IN QNX 8.0: shm_open() name rules and read-only mapping by non-owner processes.
-#define WFS_THUMB_SHM_NAME  "/wfs_thumb"
-
-typedef struct {
-    volatile uint32_t seq;      /* odd while the writer is writing this slot                  */
-    uint32_t  object_id;        /* wfs_object_t.id the picture belongs to; 0 = slot unused    */
-    uint32_t  len;              /* bytes of jpeg in use: 1..WFS_THUMB_MAX_BYTES, 0 = unused   */
-    uint32_t  generation;       /* +1 on every write to this slot; a reader that sees the same
-                                 * object_id and generation again has the same picture        */
-    uint64_t  t_ns;             /* time stamp of the frame it was cut from (as t_seen_ns)     */
-    uint8_t   jpeg[WFS_THUMB_MAX_BYTES];
-} wfs_thumb_slot_t;
-
-typedef struct {
-    uint32_t  version;          /* WFS_THUMB_VERSION                                          */
-    uint32_t  n_slots;          /* WFS_MAX_OBJECTS: one slot per object the scene can hold    */
-    wfs_thumb_slot_t slot[WFS_MAX_OBJECTS];
-} wfs_thumb_block_t;
-
-_Static_assert(sizeof(wfs_thumb_slot_t) == 24 + WFS_THUMB_MAX_BYTES, "wfs_thumb_slot_t size");
-_Static_assert(offsetof(wfs_thumb_slot_t, jpeg) == 24, "wfs_thumb_slot_t jpeg offset");
-_Static_assert(offsetof(wfs_thumb_block_t, slot) == 8, "wfs_thumb_block_t slot offset");
-_Static_assert(sizeof(wfs_thumb_block_t) == 8 + WFS_MAX_OBJECTS * (24 + WFS_THUMB_MAX_BYTES),
-               "wfs_thumb_block_t size");
+#include "../scene/tracker.h"   /* wfs_detection_t, for the id source */
 
 /* ---- Results --------------------------------------------------------------------------- */
 
@@ -62,6 +31,7 @@ _Static_assert(sizeof(wfs_thumb_block_t) == 8 + WFS_MAX_OBJECTS * (24 + WFS_THUM
 #define THUMB_SHM_VERSION (-3)  /* the block's version or slot count is not ours             */
 #define THUMB_SHM_ARG    (-4)   /* bad argument (writer: id 0, no bytes, too many bytes)     */
 #define THUMB_SHM_CAP    (-5)   /* the reader's buffer is smaller than the stored picture    */
+#define THUMB_SHM_ID     (-6)   /* writer: no single object is at the detection (see below)  */
 
 /* ---- Writer (wfs-eyes only) ---------------------------------------------------------- */
 
@@ -132,6 +102,72 @@ static inline int thumb_shm_drop(volatile wfs_thumb_block_t *b, uint32_t id) {
         }
     }
     return 0;
+}
+
+/* ---- Id source: which object a detection is ---------------------------------------------
+ *
+ * KNOWN LIMIT. wfs-eyes is told no track ids: it reaches the scene by a pulse and shared memory,
+ * and there is no DETECTIONS reply to carry them (Opus ruling, lane L24 brief 3). It names a
+ * detection by where it is instead: the one published object whose standing point lies within
+ * WFS_TRACK_GATE_M of the detection's. When none does (a new object the scene has not confirmed
+ * yet, or one that moved more than the gate since the scene was last published) or two or more do
+ * (objects closer together than the gate), no thumbnail is written and the object keeps the
+ * picture it had, or none. So:
+ *   - a picture lags the scene by about one frame, which is accepted;
+ *   - objects that stay closer together than the gate never get a fresh picture, until one of
+ *     them is moved;
+ *   - a new object that appears inside the gate of a published one is taken for it until the
+ *     scene publishes the new one, so the older object's picture can show the new object for
+ *     those frames; a caller that sees two detections of one frame match the same id should
+ *     write neither.
+ * The match is the tracker's gate alone (no size or colour term), on the point where each object
+ * stands, so a camera without depth (height_unknown) and one with depth agree on the same
+ * object. "Published" is what the tree serves: ST_LOST objects and id 0 do not count. */
+
+/* The id of the one published object at detection d, else 0 (none, or two or more). scene must
+ * be a consistent copy (seq even, as seqlock.h gives). Never reads past WFS_MAX_OBJECTS. A
+ * non-finite coordinate on either side matches nothing. */
+static inline uint32_t thumb_find_object_id(const wfs_scene_t *scene, const wfs_detection_t *d) {
+    if (scene == NULL || d == NULL) {
+        return 0;
+    }
+    /* height_unknown: centre[2] already is the bottom (tracker.h). Else the bottom is the centre
+     * less half the height; a sphere keeps its radius in size[2]. */
+    double dz0 = d->height_unknown ? d->centre[2]
+                 : d->centre[2] - (d->shape == SHAPE_SPHERE ? d->size[2] : 0.5 * d->size[2]);
+    uint32_t n = scene->n_objects < WFS_MAX_OBJECTS ? scene->n_objects : WFS_MAX_OBJECTS;
+    double gate2 = WFS_TRACK_GATE_M * WFS_TRACK_GATE_M;
+    uint32_t found = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        const wfs_object_t *o = &scene->objects[i];
+        if (o->id == 0 || o->state == ST_LOST) {
+            continue;
+        }
+        double oz = o->pose.p[2] - (o->shape == SHAPE_SPHERE ? o->size[2] : 0.5 * o->size[2]);
+        double dx = d->centre[0] - o->pose.p[0];
+        double dy = d->centre[1] - o->pose.p[1];
+        double dz = dz0 - oz;
+        if (dx * dx + dy * dy + dz * dz <= gate2) {   /* false for NaN */
+            if (found != 0) {
+                return 0;   /* a second one: ambiguous */
+            }
+            found = o->id;
+        }
+    }
+    return found;
+}
+
+/* thumb_shm_put for the object at detection d: the id comes from thumb_find_object_id. Returns
+ * the slot index, or THUMB_SHM_ID (nothing written) when no single object is at d, or
+ * THUMB_SHM_ARG as thumb_shm_put does. */
+static inline int thumb_shm_put_detection(volatile wfs_thumb_block_t *b, const wfs_scene_t *scene,
+                                          const wfs_detection_t *d, const uint8_t *jpeg,
+                                          size_t len, uint64_t t_ns) {
+    uint32_t id = thumb_find_object_id(scene, d);
+    if (id == 0) {
+        return THUMB_SHM_ID;
+    }
+    return thumb_shm_put(b, id, jpeg, len, t_ns);
 }
 
 /* ---- Reader (wfs-tree, any number) ---------------------------------------------------- */

@@ -331,6 +331,13 @@ static const double WFS_ARM_PARK_Q[WFS_ARM_NJOINTS] = {
                                               * test_thumb_fit.c -v */
 #define WFS_THUMB_MAX_PX            128      /* width and height of a thumbnail, the longer side;
                                               * a crop is shrunk to it, never enlarged */
+#define WFS_THUMB_Q_START           75       /* first JPEG quality tried for a thumbnail (1..100) */
+#define WFS_THUMB_Q_STEP            15       /* quality lost by each try that did not fit in
+                                              * WFS_THUMB_MAX_BYTES */
+#define WFS_THUMB_Q_MIN             10       /* lowest quality ever tried; a thumbnail that does not
+                                              * fit there is not written */
+#define WFS_THUMB_TRIES             6        /* most encodes of one thumbnail; with 75, 15 and 10
+                                              * the qualities tried are 75, 60, 45, 30, 15, 10 */
 #define WFS_NAMETABLE_SAVE_S        10
 #define WFS_EVENT_RING              1024
 #define WFS_CTL_CALLERS_MAX         16       /* callers with a stored why or plan text at once
