@@ -1,5 +1,5 @@
 /* WorldFS dashboard page: the safety plate, the move ribbon, the world board or camera view, the
-   ls -R ledger and the command log. Display only: it reads /api/state and /api/frame.jpg and
+   find /world ledger and the event log. Display only: it reads /api/state and /api/frame.jpg and
    sends nothing else. Every string from the server goes in with textContent, never as markup:
    object names come from vision-model labels. Shared parts (poll, lights, trace) are in common.js. */
 "use strict";
@@ -11,6 +11,9 @@
   var EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
   var LONG_NAME = 14;                 // a name longer than this is set one size down, so it still fits
   var TILE_LONG = 17;                 // the same for a board tile, where the name shares its row with the mass
+  var NAME_WIDE = 12;                 // a lane holding a name longer than this gets more room, so the name can break at a hyphen
+  var MAX_EXTRA_REM = 3;              // the most height (in rem) a tile may grow by
+  var CMD_LONG = 56;                  // a command longer than this is set a size down, to stay on one line
   var DONE_S = 6;                     // a move that just finished is called MOVED for this long
   var AGED_S = 20;                    // a refusal this old is dimmed: it is no longer the news
   var calm = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -18,6 +21,7 @@
   var CMD = /^mv (\S+) -> (\S+)(?:\s+([A-Z][A-Z0-9]+))?\s*(.*)$/;   // a command as the log prints it
   var LAST = /^(\d\d:\d\d:\d\d)\s+(ok|refused|failed)\s+(.*)$/;
   var KIND = Object.assign(Object.create(null), { moved: "ok", refused: "bad", stop: "bad", proc: "warn" });
+  var MV = Object.assign(Object.create(null), { moved: 1, refused: 1 });     // the events that are a move command
   var NOT_UP = Object.assign(Object.create(null), { dead: 1, restarting: 1, starting: 1, degraded: 1 });
 
   function cut(path) {
@@ -42,8 +46,19 @@
   }
   // Masses and sizes come from a class table and a depth estimate, not a scale: say so with a "~".
   function mass(r) { return r.mass ? "~" + r.mass : ""; }
-  // The ledger and the lane heads print real paths: /world/shelf/gear, and a slash after a place.
+  // The lane heads and the ledger print real paths: /world/shelf/gear, and a slash after a place in a lane head.
   function full(path, isPlace) { return "/world/" + path + (isPlace && path ? "/" : ""); }
+  // A name or a path with a soft break after each hyphen, slash, underscore and dot: it wraps there and never in
+  // the middle of a word. The <wbr> is an element we make; the name itself still goes in as a text node.
+  function soft(el, s) {
+    if (el.dataset.v === s) { return; }
+    el.dataset.v = s;
+    el.textContent = "";
+    (s.match(/[^-\/_.]+[-\/_.]*|[-\/_.]+/g) || []).forEach(function (part, i) {
+      if (i) { el.append(document.createElement("wbr")); }
+      el.append(document.createTextNode(part));
+    });
+  }
 
   // ---- safety plate and header facts -------------------------------------------------------
   var lastUp = 0;                     // when this page last heard from /world, for "link lost n s ago"
@@ -145,6 +160,7 @@
     $("r-route").hidden = !r.to;
     text($("r-cmd-text"), r.cmd);
     $("r-cmd").hidden = !r.cmd;
+    $("r-cmd").dataset.len = r.cmd.length > CMD_LONG ? "long" : "short";
     text($("r-meta"), r.meta);
     $("r-metarow").hidden = !r.meta;
     text($("r-code"), r.code);
@@ -159,7 +175,7 @@
     return r;
   }
 
-  // ---- a process that is not up gets a strip under the header, with how long it has been so ----
+  // ---- the notice row under the header: quiet when all is well, a band when a process is down or stale ----
   var down = Object.create(null);
 
   // How long it has been so: from the log row that announced it, so the strip and the row agree; failing
@@ -171,7 +187,8 @@
   }
 
   function renderAlert(s, up) {
-    var list = up ? (s.processes || []).filter(function (p) { return NOT_UP[p.state]; }) : [];
+    var procs = up ? s.processes || [] : [];
+    var list = procs.filter(function (p) { return NOT_UP[p.state]; });
     Object.keys(down).forEach(function (k) {
       if (!list.some(function (p) { return p.name === k; })) { delete down[k]; }
     });
@@ -179,17 +196,24 @@
       if (!down[p.name] || down[p.name].state !== p.state) { down[p.name] = { state: p.state, t0: s.clock }; }
     });
     var dead = list.some(function (p) { return p.state === "dead"; });
-    $("alert").hidden = !list.length;
-    $("alert").dataset.level = dead ? "dead" : "warn";
-    text($("alert-kind"), "PROCESS");
-    text($("alert-text"), list.map(function (p) {
+    var stale = up && !!s.stale;
+    $("alert").dataset.level = dead ? "dead" : list.length || stale ? "warn" : "ok";
+    var count = function (state) { return procs.filter(function (p) { return p.state === state; }).length; };
+    text($("alert-kind"), list.length ? "PROCESS" : "PROCESSES");
+    text($("alert-text"), list.length ? list.map(function (p) {
       var n = downFor(s, p.name, p.state);
       return "wfs-" + p.name + " " + p.state + (p.state === "dead" ? " for " : ", ") + (n == null ? "?" : n) + " s";
-    }).join("; "));
+    }).join("; ") : !procs.length ? "" : count("healthy") + " healthy" + (count("absent") ? ", " + count("absent") + " absent" : "") +
+                                          (count("unknown") ? ", " + count("unknown") + " not reported" : ""));
+    $("stale").hidden = !stale;
+    if (stale) {
+      var lim = num(s.stale_limit_s), age = num(s.scene_age_s);
+      text($("stale-note"), "The scene is " + age + " s old. Requests are refused after " + lim + " s.");
+    }
   }
 
   // ---- the world board: places as lanes, objects as tiles, moves as motion -----------------
-  var tiles = new Map(), boardSig = "", boardFirst = true;
+  var tiles = new Map(), boardSig = "", boardFirst = true, laneW = [];
 
   function model(rows) {
     var lanes = [], lane = null, totes = new Map();
@@ -220,6 +244,12 @@
     return n ? r.name + "#" + n : r.name;
   }
 
+  // The state word of a tile: a word, so a refusal or an arrival never rests on colour and an outline alone.
+  function paintSt(el) {
+    text(el.children[2], el.classList.contains("refused") ? "REFUSED" : el.classList.contains("arrived") ? "ARRIVED"
+                         : el.dataset.state || "");
+  }
+
   function tile(r, key, fresh) {
     var el = tiles.get(key);
     if (!el) {
@@ -228,26 +258,39 @@
       tiles.set(key, el);
       if (fresh && !calm.matches) { el.classList.add("arrive"); }
     }
+    el.dataset.was = el.dataset.path || "";             // where it stood at the last build: only a mover has changed place
     el.dataset.path = r.path;
     el.title = r.name;                                  // a long name wraps to two lines: the whole of it is here too
     el.classList.toggle("long", r.name.length > TILE_LONG);
-    text(el.children[0], r.name);
+    soft(el.children[0], r.name);
     text(el.children[1], mass(r));
     var st = r.state && r.state !== "visible" ? r.state : "";
-    text(el.children[2], st);
+    el.dataset.state = st;
+    paintSt(el);
     el.classList.toggle("moving", r.state === "moving" || r.state === "held");
     el.classList.toggle("quiet", !!st && !(r.state === "moving" || r.state === "held"));
     return el;
   }
 
+  // Lanes are equal, except that a lane with a long name (or the slot a long name is heading for) is wider, so the
+  // name can break at its hyphens.
+  function laneWeight(ln, dest, objName) {
+    var names = ln.objs.map(function (r) { return r.name; });
+    ln.totes.forEach(function (t) { t.objs.forEach(function (r) { names.push(r.name); }); });
+    if (dest && (ln.path === dest || ln.totes.some(function (t) { return t.path === dest; }))) { names.push(objName || ""); }
+    if (names.some(function (n) { return n.length > NAME_WIDE; })) { return 1.8; }
+    return 1;
+  }
+
   function buildBoard(rows, dest, objName) {
-    var board = $("board"), seen = new Map(), used = new Set(), first = new Map();
+    var board = $("board"), seen = new Map(), used = new Set(), first = new Map(), cols = [];
     tiles.forEach(function (el, k) { first.set(k, place(el)); });
     var frag = document.createDocumentFragment();
     model(rows).forEach(function (ln) {
       var sec = make("section", "lane"), body = make("div", "lane-body");
       sec.dataset.path = ln.path;
       var count = ln.objs.length + ln.totes.reduce(function (a, t) { return a + t.objs.length; }, 0);
+      cols.push(laneWeight(ln, dest, objName));
       var head = make("h3", "lane-head"), path = full(ln.path, true);
       head.append(make("span", "ln", path), make("span", "cnt", String(count)));
       head.firstChild.title = path;
@@ -266,6 +309,7 @@
     });
     tiles.forEach(function (el, k) { if (!used.has(k)) { tiles.delete(k); } });
     board.replaceChildren(frag);
+    laneW = cols;
     if (dest) {                                     // the place an object is on its way to
       var spot = board.querySelector('[data-path="' + CSS.escape(dest) + '"]');
       var into = spot && (spot.querySelector(".tote-body") || spot.querySelector(".lane-body"));
@@ -274,7 +318,9 @@
         if (none) { none.remove(); }
         var slot = make("div", "slot" + ((objName || "").length > TILE_LONG ? " long" : ""));
         slot.title = objName || "object";
-        slot.append(make("span", "nm", objName || "object"), make("span", "st", "arriving"));
+        var sn = make("span", "nm");
+        soft(sn, objName || "object");
+        slot.append(sn, make("span", "st", "ARRIVING"));
         into.append(slot);
       }
     }
@@ -283,37 +329,69 @@
     boardFirst = false;
   }
 
-  // A big stage with few objects gets big tiles: whatever height the tallest lane leaves unused is shared
-  // out between its tiles (all tiles alike, so no lane looks emptier than the rest). Small windows
-  // keep the compact tile; the stylesheet only reads --tile-extra from 1600 px up.
-  var MAX_EXTRA = 240;
-  function fitBoard() {
-    var board = $("board"), extra = MAX_EXTRA;
-    board.classList.remove("dense");
-    board.style.setProperty("--tile-extra", "0px");
-    var room = board.clientHeight - parseFloat(getComputedStyle(board).paddingTop) - 4;
-    board.querySelectorAll(".lane").forEach(function (ln) {
-      var head = ln.querySelector(".lane-head"), n = ln.querySelectorAll(".tile, .slot").length;
-      if (!n) { return; }
-      var used = head.offsetHeight + parseFloat(getComputedStyle(head).marginBottom) + ln.querySelector(".lane-body").offsetHeight;
-      extra = Math.min(extra, Math.floor((room - used) / n));      // the lane that has the least to spare sets it
-    });
-    if (extra < 0) { board.classList.add("dense"); }               // too full for the big tile: the compact one fits
-    board.style.setProperty("--tile-extra", Math.max(0, extra) + "px");
-    alignFacts();
+  // A stage with few objects gets bigger tiles, from 1280 px wide up: whatever height the tallest lane leaves
+  // unused is shared out between its tiles (all tiles alike, so no lane looks emptier than the rest), up to a cap,
+  // so two lanes of one or two tiles do not become hollow slabs. A lane too full for that sets .dense on the board
+  // and keeps the compact tile.
+  // Every lane keeps room for its whole head (the path and the count), so a path is never cut with an ellipsis; a
+  // lane holding a long name is wider only by what the others can spare.
+  function fitHeads() {
+    var board = $("board"), lanes = board.querySelectorAll(".lane"), cs = getComputedStyle(board);
+    if (!lanes.length) { board.style.removeProperty("--cols"); return; }
+    if (window.innerWidth <= 640) {                  // a phone: the lanes are stacked, each as wide as the screen
+      board.style.removeProperty("--cols");
+      lanes.forEach(function (l) { var ln = l.querySelector(".ln"); text(ln, ln.title); });
+      return;
+    }
+    var inner = board.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    function measure() {
+      var sum = 0, need = [].map.call(lanes, function (l) {
+        var s = getComputedStyle(l), hd = l.querySelector(".lane-head"), gap = parseFloat(getComputedStyle(hd).columnGap) || 0;
+        var w = Math.ceil(l.querySelector(".ln").scrollWidth + l.querySelector(".cnt").offsetWidth + gap +
+                          parseFloat(s.paddingLeft) + parseFloat(s.paddingRight)) + 3;      // the border, and the rounding of the widths read above
+        sum += w;
+        return w;
+      });
+      return { sum: sum, need: need };
+    }
+    function heads(short) {                          // the title holds the whole path
+      lanes.forEach(function (l) {
+        var ln = l.querySelector(".ln");
+        text(ln, short ? ln.title.replace(/^\/world\//, "") : ln.title);
+      });
+    }
+    heads(false);
+    var m = measure();
+    if (m.sum > inner) { heads(true); m = measure(); }      // too narrow for /world/inbox/ five times over: drop /world
+    board.style.setProperty("--cols", laneW.map(function (w, i) {
+      return "minmax(" + (m.sum <= inner ? m.need[i] : 0) + "px," + w + "fr)";
+    }).join(" "));
   }
 
-  // MODE / SCENE / QUEUE start on the left edge of a lane, so the header and the board share a grid.
-  function alignFacts() {
-    var f = $("facts"), board = $("board");
-    f.style.marginLeft = "";
-    var dt = f.querySelector("dt"), lanes = board.querySelectorAll(".lane");
-    if (!dt || board.hidden || !lanes.length || window.innerWidth <= 1100) { return; }
-    var x = dt.getBoundingClientRect().left;
-    for (var i = 0; i < lanes.length; i++) {
-      var L = lanes[i].getBoundingClientRect().left;
-      if (L >= x - 0.5) { f.style.marginLeft = (L - x).toFixed(2) + "px"; return; }
+  function fitBoard() {
+    fitHeads();
+    var board = $("board"), rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    var extra = window.innerWidth >= 1280 ? MAX_EXTRA_REM * rem : 0;
+    board.classList.remove("dense", "tight");
+    board.style.setProperty("--tile-extra", "0px");
+    if (window.innerWidth <= 640) { return; }          // stacked lanes: the board is as tall as they are
+    var room = board.clientHeight - parseFloat(getComputedStyle(board).paddingTop) - 4;
+    function spare() {                                             // the lane that has the least to spare sets it
+      var least = Infinity;
+      board.querySelectorAll(".lane").forEach(function (ln) {
+        var head = ln.querySelector(".lane-head"), n = ln.querySelectorAll(".tile, .slot").length;
+        if (!n) { return; }
+        var used = head.offsetHeight + parseFloat(getComputedStyle(head).marginBottom) + ln.querySelector(".lane-body").offsetHeight;
+        least = Math.min(least, Math.floor((room - used) / n));
+      });
+      return least;
     }
+    extra = Math.min(extra, spare());
+    if (extra < 0) {                                               // too full for the big tile: the compact one fits
+      board.classList.add("dense");
+      if (spare() < 0) { board.classList.add("tight"); }           // still too full: the tightest tile there is
+    }
+    board.style.setProperty("--tile-extra", Math.max(0, extra) + "px");
   }
 
   // Where a tile is on the board itself: the board moving as a whole (the ribbon above it growing,
@@ -330,7 +408,10 @@
       if (!a) { return; }
       var b = place(el), dx = a.left - b.left, dy = a.top - b.top;
       if (Math.abs(dx) + Math.abs(dy) < 3) { return; }
-      el.classList.add("flying");
+      // Every tile that was pushed aside glides to its new place, but only the object that changed place is
+      // outlined: it is the one thing the viewer should follow.
+      var mover = el.dataset.was !== "" && el.dataset.was !== el.dataset.path;
+      if (mover) { el.classList.add("flying"); }
       var an = el.animate([{ transform: "translate(" + dx + "px," + dy + "px)" }, { transform: "none" }],
                           { duration: FLY_MS, easing: EASE });
       an.onfinish = an.oncancel = function () { el.classList.remove("flying"); };
@@ -350,11 +431,15 @@
       var on = !!path && el.dataset.path === path;
       el.classList.toggle("refused", on);
       el.classList.toggle("aged", on && aged);
+      paintSt(el);
     });
   }
   // The object that just arrived keeps a green edge for the few seconds the ribbon says MOVED.
   function markArrived(path) {
-    tiles.forEach(function (el) { el.classList.toggle("arrived", !!path && el.dataset.path === path); });
+    tiles.forEach(function (el) {
+      el.classList.toggle("arrived", !!path && el.dataset.path === path);
+      paintSt(el);
+    });
   }
 
   // ---- camera view: labelled boxes over a frame, from whatever the source can place -------
@@ -380,7 +465,7 @@
     });
   }
 
-  // ---- ledger: `ls -R /world`, every place and object with its full path --------------------
+  // ---- ledger: `find /world`, every place and object with its full path, one per line ------------
   var sig = "", known = new Set(), rowEls = new Map(), firstTree = true, leaving = 0, wanted = [];
 
   function sigOf(rows) { return rows.map(function (r) { return r.path + "|" + r.kind; }).join("\n"); }
@@ -391,10 +476,12 @@
     rowEls = new Map();
     rows.forEach(function (r) {
       var isPlace = r.kind === "place", dir = cut(r.path).dir;
-      var li = make("li", r.kind), path = make("span", "path");
-      path.append(make("span", "pre", "/world/" + (dir ? dir + "/" : "")), make("span", "nm", r.name + (isPlace ? "/" : "")));
+      var li = make("li", r.kind), path = make("span", "path"), pre = make("span", "pre"), nm = make("span", "nm");
+      soft(pre, "/world/" + (dir ? dir + "/" : ""));
+      soft(nm, r.name);
+      path.append(pre, document.createElement("wbr"), nm);
       var state = make("span", "state"), ms = make("span", "mass tk");
-      li.title = full(r.path, isPlace);
+      li.title = full(r.path, false);
       li.append(path, state, ms);
       if (!firstTree && !known.has(r.path)) { li.classList.add("enter"); }
       root.append(li);
@@ -403,6 +490,7 @@
     });
     known = seen;
     firstTree = false;
+    fitList($("tree"), $("tree-more"));
   }
 
   function values(rows) {
@@ -443,7 +531,7 @@
     settle(rows);
   }
 
-  // ---- command log, newest first, each refusal with its reason ------------------------------
+  // ---- event log, newest first, each refusal with its reason ------------------------------
   var logSig = "";
 
   function renderLog(list, up) {
@@ -456,12 +544,43 @@
     ol.replaceChildren();
     rows.forEach(function (e, i) {
       var cls = e.kind === "proc" && /dead$/.test(e.text) ? "bad" : KIND[e.kind] || "";
-      var li = make("li", "ev " + cls);
+      var li = make("li", "ev " + cls + (MV[e.kind] ? " mv" : ""));
       if (i === 0 && !calm.matches) { li.classList.add("enter"); }
       li.append(make("span", "tm", e.time), make("span", "kd", e.kind), make("span", "tx", e.text));
       if (e.why) { li.append(make("span", "wy", e.why)); }
       ol.append(li);
     });
+    fitList(ol, $("log-more"));
+  }
+
+  // ---- whole rows only -----------------------------------------------------------------------
+  // A list is cut to the last row that fits entirely, and says how many are below ("+3 more"). The rest are one
+  // scroll away: the list takes focus and the arrow keys move it a row at a time (the rows snap to the top edge).
+  function cue(list, el) {
+    var edge = list.getBoundingClientRect().bottom + 0.01, below = 0;
+    [].forEach.call(list.children, function (r) { if (r.getBoundingClientRect().bottom > edge) { below++; } });
+    text(el, below ? "+" + below + " more" : "");
+  }
+
+  function fitList(list, el) {
+    list.style.maxHeight = "";                      // let the panel say how much room there is
+    var rows = list.children, lr = list.getBoundingClientRect(), cut = 0;
+    // fractions of a pixel count: a row whose last hairline is below the edge is cut, so it goes to the cue
+    if (rows.length && rows[rows.length - 1].getBoundingClientRect().bottom > lr.bottom + 0.01) {
+      for (var i = 0; i < rows.length; i++) {
+        var b = rows[i].getBoundingClientRect();
+        if (b.bottom > lr.bottom + 0.01) { break; }
+        cut = b.bottom - lr.top;
+      }
+      list.style.maxHeight = (cut || rows[0].getBoundingClientRect().height) + "px";
+    }
+    cue(list, el);
+  }
+
+  function fitAll() {
+    fitBoard();
+    fitList($("tree"), $("tree-more"));
+    fitList($("log"), $("log-more"));
   }
 
   // ---- what the stage shows when there is no board to show ----------------------------------
@@ -499,10 +618,6 @@
     var fa = cam ? num(s.frame.age_s) : null;
     text($("view-age"), fa != null ? "frame " + fa.toFixed(1) + " s old" : "");
     $("view-age").hidden = fa == null;
-    var stale = up && s.stale;
-    var lim = up ? num(s.stale_limit_s) : null, age = up ? num(s.scene_age_s) : null;
-    $("stale").hidden = !stale;
-    if (stale) { text($("stale-note"), "The scene is " + age + " s old. Requests are refused after " + lim + " s."); }
     $("cam").alt = "Camera view of the bench and the arm" + (s.fake ? " (FAKE DATA)" : "");
   }
 
@@ -524,7 +639,6 @@
     var n = up ? s.tree.filter(function (r) { return r.kind === "object"; }).length : 0;
     text($("tree-n"), up ? n + (n === 1 ? " object" : " objects") : "");
     $("tree-h").dataset.n = n;
-    alignFacts();                 // the header can change width after the board did (fonts arriving, a new age)
   }
 
   // ---- camera image: swap in each new frame once it has loaded -----------------------------
@@ -546,8 +660,17 @@
     im.src = "api/frame.jpg" + (q ? q + "&" : "?") + "n=" + (++frameN);
   }
 
+  WFS.onFonts = fitAll;                         // fonts arrive after the first frame: fit again with their widths
   WFS.start(render);
-  if (window.ResizeObserver) { new ResizeObserver(fitBoard).observe($("board")); }
-  if (document.fonts && document.fonts.addEventListener) { document.fonts.addEventListener("loadingdone", alignFacts); }
+  if (window.ResizeObserver) {
+    // the rail's panels share its height, so a panel changing (a process chip appearing, a row added above) is
+    // what moves a list's bottom edge: watch the panels, not only the rail
+    var railWatch = new ResizeObserver(fitAll);
+    ["rail", "treepanel", "logpanel", "procs"].forEach(function (id) { railWatch.observe($(id)); });
+    new ResizeObserver(fitBoard).observe($("board"));
+  }
+  $("tree").addEventListener("scroll", function () { cue($("tree"), $("tree-more")); });
+  $("log").addEventListener("scroll", function () { cue($("log"), $("log-more")); });
+  if (document.fonts && document.fonts.addEventListener) { document.fonts.addEventListener("loadingdone", fitAll); }
   nextFrame();
 })();

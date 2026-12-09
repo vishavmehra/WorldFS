@@ -30,7 +30,10 @@
     <time id="clock"></time>
   </div>
 </header>
-<p id="alert" role="status" hidden><b id="alert-kind">PROC</b><span id="alert-text"></span></p>
+<div id="alert" role="status" data-level="ok">
+  <p id="alert-proc"><b id="alert-kind">PROCESSES</b><span id="alert-text"></span></p>
+  <p id="stale" hidden><b>STALE</b><span id="stale-note"></span></p>
+</div>
 <main>
   <section id="stage" aria-labelledby="stage-h">
     <h2 id="stage-h" class="sr">The world</h2>
@@ -39,10 +42,11 @@
       <p class="top"><span id="r-label">CONNECTING</span><b class="fk">FAKE</b><span id="r-timer"></span><span id="r-age"></span></p>
       <p class="what"><span id="r-obj"></span><span id="r-route"><span id="r-from"></span><i class="arrow" aria-hidden="true"></i><span id="r-to"></span></span></p>
       <p id="r-cmd" hidden><i class="ps" aria-hidden="true">$</i><span id="r-cmd-text"></span></p>
-      <p id="r-metarow" hidden><span id="r-meta"></span></p>
-      <p id="r-why" hidden><span id="r-code"></span><span id="r-why-text"></span></p>
+      <div id="r-tail">
+        <p id="r-metarow" hidden><span id="r-meta"></span></p>
+        <p id="r-why" hidden><span id="r-code"></span><span id="r-why-text"></span></p>
+      </div>
     </div>
-    <p id="stale" hidden><b>STALE</b><span id="stale-note"></span></p>
     <div id="view" data-view="board">
       <div id="board" hidden></div>
       <div id="camera" hidden>
@@ -85,15 +89,17 @@
       </div>
     </div>
   </section>
-  <aside id="rail" aria-label="Objects, commands and processes">
-    <section id="treepanel" aria-labelledby="tree-h" tabindex="0">
-      <h2 id="tree-h"><span class="cmd">ls -R /world</span><span id="tree-n"></span><b class="fk">FAKE</b></h2>
-      <ul id="tree" role="list" aria-label="Every place and object, with its full path"></ul>
+  <aside id="rail" aria-label="Objects, events and processes">
+    <section id="treepanel" aria-labelledby="tree-h">
+      <h2 id="tree-h"><span class="cmd">find /world</span><span id="tree-n"></span><b class="fk">FAKE</b></h2>
+      <ul id="tree" role="list" tabindex="0" aria-label="Every place and object, with its full path"></ul>
+      <p id="tree-more" class="more" aria-hidden="true"></p>
     </section>
-    <section id="logpanel" aria-labelledby="log-h" tabindex="0">
-      <h2 id="log-h"><span>Commands</span><b class="fk">FAKE</b></h2>
-      <ol id="log" aria-label="Recent commands, newest first"></ol>
+    <section id="logpanel" aria-labelledby="log-h">
+      <h2 id="log-h"><span>Events</span><b class="fk">FAKE</b></h2>
+      <ol id="log" tabindex="0" aria-label="Recent events, newest first"></ol>
       <p id="log-empty" hidden>nothing yet</p>
+      <p id="log-more" class="more" aria-hidden="true"></p>
     </section>
     <section id="procs" aria-labelledby="procs-h">
       <h2 id="procs-h"><span>Processes</span><b id="procs-sum" class="sum"></b><b class="fk">FAKE</b></h2>
