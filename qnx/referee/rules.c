@@ -9,11 +9,13 @@
 #include <string.h>
 
 #include "config.h"
+#include "rules_form.h"
 
 _Static_assert(WFS_RULE_TEXT_LEN > WFS_RULE_LINE_MAX, "a rule text must hold any accepted line");
 
 /* ---- Parsing helpers --------------------------------------------------------------------- */
 
+/* The characters a value may hold at all; the form it must take for its key is rules_form.c. */
 static int val_ok(const char *v) {
     size_t n = strlen(v);
     if (n == 0 || n >= WFS_RULE_VAL_LEN) {
@@ -23,39 +25,6 @@ static int val_ok(const char *v) {
         unsigned char c = (unsigned char)v[i];
         if (!(isalnum(c) || c == '-' || c == '_' || c == '.' || c == '/' || c == ':')) {
             return 0;
-        }
-    }
-    return 1;
-}
-
-/* SEC-04: a value written in a form that parses but can never match is refused at load, so a
- * typo is an error with a line number and not a rule that silently does nothing. Lower case only;
- * no trailing '/', no "//", no "." or ".." component. A path (zone, on=) may start with one '/'
- * but not with the /world prefix; class= and name= hold no '/'. v is 1..47 characters (val_ok). */
-static int form_ok(const char *v, int is_path) {
-    size_t n = strlen(v);
-    for (size_t i = 0; i < n; i++) {
-        if (v[i] >= 'A' && v[i] <= 'Z') {
-            return 0;
-        }
-    }
-    if (n == 0 || v[n - 1] == '/' || strstr(v, "//") != NULL) {
-        return 0;
-    }
-    if (!is_path) {
-        return strchr(v, '/') == NULL && strcmp(v, ".") != 0 && strcmp(v, "..") != 0;
-    }
-    const char *c = (v[0] == '/') ? v + 1 : v;
-    for (int first = 1; *c != '\0'; first = 0) {
-        const char *e = strchr(c, '/');
-        size_t cl = (e != NULL) ? (size_t)(e - c) : strlen(c);
-        if ((cl == 1 && c[0] == '.') || (cl == 2 && c[0] == '.' && c[1] == '.') ||
-            (first && cl == 5 && memcmp(c, "world", 5) == 0)) {
-            return 0;
-        }
-        c += cl;
-        if (*c == '/') {
-            c++;
         }
     }
     return 1;
@@ -149,7 +118,7 @@ static int parse_cond(const char *tok, wfs_rule_cond_t *c, int allow_on, int *co
         *code = RULES_ERR_COND;
         return -1;
     }
-    if (!form_ok(v, c->key == RULE_KEY_ON)) {
+    if (!rules_form_ok(c->key, v)) {
         *code = RULES_ERR_FORM;
         return -1;
     }
@@ -292,7 +261,7 @@ static int parse_zone(char **t, int n, wfs_rule_t *r, int *code) {
         *code = RULES_ERR_COND;
         return -1;
     }
-    if (!form_ok(t[1], 1)) {
+    if (!rules_form_ok(RULE_KEY_ON, t[1])) {
         *code = RULES_ERR_FORM;
         return -1;
     }
@@ -388,6 +357,16 @@ static int parse_line(const char *s, size_t n, uint32_t lineno, wfs_rules_t *out
     return RULES_OK;
 }
 
+/* Nothing but white space in s[0..n). */
+static int blank(const char *s, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        if (s[i] != ' ' && s[i] != '\t' && s[i] != '\r') {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 int rules_parse(const char *text, size_t len, wfs_rules_t *out, wfs_rules_error_t *err) {
     memset(out, 0, sizeof *out);
     if (err != NULL) {
@@ -401,6 +380,10 @@ int rules_parse(const char *text, size_t len, wfs_rules_t *out, wfs_rules_error_
     } else if (text == NULL && len > 0) {
         code = RULES_ERR_SYNTAX;
     }
+    if (code == RULES_OK && len >= 3 && memcmp(text, "\xEF\xBB\xBF", 3) == 0) {
+        text += 3;                   /* editors on Windows add a BOM, as mass.c allows */
+        len -= 3;
+    }
     size_t pos = 0;
     while (code == RULES_OK && pos < len) {
         size_t end = pos;
@@ -412,11 +395,21 @@ int rules_parse(const char *text, size_t len, wfs_rules_t *out, wfs_rules_error_
         while (code_end < end && text[code_end] != '#') {
             code_end++;
         }
-        code = parse_line(text + pos, code_end - pos, lineno, out);
+        if (end == len && !blank(text + pos, code_end - pos)) {
+            code = RULES_ERR_CUT;    /* SEC-65: a rule with no end of line may be cut mid-word */
+        } else {
+            code = parse_line(text + pos, code_end - pos, lineno, out);
+        }
         pos = end + 1;
     }
+    /* SEC-64: a file with no rule in it (empty, blank, or only comments) is how a file cut short or
+     * emptied by a failed write looks, and "no rules" would let a solvent move go. It is not a
+     * valid rule set: fail closed, the whole file at fault (line 0). */
+    if (code == RULES_OK && out->n == 0) {
+        code = RULES_ERR_EMPTY;
+    }
     if (code != RULES_OK) {
-        uint32_t bad_line = (code == RULES_ERR_TOO_BIG) ? 0 : lineno;
+        uint32_t bad_line = (code == RULES_ERR_TOO_BIG || code == RULES_ERR_EMPTY) ? 0 : lineno;
         if (err != NULL) {
             err->line = bad_line;
             err->code = code;
@@ -475,6 +468,9 @@ const char *rules_error_text(int code) {
     case RULES_ERR_TOO_BIG:   return "rules text too big";
     case RULES_ERR_FORM:      return "value can never match; write it like bench/left";
     case RULES_ERR_UNREADABLE: return "the file could not be read";
+    case RULES_ERR_EMPTY:     return "the file holds no rules, so it may have been cut short";
+    case RULES_ERR_CUT:
+        return "the last line has no end of line, so the file may have been cut short";
     default:                  return "unknown error";
     }
 }

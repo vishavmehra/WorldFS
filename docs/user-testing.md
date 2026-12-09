@@ -228,7 +228,7 @@ A developer comfortable with shell or Python who has never programmed a robot. O
 | --- | --- |
 | System | Running, in `act` mode, demo scene, reset |
 | If the system is not ready | `simulate` mode, or a fake `/world` directory tree with a script that sleeps and moves directories. **Say so in the result** |
-| Given to them | The manual page; a terminal; `orders.csv` with five lines (`order,part`) |
+| Given to them | The manual page; a terminal; `orders.csv`: a header (`order,part`) and three lines, all for order 1043 |
 | Not given | The cookbook; any hint about `mv` |
 
 ## 7.4 Task

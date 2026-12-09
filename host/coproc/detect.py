@@ -120,7 +120,10 @@ def parse_detections(text, w, h):
 
 def fit(dets, w, h):
     """The detections that satisfy the whole grammar for a w x h frame, at most 16. Run on
-    everything that goes on the wire, whatever its source (model, cache file)."""
+    everything that goes on the wire, whatever its source (model, cache file). A detection labelled
+    "unknown" leaves with at most UNKNOWN_CONF, however it came to be unknown: a model that says
+    "unknown" at 0.8 has said it does not know, and the QNX side must not name the object after it.
+    The cap is made on a copy; a cache entry is never edited."""
     out = []
     for d in dets:
         try:
@@ -132,7 +135,8 @@ def fit(dets, w, h):
         except (KeyError, TypeError, ValueError):
             ok = False
         if ok:
-            out.append(d)
+            out.append({**d, "conf": UNKNOWN_CONF} if label == "unknown" and conf > UNKNOWN_CONF
+                       else d)
     return out[:MAX_DETS]
 
 

@@ -336,7 +336,9 @@ static void test_fragile_is_required(void) {
     CHECK_EQ_INT(g_t.n_bad, 1);
     CHECK_EQ_INT(g_t.first_bad_line, 2);
 
-    /* At most 16 columns, and a 16-column header is fine. */
+    /* At most WFS_MASS_HEADER_MAX_FIELDS columns, and a header of exactly that many is fine. The
+     * texts below are written out for 16 and 17: a new limit means new texts. */
+    _Static_assert(WFS_MASS_HEADER_MAX_FIELDS == 16, "WIDE_16 and WIDE_17 are written for 16");
     static const char WIDE_17[] =
         "class,density_kg_m3,fill_factor,a,b,c,d,e,f,g,h,i,j,k,l,m,fragile\n"   /* L13 M6 */
         "vial,2500,0.24,,,,,,,,,,,,,,1\nunknown,1000,0.5,,,,,,,,,,,,,,1\n";

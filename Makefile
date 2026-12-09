@@ -75,6 +75,21 @@ py-test:
 clean:
 	rm -rf build
 
+# Host benchmark of referee_judge() over the 200-entry move set (tests/bench/bench_referee.c).
+# Not part of host-test: it is slow and its numbers are timings, not pass or fail. Host numbers
+# only, never QNX numbers.
+BENCH_REFEREE := $(BUILD_HOST)/bench_referee$(EXE)
+BENCH_DEPS    := tests/bench/bench_referee.c tests/unit/test_moveset_referee.c \
+                 tests/unit/moveset_front.h tests/unit/moves_cases.gen.h tests/unit/ut.h
+
+bench-referee: $(BENCH_REFEREE)
+	./$(BENCH_REFEREE)
+
+$(BENCH_REFEREE): $(BENCH_DEPS) $(call sources_of,tests/bench/bench_referee.c) $(HEADERS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(HOST_CFLAGS) -o $@ tests/bench/bench_referee.c \
+	    $(call sources_of,tests/bench/bench_referee.c) $(HOST_LDLIBS)
+
 # ============================ Part 2: QNX (UNVERIFIED) ============================
 
 QCC      ?= qcc
@@ -102,11 +117,20 @@ build/wfs: $(wildcard qnx/tools/wfs)
 	@mkdir -p build
 	cp qnx/tools/wfs $@
 
-image: all
-	tools/mkimage.sh
+# QEMU image (run inside WSL2 or Linux with the SDP env sourced: . ~/qnx800/qnxsdp-env.sh).
+# mkimage.sh builds the binaries itself for the chosen ARCH (x86_64 or aarch64le), because the
+# build/ directory holds one architecture at a time. STRICT=1 fails when a wfs-* binary is missing.
+ARCH ?= x86_64
+image:
+	sh tools/mkimage.sh --arch $(ARCH) $(if $(STRICT),--require-all)
 
-demo: image
-	tools/run_demo.sh
+# Boot the image on this terminal; leave QEMU with ctrl-a x.
+run:
+	sh tools/run_demo.sh --arch $(ARCH)
+
+demo: image run
+
+.PHONY: run
 
 test: all
 	sh tools/check_includes.sh
@@ -126,7 +150,7 @@ scenes:
 	"$(PYTHON)" tests/gen_scenes.py --seed 20261208
 
 .PHONY: all image demo test versions host-build host-test test-host py-test clean
-.PHONY: models scenes
+.PHONY: models scenes bench-referee
 
 # Host-mode results: unit.txt, py.txt and summary.md in results/host (see tools/run_tests.sh --host).
 results-host:

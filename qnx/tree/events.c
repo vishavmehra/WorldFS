@@ -7,7 +7,7 @@
 
 static const char *const kind_word[EV_COUNT] = {
     "appear", "vanish", "moved", "nudged", "renamed", "state", "mode", "stop", "clear", "proc",
-    "refused",
+    "refused", "low", "short",
 };
 
 const char *events_kind_word(event_kind_e kind) {
