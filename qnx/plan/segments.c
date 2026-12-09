@@ -425,7 +425,7 @@ int segments_plan_move(const wfs_move_req_t *rq, wfs_seg_scratch_t *s,
             n_g++;
         }
     }
-    int worst = WFS_SEG_ERR_GRASP, worst_rank = -1, rrt_runs = 0;
+    int worst = WFS_SEG_ERR_GRASP, worst_rank = -1, rrt_runs = 0, too_long = 0;
     for (int i = 0; i < n_g; i++) {
         seg_attempt_t at = {0};
         at.rrt_runs = rrt_runs;
@@ -439,8 +439,9 @@ int segments_plan_move(const wfs_move_req_t *rq, wfs_seg_scratch_t *s,
             continue;
         }
         int n = build_traj(rq, s, &at, out, capacity);
-        if (n < 0) {
-            return WFS_SEG_ERR_TRAJ;
+        if (n < 0) {                             /* too long for the buffer: try the next grasp */
+            too_long = 1;
+            continue;
         }
         if (plan) {
             plan->n_samples = n;
@@ -459,6 +460,9 @@ int segments_plan_move(const wfs_move_req_t *rq, wfs_seg_scratch_t *s,
             plan->idx_place_app = ticks_to(s->ticks, at.carry_to);
         }
         return n;
+    }
+    if (too_long) {
+        return WFS_SEG_ERR_TRAJ;     /* a plan exists, none fits; fail_step stays -1 */
     }
     if (plan) {
         plan->fail_step = worst_rank;

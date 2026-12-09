@@ -282,6 +282,20 @@ static const char *reason(int code) {
     }
 }
 
+/* The audit of one plan: the limits at every sample, the arm against every box. */
+static void audit(int k, const request_t *r, const wfs_move_plan_t *pl, int n, int *lim_bad,
+                  int *col_bad) {
+    *lim_bad += limit_violations(n, r->rq.speed_frac, pl->idx_home) != 0;
+    int hit = first_collision(r, pl, n);
+    if (hit) {
+        (*col_bad)++;
+        printf("audit: request %3d  %-10s -> %-11s the arm touches a box at sample %d of "
+               "%d (grasped at %d, released at %d)\n", k,
+               BS_OBJECTS[r->src].name, BS_PLACES[r->tote].name, hit - 1, n,
+               pl->idx_grasped, pl->idx_released);
+    }
+}
+
 int main(void) {
     static double t_all[BENCH_REQUESTS], t_ok[BENCH_REQUESTS], n_ok[BENCH_REQUESTS];
     static int by_code[8], by_obj_total[BS_N_OBJECTS], by_obj_fail[BS_N_OBJECTS];
@@ -289,7 +303,8 @@ int main(void) {
     static int by_start_total[4], by_start_fail[4];
     int ok = 0, n_ok_normal = 0, n_normal = 0, n_ok_fragile = 0, n_fragile = 0;
     static double n_need[BENCH_REQUESTS];
-    int lim_bad = 0, col_bad = 0, shown = 0, n_planned = 0, planned_fragile = 0, n_long = 0;
+    int lim_bad = 0, col_bad = 0, shown = 0, n_planned = 0;
+    int n_long = 0, long_fragile = 0, n_recovered = 0;
     read_scene();
     printf("WorldFS planner benchmark: %d requests, seed %llu, demo scene layout "
            "(tests/scenes/demo.yaml)\n", BENCH_REQUESTS, (unsigned long long)BENCH_SEED);
@@ -305,7 +320,6 @@ int main(void) {
         const int planned = n > 0;
         if (planned) {
             n_need[n_planned++] = n;
-            planned_fragile += r.fragile;
         }
         t_all[k] = real_ms() - t0;
         by_obj_total[r.src]++;
@@ -316,18 +330,26 @@ int main(void) {
         } else {
             n_normal++;
         }
-        const int fits = planned && n <= WFS_TRAJ_MAX_SAMPLES;
         if (planned) {
-            lim_bad += limit_violations(n, r.rq.speed_frac, pl.idx_home) != 0;
-            int hit = first_collision(&r, &pl, n);
-            if (hit) {
-                col_bad++;
-                printf("audit: request %3d  %-10s -> %-11s the arm touches a box at sample %d of "
-                       "%d (grasped at %d, released at %d)\n", k,
-                       BS_OBJECTS[r.src].name, BS_PLACES[r.tote].name, hit - 1, n,
-                       pl.idx_grasped, pl.idx_released);
+            audit(k, &r, &pl, n, &lim_bad, &col_bad);
+        }
+        if (planned && n > WFS_TRAJ_MAX_SAMPLES) {
+            n_long++;
+            /* segments_plan_move tries the next grasp when one does not fit; the first plan above
+             * only had the room to be audited. Plan again in the real buffer. */
+            long_fragile += r.fragile;
+            wfs_move_plan_t p2;
+            double t1 = real_ms();
+            int n2 = segments_plan_move(&r.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &p2);
+            t_all[k] += real_ms() - t1;
+            if (n2 > 0) {
+                n_recovered++;
+                pl = p2;
+                n = n2;
+                audit(k, &r, &pl, n, &lim_bad, &col_bad);
             }
         }
+        const int fits = n > 0 && n <= WFS_TRAJ_MAX_SAMPLES;
         if (fits) {
             ok++;
             if (r.fragile) {
@@ -339,7 +361,6 @@ int main(void) {
             n_ok[ok - 1] = n;
         } else {
             if (planned) {
-                n_long++;
                 n = WFS_SEG_ERR_TRAJ;                   /* planned, but longer than the buffer */
             }
             by_code[-n]++;
@@ -375,7 +396,9 @@ int main(void) {
            WFS_TRAJ_MAX_SAMPLES);
     printf("planned at all: %d of %d (%.1f %%); %d of them need more than the buffer "
            "(%d of those fragile)\n", n_planned, BENCH_REQUESTS,
-           100.0 * n_planned / BENCH_REQUESTS, n_long, planned_fragile - n_ok_fragile);
+           100.0 * n_planned / BENCH_REQUESTS, n_long, long_fragile);
+    printf("of those, %d plan in the buffer with another grasp (the real planner tries the next "
+           "one when a plan is too long)\n", n_recovered);
     printf("samples needed by every planned move: p50 %.0f, p95 %.0f, max %.0f (buffer %d)\n",
            pct(n_need, n_planned, 0.50), pct(n_need, n_planned, 0.95),
            pct(n_need, n_planned, 1.0), WFS_TRAJ_MAX_SAMPLES);
