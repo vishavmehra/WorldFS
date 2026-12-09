@@ -15,7 +15,7 @@ Status: 2026-12-09 12:25 IST. Main a981852 or later. Lanes L1 to L19 running. Cl
 
 ## PLACEHOLDERS
 - `qnx/common/arm_limits.gen.h`: QD/QDD/QDDD max and WFS_ARM_CMD_RATE_FRAC are not in the arm model file. Replace with confirmed limits.
-- `qnx/scene/scene_model.c`: objects named "obj<id>" (D-60). Replace when the name table is wired in.
+- `qnx/scene/scene_model.c`: unnamed objects are "unknown.<id>" (D-125, replacing D-60's "obj<id>"). Replace when the name table is wired in.
 - `data/cache`: stub answers, invented colour words and confidences (`"stub": true`). Replace with recorded real answers (`"stub": false`). Its "pack order 1044" entry names `gear.2`; D-121 needs `gear.3`.
 
 ## SKIPPED or BLOCKED
