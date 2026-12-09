@@ -1688,6 +1688,42 @@ Revisit if: the Menagerie commit is changed or re-pinned.
 
 ---
 
+## D-129 — All P1 features are in scope for this build (user, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (user decision, in chat at 17:26 IST)
+Area:      docs, scope
+Context:   features.md lists 29 P1 features (P1-1 to P1-29). The user asked for every P0, P1 and P2 feature, and for the project to match the documents one to one.
+Options:   A. P0 only. B. P0 and P1 in scope, P0 first (chosen). C. Everything, with no order.
+Decision:  All P1 features (P1-1 to P1-29) are in scope for this build. The P0 core still goes first in review and merge order. Moving a feature between P0 and P1 is a decision record (features.md), and this is that record.
+Why:       The user's instruction. The "lost priorities" risk in features.md is handled by ordering the merges, not by dropping P1.
+Consequences:
+ - Lanes build P1 only after the P0 items they depend on have merged.
+ - Nothing here marks a P1 feature as done. Each still needs its own test and its own evidence line.
+Revisit if: the deadline (features.md, roadmap.md) no longer fits the P0 core plus P1.
+
+## D-130 — The cloud mirror is allowed, one way and read-only (user, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (user decision, in chat at 17:26 IST: "you can use cloud"). Supersedes the "No database" rule of constraints.md 2 (edited in d9c8a14, user-authorised)
+Area:      docs, host/cloud, cloud
+Context:   constraints.md said "No database". D-101 and D-112 plan a Firestore mirror of the /world state for a sign-in-gated hosted dashboard.
+Options:   A. Keep "No database" and drop the hosted dashboard. B. Allow the one-way mirror under conditions (chosen).
+Decision:  The cloud mirror is allowed under these conditions:
+ 1. One way and read-only. Nothing on QNX reads from the cloud or talks to it. The /world files stay the only source of truth.
+ 2. Firebase project `omnicult-app`. The database is `worldfs` and the hosting site is `worldfs-qnx`. Both are new and touch nothing that exists.
+ 3. Isolated resources only. Nothing of the user's other app (Kalam) is read, changed or deployed.
+ 4. Every deploy names its target with `--only`.
+ 5. Keys are read by reference from local files outside the repo (D-103). No key value is written to any file, log or commit.
+ 6. The honest-claims rules stay. The hosted page says what is measured, where, and when; it never shows simulated numbers as real ones.
+ 7. Cloud resources are created only after the user approves them (cloud/MORNING-CLOUD.md).
+Why:       The user's instruction, with the conditions above so the mirror cannot reach the robot or the other apps.
+Consequences:
+ - constraints.md row "No database" now names this one exception.
+ - D-112 (no Storage bucket) and D-101 stand under these conditions.
+ - Nothing is deployed by this decision. No cloud resource has been created by it.
+Revisit if: a judge's rule or the user's other apps need the mirror to be shared, or a condition above cannot be kept.
+
+---
+
 # 8. Worked example: recording a decision well
 
 **Situation.** On 2026-12-09 the first loop test shows torque control oscillating in the simulator, and position control working at once.
