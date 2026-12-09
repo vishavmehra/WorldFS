@@ -1199,6 +1199,56 @@ Section 6 (summary by day) gives the build story.
 
 **Bugs.** BUG-032 to BUG-034 completed · **Decisions.** D-123; D-67 extended
 
+## 2026-12-09 06:12 IST — Merge a60e3e3: merge: lane L9 sys/poll.h on the include allowlist (L10)
+
+| Field | Value |
+| --- | --- |
+| Commit | a60e3e3 (merge into main) |
+| Files | 5 files, 117 insertions, 2 deletions |
+| Tests | not recorded in this entry |
+
+**What and why.** Adds `<sys/poll.h>` to the include allowlist, for POSIX `poll()` in the eyes sockwait path. `epoll` stays banned. Why: the eyes glue needs a readiness call that the portability rules allow. QNX support for it is VERIFY IN QNX 8.0.
+
+## 2026-12-09 06:21 IST — Merge 42636f8: merge: lane L14 depth-less detections carry height_unknown, RGB chain test, label sanitising, SEC-59 60 62 (L10)
+
+| Field | Value |
+| --- | --- |
+| Commit | 42636f8 (merge into main) |
+| Files | 15 files, 1893 insertions, 74 deletions |
+| Tests | not recorded in this entry |
+
+**What and why.** Depth-less detections carry `height_unknown`. Adds the RGB chain test and label sanitising, and lists SEC-59, SEC-60 and SEC-62 in the batch (SEC-62 is BUG-034). The brief does not say which of these were fixed in this merge; check the lane report before relying on that. Why: the lane's batch.
+
+## 2026-12-09 06:28 IST — Merge bb2e54f: merge: lane L8-ask wfs-ask reply grammar (pure): CMDS/CANNOT, four verbs, /world only, paths must be in the listing (SEC-71) (L10)
+
+| Field | Value |
+| --- | --- |
+| Commit | bb2e54f (merge into main) |
+| Files | 3 files, 706 insertions |
+| Tests | not recorded in this entry |
+
+**What and why.** The whole `wfs-ask` reply must be either `CMDS` or `CANNOT`; every path in a reply must appear in the listing; four verbs; `/world` only. Pure logic, no QNX calls. Why: SEC-71, a reply the parser cannot check must never reach the shell.
+
+## 2026-12-09 12:17 IST — Merge 2b652e0: merge: lane L11 wfs helper (status why stop clear mode mv rm plan errno) and pack.sh, natural pick order, tests under sh dash bash (L10)
+
+| Field | Value |
+| --- | --- |
+| Commit | 2b652e0 (merge into main) |
+| Files | 5 files, 1287 insertions |
+| Tests | not recorded in this entry; NOT RUN on QNX |
+
+**What and why.** The `wfs` helper gains the verbs status, why, stop, clear, mode, mv, rm, plan and errno, plus `pack.sh` with the natural pick order. `wfs rm` runs `mv` to `/world/bin/` (D-116). Why: the demo and the spec's command table need these verbs. Merged after the session restart at about 12:10 IST (see handover section 16).
+
+## 2026-12-09 12:25 IST — Merge a981852: merge: lane L10 docs: SEC-58..60 text, D-123 camera fovy 55, devctl and sys/poll rows, L12 revert recorded (L10)
+
+| Field | Value |
+| --- | --- |
+| Commit | a981852 (merge into main) of commit 4147b4a |
+| Files | 7 files, 99 insertions, 22 deletions |
+| Tests | none run; a docs commit |
+
+**What and why.** The records commit 4147b4a, recorded in the entry above at 05:38 IST, reaches main here. It holds the SEC-58 to SEC-60 text, the `wfs_plane_t` padding item (BUG-033), D-123, and the dependency rows. Why: the lane's records pass.
+
 ---
 
 # 6. Summary by day
