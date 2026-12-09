@@ -31,7 +31,7 @@ static wfs_seg_scratch_t g_scratch;
 static wfs_traj_sample_t g_samples[WFS_TRAJ_MAX_SAMPLES];
 static double g_clock;
 
-static double fake_ms(void *ctx) {              /* 0.05 ms per read: the budget is 6000 reads */
+static double tick_ms(void *ctx) {              /* 0.05 ms per read: the budget is 6000 reads */
     double *t = ctx;
     *t += 0.05;
     return *t;
@@ -73,7 +73,7 @@ static void setup(double tote_x) {
     g_ctx.seg = &g_scratch;
     g_ctx.samples = g_samples;
     g_ctx.sample_cap = WFS_TRAJ_MAX_SAMPLES;
-    g_ctx.now_ms = fake_ms;
+    g_ctx.now_ms = tick_ms;
     g_ctx.clock_ctx = &g_clock;
     g_clock = 0.0;
 }

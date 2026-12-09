@@ -304,8 +304,8 @@ static void test_a_plan_can_be_reused_and_bad_arguments(void) {
     bad.work = NULL;
     CHECK_EQ_INT(commit_plan(&g_live, &g_target, WW_NOW_NS, &bad, &g_plan), EINVAL);
     bad = g_ctx;
-    wfs_seg_scratch_t *fake = (wfs_seg_scratch_t *)&g_work;     /* never used: refused before */
-    bad.seg = fake;                                         /* a planner without samples or a clock */
+    wfs_seg_scratch_t *unused_seg = (wfs_seg_scratch_t *)&g_work;     /* never used: refused before */
+    bad.seg = unused_seg;                                         /* a planner without samples or a clock */
     CHECK_EQ_INT(commit_plan(&g_live, &g_target, WW_NOW_NS, &bad, &g_plan), EINVAL);
 }
 
