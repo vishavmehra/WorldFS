@@ -1,0 +1,69 @@
+# host/hwemu/hw_cal.example -- servo calibration for the EMULATED device (host only).
+#
+# This is NOT the calibration of any real arm. It maps the 7 joints of the simulated arm onto
+# servo ids 1 to 7 and the gripper onto id 8, each joint centred in the servo's 0..4095 range,
+# so the host tests and the emulator can drive the MuJoCo plant through the real bus code.
+# Same file format the target reads (qnx/armdrv/hw_cal.h, default path /etc/worldfs-hw.cal).
+# On hardware day copy it, then replace every number with what the calibration checklist gives.
+#
+# key  value    zero = raw count at 0 rad (0 m for the gripper); scale = counts per rad
+#                (counts per metre for the gripper); min/max = the mechanically safe counts.
+
+hw.j0.id     1
+hw.j0.dir    1
+hw.j0.zero   2048
+hw.j0.scale  651.8986
+hw.j0.min    139
+hw.j0.max    3957
+
+hw.j1.id     2
+hw.j1.dir    -1
+hw.j1.zero   2048
+hw.j1.scale  651.8986
+hw.j1.min    878
+hw.j1.max    3218
+
+hw.j2.id     3
+hw.j2.dir    1
+hw.j2.zero   2048
+hw.j2.scale  651.8986
+hw.j2.min    139
+hw.j2.max    3957
+
+hw.j3.id     4
+hw.j3.dir    1
+hw.j3.zero   3072
+hw.j3.scale  651.8986
+hw.j3.min    1049
+hw.j3.max    3047
+
+hw.j4.id     5
+hw.j4.dir    -1
+hw.j4.zero   2048
+hw.j4.scale  651.8986
+hw.j4.min    139
+hw.j4.max    3957
+
+hw.j5.id     6
+hw.j5.dir    1
+hw.j5.zero   831
+hw.j5.scale  651.8986
+hw.j5.min    799
+hw.j5.max    3298
+
+hw.j6.id     7
+hw.j6.dir    1
+hw.j6.zero   2048
+hw.j6.scale  651.8986
+hw.j6.min    139
+hw.j6.max    3957
+
+# gripper: total opening in metres, 0.005 to 0.08 (config.h WFS_ARM_GRIP_MIN_M, _MAX_M)
+hw.grip.id     8
+hw.grip.dir    1
+hw.grip.zero   1500
+hw.grip.scale  12000
+hw.grip.min    1540
+hw.grip.max    2480
+# PLACEHOLDER: the force at the full torque limit, N; measure it on hardware day
+hw.grip.force_full_n  25
