@@ -77,8 +77,11 @@ static void put(char *dst, const char *tok, size_t len) {
 int ask_parse_line(const char *line, ask_cmd_t *out, const char **why) {
     const char *tok[4];
     size_t len[4];
-    memset(out, 0, sizeof *out);
+    const char *dummy;
+    if (why == NULL) why = &dummy;
     *why = "not a whitelisted command";                 /* replaced by a path_ok() reason */
+    if (out != NULL) memset(out, 0, sizeof *out);
+    if (line == NULL || out == NULL) return -1;
     int n = split(line, tok, len);
     if (n < 2) return -1;
     int mv = len[0] == 2 && memcmp(tok[0], "mv", 2) == 0;
@@ -104,12 +107,6 @@ int ask_parse_line(const char *line, ask_cmd_t *out, const char **why) {
         return 0;
     }
     return -1;
-}
-
-int ask_is_cannot(const char *line, const char **reason) {
-    if (strncmp(line, "CANNOT:", 7) != 0) return 0;
-    *reason = line + 7 + (line[7] == ' ');
-    return 1;
 }
 
 /* ---- the listing (SEC-71) ----------------------------------------------------------------- */

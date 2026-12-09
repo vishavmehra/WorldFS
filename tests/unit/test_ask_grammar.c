@@ -103,13 +103,30 @@ static void test_path_length_limit(void) {
     CHECK(rejected(line));                                     /* 256: one over */
 }
 
-static void test_cannot_line(void) {
-    const char *reason = NULL;
-    CHECK(ask_is_cannot("CANNOT: no such object", &reason) &&
-          strcmp(reason, "no such object") == 0);
-    CHECK(ask_is_cannot("CANNOT:x", &reason) && strcmp(reason, "x") == 0);
-    CHECK(!ask_is_cannot("cannot: x", &reason));
-    CHECK(!ask_is_cannot("mv /world/a /world/b/", &reason));
+/* SEC-88: a NULL argument is a rejection, never a crash. */
+static void test_parse_line_null_line(void) {
+    ask_cmd_t c;
+    const char *why = NULL;
+    memset(&c, 0xAA, sizeof c);
+    CHECK(ask_parse_line(NULL, &c, &why) == -1);
+    CHECK(c.kind == ASK_BAD && c.a[0] == '\0' && c.b[0] == '\0');   /* the record is emptied */
+    CHECK(why != NULL && why[0] != '\0');
+}
+
+static void test_parse_line_null_out(void) {
+    const char *why = NULL;
+    CHECK(ask_parse_line("ls /world/a", NULL, &why) == -1);
+    CHECK(why != NULL && why[0] != '\0');
+    CHECK(ask_parse_line(NULL, NULL, NULL) == -1);
+}
+
+static void test_parse_line_null_why(void) {
+    ask_cmd_t c;
+    CHECK(ask_parse_line("ls /world/a", &c, NULL) == 0);            /* a reason is optional */
+    CHECK(c.kind == ASK_LS && strcmp(c.a, "/world/a") == 0);
+    CHECK(ask_parse_line("ls /etc/passwd", &c, NULL) == -1);        /* also on the reject path */
+    CHECK(c.kind == ASK_BAD && c.a[0] == '\0');
+    CHECK(ask_parse_line("mv /world/a /world/b", &c, NULL) == -1);  /* a path_ok() reason, no why */
 }
 
 
@@ -250,6 +267,20 @@ static void test_reply_cannot_limits(void) {
     CHECK(reply_bad("CMDS 1\nCANNOT no\n"));                              /* CANNOT as a command */
 }
 
+/* SEC-86: ask_parse_reply is the one reader of the refusal. Text that the removed ask_is_cannot
+ * handed back untouched (an escape sequence, %n, non-ASCII, edge spaces, 101 characters, a
+ * colon form) is refused here. */
+static void test_reply_cannot_refuses_what_the_old_helper_let_through(void) {
+    CHECK(reply_bad("CANNOT \x1b[2J\x1b[31m%n pwned\n"));
+    CHECK(reply_bad("CANNOT caf\xc3\xa9\n"));
+    CHECK(reply_bad("CANNOT  leading space\n"));
+    CHECK(reply_bad("CANNOT trailing space \n"));
+    CHECK(reply_bad("CANNOT: no such object\n"));
+    ask_reply_t o;
+    CHECK(reply_ok("CANNOT %n `id` $(id) is plain printable text\n", ASK_REPLY_CANNOT, &o));
+    CHECK_STR_EQ(o.reason, "%n `id` $(id) is plain printable text");
+}
+
 static void test_reply_injection(void) {
     CHECK(reply_bad("CMDS 1\nmv /world/shelf/upper/gear /world/orders/1042/; rm -rf /\n"));
     CHECK(reply_bad("CMDS 1\nmv /world/shelf/upper/gear /world/orders/1042/ && reboot\n"));
@@ -350,13 +381,16 @@ int main(void) {
     test_rejects_bad_spacing();
     test_rejects_bad_paths();
     test_path_length_limit();
-    test_cannot_line();
+    test_parse_line_null_line();
+    test_parse_line_null_out();
+    test_parse_line_null_why();
     test_reply_accepts();
     test_reply_command_count();
     test_reply_empty_and_shape();
     test_reply_crlf_and_control_bytes();
     test_reply_bad_heads();
     test_reply_cannot_limits();
+    test_reply_cannot_refuses_what_the_old_helper_let_through();
     test_reply_injection();
     test_reply_line_length();
     test_reply_paths_outside_the_listing();
