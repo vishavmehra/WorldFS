@@ -65,11 +65,11 @@ It also keeps us honest. A mechanism we talk about in the video must have a row 
 | E-13 | **Priority inheritance across messages** | Shown by trace; no line of ours | An urgent request raises the priority of the server working on it | The kernel does this for us; we rely on it for stop requests |
 | E-14 | **Pulses** for non-blocking notification | `qnx/safety/main.c`, `qnx/ctrl/loop.c`, `qnx/tree/queue.c` — pending | Heartbeat, emergency stop, "trajectory done", "verified" | A high-priority process can notify without ever blocking on a lower one |
 | E-15 | **Shared memory** with one writer | `qnx/common/shm.h`, `qnx/scene/main.c` — pending — `scene_publish()` | The scene: every object's position, for all readers, with no copying | Standard shared-memory objects between isolated processes |
-| E-16 | **Process isolation and restart** | `qnx/supervisor/main.c` — pending — `spawn_and_watch()` | Any helper can be killed and comes back; the arm stays controlled | Each driver and service is its own protected process |
-| E-17 | **Process death notification** | `qnx/supervisor/main.c` — pending | The supervisor learns at once that a process died | Kernel-delivered events for process termination |
+| E-16 | **Process isolation and restart** | `qnx/ha/` — pending — `spawn_and_watch()` | Any helper can be killed and comes back; the arm stays controlled | Each driver and service is its own protected process |
+| E-17 | **Process death notification** | `qnx/ha/` — pending | The supervisor learns at once that a process died | Kernel-delivered events for process termination |
 | E-18 | **Memory locking** for the loop | `qnx/ctrl/main.c` — pending | No page faults in the 1 kHz loop | — |
 | E-19 | **Monotonic high-resolution clock** | `qnx/common/time.h` — pending — `now_ns()` | Lateness measurement; event stamps | — |
-| E-20 | **Security policy** restricting attach and connect (if done) | `qnx/secpol/worldfs.secpol` — pending | Only the driver may attach `/dev/arm0`; only the controller and safety monitor may open it | OS-enforced, not by convention |
+| E-20 | **Security policy** restricting attach and connect (if done) | `qnx/security/` — pending | Only the driver may attach `/dev/arm0`; only the controller and safety monitor may open it | OS-enforced, not by convention |
 | E-21 | **Kernel event trace** (if done) | `results/trace/` — pending; capture script `tools/trace.sh` | Shows the scheduler's behaviour during a move and a stop | Built-in system-wide tracing |
 | E-22 | **Image build** with our processes and users | `tools/mkimage.sh` — pending | A bootable QNX image that starts WorldFS | `mkqnximage` |
 
@@ -132,7 +132,7 @@ void job_complete(job_t *j, int err)
 
 **Claim.** Each of the nine processes is isolated. Kill the perception process mid-move: the arm stays under control, writes to the world are refused as soon as the scene is stale, the process restarts, and every object keeps its name.
 
-**Where.** `qnx/supervisor/main.c`; staleness rule in `qnx/referee/checks.c`. *(pending)*
+**Where.** `qnx/ha/`; staleness rule in `qnx/referee/checks.c`. *(pending)*
 
 **Evidence.** `results/kill.csv`. *(not yet measured)*
 
@@ -155,7 +155,7 @@ Which QNX facilities each process uses. A judge can open any one.
 | `wfs-scene` | `qnx/scene/` | Single writer of the scene | Shared memory (create, write), message server, pulses out |
 | `wfs-eyes` | `qnx/eyes/` | Perception | Sockets (camera, coprocessor), messages to scene keeper, low priority |
 | `wfs-ask` | `qnx/ask/` | AI agent client | Sockets; then plain file operations on `/world` like any program |
-| supervisor | `qnx/supervisor/` | Starts and restarts | Process spawn, death notification |
+| supervisor | `qnx/ha/` | Starts and restarts | Process spawn, death notification |
 | `wfs` | `qnx/wfs/` | Helper command | Plain file operations only |
 
 Line counts per process are added on the tagged commit:
