@@ -480,11 +480,11 @@ flowchart LR
     L[moved event out of a complete tote] --> F[.status = short + short event]
 ```
 
-Status is computed on read from the current scene and the pick list. Nothing is cached.
+Status is computed from the current scene and the pick list, with one latch: once `.status` has read `complete`, the next missing part sets `short` and not `open` (D-132). The latch is the only state kept between reads.
 
 ## 7.4 Low stock
 
-A bin directory may hold a `.min` file. After every `moved` event out of that bin, `wfs-tree` counts its contents; if below `.min`, it emits `low <bin>` on the event stream once, and again only after the count has risen above the minimum and fallen back. The kinds `low` and `short` are not in content.md 7.1 yet (filesystem-spec OP-7).
+A bin directory may hold a `.min` file. After every `moved` event out of that bin, `wfs-tree` counts its contents; if below `.min`, it emits `low <bin>` on the event stream once. It re-arms when the count is `.min` or more (D-132). The kinds `low` and `short` are in content.md 7.1.
 
 ## 7.5 Vision restart
 
