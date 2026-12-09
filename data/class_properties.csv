@@ -5,7 +5,7 @@ sensor-box,1200,0.70,0,0,1,1,plastic housing
 oil-bottle,950,0.85,0,0,1,0,plastic with liquid
 vial,2500,0.24,1,0,1,0,glass; fill tuned to the plant mass 0.018 kg
 solvent,1250,1.00,0,0,1,0,restricted by rule; a 100 mm can of chlorinated solvent; density tuned to the plant mass 0.480 kg
-motor,7000,0.60,0,0,1,1,over payload
+motor,7000,0.72,0,0,1,1,over payload
 ball-bearing,7800,1.00,0,0,1,0,sphere
 tote,950,0.08,0,1,1,0,open box
 apple,800,1.00,0,0,1,0,not stock

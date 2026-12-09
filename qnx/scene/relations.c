@@ -17,10 +17,15 @@ typedef struct {
     int      is_place;
 } surface_t;
 
+static double surface_area(const surface_t *s) {
+    return 4.0 * s->half[0] * s->half[1];
+}
+
 /* The best candidate so far. "On" ranks by overlap then gap; "in" by opening volume. */
 typedef struct {
     int      found;
     double   key[2];     /* on: {overlap, gap}   in: {volume, 0} */
+    double   area;       /* on: footprint area of the surface */
     int      is_place;
     uint32_t id;
 } best_t;
@@ -71,6 +76,9 @@ static int is_better_on(const best_t *b, double overlap, double gap, const surfa
     if (s->is_place != b->is_place) {
         return s->is_place;
     }
+    if (s->is_place && fabs(surface_area(s) - b->area) > TIE_EPS) {
+        return surface_area(s) < b->area;       /* most specific: a zone beats its surface */
+    }
     return s->id < b->id;
 }
 
@@ -83,7 +91,8 @@ static void consider_on(best_t *b, const wfs_object_t *o, const surface_t *s) {
     if (overlap < WFS_ON_OVERLAP_FRAC || !is_better_on(b, overlap, gap, s)) {
         return;
     }
-    b->found = 1; b->key[0] = overlap; b->key[1] = gap; b->is_place = s->is_place; b->id = s->id;
+    b->found = 1; b->key[0] = overlap; b->key[1] = gap; b->area = surface_area(s);
+    b->is_place = s->is_place; b->id = s->id;
 }
 
 static int is_better_in(const best_t *b, double vol, int is_place, uint32_t id) {
@@ -170,8 +179,8 @@ static void find_support(best_t *b, const wfs_object_t *objs, uint32_t n_objs, u
 void relations_assign_parents(wfs_object_t *objs, uint32_t n_objs,
                               const wfs_place_t *places, uint32_t n_places) {
     for (uint32_t i = 0; i < n_objs; i++) {
-        best_t in = { 0, { 0.0, 0.0 }, 0, 0 };
-        best_t on = { 0, { 0.0, 0.0 }, 0, 0 };
+        best_t in = { 0, { 0.0, 0.0 }, 0.0, 0, 0 };
+        best_t on = { 0, { 0.0, 0.0 }, 0.0, 0, 0 };
         objs[i].parent_id = 0;
         if (objs[i].state == ST_HELD) {
             continue;

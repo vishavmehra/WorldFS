@@ -746,8 +746,8 @@ class Hosted:
             raise ModelError("gemini", "invalid") from None
         for d in dets:                  # the same table guard as LABEL: any other label is unknown
             label = class_label(d["label"], self.classes)
-            if label != d["label"] and label == "unknown":
-                d["conf"] = min(d["conf"], detect.UNKNOWN_CONF)   # said little about the object
+            if label == "unknown":      # remapped or said outright: little is known (fit caps too)
+                d["conf"] = min(d["conf"], detect.UNKNOWN_CONF)
             d["label"] = label
         dets.sort(key=lambda d: -d["conf"])      # stable; the reply is most confident first
         return dets

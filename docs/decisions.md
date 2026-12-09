@@ -1660,6 +1660,104 @@ Revisit if: the user changes the licence again, or a dependency is found whose l
 
 ---
 
+## D-127 — Amendment to D-61: the tool point is 0.2099 m from link 7
+Date:      2026-12-09
+Status:    proposed in lane L2; not merged. Decision text recorded here; D-61 is not edited
+Area:      plan
+Context:   D-61 put the tool point at the midpoint between the fingertips, 0.219258 m from link 7.
+Options:   Not recorded in the lane report beyond the change.
+Decision:  The tool point is 0.2099 m from link 7, the middle of the finger pad in the model. This amends D-61; D-61's hand-frame axes are unchanged.
+Why:       The lane L2 report (not merged) gives this point as the grasp contact, from the model's finger pads.
+Consequences:
+ - Grasp and approach numbers that use the tool point change when L2 merges. Their measured values are L2's, not this note's.
+ - Until L2 merges, main still uses 0.219258 m.
+Revisit if: L2's merge changes the value again, or the grasp tests fail after the merge.
+
+## D-128 — The arm model licence is Apache-2.0 (corrects D-48 and datasets.md)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling; the vendored file is the truth)
+Area:      docs, licence
+Context:   D-48 and datasets.md gave the arm model's licence as BSD-3-Clause. The vendored LICENSE file is Apache-2.0 text.
+Options:   Not recorded in the ruling.
+Decision:  The Menagerie franka_emika_panda model is Apache-2.0. The vendored file `assets/LICENSES/franka_emika_panda-LICENSE` comes from the pinned Menagerie commit (526cc49), so it is the truth. This corrects D-48; D-48 is left as written.
+Why:       The file in the repository, from the pinned commit, is the licence the model ships under.
+Consequences:
+ - datasets.md line 94 now says Apache-2.0.
+ - Apache-2.0 is compatible with an MIT repository (D-126). The licence text stays in `assets/LICENSES/`.
+Revisit if: the Menagerie commit is changed or re-pinned.
+
+---
+
+## D-129 — All P1 features are in scope for this build (user, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (user decision, in chat at 17:26 IST)
+Area:      docs, scope
+Context:   features.md lists 29 P1 features (P1-1 to P1-29). The user asked for every P0, P1 and P2 feature, and for the project to match the documents one to one.
+Options:   A. P0 only. B. P0 and P1 in scope, P0 first (chosen). C. Everything, with no order.
+Decision:  All P1 features (P1-1 to P1-29) are in scope for this build. The P0 core still goes first in review and merge order. Moving a feature between P0 and P1 is a decision record (features.md), and this is that record.
+Why:       The user's instruction. The "lost priorities" risk in features.md is handled by ordering the merges, not by dropping P1.
+Consequences:
+ - Lanes build P1 only after the P0 items they depend on have merged.
+ - Nothing here marks a P1 feature as done. Each still needs its own test and its own evidence line.
+Revisit if: the deadline (features.md, roadmap.md) no longer fits the P0 core plus P1.
+
+## D-130 — The cloud mirror is allowed, one way and read-only (user, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (user decision, in chat at 17:26 IST: "you can use cloud"). Supersedes the "No database" rule of constraints.md 2 (edited in d9c8a14, user-authorised)
+Area:      docs, host/cloud, cloud
+Context:   constraints.md said "No database". D-101 and D-112 plan a Firestore mirror of the /world state for a sign-in-gated hosted dashboard.
+Options:   A. Keep "No database" and drop the hosted dashboard. B. Allow the one-way mirror under conditions (chosen).
+Decision:  The cloud mirror is allowed under these conditions:
+ 1. One way and read-only. Nothing on QNX reads from the cloud or talks to it. The /world files stay the only source of truth.
+ 2. Firebase project `omnicult-app`. The database is `worldfs` and the hosting site is `worldfs-qnx`. Both are new and touch nothing that exists.
+ 3. Isolated resources only. Nothing of the user's other app (Kalam) is read, changed or deployed.
+ 4. Every deploy names its target with `--only`.
+ 5. Keys are read by reference from local files outside the repo (D-103). No key value is written to any file, log or commit.
+ 6. The honest-claims rules stay. The hosted page says what is measured, where, and when; it never shows simulated numbers as real ones.
+ 7. Cloud resources are created only after the user approves them (cloud/MORNING-CLOUD.md).
+Why:       The user's instruction, with the conditions above so the mirror cannot reach the robot or the other apps.
+Consequences:
+ - constraints.md row "No database" now names this one exception.
+ - D-112 (no Storage bucket) and D-101 stand under these conditions.
+ - Nothing is deployed by this decision. No cloud resource has been created by it.
+Revisit if: a judge's rule or the user's other apps need the mirror to be shared, or a condition above cannot be kept.
+
+---
+
+## D-131 — Inventory and report CSV formats; the order credit rule; the cookbook folder (coordinator ruling, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling on lane L10 batch, 2026-12-09)
+Area:      docs, host, tools
+Context:   The inventory and report exports were described differently in ui-design, content and the features list. The order credit for the report was not defined. The cookbook had no fixed folder.
+Options:   A. Leave the formats per document. B. Fix one format and one credit rule (chosen).
+Decision:  1. `wfs inventory` writes CSV with the header `place,name,class,mass_g,state,x_m,y_m,z_m`. Any cell that begins with `=`, `+`, `-` or `@` is prefixed with a single quote so a spreadsheet does not run it as a formula.
+ 2. `wfs report` writes CSV with the columns `moves,refused,failed,orders`. An order is credited to the user whose last `ok` `mv` into that order today left its `.status` as `complete`.
+ 3. The cookbook lives in `qnx/tools/cookbook/`. It serves features H2 and H7.
+Why:       One column list and one credit rule can be checked by a test and by a judge reading the file.
+Consequences:
+ - ui-design 2.1 and 2.6 and content.md 8 list `inventory` and `report` with these rules.
+ - The formula guard and the credit rule need host tests before the features are marked done.
+
+---
+
+## D-132 — `.status` latch, `low` re-arm, malformed writes refused, thumbnails (coordinator ruling, 2026-12-09)
+Date:      2026-12-09
+Status:    accepted (coordinator ruling on lane L24, 2026-12-09). Amends flow.md 7.3 "nothing cached"
+Area:      docs, tree, eyes, shm
+Context:   flow.md 7.3 said status was never cached, so a tote that had been complete and lost a part looked the same as one never complete. OP-7 asked for the `low` and `short` kinds.
+Options:   A. Stateless status: `short` never appears. B. A one-bit "was complete" latch per order (chosen).
+Decision:  1. `.status` keeps a "was complete" latch. A missing part after `complete` gives `short`; a missing part before it gives `open`. The latch is the only state kept across reads.
+ 2. `low` re-arms when the bin count is `.min` or more. Until then it does not fire again.
+ 3. A malformed property write is refused with `EINVAL`. It is not repaired.
+ 4. An object counts as in a tote unless it is marked lost.
+ 5. Thumbnails are at most 128 px on the long side and 8 KB. They move through a seqlock shared-memory block. The shared-memory request is pending.
+Why:       `short` must differ from `open` to mean anything to the operator. Refusing a bad write keeps the errno contract (filesystem-spec 8.1) honest.
+Consequences:
+ - content.md 7.1 has the `low` and `short` kinds (closes OP-7 in part; `stale` and `fresh` remain open).
+ - The shm request for the thumbnail block is pending, so the thumbnail path is not built yet.
+
+---
+
 # 8. Worked example: recording a decision well
 
 **Situation.** On 2026-12-09 the first loop test shows torque control oscillating in the simulator, and position control working at once.

@@ -338,7 +338,7 @@ A text file, one line per identity, so that names survive a restart of `wfs-scen
 
 ## 3.6 The audit log
 
-Append-only text, one line per write request. The line format is that of content.md 7.2 and filesystem-spec FS-121 (D-115):
+Append-only text, one line per request that asked for a change, successful or not (content.md 7.2). The line format is that of content.md 7.2 and filesystem-spec FS-121 (D-115):
 
 ```
 <ISO date-time with offset> <user> <result> <op> <src> -> <dst> [<duration> s] [<errno name>]

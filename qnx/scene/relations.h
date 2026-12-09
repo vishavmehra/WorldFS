@@ -29,7 +29,8 @@
 
 /* Sets parent_id of objs[0..n_objs) from the geometry of objs and places. Every entry of objs
  * is treated as live: the caller leaves lost and tentative tracks out. Deterministic: ties are
- * broken by larger overlap, smaller gap, a place before an object, then the lower id. */
+ * broken by larger overlap, smaller gap, a place before an object, the smaller place (so a zone
+ * beats the surface it lies on), then the lower id. */
 void relations_assign_parents(wfs_object_t *objs, uint32_t n_objs,
                               const wfs_place_t *places, uint32_t n_places);
 

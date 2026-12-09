@@ -4,7 +4,6 @@ the hosted call goes through the faked transport of test_coproc_hosted_fakes.py.
 import base64
 import hashlib
 import json
-import os
 import re
 import shutil
 import socket
@@ -20,6 +19,8 @@ import prompts  # noqa: E402
 import server as srv  # noqa: E402
 from replay import CacheError  # noqa: E402
 
+FRAMES = ROOT / "data" / "camera" / "eval"                  # the 20 frames L19 evaluated
+RECORDING = ROOT / "host" / "coproc" / "recordings"         # the model's answers to them
 JPEG = detect.JPEG_MAGIC + b"\xe0\x00\x10JFIF-fake-frame"
 W, H = 640, 480
 
@@ -492,19 +493,67 @@ def test_labels_outside_the_table_become_unknown_as_label_does(net):
 
 
 def test_a_label_the_table_does_not_know_keeps_little_confidence_and_sorts_last(net):
-    """Anything outside the class ids is unknown AND at most UNKNOWN_CONF, so the QNX side (which
-    applies a label from conf 0.5) does not name an object after a guess; a class the model did
-    pick, and an unknown it chose on purpose, keep their conf."""
+    """Anything that is "unknown" on the wire, whether the model said it outright or the table
+    remapped its label, is at most UNKNOWN_CONF, so the QNX side (which applies a label from conf
+    0.5) does not name an object after a guess. A class the model did pick keeps its conf, and so
+    does an unknown it was already unsure of."""
     net.push(gem_ok(json.dumps([
         item("blue-bin", box=(0, 0, 100, 100), conf=0.95), item("gear", box=(0, 100, 100, 200), conf=0.8),
         item("unknown", box=(0, 200, 100, 300), conf=0.6), item("red-ball", box=(0, 300, 100, 400),
                                                                  conf=0.2)])))
     dets = hosted.Hosted(make_cfg(), hosted.load_classes()).detect(JPEG, W, H)
     assert [(d["label"], d["conf"]) for d in dets] == [
-        ("gear", 0.8), ("unknown", 0.6), ("unknown", detect.UNKNOWN_CONF), ("unknown", 0.2)]
+        ("gear", 0.8), ("unknown", detect.UNKNOWN_CONF), ("unknown", detect.UNKNOWN_CONF),
+        ("unknown", 0.2)]
     cfg = (ROOT / "qnx" / "common" / "config.h").read_text(encoding="utf-8")
     floor = float(re.search(r"^#define\s+WFS_LABEL_CONF_MIN\s+([0-9.]+)", cfg, re.M).group(1))
     assert detect.UNKNOWN_CONF < floor              # the QNX side would not apply such a label
+
+
+def test_a_model_that_says_unknown_at_0_8_is_capped_on_the_wire(serve, net):
+    """L19's live eval: the model answered the literal label "unknown" at 0.8 for the ball-bearing
+    on 3 of 4 desk frames, and a remap-only cap let that through."""
+    net.push(gem_ok(json.dumps([item("unknown", conf=0.8), item("gear", box=(0, 600, 100, 700), conf=0.8)])))
+    lines = serve().detect(lines=3)
+    assert lines[0] == "DETS 42 2\n"
+    assert lines[1].startswith("DET 42 0 gear 0.80 ")
+    assert lines[2].startswith("DET 42 1 unknown 0.30 ")
+
+
+def test_fit_caps_unknown_on_a_copy_whatever_the_source_and_never_edits_the_entry():
+    unsure = {"label": "unknown", "conf": 0.8, "box": [1, 2, 30, 40]}
+    sure = {"label": "gear", "conf": 0.9, "box": [1, 2, 30, 40]}
+    low = {"label": "unknown", "conf": 0.1, "box": [1, 2, 30, 40]}
+    entry = [unsure, sure, low]
+    out = detect.fit(entry, 100, 100)
+    assert [(d["label"], d["conf"]) for d in out] == [
+        ("unknown", detect.UNKNOWN_CONF), ("gear", 0.9), ("unknown", 0.1)]
+    assert unsure["conf"] == 0.8 and out[1] is sure and out[2] is low    # the entry is not edited
+
+
+def test_a_cached_unknown_at_0_8_is_capped_when_replay_answers(serve, tmp_path):
+    key = hashlib.sha256(JPEG).hexdigest()
+    entries = {key: {"w": W, "h": H, "dets": [{**GEAR, "label": "unknown", "conf": 0.8}]}}
+    lines = serve("replay", entries=entries).detect(lines=2)
+    assert lines[1].startswith("DET 42 0 unknown 0.30 ")
+    stored = json.loads((tmp_path / "detect.json").read_text(encoding="utf-8"))
+    assert stored["entries"][key]["dets"][0]["conf"] == 0.8             # the file keeps what was said
+
+
+@pytest.mark.skipif(not (RECORDING / "detect.json").is_file(), reason="no recording")
+def test_the_recording_keeps_its_unknown_at_0_8_but_nothing_leaves_above_the_cap():
+    doc = json.loads((RECORDING / "detect.json").read_text(encoding="utf-8"))
+    sent = [d for e in doc["entries"].values() for d in detect.fit(e["dets"], e["w"], e["h"])]
+    recorded = [d for e in doc["entries"].values() for d in e["dets"] if d["label"] == "unknown"]
+    assert recorded and any(d["conf"] > detect.UNKNOWN_CONF for d in recorded)    # as the model said
+    assert all(d["conf"] <= detect.UNKNOWN_CONF for d in sent if d["label"] == "unknown")
+
+
+def test_detect_dir_help_names_the_recordings_folder_not_the_old_eval_folder(capsys):
+    with pytest.raises(SystemExit):
+        srv.main(["--help"])
+    out = " ".join(capsys.readouterr().out.split())
+    assert "host/coproc/recordings" in out and "data/camera/eval" not in out
 
 
 @pytest.mark.parametrize("label", [
@@ -549,19 +598,17 @@ def test_a_cached_entry_with_a_hand_is_refused_when_the_file_loads(tmp_path):
         detect.DetectCache(tmp_path)
 
 
-# ---- replaying a recorded folder: data/camera/eval, 20 rendered frames -------------------------
+# ---- replaying the recording: 20 rendered frames in data/camera/eval, answers in recordings/ ---
 
-# The folder lands with lane L19's merge. Until then WFS_EVAL_DIR may name a checkout's copy for a
-# local check; nothing here knows where that is.
-EVAL = Path(os.environ.get("WFS_EVAL_DIR") or ROOT / "data" / "camera" / "eval")
-needs_eval = pytest.mark.skipif(not (EVAL / "detect.json").is_file(),
-                                reason="data/camera/eval lands with lane L19's merge")
+needs_eval = pytest.mark.skipif(
+    not ((RECORDING / "detect.json").is_file() and any(FRAMES.glob("frame_*.jpg"))),
+    reason="no recording or no frames in this checkout")
 
 
 def eval_folder():
-    """EVAL and its parsed detect.json. Replay reads it whatever prompt version it was recorded
-    with (docs/prompts.md R-7), so a v1 recording is replayed as it is."""
-    return EVAL, json.loads((EVAL / "detect.json").read_text(encoding="utf-8"))
+    """The recording's folder and its parsed detect.json. Replay reads it whatever prompt version
+    it was recorded with (docs/prompts.md R-7), so a v1 recording is replayed as it is."""
+    return RECORDING, json.loads((RECORDING / "detect.json").read_text(encoding="utf-8"))
 
 
 @needs_eval
@@ -571,7 +618,7 @@ def test_a_folder_of_recorded_answers_replays_offline_by_the_sha256_of_each_fram
     monkeypatch.setattr(hosted, "Hosted", refuse)
     monkeypatch.setattr(hosted, "post_json", refuse)         # and block_network is on for urllib
     folder, doc = eval_folder()
-    frames = sorted(EVAL.glob("frame_*.jpg"))
+    frames = sorted(FRAMES.glob("frame_*.jpg"))
     entries = doc["entries"]
     assert len(frames) == len(entries) == 20
     cache = detect.DetectCache(folder)
@@ -600,7 +647,7 @@ def test_a_folder_of_recorded_answers_replays_offline_by_the_sha256_of_each_fram
 
 @needs_eval
 def test_the_eval_answers_hold_no_arm_and_no_hand():
-    doc = json.loads((EVAL / "detect.json").read_text(encoding="utf-8"))
+    doc = json.loads((RECORDING / "detect.json").read_text(encoding="utf-8"))
     labels = {d["label"] for e in doc["entries"].values() for d in e["dets"]}
     assert labels and not any(detect.is_non_object(lb) for lb in labels)
 

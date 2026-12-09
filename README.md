@@ -57,7 +57,7 @@ source ~/qnx800/qnxsdp-env.sh        # your SDP path
 make demo                            # builds, boots QNX in QEMU, starts the plant
 # then, in the QNX shell:
 ls -l /world/shelf
-mv /world/shelf/gear /world/orders/1042/
+mv /world/shelf/upper/gear /world/orders/1042/
 ```
 
 [MEASURED: clean-clone run result, with date and commit]
@@ -69,8 +69,8 @@ mv /world/shelf/gear /world/orders/1042/
 > Planned. Each line needs a run result before it is claimed to work.
 
 ```sh
-cat /world/shelf/gear/.pos                 # where is it?
-mv /world/bench/motor /world/shelf/top/    # too heavy: File too large
+cat /world/shelf/upper/gear/.pose                 # where is it?
+mv /world/bench/motor /world/shelf/lower/    # too heavy: File too large
 cat /world/.wfs/why                        # the reason, in a sentence
 echo simulate > /world/.wfs/mode           # dry-run everything
 tail -f /world/.wfs/events                 # watch the world change
@@ -91,7 +91,7 @@ TODO: confirm each command against `docs/demo.md` cookbook.
 | Message passing between processes | `qnx/common/ipc.h` | TODO: verify on SDP 8.0 |
 | Process priorities | `qnx/common/prio.h` | TODO: verify on SDP 8.0 |
 
-Full evidence: `qnx-evidence.md` (TODO: create).
+Full evidence: `qnx-evidence.md` (a template: a row is filled as its code lands).
 
 ---
 
@@ -109,7 +109,7 @@ Module boundaries and data flow are in `docs/architecture.md` and `docs/flow.md`
 | --- | --- | --- |
 | Control loop period (p50 / p99) | [MEASURED: loop period in QEMU] | `results/summary.md` |
 | `mv` end-to-end latency | [MEASURED: mv round trip] | `results/summary.md` |
-| Referee checks passing unit tests | TODO: count from `make test-host` | `results/summary.md` |
+| Referee checks passing unit tests | TODO: count from `make test-host` | `results/host/summary.md` |
 | Full `make test` in QEMU | [MEASURED: pass/fail count] | `results/summary.md` |
 
 Every number above must come from a run. Target values belong in `docs/config-thresholds.md`, not here.
@@ -147,7 +147,6 @@ Full layout: `docs/technical-doc.md`.
 
 TODO: list credits (simulator, arm model source, any vision model used for labels), each with its licence. Source: `docs/dependencies.md`.
 
-See `NOTICE` for the project notice.
 
 ---
 

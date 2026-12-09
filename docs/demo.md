@@ -152,7 +152,7 @@ Total 2:50. Each scene lists what is typed, what should appear, the narration, t
 | | |
 | --- | --- |
 | Typed | `ls /world/shelf/upper` then `ls -l /world/shelf/upper` then `tail -f /world/shelf/upper/gear/.pose` (nudge the gear in the simulator) |
-| Intended output | `bracket  gear  gear.2  gear.3  sensor-box`; then a long listing with sizes near 140, 140, 140, 90, 120; then a pose line that changes when the gear is nudged |
+| Intended output | `bracket  gear  gear.2  gear.3  sensor-box`; then a long listing with sizes near 310, 310, 310, 90, 120; then a pose line that changes when the gear is nudged |
 | Narration | "A camera and a vision model fill this directory. Nobody typed these names. Size is weight. And the files are live." |
 | Proves | B1, B2, B4, B13, A1 (M6) |
 | Fallback | If live streams are cut: `cat .pose` before and after the nudge |
