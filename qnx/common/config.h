@@ -27,6 +27,9 @@ static const double WFS_CTRL_KD[7] = {  50,  50,  50,  50,  30,  25, 15 };
 #define WFS_SAFE_PAUSE_DIST_M       0.10
 #define WFS_SAFE_INTRUDER_MIN_PTS   1500
 #define WFS_SAFE_DRV_SILENCE_MS     20
+#define WFS_GID_OPERATOR            100      /* group id of "operator", which may re-arm the stop
+                                              * (qnx/safety/estop.h). PLACEHOLDER: the real id
+                                              * comes from the image's /etc/group */
 static const double WFS_SAFE_WORKSPACE_MIN[3] = { -0.2, -0.7, 0.0 };
 static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 
@@ -49,11 +52,18 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_CAM_FPS                 15
 #define WFS_DEPTH_MIN_M             0.3
 #define WFS_DEPTH_MAX_M             2.0
+#define WFS_FRAMEREC_Q_NORM_TOL     1e-3     /* a camera quaternion whose norm differs from 1 by
+                                              * more than this is refused (SEC-62): a mis-scaled
+                                              * one would skew every ray (qnx/eyes/framerec.h) */
 #define WFS_PLANE_ITERS             200
 #define WFS_PLANE_TOL_M             0.004
 #define WFS_PLANE_MAX               4
 #define WFS_PLANE_NORMAL_DEG        10.0
 #define WFS_PLANE_MIN_PTS           3000
+#define WFS_PLANE_MIN_RAY_ANGLE_RAD 0.05     /* a ray closer than this to the desk plane counts
+                                              * as parallel: the meeting point moves 1 / sin(angle)
+                                              * times as fast as the pixel, 20 times at 0.05 rad
+                                              * (qnx/eyes/plane_ray.h) */
 #define WFS_VOXEL_M                 0.005
 #define WFS_CLUSTER_MIN_PTS         80
 #define WFS_CLUSTER_MAX_PTS         60000
@@ -66,14 +76,70 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_PLANE_CELL_M            0.05     /* cell of the 64 x 64 grid over a plane (3.2 m) */
 #define WFS_PLANE_FILL              0.8      /* share of a window wider than an object that must
                                               * be covered for a plane to count as a support */
-#define WFS_PLANE_SCORE_PTS         16384    /* RANSAC candidates are scored on about this many
-                                              * points, so cost does not grow with the image */
+#define WFS_PLANE_SCORE_PTS         4096     /* RANSAC candidates are scored on about this many
+                                              * points, so cost does not grow with the image.
+                                              * 16384 gave the same accuracy in L3's sweep */
 #define WFS_FIT_RIM_BINS            72       /* angular bins of an object's outline (5 degrees) */
 #define WFS_FIT_YAW_STEP_DEG        1.0      /* coarse yaw step of the box search, degrees;
                                               * refined ten times finer around the best */
 #define WFS_FIT_TOP_BAND_FRAC       0.25     /* top band of an object, as a fraction of
                                               * WFS_PLANE_TOL_M, that sets its height */
 #define WFS_FRAME_VOX_CAP           (1u << 17) /* voxel table entries per frame */
+/* Focal lengths a 640 x 480 depth camera can have, pixels (qnx/eyes/frame.h, SEC-57): a 5 degree
+ * field of view is about 7300 px across the width and a 170 degree one about 28. This range
+ * leaves room either side and keeps (u - cx) / fx * z finite: a focal length of 4e-7 sent every
+ * point to 1e9 m. The principal point must also lie inside the image. */
+#define WFS_FRAME_FOCAL_MIN_PX      10.0
+#define WFS_FRAME_FOCAL_MAX_PX      20000.0
+/* Plane search and clustering (qnx/eyes/geom.h). */
+#define WFS_PLANE_CONFIDENCE        0.999    /* chance that a search has drawn an all-inlier trio
+                                              * of the best plane before it stops short of
+                                              * WFS_PLANE_ITERS. PLACEHOLDER, not measured */
+#define WFS_CLUSTER_ZGAP_M          0.01     /* two touching columns join when their height ranges
+                                              * come within this: two voxels, the gap a sampled
+                                              * vertical face can leave */
+/* Shape decision under depth noise (qnx/eyes/fit.c; numbers from L3's rendered frames, host
+ * simulation only). */
+#define WFS_FIT_NOISE_K             0.5      /* a top face is round when its outline is closer to
+                                              * a circle than to a rectangle by more than this many
+                                              * top-face height spreads (the depth noise the fit
+                                              * measures). The 25 mm vial's two outlines differ by
+                                              * 1.1 mm at 1 mm noise, where the spread is 1.3 to
+                                              * 1.4 mm */
+#define WFS_FIT_BOX_CLEAR           1.5      /* a box whose residual is this many times under the
+                                              * round shapes' is a box whatever the outline says:
+                                              * 25 mm cubes sit at 0.2 to 0.5 of it at 0 to 1 mm
+                                              * noise, a misread gear or vial at 0.75 to 0.9 */
+#define WFS_FIT_NOISY_M             0.0005   /* a top face whose heights spread more than this is
+                                              * read through depth noise (under 0.1 mm without
+                                              * noise, about 1.3 mm at 1 mm) */
+/* Outline bins that make an outline complete. PLACEHOLDER, not measured. */
+#define WFS_FIT_RIM_FULL            (WFS_FIT_RIM_BINS * 9 / 10)
+#define WFS_FIT_RIM_MIN             16       /* outline points needed to compare a circle with a
+                                              * rectangle. PLACEHOLDER, not measured */
+/* Supports from the site's place table (plane_find_supports_known). */
+#define WFS_KNOWN_Z_WIN_M           0.008    /* a place's surface is looked for this far above and
+                                              * below the height the table gives: twice
+                                              * WFS_PLANE_TOL_M, so it never reaches the surface
+                                              * 1 cm away (a tote floor over the bench) and still
+                                              * takes a few millimetres of registration error */
+#define WFS_KNOWN_EDGE_M            0.01     /* margin round a place's footprint: its side faces
+                                              * and walls are removed to this far out, and the fit
+                                              * uses only the footprint this far in, away from edge
+                                              * pixels that mix two surfaces. PLACEHOLDER */
+#define WFS_KNOWN_MIN_AREA_M2       0.0010   /* least visible area (10 square centimetres, about
+                                              * 3 cm x 3 cm) of a place's surface for it to count
+                                              * as a support: a 12 cm shelf top or a tote floor
+                                              * with a few parts in it is far above, a place the
+                                              * arm hides is not. PLACEHOLDER */
+#define WFS_KNOWN_RMS_M             0.0025   /* largest RMS residual of a place's surface points
+                                              * about the fitted plane: 1 mm of depth noise gives
+                                              * 1.1 mm, a window of object tops does not */
+#define WFS_KNOWN_SAMPLE_PTS        65536    /* a place's plane is fitted to about this many points
+                                              * of the frame (every n-th, evenly), so the cost does
+                                              * not grow with the image. PLACEHOLDER, not
+                                              * measured */
+#define WFS_KNOWN_CELL_M            0.01     /* cell of the area count. PLACEHOLDER */
 /* Colour naming (qnx/eyes/color.h): HSV cuts for the 11 words of D-72. Hue in degrees,
  * saturation and value in 0..1. Eleven words have known limits: light low-saturation orange
  * (tan, peach) reads as orange and dark red (maroon) reads as brown. */
@@ -107,6 +173,13 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_ON_TOL_M                0.008
 #define WFS_ON_OVERLAP_FRAC         0.5
 #define WFS_NAME_RETRY_S            10
+#define WFS_NAMES_SETTLE_MS         3000     /* boot naming window: tracks confirmed inside it are
+                                              * named as one batch, in layout order. A few camera
+                                              * frames plus confirmation. TARGET, not measured; a
+                                              * live hosted model may need 5000 (names.h) */
+#define WFS_NAMES_ROW_M             0.02     /* y band of one row in the boot-name order, so
+                                              * sub-centimetre jitter does not reorder two
+                                              * neighbours (qnx/scene/names.h) */
 
 /* ---- 6. Referee ------------------------------------------------------ */
 #define WFS_STALE_LIMIT_NS          2000000000ULL
@@ -217,6 +290,10 @@ static const double WFS_ARM_PARK_Q[WFS_ARM_NJOINTS] = {
 #define WFS_HISTORY_LINES           100
 #define WFS_NAMETABLE_SAVE_S        10
 #define WFS_EVENT_RING              1024
+#define WFS_CTL_CALLERS_MAX         16       /* callers with a stored why or plan text at once
+                                              * (qnx/tree/control_logic.h) */
+#define WFS_CTL_PATH_MAX            256      /* bytes of one plan path, NUL included */
+#define WFS_CTL_PLAN_TEXT_MAX       768      /* bytes of one stored plan result, NUL included */
 
 /* ---- 9. Coprocessor and agent ---------------------------------------- */
 #define WFS_COPROC_TIMEOUT_MS       5000
@@ -230,6 +307,13 @@ static const double WFS_ARM_PARK_Q[WFS_ARM_NJOINTS] = {
 #define WFS_COPROC_MASS_MAX_KG      50.0
 #define WFS_LABEL_MAX               32
 #define WFS_ASK_MAX_CMDS            20
+#define WFS_ASK_PATH_MAX            256      /* bytes of one path in a wfs-ask command, NUL
+                                              * included (qnx/ask/grammar.h) */
+#define WFS_ASK_LINE_MAX            600      /* longest reply line wfs-ask parses; a wfs plan of
+                                              * two maximal paths is 520 bytes, so it fits */
+#define WFS_ASK_REASON_MAX          100      /* characters of a CANNOT reason; the same cut the
+                                              * coprocessor makes (host/coproc/hosted.py
+                                              * MAX_REASON_CHARS) */
 #define WFS_ASK_TIMEOUT_MS          20000
 
 /* ---- 10. Shared memory ------------------------------------------------ */
