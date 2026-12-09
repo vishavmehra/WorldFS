@@ -106,6 +106,37 @@ static void test_a_neighbour_that_moves_or_tilts(void) {
     CHECK(strstr(g_v.why, "disturb nut") != NULL);
 }
 
+/* A tall thing that topples lowers its centre, and a sentence that says it "fell off" the bench
+ * would be wrong; only a drop beyond its own height, or one with no tilt, is a fall. */
+static void test_a_topple_is_not_a_fall(void) {
+    setup();
+    ww_obj(&g_sc, W_GEAR)->size[2] = 0.14;                       /* tall and thin, as built below */
+    g_rq.body[0].size[2] = 0.14;
+    g_rp.res[0].tilt_rad = 1.5;
+    g_rp.res[0].drop_m = 0.06;                                   /* lying flat now: under 0.14 */
+    CHECK_EQ_INT(judge(), IMAGINE_REFUSED);
+    CHECK(strstr(g_v.why, "tip over") != NULL);
+    g_rp.res[0].drop_m = 0.30;                                   /* more than its height: it fell */
+    CHECK_EQ_INT(judge(), IMAGINE_REFUSED);
+    CHECK(strstr(g_v.why, "fall off") != NULL);
+    g_rp.res[0].tilt_rad = 0.05;                                 /* upright all the way down */
+    g_rp.res[0].drop_m = 0.06;
+    CHECK_EQ_INT(judge(), IMAGINE_REFUSED);
+    CHECK(strstr(g_v.why, "fall off") != NULL);
+
+    /* a sphere's height is its diameter */
+    setup();
+    g_rq.body[0].shape = SHAPE_SPHERE;
+    g_rq.body[0].size[0] = g_rq.body[0].size[1] = g_rq.body[0].size[2] = 0.04;
+    g_rp.res[0].tilt_rad = 1.0;
+    g_rp.res[0].drop_m = 0.08;
+    CHECK_EQ_INT(judge(), IMAGINE_REFUSED);
+    CHECK(strstr(g_v.why, "tip over") != NULL);
+    g_rp.res[0].drop_m = 0.0801;
+    CHECK_EQ_INT(judge(), IMAGINE_REFUSED);
+    CHECK(strstr(g_v.why, "fall off") != NULL);
+}
+
 /* "More than" is the rule: a value exactly at a limit does not refuse, a hair over does. */
 static void test_the_limits_are_strict(void) {
     setup();
@@ -212,6 +243,7 @@ int main(void) {
     test_the_object_falls_tips_slides_or_rolls();
     test_the_object_comes_first_and_the_worst_is_named();
     test_a_neighbour_that_moves_or_tilts();
+    test_a_topple_is_not_a_fall();
     test_the_limits_are_strict();
     test_an_unusable_answer_keeps_the_geometric_verdict();
     test_a_diverged_run_says_nothing();

@@ -47,6 +47,11 @@
 #define WFS_IMAGINE_SLAB_M       0.02   /* thickness of the slab a surface's top stands for */
 #define WFS_IMAGINE_FLOOR_M      0.01   /* a tote's floor, as the plant builds it (scene.py) */
 #define WFS_IMAGINE_WALL_M       0.01   /* and its walls */
+/* Host side only (host/plant/imagine.py reads them from this file): */
+#define WFS_IMAGINE_SETTLE_S     0.3    /* neighbours rest this long first */
+#define WFS_IMAGINE_SIM_MAX_S    5.0    /* the longest run a request may ask for */
+#define WFS_IMAGINE_CATCH_M      0.30   /* a catch plane this far under the lowest support, so a
+                                         * body that falls off ends its fall there */
 /* Risk. A placement is worth a rollout when any one of these holds. */
 #define WFS_IMAGINE_ASPECT       2.0    /* height over the narrower side of the footprint */
 #define WFS_IMAGINE_EDGE_FACTOR  3.0    /* the geometric margin is under this times what it needs */
@@ -102,7 +107,8 @@ typedef struct {
  * after settling). Python '<4d'. */
 typedef struct {
     double moved_m;       /* horizontal distance the centre travelled */
-    double tilt_rad;      /* angle between the start attitude and the end attitude */
+    double tilt_rad;      /* angle between the body's up axis (its z) at the start and at the end:
+                           * a spin about it is not a tilt, and a sphere has no up axis (0) */
     double drop_m;        /* how far lower the centre ended than it began; negative: higher */
     double speed_mps;     /* speed of the centre when the run ended */
 } wfs_imagine_result_t;

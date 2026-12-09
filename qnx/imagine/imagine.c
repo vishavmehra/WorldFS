@@ -213,7 +213,8 @@ int imagine_build(const wfs_scene_t *sc, uint32_t object_id, uint32_t dst_id,
     out->friction = WFS_IMAGINE_FRICTION;
     out->sim_s = WFS_IMAGINE_SIM_S;
     if (pl != NULL) {
-        out->n_static = pl->is_container ? fill_container(out->box, pl) : fill_surface(out->box, pl);
+        out->n_static = pl->is_container ? fill_container(out->box, pl)
+                                         : fill_surface(out->box, pl);
     } else {
         out->n_static = fill_object_support(out->box, so);
     }
@@ -254,12 +255,20 @@ static void begin_refusal(wfs_imagine_verdict_t *v) {
     snprintf(v->check, sizeof v->check, "%s", wfs_check_name(WFS_CHECK_STABILITY));
 }
 
-/* The object itself: fell, tipped, slid, or is still moving. */
-static int judge_object(const wfs_imagine_result_t *r, const char *obj, const char *dst,
-                        wfs_imagine_verdict_t *v) {
+/* Height of a body in the request: shm.h gives a sphere's radius in all three sizes. */
+static double body_height(const wfs_imagine_body_t *b) {
+    return b->shape == SHAPE_SPHERE ? 2.0 * b->size[0] : b->size[2];
+}
+
+/* The object itself: fell, tipped, slid, or is still moving. A tall thing that topples lowers its
+ * centre too, but never by more than its own height; a drop beyond that, or one with no tilt, is
+ * a fall off the support, and the sentence should say which it was. */
+static int judge_object(const wfs_imagine_body_t *b, const wfs_imagine_result_t *r,
+                        const char *obj, const char *dst, wfs_imagine_verdict_t *v) {
     char *w = v->why;
     size_t n = sizeof v->why;
-    if (r->drop_m > WFS_IMAGINE_DROP_M) {
+    int tipped = r->tilt_rad > WFS_IMAGINE_TILT_RAD && r->drop_m <= body_height(b);
+    if (r->drop_m > WFS_IMAGINE_DROP_M && !tipped) {
         snprintf(w, n, "%.40s would fall off %.40s. A simulated placement dropped it %.0f mm.\n",
                  obj, dst, r->drop_m * 1000.0);
     } else if (r->tilt_rad > WFS_IMAGINE_TILT_RAD) {
@@ -288,7 +297,7 @@ int imagine_judge(const wfs_scene_t *sc, const wfs_msg_imagine_req_t *rq,
         return IMAGINE_NO_ANSWER;
     }
     const char *dst = name_of(sc, rq->dst_id);
-    if (judge_object(&rp->res[0], name_of(sc, rq->body[0].id), dst, v)) {
+    if (judge_object(&rq->body[0], &rp->res[0], name_of(sc, rq->body[0].id), dst, v)) {
         return IMAGINE_REFUSED;
     }
     for (uint32_t i = 1; i < rq->n_bodies; i++) {
