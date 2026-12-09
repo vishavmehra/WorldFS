@@ -15,9 +15,10 @@ Safety, in order of importance:
     "key: loaded from file" are printed.
   * --live is required for any network call, and --max-calls (25 at most) stops the run: every
     HTTP attempt counts, a retry included. --spacing-s (default 6) is the pause between calls.
-  * detect.json and results.json are written only when every frame was answered. A partial run
-    writes detect_partial.json and results_partial.json to --partial-out (default: the system temp
-    dir), leaves the repo files alone and exits 3 with a one-line reason.
+  * The recording (host/coproc/recordings/detect.json, or --recording) and results.json are
+    written only when every frame was answered. A partial run writes detect_partial.json and
+    results_partial.json to --partial-out (default: the system temp dir), leaves the repo files
+    alone and exits 3 with a one-line reason.
   * results.json records the HTTP status of every call (and the kind of a failure that has no
     status) and a Retry-After header if the reply had one. It never records a response body.
   * The first call is a probe: a 429 on it stops the run at once. Two 429s in a row stop it too (a
@@ -46,7 +47,8 @@ sys.path.insert(0, str(HERE))
 import evalkit as ek  # noqa: E402
 
 DEFAULT_DIR = REPO / "data" / "camera" / "eval"
-DEFAULT_HOSTED = Path("D:/Development/AI ML/WorldFS-wt/L17/host/coproc")
+DEFAULT_HOSTED = REPO / "host" / "coproc"         # hosted.py and detect.py, as merged
+DEFAULT_RECORDING = REPO / "host" / "coproc" / "recordings" / "detect.json"
 CALL_CAP = 25
 LABEL = "measured on host against rendered frames"
 RETRY_WAIT_S = {429: 20.0}          # the quota; any other failure waits RETRY_DEFAULT_S
@@ -114,7 +116,7 @@ def score_all(doc, dets_by_file, latencies):
             lat_by_group.setdefault(f["group"], []).append(latencies[f["file"]])
     all_lat = [v for vs in lat_by_group.values() for v in vs]
     return {"label": LABEL, "frames": per, "unanswered": unanswered,
-            "all": ek.aggregate(per, all_lat),
+            "by_class": ek.class_table(per), "all": ek.aggregate(per, all_lat),
             "by_group": {g: ek.aggregate(rs, lat_by_group.get(g, ())) for g, rs in groups.items()}}
 
 
@@ -314,6 +316,9 @@ def main(argv=None):
     ap.add_argument("--key-var", default="GEMINI_API_KEY", help="the variable in --key-file")
     ap.add_argument("--hosted-dir", type=Path, default=DEFAULT_HOSTED,
                     help="folder with lane L17's hosted.py")
+    ap.add_argument("--recording", type=Path, default=None,
+                    help="the detect.json to read or write (default: host/coproc/recordings/"
+                         "detect.json for the repo's frames, else <folder>/detect.json)")
     ap.add_argument("--max-calls", type=int, default=CALL_CAP)
     ap.add_argument("--timeout", type=int, default=60, help="seconds a model call may take")
     ap.add_argument("--spacing-s", type=float, default=SPACING_S,
@@ -328,6 +333,8 @@ def main(argv=None):
         print("eval_detect: --spacing-s must be 0 to 600", file=sys.stderr)
         return 2
     doc = load_truth(a.folder)
+    recording = a.recording or (DEFAULT_RECORDING if Path(a.folder).resolve() == DEFAULT_DIR
+                                else Path(a.folder) / "detect.json")
     if not doc.get("synthetic"):
         print("eval_detect: truth.json does not say the frames are synthetic; not sending them",
               file=sys.stderr)
@@ -344,7 +351,7 @@ def main(argv=None):
             if failed:
                 run_info["failed"] = failed
         else:
-            rec = load_recording(a.folder / "detect.json")
+            rec = load_recording(recording)
             dets = {f["file"]: rec[f["sha256"]] for f in doc["frames"] if f["sha256"] in rec}
             lat = {}
             old = a.folder / "results.json"
@@ -382,7 +389,8 @@ def main(argv=None):
               file=sys.stderr)
         return 3
     if mods:
-        n = write_recording(mods, a.folder / "detect.json", jpegs, doc, dets, run_info["model"],
+        recording.parent.mkdir(parents=True, exist_ok=True)
+        n = write_recording(mods, recording, jpegs, doc, dets, run_info["model"],
                             "host/camera/eval_detect.py --live")
         print(f"recorded {n} entries")
     (a.folder / "results.json").write_text(text, encoding="utf-8")
@@ -413,6 +421,14 @@ def show(res):
     line("all", res["all"])
     for g, agg in sorted(res["by_group"].items()):
         line(g, agg)
+    print("per class     truth hits miss wrong | labels the hits got | median centre, plane error")
+    for cls, r in res.get("by_class", {}).items():
+        labels = " ".join(f"{k}:{v}" for k, v in sorted(r["labels"].items())) or "-"
+        px, mm = r["centre_error_px"], r["plane_error_mm"]
+        err = f"{px['median']:.1f} px" if px else "n/a"
+        err += f", {mm['median']:.1f} mm" if mm else ""
+        print(f"  {cls:12s}{r['truth']:5d}{r['hits']:5d}{r['misses']:5d}{r['wrong_label']:6d} | "
+              f"{labels} | {err}")
     if res["unanswered"]:
         print(f"unanswered frames: {len(res['unanswered'])}")
 

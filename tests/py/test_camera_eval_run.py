@@ -83,6 +83,32 @@ def test_aim_camera_replaces_the_one_camera_and_refuses_a_scene_without():
         ef.aim_camera("<mujoco/>", ef.DESK_CAM)
 
 
+def test_mesh_truth_boxes_agree_with_the_segmentation_in_the_demo_scene():
+    """The demo scene draws visual meshes over hidden collision shapes: the truth box must follow
+    the meshes (their vertices through K and the pose), not the hidden primitives."""
+    ef.ensure_arm_model()
+    _, _, _, build = next(p for p in ef.frame_plan(scene.CLASSES) if p[0] == "demo-top")
+    world = build()
+    try:
+        _, truth = world.render()
+        seg = world.cam.geom_ids(world.data)
+        assert any(world.model.geom_type[g] == world.mj.mjtGeom.mjGEOM_MESH
+                   for g in world._body_geoms(name="gear")["gear"])      # it really has meshes
+    finally:
+        world.close()
+    scored = [o for o in truth["objects"] if not o["ignore"]]
+    assert len(scored) >= 15
+    ious = []
+    for o in scored:
+        ys, xs = np.nonzero(np.isin(seg, world._body_geoms(name=o["name"])[o["name"]]))
+        vis = (xs.min() - 0.5, ys.min() - 0.5, xs.max() + 0.5, ys.max() + 0.5)
+        x0, y0, x1, y1 = o["box"]
+        assert x0 <= vis[0] + 1 and y0 <= vis[1] + 1 and x1 >= vis[2] - 1 and y1 >= vis[3] - 1, o
+        ious.append(ek.box_iou(o["box"], vis))
+    # a gear half behind a tote wall shows less than its box; the rest match to a pixel
+    assert min(ious) > 0.65 and float(np.median(ious)) > 0.95
+
+
 def test_truth_boxes_agree_with_the_renderers_own_segmentation():
     """The independent check: project the shapes through K and the pose (evalkit) and compare with
     the pixels the renderer says belong to each object."""
@@ -504,6 +530,21 @@ def test_a_complete_live_run_writes_both_repo_files_with_the_call_statuses(tmp_p
     assert len(json.loads((tmp_path / "detect.json").read_text())["entries"]) == 2
 
 
+def test_recording_option_names_where_the_recording_is_read_and_written(tmp_path, monkeypatch):
+    two_frame_folder(tmp_path)
+    beside = (tmp_path / "detect.json").read_text()
+    where = tmp_path / "recs" / "detect.json"                    # a folder that does not exist yet
+    scripted_live(monkeypatch, [{"ok": 1}, {"ok": 2}])
+    assert ed.main(["--folder", str(tmp_path), *LIVE, "--recording", str(where)]) == 0
+    assert len(json.loads(where.read_text())["entries"]) == 2   # written where it was told to
+    assert (tmp_path / "detect.json").read_text() == beside     # the one beside truth.json: alone
+    monkeypatch.setattr(ed, "live", lambda *a: pytest.fail("replay must not call the model"))
+    assert ed.main(["--folder", str(tmp_path), "--recording", str(where)]) == 0   # and read there
+    res = json.loads((tmp_path / "results.json").read_text())
+    assert res["unanswered"] == [] and res["all"]["frames"] == 2
+    assert set(res["by_class"]) == {"gear"} and res["by_class"]["gear"]["truth"] == 2
+
+
 def test_import_hosted_refuses_a_folder_without_detect(tmp_path):
     with pytest.raises(SystemExit, match="no hosted.py"):
         ed.import_hosted(tmp_path)
@@ -516,7 +557,7 @@ def test_the_checked_in_frames_match_their_truth_file():
     doc = ed.load_truth(EVAL)
     assert doc["synthetic"] is True and len(doc["frames"]) == 20
     jpegs = ed.read_frames(EVAL, doc)                          # raises on any digest mismatch
-    assert sum(len(v) for v in jpegs.values()) < 600_000       # small enough to commit
+    assert sum(len(v) for v in jpegs.values()) < 1_000_000     # small enough to commit
     groups = {f["group"] for f in doc["frames"]}
     assert groups == {"overhead", "oblique", "desk"}
     for f in doc["frames"]:
@@ -540,12 +581,21 @@ def test_the_desk_frames_have_a_calibration_realcam_accepts():
     assert list(cal.pose[0]) == pytest.approx(desk["pose"]["p"])
 
 
-@pytest.mark.skipif(not (EVAL / "detect.json").is_file(), reason="no recording yet")
+RECORDING = ROOT / "host" / "coproc" / "recordings" / "detect.json"
+
+
+def test_the_repos_recording_lives_in_the_coprocessors_recordings_folder():
+    assert ed.DEFAULT_RECORDING == RECORDING and ed.DEFAULT_DIR == EVAL
+    assert not (EVAL / "detect.json").exists()                  # one copy, not two
+
+
+@pytest.mark.skipif(not RECORDING.is_file(), reason="no recording yet")
 def test_the_checked_in_recording_is_well_formed_and_for_these_frames():
-    rec = json.loads((EVAL / "detect.json").read_text())
+    rec = json.loads(RECORDING.read_text())
     doc = ed.load_truth(EVAL)
     assert rec["v"] == 1 and rec["stub"] is False and rec["_meta"]["kind"] == "detect-cache"
-    assert (EVAL / "detect.json").stat().st_size < 60_000       # small and text only
+    assert rec["_meta"]["prompt_version"] == 2                  # L17's replay accepts v2
+    assert RECORDING.stat().st_size < 60_000                    # small and text only
     shas = {f["sha256"] for f in doc["frames"]}
     assert set(rec["entries"]) <= shas and len(rec["entries"]) >= 1
     for e in rec["entries"].values():
@@ -554,9 +604,11 @@ def test_the_checked_in_recording_is_well_formed_and_for_these_frames():
             x0, y0, x1, y1 = d["box"]
             assert 0 <= x0 < x1 <= e["w"] and 0 <= y0 < y1 <= e["h"]
             assert d["label"] in scene.CLASSES or d["label"] in ("unknown", "tote")
-    assert "AIza" not in (EVAL / "detect.json").read_text()    # no key text, ever
+    text = RECORDING.read_text()
+    assert "AIza" not in text and "@" not in text               # no key text, no address
+    assert "Users" not in text and ":/" not in text and ":\\\\" not in text   # no absolute path
     coproc = ROOT / "host" / "coproc" / "detect.py"
     if coproc.is_file():                                       # L17's own reader, once merged
         sys.path.insert(0, str(coproc.parent))
         import detect
-        assert len(detect.DetectCache(EVAL).entries) == len(rec["entries"])
+        assert len(detect.DetectCache(RECORDING.parent).entries) == len(rec["entries"])

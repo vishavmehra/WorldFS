@@ -2,16 +2,17 @@
 
 Twenty frames from the plant's own renderer (host/plant/camera.py), all synthetic:
 
-  2  the demo scene (tests/scenes/demo.yaml): the plant's overhead camera, and one from the front
-  6  scenes of the 50-scene set (tests/scenes/scene_NN.xml), overhead camera
- 12  desk layouts: 3 to 6 loose objects on the bench top, one FIXED oblique camera with the arm
-     hidden, like a webcam on a desk. Because the camera never moves, one calibration file
+  2  the demo scene (tests/scenes/demo.yaml, look: realistic, so visual meshes): the plant's
+     overhead camera, and one from the front
+  6  scenes of the 50-scene set (tests/scenes/scene_NN.xml, plain shapes), overhead camera
+ 12  desk layouts: 3 to 6 loose objects on the demo bench top with the same realistic look, one
+     FIXED oblique camera with the arm hidden, like a webcam on a desk. Because the camera never moves, one calibration file
      (desk_cal.json, the format of calibrate.py) is true for all twelve, so realcam.py can replay
      them as a folder source and the recorded detections answer them offline.
 
-Truth: every free object's shape is projected through the frame's K and pose (evalkit
-shape_points and box_of_points), so a truth box is the full extent of the object, not what is
-visible. An object is flagged "ignore" (not scored, and a detection on it is not a false
+Truth: every free object's drawn shape (its visual meshes where the scene has them, else its
+primitives) is projected through the frame's K and pose (evalkit shape_points and box_of_points),
+so a truth box is the full extent of the object, not what is visible. An object is flagged "ignore" (not scored, and a detection on it is not a false
 positive) when fewer than MIN_VISIBLE_PX of its pixels show in the segmentation, when a side of
 its box is under MIN_SIDE_PX, or when the visible pixels cover under half of the box (hidden
 behind something, or mostly outside the image). Furniture (benches, shelves, totes, the arm) is
@@ -53,7 +54,9 @@ DESK_CLEARANCE_M = 0.02
 MIN_VISIBLE_PX = 60
 MIN_SIDE_PX = 8
 MIN_VISIBLE_FRACTION = 0.5
-BENCH = {"name": "bench", "kind": "surface", "origin": [0.32, 0.0, 0.0], "size": [0.80, 1.20]}
+# The demo bench (tests/scenes/demo.yaml), so the desk frames get the same meshes and light.
+BENCH = {"name": "bench", "kind": "surface", "origin": [0.31, 0.0, 0.0], "size": [1.02, 1.4],
+         "visual": "bench"}
 
 
 # ---- layouts and cameras (pure) -----------------------------------------------------------------
@@ -172,11 +175,23 @@ class World:
                 out.setdefault(b, []).append(g)
         return out
 
+    def _visible(self, geoms):
+        """The geoms a camera can draw: a scene with a look hides its collision primitives (group
+        3) behind visual meshes, and the truth box must follow what is drawn."""
+        shown = [g for g in geoms if self.model.geom_group[g] != self.scene.COLLISION_GROUP]
+        return shown or list(geoms)
+
     def _points(self, snap, geoms):
         kinds = {self.mj.mjtGeom.mjGEOM_BOX: "box", self.mj.mjtGeom.mjGEOM_CYLINDER: "cylinder",
                  self.mj.mjtGeom.mjGEOM_SPHERE: "sphere"}
         pts = []
         for g in geoms:
+            if self.model.geom_type[g] == self.mj.mjtGeom.mjGEOM_MESH:
+                m = self.model.geom_dataid[g]       # vertices are in the geom's own frame
+                adr, n = self.model.mesh_vertadr[m], self.model.mesh_vertnum[m]
+                verts = self.model.mesh_vert[adr:adr + n].astype(float)
+                pts.append(snap.geom_xpos[g] + verts @ snap.geom_xmat[g].reshape(3, 3).T)
+                continue
             kind = kinds[self.model.geom_type[g]]
             s = self.model.geom_size[g]
             half = {"box": s[:3], "cylinder": s[:2], "sphere": s[:1]}[kind]
@@ -205,7 +220,7 @@ class World:
                                 "desk_z": 0.0, "objects": objects, "furniture": furniture}
 
     def _object(self, name, geoms, snap, seg, intr, pose):
-        full = ek.box_of_points(intr, pose, self._points(snap, geoms))
+        full = ek.box_of_points(intr, pose, self._points(snap, self._visible(geoms)))
         rec = {"name": name, "class": self.classes[name],
                "on_desk": self.supports.get(name) == "bench",
                "center": [round(float(v), 4) for v in self.plant.object_pose(name)[0][:2]],
@@ -277,7 +292,8 @@ def frame_plan(classes):
     for k in range(DESK_FRAMES):
         def build(k=k):
             import scene
-            sc = {"version": 1, "places": [BENCH], "objects": desk_layout(SEED + k, classes),
+            sc = {"version": 1, "look": "realistic", "places": [BENCH],
+                  "objects": desk_layout(SEED + k, classes),
                   "camera": {"pos": DESK_CAM["pos"], "fovy": DESK_CAM["fovy"]}}
             text = aim_camera(scene.build_mjcf(sc, "ARM"), DESK_CAM)
             tmp = Path(tempfile.mkdtemp()) / "desk.xml"

@@ -477,3 +477,27 @@ def test_aggregate_numbers():
     empty = ek.aggregate([])
     assert empty["recall"] is None and empty["precision"] is None and empty["latency_s"] is None
     assert empty["centre_error_px"] is None
+
+
+def test_class_table_counts_hits_misses_wrong_labels_and_errors_per_class():
+    cam = make_cam(-0.30, 0.0, 0.45, [1, 0, -0.8])
+    frames = []
+    for k in range(3):                                  # three gears: right, wrong, missed
+        o = desk_object(cam, f"g{k}", "gear", (0.20 + 0.05 * k, 0.0))
+        d = [det(["gear", "bracket", None][k], o["box"])] if k < 2 else []
+        frames.append(ek.score_frame(make_truth(cam, [o]), d))
+    air = desk_object(cam, "b", "bolt", (0.20, 0.10), on_desk=False)       # off the desk: no plane
+    frames.append(ek.score_frame(make_truth(cam, [air]), [det("bolt", air["box"])]))
+    table = ek.class_table(frames)
+    assert list(table) == ["bolt", "gear"]              # sorted by class
+    g, b = table["gear"], table["bolt"]
+    assert (g["truth"], g["hits"], g["misses"], g["wrong_label"]) == (3, 2, 1, 1)
+    assert g["labels"] == {"gear": 1, "bracket": 1}
+    assert g["centre_error_px"]["n"] == 2 and g["plane_error_mm"]["n"] == 2
+    assert (b["truth"], b["hits"], b["misses"], b["wrong_label"]) == (1, 1, 0, 0)
+    assert b["labels"] == {"bolt": 1} and b["plane_error_mm"] is None
+    assert ek.class_table([]) == {}
+    # the table adds up to the aggregate: every scored object is a hit or a miss
+    agg = ek.aggregate(frames)
+    assert sum(r["hits"] for r in table.values()) == agg["tp"]
+    assert sum(r["misses"] for r in table.values()) == agg["fn"]
