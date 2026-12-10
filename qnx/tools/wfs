@@ -577,6 +577,17 @@ w_commit() {
     exit 1
 }
 
+# w_tool NAME ARGS...: `wfs lint` and `wfs audit` hand over to wfs-lint and wfs-audit (qnx/tools),
+# as w_commit does to wfs-commit. Neither needs /world to be mounted.
+# VERIFY IN QNX 8.0: that /proc/boot is on the PATH of the login shell, so both are found by name.
+w_tool() {
+    w_name=$1
+    shift
+    if command -v "$w_name" > /dev/null 2>&1; then exec "$w_name" "$@"; fi
+    echo "wfs: $w_cmd: $w_name is not installed on this system" >&2
+    exit 1
+}
+
 if [ $# -eq 0 ]; then
     w_help >&2
     exit 3
@@ -597,6 +608,8 @@ case $w_cmd in
     watch) w_watch ;;
     ask) w_ask "$@" ;;
     commit | restore) w_commit "$w_cmd" "$@" ;;
+    lint) w_tool wfs-lint "$@" ;;
+    audit) w_tool wfs-audit "$@" ;;
     mode) w_mode "$@" ;;
     stop) w_stopcmd ;;
     clear) w_clear ;;

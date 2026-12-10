@@ -141,3 +141,28 @@ def test_the_checker_is_found_beside_the_script_or_on_the_path(checker, tmp_path
     p = subprocess.run([SH, (s / "wfs-lint").as_posix(), "rules", rules.as_posix()],
                        capture_output=True, text=True, env=env, cwd=tmp_path, timeout=60)
     assert p.returncode == 0 and "no findings" in p.stdout
+
+
+def test_wfs_hands_lint_over_to_wfs_lint(checker, tmp_path):
+    """`wfs lint rules FILE` is the helper's hand-over to wfs-lint, found by name on the PATH."""
+    rules = tmp_path / "r.rules"
+    rules.write_text("deny move class=solvent unless group=supervisor\ndeny move class=solvent\n")
+    d = tmp_path / "onpath"
+    d.mkdir()
+    shutil.copy(WRAPPER, d / "wfs-lint")
+    (d / "wfs-lint").chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("WFS_")}
+    env["WFS_LINT_BIN"] = checker.as_posix()
+    helper = (ROOT / "qnx" / "tools" / "wfs").as_posix()
+    direct = subprocess.run([SH, WRAPPER.as_posix(), "rules", rules.as_posix()], capture_output=True,
+                            text=True, env=env, timeout=60)
+    env["PATH"] = d.as_posix() + os.pathsep + env["PATH"]
+    via = subprocess.run([SH, helper, "lint", "rules", rules.as_posix()], capture_output=True, text=True,
+                         env=env, timeout=60)
+    assert via.returncode == direct.returncode == 1
+    assert via.stdout == direct.stdout and "exempts nobody" in via.stdout
+    env["PATH"] = os.environ["PATH"]                    # without wfs-lint on the PATH: said so, status 1
+    gone = subprocess.run([SH, helper, "lint", "rules", rules.as_posix()], capture_output=True, text=True,
+                          env=env, timeout=60)
+    assert gone.returncode == 1 and gone.stderr.replace("\r\n", "\n") == \
+        "wfs: lint: wfs-lint is not installed on this system\n"
