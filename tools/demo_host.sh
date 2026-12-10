@@ -1,12 +1,15 @@
 #!/bin/sh
 # tools/demo_host.sh — the host side of the demo, with no QNX needed.
 #
-#   sh tools/demo_host.sh start [fake]   start the replay coprocessor, the dashboard and the plant
-#   sh tools/demo_host.sh stop           stop only the processes this script started
+#   sh tools/demo_host.sh start [scripted]  start the replay coprocessor, the dashboard and the plant
+#   sh tools/demo_host.sh stop              stop only the processes this script started
 #
 # Everything binds 127.0.0.1. PIDs go to build/demo_host.pids; stop and the INT/TERM trap kill
-# only those PIDs. The replay coprocessor needs no key. Without QNX there is no /world, so the
-# dashboard shows "disconnected" with the camera image. "fake" passes --fake to the dashboard.
+# only those PIDs. The replay coprocessor needs no key and no network. Without QNX there is no
+# /world, so the dashboard page says "no connection"; the camera picture of the simulated bench is at
+# http://127.0.0.1:$DASH_PORT/api/frame.jpg.
+# "scripted" makes the dashboard play its scripted scene instead, to show the page
+# working; every number on it is then scripted, not measured, and the page says so.
 cd "$(dirname "$0")/.." || exit 2
 
 PIDFILE="build/demo_host.pids"
@@ -74,11 +77,15 @@ start_demo() {
     echo "demo-host: coprocessor on 127.0.0.1 (replay, pid $!)"
 
     if [ -f host/dashboard/bridge.py ]; then
-        fake=""
-        [ "$1" = "fake" ] && fake="--fake"
-        "$PY" host/dashboard/bridge.py --frames "127.0.0.1:$CAMERA_PORT" --camera simulated --port "$DASH_PORT" $fake > build/demo_dashboard.log 2>&1 &
+        flag=""
+        [ "$1" = "scripted" ] && flag="--fake"   # the dashboard's own flag for its scripted scene
+        "$PY" host/dashboard/bridge.py --frames "127.0.0.1:$CAMERA_PORT" --camera simulated --port "$DASH_PORT" $flag > build/demo_dashboard.log 2>&1 &
         echo $! >> "$PIDFILE"
-        echo "demo-host: dashboard on 127.0.0.1:$DASH_PORT (pid $!); no /world here, so it shows disconnected"
+        if [ -n "$flag" ]; then
+            echo "demo-host: dashboard on 127.0.0.1:$DASH_PORT (pid $!), playing its scripted scene"
+        else
+            echo "demo-host: dashboard on 127.0.0.1:$DASH_PORT (pid $!); no /world here, so the page says no connection; the simulated bench is at /api/frame.jpg"
+        fi
     else
         echo "demo-host: dashboard not on this branch yet"
     fi
@@ -97,6 +104,8 @@ start_demo() {
         echo "imagine-link: rollouts on 127.0.0.1 (pid $!)"
     fi
 
+    echo "demo-host: open http://127.0.0.1:$DASH_PORT in a browser (the first answer can take up to a minute on a slow machine)"
+    echo "demo-host: Ctrl+C stops everything, or from another terminal: sh tools/demo_host.sh stop"
     # Wait for the children. INT or TERM runs stop_all through the trap.
     wait
 }
@@ -104,5 +113,5 @@ start_demo() {
 case "$1" in
     start) shift; start_demo "$@" ;;
     stop)  stop_all ;;
-    *)     echo "usage: sh tools/demo_host.sh start [fake] | stop"; exit 2 ;;
+    *)     echo "usage: sh tools/demo_host.sh start [scripted] | stop"; exit 2 ;;
 esac

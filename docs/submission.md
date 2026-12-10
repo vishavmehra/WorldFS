@@ -231,23 +231,27 @@ The README is the judge's second stop. It is short; detail lives in linked files
 
 ## 5.1 "Run it" block
 
+The README's block (two terminals; the simulated world is `make demo-host`, not part of `make demo`):
+
 ```sh
-# Requirements: QNX SDP 8.0 (free non-commercial licence), QEMU, Python 3.10+
-git clone [LINK: repo] && cd worldfs
-source ~/qnx800/qnxsdp-env.sh        # your SDP path
-make demo                            # builds, boots QNX in QEMU, starts the plant
+# Requirements: QNX SDP 8.0 (free non-commercial licence), QEMU, Python 3.12, the host set-up
+git clone https://github.com/vishavmehra/WorldFS.git && cd WorldFS
+make demo-host                       # terminal 1: simulated arm, coprocessor in replay mode, dashboard
+source ~/qnx800/qnxsdp-env.sh        # terminal 2, your SDP path
+make demo                            # builds the image, boots QNX in QEMU
 # then, in the QNX shell:
-ls -l /world/shelf
-mv /world/shelf/gear /world/orders/1042/
+wfs mode act ; wfs clear
+ls -l /world/shelf/upper
+mv /world/shelf/upper/gear /world/orders/1042/
 ```
 
-**Check on a clean clone before submitting.** A run block that fails is worse than none.
+**Check on a clean clone before submitting.** A run block that fails is worse than none. The host half was run from a fresh clone on 2026-12-10 (`results/judge-run/README-run-2026-12-10.md`); the QNX half was checked by reading only.
 
 ## 5.2 "Try these" block
 
 ```sh
-cat /world/shelf/gear/.pos                 # where is it?
-mv /world/bench/motor /world/shelf/top/    # too heavy: File too large
+cat /world/shelf/upper/gear/.pose          # where is it?
+mv /world/shelf/lower/motor /world/orders/1043/   # too heavy: File too large
 cat /world/.wfs/why                        # the reason, in a sentence
 echo simulate > /world/.wfs/mode           # dry-run everything
 tail -f /world/.wfs/events                 # watch the world change

@@ -405,14 +405,17 @@ Scenes 1, 3, 4 (a and c only), 5 (trimmed), 9 (closing line only).
 ## 10.3 The README demo (for a judge at a terminal)
 
 ```sh
-make demo                                   # boots QNX, starts the world, opens the dashboard
+make demo-host                              # terminal 1: the simulated world and the dashboard
+make demo                                   # terminal 2: builds the image and boots QNX in QEMU
+# then, in the QNX shell (the programs start stopped, in observe mode):
+wfs mode act ; wfs clear
 ls -l /world/shelf/upper
 mv /world/shelf/upper/gear /world/orders/1042/
 mv /world/shelf/lower/motor /world/orders/1043/ ; wfs why
 cat /world/.wfs/timing
 ```
 
-Five commands, about two minutes.
+Five commands after the set-up, about two minutes. `README.md` ("Run it on QNX") is the version a judge follows; keep the two the same. `make demo` does not start the simulated world: that is `make demo-host`, a separate program.
 
 ---
 
