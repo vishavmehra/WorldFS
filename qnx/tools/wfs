@@ -66,7 +66,7 @@ usage: wfs <command> [args]
   commit [-n]            make /world match /whatif; -n prints the plan and moves nothing
   restore [-n] <time>    make /world match what /past/<time> shows
   lint rules [file]      check a site rules file before it is loaded
-  audit verify [file]    check the audit log's chain; with a key, its signatures too
+  audit verify [file]    check the audit chain of the log; with a key, the signatures too
   why                    reason for the last refusal
   ask <sentence>         ask in plain words; the same rules apply
   watch                  follow events

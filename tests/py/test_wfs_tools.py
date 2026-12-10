@@ -105,7 +105,7 @@ def test_wfs_help_is_the_text_of_ui_design_2_6():
                  "  commit [-n]            make /world match /whatif; -n prints the plan and moves nothing",
                  "  restore [-n] <time>    make /world match what /past/<time> shows",
                  "  lint rules [file]      check a site rules file before it is loaded",
-                 "  audit verify [file]    check the audit log's chain; with a key, its signatures too"):
+                 "  audit verify [file]    check the audit chain of the log; with a key, the signatures too"):
         assert line in mine.group(1).split("\n")
 
 
