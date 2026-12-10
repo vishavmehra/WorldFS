@@ -72,9 +72,10 @@
 
 /* ---- The messages --------------------------------------------------------------------------- */
 
+/* 0x42 and 0x43 are the actuate messages (actuate_msg.h), so these two start at 0x44. */
 #ifndef WFS_MSG_IMAGINE_REQ
-#define WFS_MSG_IMAGINE_REQ    (WFS_MSG_BASE + 0x42u)   /* IPC-REQUEST: referee/tree -> plant */
-#define WFS_MSG_IMAGINE_REPLY  (WFS_MSG_BASE + 0x43u)   /* IPC-REQUEST: plant -> referee/tree */
+#define WFS_MSG_IMAGINE_REQ    (WFS_MSG_BASE + 0x44u)   /* IPC-REQUEST: referee/tree -> plant */
+#define WFS_MSG_IMAGINE_REPLY  (WFS_MSG_BASE + 0x45u)   /* IPC-REQUEST: plant -> referee/tree */
 #endif
 
 /* A fixed box: the support. Python struct format '<10d'. */
