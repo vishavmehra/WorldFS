@@ -9,7 +9,7 @@
 #   sh tools/evidence/run_trace.sh [--out DIR] [--src PATH --dst PATH]
 #
 #   --out DIR       where everything goes (default results/trace/raw under the repository)
-#   --src/--dst     the mv to trace (default: the demo's mv when /world/shelf/gear exists in the
+#   --src/--dst     the mv to trace (default: the shelf-to-tote mv when /world/shelf/gear exists in the
 #                   guest, otherwise a mv wfs-tree refuses; the guest script says which in
 #                   mv_choice.txt)
 #

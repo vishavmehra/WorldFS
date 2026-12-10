@@ -5,7 +5,7 @@
 ## What was traced, and what was not
 
 * **Traced:** a `mv` that `wfs-tree` **refuses**: `mv /world/by-class /world/lost+found/`. It exited with status 1, `mv: bad '/world/by-class': Read-only file system`, and `/world/.wfs/why` answered `Views are read-only. The objects they list are moved by their own path.` (`raw/trace_mv_out.txt`, `raw/wfs_why.txt`, `raw/mv_choice.txt`).
-* **Not traced:** the demo move `mv /world/shelf/gear /world/orders/1042/`. In this guest nothing puts objects into `/world` (no plant, no camera), so `/world/shelf/gear` does not exist. The working move in QEMU is lane L38's; **awaiting L38 run**. Until then no trace here shows a move that succeeds, the referee approving, the planner, the controller or the arm. The refused `mv` is stated as refused everywhere in this folder; it is not a move.
+* **Not traced:** the shelf-to-tote move `mv /world/shelf/gear /world/orders/1042/`. In this guest nothing puts objects into `/world` (no plant, no camera), so `/world/shelf/gear` does not exist. The working move in QEMU is lane L38's; **awaiting L38 run**. Until then no trace here shows a move that succeeds, the referee approving, the planner, the controller or the arm. The refused `mv` is stated as refused everywhere in this folder; it is not a move.
 * What the trace does show: the real `mv` command reaching `wfs-tree` as a message, the resource manager answering, and the three high-priority processes (`wfs-ctrl`, `wfs-safety`, `wfs-armdrv`) running their message traffic in the same window.
 
 ## How it was taken

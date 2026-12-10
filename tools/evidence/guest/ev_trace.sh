@@ -11,7 +11,7 @@
 #      (/data/wfs/evidence.conf: wfs-armdrv --loopback, so no plant), and waits for /world
 #   2. writes down what the guest says about itself: the kernel, the processes, /world/.wfs/status
 #      and /world/.wfs/timing
-#   3. runs tools/trace_mv.sh on one mv. EV_SRC and EV_DST name it. By default it is the demo's
+#   3. runs tools/trace_mv.sh on one mv. EV_SRC and EV_DST name it. By default it is the shelf-to-tote
 #      mv /world/shelf/gear /world/orders/1042/ when /world/shelf/gear exists; when it does not
 #      (nothing puts objects into /world here: no plant, no camera), it is a mv that wfs-tree
 #      REFUSES: /world/by-class into /world/lost+found/. Which one it was is written to
@@ -59,7 +59,7 @@ SRC=${EV_SRC:-}
 DST=${EV_DST:-}
 if [ -z "$SRC" ]; then
     if [ -e /world/shelf/gear ]; then
-        SRC=/world/shelf/gear; DST=/world/orders/1042/; KIND="the demo mv (the object exists)"
+        SRC=/world/shelf/gear; DST=/world/orders/1042/; KIND="the shelf-to-tote mv (the object exists)"
     else
         SRC=/world/by-class; DST=/world/lost+found/
         KIND="a REFUSED mv: /world/shelf/gear does not exist here (no plant, no camera), so the mv traced is one wfs-tree refuses"
