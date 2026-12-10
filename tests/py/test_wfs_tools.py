@@ -94,17 +94,18 @@ def test_wfs_help_is_the_text_of_ui_design_2_6():
     assert m, "docs/ui-design.md has no section 2.6 with a code block"
     mine = re.search(r"<<'EOF'\n(.*?)\nEOF\n", text_of("wfs"), re.S)
     assert mine
-    # wfs lists rm (D-116), ask, dry, undo, inventory and report; docs/ui-design.md 2.6 does not yet,
-    # so compare without those lines, and check each of them is there (a wrong one now fails).
-    added = ("  rm <object>", "  ask <sentence>", "  dry mv|rm <args>", "  undo ", "  inventory ", "  report today")
-    kept = [ln for ln in mine.group(1).split("\n") if not ln.startswith(added)]
-    assert "\n".join(kept) + "\n" == m.group(1) or mine.group(1) + "\n" == m.group(1)
-    assert "  rm <object>            discard an object: a move to the bin" in mine.group(1)
-    assert "  ask <sentence>         ask in plain words; the same rules apply" in mine.group(1)
-    for line in ("  dry mv|rm <args>       the same, as a command: dry mv <object> <place>, dry rm <object>",
+    # The whole help text, every line: docs/ui-design.md 2.6 is the same text as wfs help.
+    assert mine.group(1) + "\n" == m.group(1)
+    for line in ("  rm <object>            discard an object: a move to the bin",
+                 "  ask <sentence>         ask in plain words; the same rules apply",
+                 "  dry mv|rm <args>       the same, as a command: dry mv <object> <place>, dry rm <object>",
                  "  undo                   move the last object back, from its .history",
                  "  inventory              every object as CSV, mass in grams",
-                 "  report today           moves, refusals and finished orders per user, from the log"):
+                 "  report today           moves, refusals and finished orders per user, from the log",
+                 "  commit [-n]            make /world match /whatif; -n prints the plan and moves nothing",
+                 "  restore [-n] <time>    make /world match what /past/<time> shows",
+                 "  lint rules [file]      check a site rules file before it is loaded",
+                 "  audit verify [file]    check the audit log's chain; with a key, its signatures too"):
         assert line in mine.group(1).split("\n")
 
 

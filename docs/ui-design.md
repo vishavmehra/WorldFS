@@ -232,8 +232,18 @@ usage: wfs <command> [args]
   status                 one-screen summary
   ls [place]             list objects with state and position
   mv <object> <place>    move an object; waits until the camera confirms
+  rm <object>            discard an object: a move to the bin
   plan <object> <place>  check a move without doing it
+  dry mv|rm <args>       the same, as a command: dry mv <object> <place>, dry rm <object>
+  undo                   move the last object back, from its .history
+  inventory              every object as CSV, mass in grams
+  report today           moves, refusals and finished orders per user, from the log
+  commit [-n]            make /world match /whatif; -n prints the plan and moves nothing
+  restore [-n] <time>    make /world match what /past/<time> shows
+  lint rules [file]      check a site rules file before it is loaded
+  audit verify [file]    check the audit log's chain; with a key, its signatures too
   why                    reason for the last refusal
+  ask <sentence>         ask in plain words; the same rules apply
   watch                  follow events
   mode [observe|simulate|act]
   stop | clear           emergency stop | release
