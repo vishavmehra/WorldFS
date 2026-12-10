@@ -85,15 +85,17 @@ py-test:
 	fi; \
 	"$(PYTHON)" -m pytest -q tests/py
 
-# The realtime plant tests time the host's own scheduling (the gap between state replies, the
-# reply rate), so they fail when other jobs take the CPU: 3 of 10 runs on a laptop that other jobs
-# kept at 100% (BUG-024). py-test still runs this file too; no check is removed. Run this target
-# alone, with nothing else running, when a red result from it must be told apart from a busy host.
+# The realtime tests time the host's own scheduling (the gap between state replies, the reply rate,
+# the pacing of the folder frame source), so they fail when other jobs take the CPU: 3 of 10 plant
+# runs on a laptop that other jobs kept at 100% (BUG-024); 5 of 10 folder-rate runs with 16 busy
+# processes on 16 logical CPUs. py-test still runs these files too; no check is removed. Run this
+# target alone, with nothing else running, when a red result from it must be told apart from a
+# busy host.
 py-test-realtime:
 	@if [ ! -f "$(PYTHON)" ] && ! command -v "$(PYTHON)" >/dev/null 2>&1; then \
 	    echo "py-test-realtime: NOT RUN: $(PYTHON) missing"; exit 1; \
 	fi; \
-	"$(PYTHON)" -m pytest -q tests/py/test_plant_realtime.py
+	"$(PYTHON)" -m pytest -q tests/py/test_plant_realtime.py tests/py/test_camera_realtime.py
 
 clean:
 	rm -rf build
@@ -125,7 +127,7 @@ CFLAGS   := -V$(QTARGET) -std=c11 -D_QNX_SOURCE -Wall -Wextra -Werror -O2 -g -Iq
 LDLIBS   := -lm
 
 PROCS := tree referee plan ctrl armdrv safety scene eyes ask
-BINS  := $(addprefix build/wfs-,$(PROCS)) build/wfs-supervisor build/wfs
+BINS  := $(addprefix build/wfs-,$(PROCS)) build/wfs-supervisor build/wfs build/wfs-rules-lint build/wfs-audit build/wfs-lint
 
 # Pure files of another process's folder that a process links (the rule below takes only its own
 # folder and qnx/common). kin.c is the arm model: wfs-ctrl (gravity term) and wfs-safety
@@ -181,6 +183,22 @@ build/wfs-supervisor: $(wildcard qnx/supervisor/*.c) $(wildcard qnx/common/*.c) 
 build/wfs: $(wildcard qnx/tools/wfs)
 	@mkdir -p build
 	cp qnx/tools/wfs $@
+
+# The two checkers behind `wfs lint rules` (P1-22) and `wfs audit verify` (P1-23). qnx/tools/wfs hands
+# over to wfs-lint (a script, which runs wfs-rules-lint) and wfs-audit by name, so all of them go in
+# the image's /system/bin (tools/mkimage.sh copies build/wfs-*). The C files make no QNX call.
+build/wfs-rules-lint: qnx/tools/wfs_rules_lint.c qnx/referee/rules.c qnx/referee/rules_match.c \
+                      qnx/referee/rules_form.c qnx/referee/rules_lint.c $(wildcard qnx/*/*.h)
+	@mkdir -p build
+	$(QCC) $(CFLAGS) -o $@ $(filter %.c,$^) $(LDLIBS)
+
+build/wfs-audit: qnx/tools/wfs_audit_verify.c qnx/tree/audit_chain.c qnx/tree/sha256.c $(wildcard qnx/*/*.h)
+	@mkdir -p build
+	$(QCC) $(CFLAGS) -o $@ $(filter %.c,$^) $(LDLIBS)
+
+build/wfs-lint: qnx/tools/wfs-lint
+	@mkdir -p build
+	cp qnx/tools/wfs-lint $@
 
 # QEMU image (run inside WSL2 or Linux with the SDP env sourced: . ~/qnx800/qnxsdp-env.sh).
 # mkimage.sh builds the binaries itself for the chosen ARCH (x86_64 or aarch64le), because the
