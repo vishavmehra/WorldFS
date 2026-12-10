@@ -286,6 +286,9 @@ def main(argv=None):
     ap.add_argument("--cmd-port", type=int, default=_env_int("WFS_PLANT_CMD_PORT", 47001))
     ap.add_argument("--state-port", type=int, default=_env_int("WFS_PLANT_STATE_PORT", 47002))
     ap.add_argument("--camera-port", type=int, default=_env_int("WFS_CAMERA_PORT", 47003))
+    ap.add_argument("--state-peer", default=os.environ.get("WFS_PLANT_STATE_PEER") or None,
+                    help="send states here before any command arrives (QEMU: 127.0.0.1, which "
+                         "the host-forward carries to the guest); unset: wait for a command")
     ap.add_argument("--actuate-port", type=int,
                     default=_env_int("WFS_PLANT_ACTUATE_PORT", actuate_cmd.DEFAULT_PORT))
     ap.add_argument("--actuator-ids", default=os.environ.get("WFS_ACTUATOR_IDS", ""),
@@ -300,7 +303,7 @@ def main(argv=None):
     except scene.ArmModelMissing as e:
         print(f"plant: {e}", file=sys.stderr)
         return 1
-    link = bridges.ArmLink(a.bind, a.cmd_port, a.state_port)
+    link = bridges.ArmLink(a.bind, a.cmd_port, a.state_port, peer_ip=a.state_peer)
     acts = actuate.ActuatorSet(plant.model, plant.data)
     actuators = None
     if acts.doors or acts.powers:       # a scene without a door or a switch opens no port
