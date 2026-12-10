@@ -263,7 +263,8 @@ def test_the_biggest_request_is_answered():
 
 # ---- 4. the C side and the Python side against each other ------------------------------------
 
-SHIM_SOURCES = ["tests/py/imagine_shim.c", "qnx/imagine/imagine.c", "qnx/referee/stability.c"]
+SHIM_SOURCES = ["tests/py/imagine_shim.c", "qnx/imagine/imagine.c", "qnx/referee/stability.c",
+                "qnx/referee/why.c"]
 
 
 @pytest.fixture(scope="module")

@@ -1,4 +1,4 @@
-// SOURCES: qnx/imagine/imagine.c qnx/referee/stability.c
+// SOURCES: qnx/imagine/imagine.c qnx/referee/stability.c qnx/referee/why.c
 /* Imagination, the asking half (P1-5): which placements are worth a physics rollout, and the
  * request that carries one to the host. The wire layout is pinned here, field by field, because
  * host/plant/imagine.py reads it with a struct format string (tests/py/test_imagine_rollout.py

@@ -6,6 +6,7 @@
 
 #include "commit.h"
 #include "whatif.h"
+#include "../referee/why.h"
 
 static const wfs_object_t *find_obj(const wfs_scene_t *sc, uint32_t id) {
     uint32_t n = sc->n_objects < WFS_MAX_OBJECTS ? sc->n_objects : WFS_MAX_OBJECTS;
@@ -102,14 +103,13 @@ static void judge_request(const wfs_commit_ctx_t *ctx, const wfs_commit_want_t *
     r->msg.flags |= WFS_REQ_F_DRY_RUN;      /* nothing is queued; the verdict is the same */
 }
 
-/* PLACEHOLDER sentences: the name rules (FS-6, FS-10, FS-53) are the tree's, not a numbered check
- * of content.md 4.2, so why.c has no row for them. */
+/* The name rules (FS-6, FS-10, FS-53) are the tree's, not a numbered check of content.md 4.2;
+ * their sentences are why.c's all the same (content.md 4.2.1, proposed). */
 static void name_sentence(refusal_t *why, int rc, const char *name, const char *dst) {
     if (rc == EEXIST) {
-        snprintf(why->why, sizeof why->why, "%.120s already has something called %.47s.\n", dst,
-                 name);
+        why_format_name_taken(why->why, sizeof why->why, dst, name);
     } else if (rc == EINVAL) {
-        snprintf(why->why, sizeof why->why, "%.47s is not a name an object may have.\n", name);
+        why_format_name_invalid(why->why, sizeof why->why, name);
     }
 }
 
