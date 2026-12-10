@@ -1,0 +1,48 @@
+diff --git a/onnxruntime/core/common/logging/logging.cc b/onnxruntime/core/common/logging/logging.cc
+index 8b0fbe4..3884bca 100644
+--- a/onnxruntime/core/common/logging/logging.cc
++++ b/onnxruntime/core/common/logging/logging.cc
+@@ -303,7 +303,7 @@ unsigned int GetThreadId() {
+ unsigned int GetProcessId() {
+ #ifdef _WIN32
+   return static_cast<unsigned int>(GetCurrentProcessId());
+-#elif defined(__MACH__) || defined(__wasm__) || defined(_AIX)
++#elif defined(__MACH__) || defined(__wasm__) || defined(_AIX) || defined(__QNX__)
+   return static_cast<unsigned int>(getpid());
+ #else
+   return static_cast<unsigned int>(syscall(SYS_getpid));
+diff --git a/onnxruntime/core/platform/path_lib.h b/onnxruntime/core/platform/path_lib.h
+index 94425a3..bc158e6 100644
+--- a/onnxruntime/core/platform/path_lib.h
++++ b/onnxruntime/core/platform/path_lib.h
+@@ -7,7 +7,7 @@
+ #include <sstream>
+ #include <assert.h>
+ #include <stdexcept>
+-#if defined(_AIX)
++#if defined(_AIX) || defined(__QNX__)
+ #include <sys/stat.h>
+ #include <iostream>
+ #endif
+@@ -234,7 +234,7 @@ inline std::basic_string<PATH_CHAR_TYPE> GetLastComponent(const std::basic_strin
+   return input.substr(pos);
+ }
+ 
+-#elif defined(_AIX)
++#elif defined(_AIX) || defined(__QNX__)
+ inline OrtFileType DTToFileTypeAIX(struct stat st) {
+   switch (st.st_mode & _S_IFMT) {
+     case S_IFBLK:
+diff --git a/onnxruntime/core/platform/posix/env.cc b/onnxruntime/core/platform/posix/env.cc
+index 0a64d73..d80c2b8 100644
+--- a/onnxruntime/core/platform/posix/env.cc
++++ b/onnxruntime/core/platform/posix/env.cc
+@@ -30,7 +30,7 @@ limitations under the License.
+ #include <stdlib.h>
+ #include <string.h>
+ #include <sys/mman.h>
+-#if !defined(_AIX)
++#if !defined(_AIX) && !defined(__QNX__)
+ #include <sys/syscall.h>
+ #endif
+ #include <unistd.h>
