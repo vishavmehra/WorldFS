@@ -85,15 +85,17 @@ py-test:
 	fi; \
 	"$(PYTHON)" -m pytest -q tests/py
 
-# The realtime plant tests time the host's own scheduling (the gap between state replies, the
-# reply rate), so they fail when other jobs take the CPU: 3 of 10 runs on a laptop that other jobs
-# kept at 100% (BUG-024). py-test still runs this file too; no check is removed. Run this target
-# alone, with nothing else running, when a red result from it must be told apart from a busy host.
+# The realtime tests time the host's own scheduling (the gap between state replies, the reply rate,
+# the pacing of the folder frame source), so they fail when other jobs take the CPU: 3 of 10 plant
+# runs on a laptop that other jobs kept at 100% (BUG-024); 5 of 10 folder-rate runs with 16 busy
+# processes on 16 logical CPUs. py-test still runs these files too; no check is removed. Run this
+# target alone, with nothing else running, when a red result from it must be told apart from a
+# busy host.
 py-test-realtime:
 	@if [ ! -f "$(PYTHON)" ] && ! command -v "$(PYTHON)" >/dev/null 2>&1; then \
 	    echo "py-test-realtime: NOT RUN: $(PYTHON) missing"; exit 1; \
 	fi; \
-	"$(PYTHON)" -m pytest -q tests/py/test_plant_realtime.py
+	"$(PYTHON)" -m pytest -q tests/py/test_plant_realtime.py tests/py/test_camera_realtime.py
 
 clean:
 	rm -rf build
