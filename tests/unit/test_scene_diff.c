@@ -164,7 +164,7 @@ static void test_moved_other_parent(void) {
         if (out[i].kind == SDIFF_MOVED) {
             mv++;
             CHECK_STR_EQ(out[i].path, "shelf/gear");
-            CHECK_STR_EQ(out[i].to_path, "bench/tote/gear");
+            CHECK_STR_EQ(out[i].to_path, "bench/tote");
         }
     }
     CHECK_EQ_INT(mv, 1);

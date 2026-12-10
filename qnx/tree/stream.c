@@ -12,6 +12,9 @@
 #include <string.h>
 
 #include "tree_ctx.h"
+#include "events.h"
+#include "props.h"
+#include "../scene/scene_diff.h"
 
 static uint64_t fnv1a(const char *s, size_t n) {
     uint64_t h = 1469598103934665603ULL;
@@ -95,8 +98,47 @@ static int scan_one(tree_ctx_t *c, int i, tree_waiter_t w, char *buf, tree_strea
     return 1;
 }
 
+/* ---- scene events (scene_diff.h): appear, vanish, nudged, moved, state --------------------- */
+
+static void say_scene_event(tree_ctx_t *c, const sdiff_event_t *e) {
+    char d[32];
+    switch (e->kind) {
+    case SDIFF_APPEAR: tree_event(c, "appear", e->path, ""); break;
+    case SDIFF_VANISH: tree_event(c, "vanish", e->path, ""); break;
+    case SDIFF_NUDGED:
+        (void)events_detail_nudge(d, sizeof d, e->dist_m);
+        tree_event(c, "nudged", e->path, d);
+        break;
+    case SDIFF_MOVED:  tree_event_to(c, "moved", e->path, e->to_path); break;
+    case SDIFF_STATE:  tree_event(c, "state", e->path, props_state_word(e->state)); break;
+    }
+}
+
+/* One look at the scene per timer pass, before the parked clients are looked at, so a client
+ * waiting on .wfs/events gets the line in the same pass. A scene that is stale or of another
+ * layout starts the next look from a new baseline (nothing is said about what changed meanwhile).
+ * The state is one table for the process; it follows the ctx it was last used with. */
+static void scene_events_tick(tree_ctx_t *c) {
+    static scene_diff_t *sd;
+    static const tree_ctx_t *owner;
+    sdiff_event_t ev[SDIFF_EVENTS_MAX];
+    if (c->scene == NULL) return;
+    if (sd == NULL && (sd = calloc(1, sizeof *sd)) == NULL) return;
+    if (owner != c) {
+        sdiff_reset(sd);
+        owner = c;
+    }
+    if (tree_snapshot(c, &sd->cur) != 0 || tree_scene_stale(&sd->cur)) {
+        sdiff_reset(sd);
+        return;
+    }
+    int n = sdiff_step(sd, &sd->cur, tree_mono_ns(), ev, SDIFF_EVENTS_MAX);
+    for (int i = 0; i < n; i++) say_scene_event(c, &ev[i]);
+}
+
 int tree_stream_scan(tree_ctx_t *c, tree_stream_reply_fn reply, void *arg) {
     int released = 0;
+    scene_events_tick(c);
     char *buf = malloc(WFS_TREE_VAL_MAX);
     if (buf == NULL) return 0;
 

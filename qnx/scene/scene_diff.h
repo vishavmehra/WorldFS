@@ -58,7 +58,7 @@ typedef struct {
     uint32_t     state;                   /* SDIFF_STATE: the new wfs_state_e */
     double       dist_m;                  /* SDIFF_NUDGED and SDIFF_MOVED: how far it went */
     char         path[SDIFF_PATH_MAX];    /* the object ("shelf/gear"); SDIFF_MOVED: where it was */
-    char         to_path[SDIFF_PATH_MAX]; /* SDIFF_MOVED only: where it is now */
+    char         to_path[SDIFF_PATH_MAX]; /* SDIFF_MOVED only: the parent it is under now */
 } sdiff_event_t;
 
 typedef struct {
@@ -197,9 +197,8 @@ static inline int sdiff_object(scene_diff_t *sd, const wfs_scene_t *s, const wfs
                                           ob->path);
             if (e == NULL) return 0;
             e->dist_m = d;
-            if (!same) sdiff_path_of(s, o->id, e->to_path, sizeof e->to_path);
-            /* "moved A -> B" says where it was: the old parent's path and its own name */
-            if (!same) {
+            if (!same) {                       /* "moved shelf/gear -> orders": from, new parent */
+                sdiff_path_of(s, o->parent_id, e->to_path, sizeof e->to_path);
                 char from[SDIFF_PATH_MAX];
                 sdiff_path_of(s, ob->rest_parent, from, sizeof from);
                 snprintf(e->path, sizeof e->path, "%s%s%.*s", from, from[0] ? "/" : "",
