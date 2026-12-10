@@ -1,12 +1,15 @@
 """Check the QNX plant (plant.c) against the host plant (host/plant/plant.py) on one sequence.
 
   plantcheck.py cmds [N]                         write the command sequence (default 1000 ticks)
-  plantcheck.py ref  CMDS SCENE_XML              run the HOST plant in-process; print states
+  plantcheck.py pick SCENE_XML [OBJECT]          write one full pick: approach, grasp, lift
+  plantcheck.py ref  CMDS SCENE_XML [OBJECT]     run the HOST plant in-process; print states
   plantcheck.py drive CMDS HOST CMD_PORT STATE_PORT   send CMDS over UDP to a plant; print states
   plantcheck.py bad HOST CMD_PORT STATE_PORT     five malformed datagrams, then one good command
-  plantcheck.py compare A B                      per-field maximum difference of two state files
+  plantcheck.py compare A B [WINDOW]             per-field maximum difference of two state files,
+                                                 and per window of WINDOW ticks if given
 
-`cmds` and `ref` are the only parts that need `mujoco`: run them with the project's venv python.
+`cmds`, `pick` and `ref` are the only parts that need `mujoco`: run them with the project's venv
+python (and WFS_ARM_MODEL_DIR if the arm model is not under host/plant/models).
 `drive` and `compare` use the standard library and host/plant/bridges.py (the host's own packing
 code, so the bytes on the wire are the ones the host plant's clients send), and run anywhere.
 
@@ -64,13 +67,75 @@ def make_cmds(n):
         print("%d %s %.17g %.17g" % (row[0], fmt(row[1]), row[2], row[3]))
 
 
-def run_ref(path, scene):
+def make_pick(scene, obj, open_m=0.08, force_n=20.0):
+    """One full pick of `obj` in joint-position commands: park -> above the object -> down to it
+    (gripper open) -> close and hold -> straight up. The joint targets come from a damped
+    least-squares inverse kinematics on the host model (hand pointing down, fingers closing along
+    world y, finger pads at the object's centre height); the plant is only asked to follow them.
+    It is a test sequence, not the planner: the arm is moved in joint space, with no collision
+    check beyond what the plant's own contacts do."""
+    import mujoco
+    import numpy as np
+    import plant
+    p = plant.Plant(scene)
+    m, d = p.model, p.data
+    hand = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "arm_hand")
+    pads = [g for g in p._finger_geoms if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX
+            and m.geom_size[g][0] > 0.008]          # the two pad boxes (the wide ones)
+    pad = np.mean([d.xmat[hand].reshape(3, 3).T @ (d.geom_xpos[g] - d.xpos[hand]) for g in pads],
+                  axis=0)                            # pad centre, in the hand frame
+    want = np.array([[1.0, 0, 0], [0, -1.0, 0], [0, 0, -1.0]])   # hand axes in the world
+    lo, hi = m.jnt_range[m.dof_jntid[p.dadr]].T
+
+    def solve(q, target):
+        q = np.array(q, dtype=float)
+        for _ in range(500):
+            d.qpos[p.qadr] = q
+            mujoco.mj_kinematics(m, d)
+            mujoco.mj_comPos(m, d)
+            r = d.xmat[hand].reshape(3, 3)
+            point = d.xpos[hand] + r @ pad
+            jp, jr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
+            mujoco.mj_jac(m, d, jp, jr, point, hand)
+            err = np.concatenate([target - point, 0.5 * sum(np.cross(r[:, k], want[:, k])
+                                                           for k in range(3))])
+            if np.abs(err[:3]).max() < 1e-5 and np.abs(err[3:]).max() < 1e-4:
+                return q
+            j = np.vstack([jp[:, p.dadr], jr[:, p.dadr]])
+            q = np.clip(q + j.T @ np.linalg.solve(j @ j.T + 0.0025 * np.eye(6), err), lo, hi)
+        sys.exit(f"pick: inverse kinematics did not converge for {target}")
+
+    x, y, z = p.object_pose(obj)[0]
+    park = np.array(plant.PARK_Q)
+    # Seeded from the centred pose, not from the park pose: from the park pose the solver lands on
+    # the branch with joint 1 at its limit, which would put a joint limit into the comparison.
+    above = solve(np.array(plant.OLD_HOME_Q), np.array([x, y, z + 0.12]))
+    # a little high: the finger tips clear the shelf
+    down = solve(above, np.array([x, y, z + 0.012]))
+
+    def seg(a, b, n, grip, force):
+        for t in range(1, n + 1):
+            s = 0.5 - 0.5 * math.cos(math.pi * t / n)
+            val = a + s * (b - a)
+            print("%d %s %.17g %.17g" % (bridges.MODE_POSITION, fmt(val), grip, force))
+
+    seg(park, above, 1000, open_m, force_n)      # approach
+    seg(above, down, 500, open_m, force_n)       # descend, open
+    seg(down, down, 100, open_m, force_n)        # let the arm settle
+    seg(down, down, 400, 0.0, force_n)           # close on the object
+    seg(down, above, 600, 0.0, force_n)          # lift
+    seg(above, above, 200, 0.0, force_n)         # hold
+
+
+def run_ref(path, scene, obj=None):
     import plant   # the host plant (host/plant/plant.py): needs mujoco and numpy
     p = plant.Plant(scene)
     for i, (mode, val, gt, gf) in enumerate(read_cmds(path)):
         p.apply_cmd(bridges.ArmCmd(i, mode, val, gt, gf, i + 1))
         p.step()
         print(state_line(p.state(i + 1)))
+    if obj:    # only the host side can see the object: where it ended up
+        print("# object %s at %s" % (obj, fmt(p.object_pose(obj)[0])))
 
 
 def run_drive(path, host, cmd_port, state_port):
@@ -98,13 +163,14 @@ def parse_states(path):
     return rows
 
 
-def run_compare(a_path, b_path):
+def run_compare(a_path, b_path, win=0):
     a, b = parse_states(a_path), parse_states(b_path)
     if len(a) != len(b):
         sys.exit(f"compare: {len(a)} states against {len(b)}")
     groups = {"q": range(0, 7), "qd": range(7, 14), "tau": range(14, 21), "grip": range(21, 22)}
     worst = {g: 0.0 for g in groups}
     at = {g: {} for g in groups}
+    per = {}     # window number -> worst difference of each group inside it (only if win)
     flags_diff = id_diff = 0
     for k, ((ta, fa, ra, va), (tb, fb, rb, vb)) in enumerate(zip(a, b)):
         flags_diff += fa != fb
@@ -112,13 +178,29 @@ def run_compare(a_path, b_path):
         for g, idx in groups.items():
             d = max(abs(va[i] - vb[i]) for i in idx)
             worst[g] = max(worst[g], d)
-            if k + 1 in (100, 400, 700, len(a)):
+            if k + 1 in (100, len(a) // 4, len(a) // 2, 3 * len(a) // 4, len(a)):
                 at[g][k + 1] = d
+            if win:
+                row = per.setdefault(k // win, dict.fromkeys(groups, 0.0))
+                row[g] = max(row[g], d)
     print(f"states compared: {len(a)}; tick or req_id mismatches: {id_diff}; "
           f"flag mismatches: {flags_diff}")
     for g in groups:
         marks = "  ".join(f"tick {t}: {d:.3e}" for t, d in sorted(at[g].items()))
         print(f"max |{g:<4} diff| over all ticks = {worst[g]:.3e}   ({marks})")
+    grip = bridges.F_GRIP_CONTACT
+    for name, rows in (("A", a), ("B", b)):
+        on = [t for t, f, _, _ in rows if f & grip]
+        print(f"GRIP_CONTACT in {name}: set on {len(on)} ticks"
+              + (f", first tick {on[0]}, last tick {on[-1]}" if on else ""))
+    differs = sum((fa ^ fb) & grip != 0 for (_, fa, _, _), (_, fb, _, _) in zip(a, b))
+    print(f"GRIP_CONTACT bit differs on {differs} ticks")
+    if win:
+        print(f"worst difference per window of {win} ticks:\n  ticks         "
+              + " ".join(f"{g:>10}" for g in groups))
+        for w in sorted(per):
+            print(f"  {w * win + 1:>4}-{min((w + 1) * win, len(a)):<8}"
+                  + " ".join(f"{per[w][g]:10.3e}" for g in groups))
 
 
 def run_bad(host, cmd_port, state_port):
@@ -157,12 +239,14 @@ def main(argv):
         run_bad(argv[2], int(argv[3]), int(argv[4]))
     elif len(argv) >= 2 and argv[1] == "cmds":
         make_cmds(int(argv[2]) if len(argv) > 2 else 1000)
-    elif len(argv) == 4 and argv[1] == "ref":
-        run_ref(argv[2], argv[3])
+    elif len(argv) in (4, 5) and argv[1] == "ref":
+        run_ref(argv[2], argv[3], argv[4] if len(argv) == 5 else None)
+    elif len(argv) in (3, 4) and argv[1] == "pick":
+        make_pick(argv[2], argv[3] if len(argv) == 4 else "gear")
     elif len(argv) == 6 and argv[1] == "drive":
         run_drive(argv[2], argv[3], int(argv[4]), int(argv[5]))
-    elif len(argv) == 4 and argv[1] == "compare":
-        run_compare(argv[2], argv[3])
+    elif len(argv) in (4, 5) and argv[1] == "compare":
+        run_compare(argv[2], argv[3], int(argv[4]) if len(argv) == 5 else 0)
     else:
         sys.exit(__doc__)
 
