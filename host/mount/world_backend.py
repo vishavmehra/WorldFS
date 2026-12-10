@@ -108,7 +108,7 @@ def split_path(path):
 def clean_why(text):
     """One line of printable ASCII, cut to WHY_MAX: the sentence goes into HTTP bodies and XML."""
     one = " ".join(text.split())
-    return "".join(c for c in one if " " <= c <= "~")[:WHY_MAX]
+    return "".join(c for c in one if " " <= c <= "~").strip()[:WHY_MAX]
 
 
 def name_of(oserr):
