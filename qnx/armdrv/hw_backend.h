@@ -3,7 +3,9 @@
  * QNX glue, layer (b): thin. The frames are hw_proto.h, the calibration hw_cal.h and the whole
  * policy hw_bus.h, all pure and tested on the host; this file only opens the serial port, wraps
  * poll/read/write in the four function pointers of hw_io_t, and runs the bus cycle on its own
- * thread so the resource-manager thread never waits on the line.
+ * thread so the resource-manager thread never waits on the line. The thread is paced by a QNX
+ * timer pulse on its own channel (no sleep call: this directory is under the real-time-file
+ * contract, tests/contracts/c_rt_forbidden_calls.sh).
  *
  * It offers the SAME interface as sim_backend.h (the UDP link to the plant), function for
  * function, so swapping simulation for hardware changes one back end (architecture P7, 8.4):
@@ -34,6 +36,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
+#include <time.h>
 
 #include "hw_bus.h"
 #include "ipc.h"
@@ -60,6 +63,9 @@ typedef struct {
     atomic_uint seq_state;            /* odd while the thread writes state                   */
     atomic_uint seq_cmd;              /* odd while send_cmd writes cmd                       */
     atomic_ullong t_rx_ns;            /* time of the last good cycle; 0 = none yet           */
+    int chid;                         /* the bus thread's own channel for its timer pulses   */
+    int coid;                         /* connection the timer's pulse event names            */
+    timer_t timer;                    /* one-shot, re-armed for each cycle start             */
     wfs_arm_state_t state;
     wfs_arm_cmd_t cmd;
     hw_cal_set_t cal;                 /* read-only after open: send_cmd checks against it    */
@@ -69,9 +75,18 @@ typedef struct {
 uint64_t hw_backend_now_ns(void);
 
 /* Read the calibration at cal_path, open the serial port at tty_path (already set to the bus
- * speed, raw mode), run the safe start-up of hw_bus_start, read the first state and start the
- * thread. 0, or -1 after a sentence on stderr that says what failed. */
-int hw_backend_open(hw_backend_t *b, const char *tty_path, const char *cal_path);
+ * speed, raw mode), run the safe start-up of hw_bus_start, read the first state, make the bus
+ * timer and start the thread.
+ *
+ * Returns 0, or a negative hw_err_e (hw_cal.h) after cleaning up everything it made. It prints
+ * nothing: a sentence that says what failed is put in why (why_sz bytes, empty on success, may be
+ * NULL), for the caller to print at start-up with its own prefix, for example
+ * "wfs-armdrv: <why>". The reasons are "cannot read the calibration file <path>",
+ * "calibration <path>: <reason>", "cannot open the serial port <path>",
+ * "servo bus: <error> (channel <n>)", "servo bus: no state after start-up", "cannot make the bus
+ * timer and its channel" and "cannot start the bus thread". */
+int hw_backend_open(hw_backend_t *b, const char *tty_path, const char *cal_path, char *why,
+                    size_t why_sz);
 
 /* Check a command against the calibration and hand it to the bus thread. Never waits. 0, or -1
  * when it is refused: not a finite position command in range, or the bus is not READY. */

@@ -72,6 +72,21 @@ typedef enum {
 
 const char *hw_err_name(int err);
 
+/* A bounded string builder. Files in this directory may not call the printf family (the
+ * real-time-file contract), so reason texts are put together with these. Every append stops at
+ * the capacity without a word and keeps the text NUL-terminated; a NULL buffer or a capacity of
+ * 0 makes every call do nothing. */
+typedef struct {
+    char  *p;
+    size_t cap;
+    size_t n;
+} hw_sb_t;
+
+void hw_sb_init(hw_sb_t *s, char *p, size_t cap);
+void hw_sb_add(hw_sb_t *s, const char *t);
+void hw_sb_add_n(hw_sb_t *s, const char *t, size_t k);
+void hw_sb_add_int(hw_sb_t *s, long v);          /* decimal, with a minus sign when negative */
+
 typedef struct {
     uint8_t  big_endian;        /* byte order of two-byte registers                         */
     uint8_t  ack_writes;        /* servos answer a WRITE with a status frame (1 = yes)      */

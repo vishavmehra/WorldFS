@@ -232,7 +232,70 @@ static void test_loader_refuses(void) {
     CHECK_STR_EQ(hw_err_name(HW_OK), "ok");
 }
 
+/* The reason texts are built without the printf family (real-time-file contract): the builder
+ * truncates at its capacity, always ends the text, and the whole sentences stay as they were. */
+static void test_string_builder_and_reasons(void) {
+    char b[24];
+    hw_sb_t s;
+    hw_sb_init(&s, b, sizeof b);
+    hw_sb_add(&s, "j");
+    hw_sb_add_int(&s, 12);
+    CHECK_STR_EQ(b, "j12");
+    hw_sb_init(&s, b, sizeof b);
+    hw_sb_add_int(&s, 0);
+    hw_sb_add(&s, "/");
+    hw_sb_add_int(&s, -7);
+    hw_sb_add(&s, "/");
+    hw_sb_add_int(&s, -2147483647L - 1L);
+    CHECK_STR_EQ(b, "0/-7/-2147483648");
+    char fit[16];                                 /* one byte short of the 16 characters */
+    hw_sb_init(&s, fit, sizeof fit);
+    hw_sb_add(&s, "0/-7/");
+    hw_sb_add_int(&s, -2147483647L - 1L);
+    CHECK_STR_EQ(fit, "0/-7/-214748364");
+
+    char small[6];
+    hw_sb_init(&s, small, sizeof small);
+    hw_sb_add(&s, "hello world");
+    CHECK_STR_EQ(small, "hello");                 /* cut at the capacity, still ended */
+    hw_sb_add(&s, "more");
+    hw_sb_add_int(&s, 99);
+    CHECK_STR_EQ(small, "hello");
+    char one[1] = { 'x' };
+    hw_sb_init(&s, one, sizeof one);
+    hw_sb_add(&s, "abc");
+    CHECK_EQ_INT(one[0], '\0');
+    hw_sb_init(&s, NULL, 0);                      /* no buffer: every call does nothing */
+    hw_sb_add(&s, "abc");
+    hw_sb_add_int(&s, 5);
+    hw_sb_add(&s, NULL);
+
+    hw_cal_set_t c;
+    char why[96];
+    char text[2048];
+    const char *at = strstr(FULL, "hw.j2.scale ");
+    CHECK(at != NULL);
+    if (at == NULL) return;
+    const char *eol = strchr(at, '\n');
+    size_t pre = (size_t)(at - FULL);
+    memcpy(text, FULL, pre);
+    strcpy(text + pre, eol + 1);                  /* the same text with that line removed */
+    CHECK_EQ_INT(load_text(text, &c, why, sizeof why), HW_E_CAL);
+    CHECK_STR_EQ(why, "hw.j2.scale is missing");
+    at = strstr(FULL, "hw.j2.scale ");
+    pre = (size_t)(at - FULL);
+    memcpy(text, FULL, pre);
+    strcpy(text + pre, "hw.j2.scale 0\n");
+    strcat(text, eol + 1);
+    CHECK_EQ_INT(load_text(text, &c, why, sizeof why), HW_E_CAL);
+    CHECK_STR_EQ(why, "j2: scale must be a number above 0");
+    char tiny[12];                                /* a long reason is cut, not overrun */
+    CHECK_EQ_INT(load_text("", &c, tiny, sizeof tiny), HW_E_CAL);
+    CHECK_EQ_INT((int)strlen(tiny) < (int)sizeof tiny, 1);
+}
+
 int main(void) {
+    test_string_builder_and_reasons();
     test_the_example_covers_the_whole_arm();
     test_conversion_edges();
     test_command_conversion();

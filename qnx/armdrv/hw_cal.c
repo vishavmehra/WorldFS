@@ -3,7 +3,6 @@
 #include "hw_cal.h"
 
 #include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -52,9 +51,83 @@ void hw_cal_defaults(hw_cal_set_t *c) {
 
 /* ---- loader --------------------------------------------------------------------------- */
 
+/* ---- the bounded string builder (declared in hw_cal.h) --------------------------------- */
+
+void hw_sb_init(hw_sb_t *s, char *p, size_t cap) {
+    s->p = p;
+    s->cap = cap;
+    s->n = 0;
+    if (p != NULL && cap > 0) p[0] = '\0';
+}
+
+void hw_sb_add_n(hw_sb_t *s, const char *t, size_t k) {
+    if (s->p == NULL || s->cap == 0 || t == NULL) return;
+    size_t room = s->cap - s->n - 1;
+    if (k > room) k = room;
+    memcpy(s->p + s->n, t, k);
+    s->n += k;
+    s->p[s->n] = '\0';
+}
+
+void hw_sb_add(hw_sb_t *s, const char *t) {
+    if (t != NULL) hw_sb_add_n(s, t, strlen(t));
+}
+
+void hw_sb_add_int(hw_sb_t *s, long v) {
+    char tmp[24];                  /* 20 digits of a 64-bit value, a sign and the end mark */
+    size_t i = sizeof tmp - 1;
+    unsigned long u = v < 0 ? 0ul - (unsigned long)v : (unsigned long)v;
+    tmp[i] = '\0';
+    do {
+        tmp[--i] = (char)('0' + u % 10ul);
+        u /= 10ul;
+    } while (u != 0ul && i > 1);
+    if (v < 0) tmp[--i] = '-';
+    hw_sb_add(s, tmp + i);
+}
+
+/* A reason text: fmt with each "%s" replaced by the next of a, b. Nothing else is expanded. */
 static int bad(char *why, size_t why_sz, const char *fmt, const char *a, const char *b) {
-    if (why != NULL && why_sz > 0) snprintf(why, why_sz, fmt, a, b);
+    if (why != NULL && why_sz > 0) {
+        hw_sb_t s;
+        const char *arg[2] = { a, b };
+        int k = 0;
+        hw_sb_init(&s, why, why_sz);
+        while (*fmt != '\0') {
+            const char *mark = strstr(fmt, "%s");
+            if (mark == NULL) {
+                hw_sb_add(&s, fmt);
+                break;
+            }
+            hw_sb_add_n(&s, fmt, (size_t)(mark - fmt));
+            if (k < 2) hw_sb_add(&s, arg[k++]);
+            fmt = mark + 2;
+        }
+    }
     return HW_E_CAL;
+}
+
+/* "<head>grip" or "<head>j<i>": the channel's label in calibration keys and in reasons. */
+static void chan_label(char *out, size_t sz, const char *head, int i) {
+    hw_sb_t s;
+    hw_sb_init(&s, out, sz);
+    hw_sb_add(&s, head);
+    if (i == HW_CH_GRIP) {
+        hw_sb_add(&s, "grip");
+    } else {
+        hw_sb_add(&s, "j");
+        hw_sb_add_int(&s, (long)i);
+    }
+}
+
+/* "<prefix>.<name>" in the caller's buffer. */
+static const char *chan_key(char *key, size_t sz, const char *prefix, const char *name) {
+    hw_sb_t s;
+    hw_sb_init(&s, key, sz);
+    hw_sb_add(&s, prefix);
+    hw_sb_add(&s, ".");
+    hw_sb_add(&s, name);
+    return key;
 }
 
 /* An integer key that may be absent (*v keeps its default) but must be a whole number in
@@ -98,7 +171,7 @@ static int load_chan(hw_chan_cal_t *ch, const char *prefix, const char *t, size_
     char key[40];
     long v = 0;
     int r;
-#define KEY(name) (snprintf(key, sizeof key, "%s.%s", prefix, name), key)
+#define KEY(name) chan_key(key, sizeof key, prefix, name)
     if ((r = req_int(t, n, KEY("id"), 1, HW_ID_MAX, &v, why, why_sz)) != 0) return r;
     ch->id = (uint8_t)v;
     if ((r = req_int(t, n, KEY("dir"), -1, 1, &v, why, why_sz)) != 0) return r;
@@ -145,8 +218,7 @@ int hw_cal_load(hw_cal_set_t *c, const char *text, size_t len, char *why, size_t
     int r = load_profile(c, text, len, why, why_sz);
     if (r != HW_OK) return r;
     for (int i = 0; i < HW_NCH; i++) {
-        if (i == HW_CH_GRIP) snprintf(prefix, sizeof prefix, "hw.grip");
-        else snprintf(prefix, sizeof prefix, "hw.j%d", i);
+        chan_label(prefix, sizeof prefix, "hw.", i);
         if ((r = load_chan(&c->ch[i], prefix, text, len, why, why_sz)) != HW_OK) return r;
     }
     char buf[48];
@@ -168,8 +240,7 @@ int hw_cal_validate(const hw_cal_set_t *c, char *why, size_t why_sz) {
     }
     for (int i = 0; i < HW_NCH; i++) {
         const hw_chan_cal_t *a = &c->ch[i];
-        if (i == HW_CH_GRIP) snprintf(name, sizeof name, "grip");
-        else snprintf(name, sizeof name, "j%d", i);
+        chan_label(name, sizeof name, "", i);
         if (a->id < 1 || a->id > HW_ID_MAX || (a->dir != 1 && a->dir != -1)) {
             return bad(why, why_sz, "%s: id must be 1..253 and dir +1 or -1%s", name, "");
         }

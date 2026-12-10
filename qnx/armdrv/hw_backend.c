@@ -1,15 +1,19 @@
 /* qnx/armdrv/hw_backend.c -- serial servo back end of wfs-armdrv (P1-13). UNVERIFIED DRAFT.
  * See hw_backend.h. Thin glue: the logic is in hw_bus.c, hw_cal.c and hw_proto.c. */
-/* So that clock_gettime, read, write and nanosleep are declared under -std=c11; set before any
- * include. The same line is in qnx/tools/cookbook/any_language.c. */
-#define _POSIX_C_SOURCE 200809L
+/* So that clock_gettime, read, write, the timer calls and the QNX pulse macros (SIGEV_PULSE_INIT
+ * is under __EXT_QNX in sys/siginfo.h, which -std=c11 alone switches off) are declared; set before
+ * any include.
+ * This file is under the real-time-file contract (tests/contracts/c_rt_forbidden_calls.sh): no
+ * stdio, no allocation, no waiting call but a receive on the thread's own channel. */
+#define _QNX_SOURCE
 #include "hw_backend.h"
 
 #include <errno.h>
 #include <fcntl.h>
-#include <stdio.h>
 #include <string.h>
+#include <sys/neutrino.h>
 #include <sys/poll.h>
+#include <sys/siginfo.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -96,13 +100,82 @@ static void io_drain(void *ctx) {
 
 /* ---- the bus thread -------------------------------------------------------------------- */
 
-static void sleep_until(uint64_t t_ns) {
-    uint64_t now = hw_backend_now_ns();
-    if (t_ns <= now) return;
-    uint64_t d = t_ns - now;
-    struct timespec ts = { (time_t)(d / 1000000000ULL), (long)(d % 1000000000ULL) };
-    // VERIFY IN QNX 8.0: nanosleep() returns early on a signal, which only shortens the wait
-    nanosleep(&ts, NULL);
+/* The bus clock: a one-shot timer whose expiry is a pulse on the thread's own channel. The thread
+ * arms it for the next cycle start (absolute time, so a cycle that ran long does not stretch the
+ * period and a start-up that ran long does not leave a queue of old pulses) and receives that one
+ * pulse. Nothing else sends to this channel, so the thread is woken by the timer and by nothing
+ * else; hw_backend_close relies on that: the thread sees run == 0 within one period. */
+enum { PULSE_TICK = _PULSE_CODE_MINAVAIL };
+
+static int bus_clock_open(hw_backend_t *b) {
+    struct sigevent ev;
+    b->chid = -1;
+    b->coid = -1;
+    // VERIFY IN QNX 8.0: ChannelCreate(unsigned flags) returns the chid, or -1 with errno set
+    b->chid = ChannelCreate(0);
+    if (b->chid < 0) return -1;
+    // VERIFY IN QNX 8.0: ConnectAttach(nd, pid, chid, index, flags) with nd 0 and pid 0 is this
+    // process; _NTO_SIDE_CHANNEL keeps the connection id clear of the file descriptors
+    b->coid = ConnectAttach(0, 0, b->chid, _NTO_SIDE_CHANNEL, 0);
+    if (b->coid < 0) goto fail_channel;
+    memset(&ev, 0, sizeof ev);
+    // VERIFY IN QNX 8.0: SIGEV_PULSE_INIT(event, coid, priority, code, value); a priority of
+    // SIGEV_PULSE_PRIO_INHERIT (-1) gives the pulse the priority of the thread that made the timer
+    SIGEV_PULSE_INIT(&ev, b->coid, SIGEV_PULSE_PRIO_INHERIT, PULSE_TICK, 0);
+    // VERIFY IN QNX 8.0: timer_create(CLOCK_MONOTONIC, &event, &timer) with a SIGEV_PULSE event
+    if (timer_create(CLOCK_MONOTONIC, &ev, &b->timer) != 0) goto fail_connection;
+    return 0;
+fail_connection:
+    ConnectDetach(b->coid);
+fail_channel:
+    ChannelDestroy(b->chid);
+    b->chid = -1;
+    b->coid = -1;
+    return -1;
+}
+
+static void bus_clock_close(hw_backend_t *b) {
+    timer_delete(b->timer);
+    ConnectDetach(b->coid);
+    ChannelDestroy(b->chid);
+    b->chid = -1;
+    b->coid = -1;
+}
+
+/* Wait for the pulse of the timer armed for t_ns on CLOCK_MONOTONIC. 0 when it came, -1 when the
+ * clock failed. */
+static int wait_until(hw_backend_t *b, uint64_t t_ns) {
+    struct itimerspec its;
+    struct _pulse pulse;
+    memset(&its, 0, sizeof its);
+    its.it_value.tv_sec = (time_t)(t_ns / 1000000000ULL);
+    its.it_value.tv_nsec = (long)(t_ns % 1000000000ULL);
+    // VERIFY IN QNX 8.0: timer_settime(timer, TIMER_ABSTIME, &spec, NULL) on a CLOCK_MONOTONIC
+    // timer takes an absolute time, and a time already past expires at once
+    if (timer_settime(b->timer, TIMER_ABSTIME, &its, NULL) != 0) return -1;
+    for (;;) {
+        // VERIFY IN QNX 8.0: MsgReceivePulse(chid, &pulse, size, NULL) blocks for the next pulse and
+        // returns 0 for a pulse (an rcvid above 0 would be a message), -1 with errno on an error
+        int rcvid = MsgReceivePulse(b->chid, &pulse, sizeof pulse, NULL);
+        if (rcvid < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (rcvid == 0 && pulse.code == PULSE_TICK) return 0;
+    }
+}
+
+/* The back-off after a dead link: WFS_HW_RESTART_MS of bus periods, counted as timer pulses. 0
+ * when it is over, -1 when the thread is to stop or the clock failed. */
+static int back_off(hw_backend_t *b) {
+    const uint64_t period_ns = (uint64_t)WFS_HW_BUS_PERIOD_US * 1000ULL;
+    const unsigned ticks = (unsigned)(((uint64_t)WFS_HW_RESTART_MS * 1000ULL +
+                                       WFS_HW_BUS_PERIOD_US - 1u) / WFS_HW_BUS_PERIOD_US);
+    for (unsigned i = 0; i < ticks; i++) {
+        if (!atomic_load(&b->run)) return -1;
+        if (wait_until(b, hw_backend_now_ns() + period_ns) != 0) return -1;
+    }
+    return 0;
 }
 
 static void publish(hw_backend_t *b, const wfs_arm_state_t *st) {
@@ -126,10 +199,7 @@ static void *bus_thread(void *arg) {
         int redo = atomic_exchange(&b->want_restart, 0);
         int down = b->bus.state == HW_BUS_DEAD || b->bus.state == HW_BUS_NEW;
         if (redo || down) {
-            if (down && !redo) {
-                struct timespec ts = { 0, (long)WFS_HW_RESTART_MS * 1000000L };
-                nanosleep(&ts, NULL);
-            }
+            if (down && !redo && back_off(b) != 0) break;
             if (hw_bus_start(&b->bus) == HW_OK) seen = atomic_load(&b->seq_cmd);
             atomic_store(&b->bus_state, b->bus.state);
             continue;
@@ -138,64 +208,96 @@ static void *bus_thread(void *arg) {
         wfs_arm_state_t st;
         if (hw_bus_cycle(&b->bus, &st) == HW_OK) publish(b, &st);
         atomic_store(&b->bus_state, b->bus.state);
-        sleep_until(t0 + (uint64_t)WFS_HW_BUS_PERIOD_US * 1000ULL);
+        if (wait_until(b, t0 + (uint64_t)WFS_HW_BUS_PERIOD_US * 1000ULL) != 0) break;
     }
+    /* Still asked to run, so the loop ended on a clock failure, not on hw_backend_close: say the
+     * bus is dead, so that send_cmd refuses and the controller sees the state age. Torque stays on
+     * and the servos hold their last goal. */
+    if (atomic_load(&b->run)) atomic_store(&b->bus_state, HW_BUS_DEAD);
     return NULL;
 }
 
 /* ---- the interface of sim_backend.h ---------------------------------------------------- */
 
-static int load_cal(hw_cal_set_t *cal, const char *path) {
-    char text[WFS_HW_CAL_MAX_BYTES], why[96];
-    long n = conf_read_file(path, text, sizeof text);
-    if (n < 0) {
-        fprintf(stderr, "wfs-armdrv: cannot read the calibration file %s\n", path);
-        return -1;
-    }
-    if (hw_cal_load(cal, text, (size_t)n, why, sizeof why) != HW_OK) {
-        fprintf(stderr, "wfs-armdrv: calibration %s: %s\n", path, why);
-        return -1;
-    }
-    return 0;
+/* The reason texts of hw_backend_open are put together here and handed to the caller: this file
+ * prints nothing. A NULL why, or a size of 0, drops the text. */
+static int say(char *why, size_t why_sz, int err, const char *a, const char *b) {
+    hw_sb_t s;
+    hw_sb_init(&s, why, why_sz);
+    hw_sb_add(&s, a);
+    hw_sb_add(&s, b);
+    return err;
 }
 
-static int start_bus(hw_backend_t *b) {
+static int load_cal(hw_cal_set_t *cal, const char *path, char *why, size_t why_sz) {
+    char text[WFS_HW_CAL_MAX_BYTES], inner[96];
+    long n = conf_read_file(path, text, sizeof text);
+    if (n < 0) return say(why, why_sz, HW_E_IO, "cannot read the calibration file ", path);
+    int r = hw_cal_load(cal, text, (size_t)n, inner, sizeof inner);
+    if (r != HW_OK) {
+        hw_sb_t s;
+        hw_sb_init(&s, why, why_sz);
+        hw_sb_add(&s, "calibration ");
+        hw_sb_add(&s, path);
+        hw_sb_add(&s, ": ");
+        hw_sb_add(&s, inner);
+        return r;
+    }
+    return HW_OK;
+}
+
+static int start_bus(hw_backend_t *b, char *why, size_t why_sz) {
     hw_io_t io = { &b->fd, io_write, io_read, io_now, io_drain };
     hw_bus_init(&b->bus, &io, &b->cal);
     int r = hw_bus_start(&b->bus);
     if (r != HW_OK) {
-        fprintf(stderr, "wfs-armdrv: servo bus: %s (channel %d)\n", hw_err_name(r), b->bus.bad_ch);
-        return -1;
+        hw_sb_t s;
+        hw_sb_init(&s, why, why_sz);
+        hw_sb_add(&s, "servo bus: ");
+        hw_sb_add(&s, hw_err_name(r));
+        hw_sb_add(&s, " (channel ");
+        hw_sb_add_int(&s, (long)b->bus.bad_ch);
+        hw_sb_add(&s, ")");
+        return r;
     }
     wfs_arm_state_t st;
-    if (hw_bus_cycle(&b->bus, &st) != HW_OK) {
-        fprintf(stderr, "wfs-armdrv: servo bus: no state after start-up\n");
-        return -1;
-    }
+    r = hw_bus_cycle(&b->bus, &st);
+    if (r != HW_OK) return say(why, why_sz, r, "servo bus: no state after start-up", NULL);
     publish(b, &st);
     atomic_store(&b->bus_state, b->bus.state);
-    return 0;
+    return HW_OK;
 }
 
-int hw_backend_open(hw_backend_t *b, const char *tty_path, const char *cal_path) {
+int hw_backend_open(hw_backend_t *b, const char *tty_path, const char *cal_path, char *why,
+                    size_t why_sz) {
+    int r;
     memset(b, 0, sizeof *b);
     b->fd = -1;
-    if (load_cal(&b->cal, cal_path) != 0) return -1;
+    b->chid = -1;
+    b->coid = -1;
+    if (why != NULL && why_sz > 0) why[0] = '\0';
+    if ((r = load_cal(&b->cal, cal_path, why, why_sz)) != HW_OK) return r;
     // VERIFY IN QNX 8.0: open() of the serial device node (for example /dev/ser1) with these flags
     b->fd = open(tty_path, O_RDWR | O_NOCTTY | O_NONBLOCK);
-    if (b->fd < 0) {
-        fprintf(stderr, "wfs-armdrv: cannot open the serial port %s\n", tty_path);
-        return -1;
+    if (b->fd < 0) return say(why, why_sz, HW_E_IO, "cannot open the serial port ", tty_path);
+    if ((r = start_bus(b, why, why_sz)) != HW_OK) goto fail_port;
+    if (bus_clock_open(b) != 0) {
+        r = say(why, why_sz, HW_E_STATE, "cannot make the bus timer and its channel", NULL);
+        goto fail_port;
     }
-    if (start_bus(b) != 0) goto fail;
     atomic_store(&b->run, 1);
     // VERIFY IN QNX 8.0: the new thread inherits the creator's FIFO priority (inheritsched default)
-    if (pthread_create(&b->th, NULL, bus_thread, b) != 0) goto fail;
-    return 0;
-fail:
+    if (pthread_create(&b->th, NULL, bus_thread, b) != 0) {
+        r = say(why, why_sz, HW_E_STATE, "cannot start the bus thread", NULL);
+        goto fail_clock;
+    }
+    return HW_OK;
+fail_clock:
+    bus_clock_close(b);
+fail_port:
     close(b->fd);
     b->fd = -1;
-    return -1;
+    return r;
 }
 
 int hw_backend_send_cmd(hw_backend_t *b, const wfs_arm_cmd_t *cmd) {
@@ -223,7 +325,8 @@ void hw_backend_restart(hw_backend_t *b) {
 void hw_backend_close(hw_backend_t *b) {
     if (b->fd < 0) return;
     atomic_store(&b->run, 0);
-    pthread_join(b->th, NULL);       /* the thread wakes within one poll timeout */
+    pthread_join(b->th, NULL);       /* the thread sees run == 0 at its next timer pulse */
+    bus_clock_close(b);
     close(b->fd);
     b->fd = -1;
 }
