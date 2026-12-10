@@ -26,6 +26,9 @@ typedef union {
     wfs_msg_verify_req_t verify;
     wfs_msg_rename_req_t rename;
     wfs_msg_setattr_req_t setattr;
+    wfs_msg_propset_req_t propset;
+    wfs_msg_zone_create_req_t zone_create;
+    wfs_msg_zone_remove_req_t zone_remove;
 } scene_msg_t;
 
 /* All state is static, file scope, and in this file only (CLAUDE.md 4.1). */
@@ -135,6 +138,31 @@ static void on_setattr(int rcvid, const wfs_msg_setattr_req_t *req) {
     int err = scene_world_setattr(&world, req);
     after_names_change(err);
     wfs_srv_reply_status(rcvid, WFS_MSG_SETATTR_REQ, req->hdr.req_id, err);
+}
+
+static void on_propset(int rcvid, const wfs_msg_propset_req_t *req) {
+    int err = scene_world_propset(&world, req);
+    after_names_change(err);          /* the new value is published at once; the table is saved */
+    wfs_srv_reply_status(rcvid, WFS_MSG_PROPSET_REQ, req->hdr.req_id, err);
+}
+
+static void on_zone_create(int rcvid, const wfs_msg_zone_create_req_t *req) {
+    wfs_msg_zone_reply_t rep;
+    uint32_t id = 0;
+    int err = scene_world_zone_create(&world, req, &id);
+    if (err == 0) publish();                          /* the tree sees the zone on its next look */
+    memset(&rep, 0, sizeof rep);
+    wfs_hdr_init(&rep.hdr, (uint16_t)(WFS_MSG_ZONE_CREATE | WFS_MSG_REPLY_BIT), req->hdr.req_id);
+    rep.err = err;
+    rep.id = id;
+    // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgreply.html): MsgReply() exactly once (I-10)
+    MsgReply(rcvid, EOK, &rep, sizeof rep);
+}
+
+static void on_zone_remove(int rcvid, const wfs_msg_zone_remove_req_t *req) {
+    int err = scene_world_zone_remove(&world, req);
+    if (err == 0) publish();
+    wfs_srv_reply_status(rcvid, WFS_MSG_ZONE_REMOVE, req->hdr.req_id, err);
 }
 
 /* ---- pulses ------------------------------------------------------------------------------ */
@@ -257,6 +285,12 @@ static void serve(name_attach_t *att) {
             on_rename(rcvid, &msg.rename);
         } else if (type == WFS_MSG_SETATTR_REQ) {
             on_setattr(rcvid, &msg.setattr);
+        } else if (type == WFS_MSG_PROPSET_REQ) {
+            on_propset(rcvid, &msg.propset);
+        } else if (type == WFS_MSG_ZONE_CREATE) {
+            on_zone_create(rcvid, &msg.zone_create);
+        } else if (type == WFS_MSG_ZONE_REMOVE) {
+            on_zone_remove(rcvid, &msg.zone_remove);
         } else {
             // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgerror.html): MsgError(rcvid, errno) makes the client's MsgSend fail with it
             MsgError(rcvid, ENOSYS);
