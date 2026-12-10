@@ -146,15 +146,15 @@ for d in $DATA; do
     tr -d '\r' < "$root/data/$d" > "$STAGE/data/$d"
 done
 tr -d '\r' < "$here/wfs.conf" > "$STAGE/etc/wfs.conf"
-for f in "$root"/qnx/tools/man/* ; do [ -f "$f" ] && tr -d '\r' < "$f" > "$STAGE/man/$(basename "$f")"; done
+for f in "$root"/qnx/tools/man/* ; do [ -f "$f" ] && tr -d '\r' < "$f" > "$STAGE/man/${f##*/}"; done
 for f in "$root"/qnx/tools/cookbook/* ; do
-    [ -f "$f" ] && tr -d '\r' < "$f" > "$STAGE/cookbook/$(basename "$f")"
+    [ -f "$f" ] && tr -d '\r' < "$f" > "$STAGE/cookbook/${f##*/}"
 done
 if [ $HOST -eq 1 ]; then
     for m in mount rest ros2; do
         mkdir -p "$STAGE/host/$m"
         for f in "$root"/host/$m/*.py; do
-            [ -f "$f" ] && tr -d '\r' < "$f" > "$STAGE/host/$m/$(basename "$f")"
+            [ -f "$f" ] && tr -d '\r' < "$f" > "$STAGE/host/$m/${f##*/}"
         done
     done
 fi

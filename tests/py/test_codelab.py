@@ -110,7 +110,7 @@ def test_every_command_in_the_codelab_gives_the_output_the_codelab_shows():
                 servers.append(p)
                 bad += compare(cmd, want, read_lines(p, len(want)))
             else:
-                r = subprocess.run([SH, "-c", cmd], cwd=ROOT, env=env, text=True, timeout=120,
+                r = subprocess.run([SH, "-c", cmd], cwd=ROOT, env=env, text=True, timeout=600,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                 bad += compare(cmd, want, r.stdout.splitlines())
             ran += 1

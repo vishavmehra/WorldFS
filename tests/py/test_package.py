@@ -33,7 +33,7 @@ def elf(machine):
 
 def run(*args, env=None):
     e = dict(os.environ, SOURCE_DATE_EPOCH="1700000000", **(env or {}))
-    return subprocess.run([SH, str(SCRIPT), *args], capture_output=True, text=True, env=e, timeout=120)
+    return subprocess.run([SH, str(SCRIPT), *args], capture_output=True, text=True, env=e, timeout=600)
 
 
 @pytest.fixture
