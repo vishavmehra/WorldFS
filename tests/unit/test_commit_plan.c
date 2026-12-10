@@ -1,4 +1,5 @@
 // SOURCES: qnx/whatif/whatif.c qnx/whatif/whatif_move.c qnx/whatif/past.c qnx/eyes/sanitize.c
+// SOURCES: qnx/referee/rules_form.c qnx/referee/upright.c qnx/referee/inputs.c
 // SOURCES: qnx/whatif/commit.c qnx/whatif/commit_plan.c qnx/whatif/commit_text.c
 // SOURCES: qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c
 // SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c
