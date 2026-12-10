@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | This file. Lane L33 renames it to `docs/walkthrough.md`; the README already links that name. Git carries the edits across the rename |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Rewritten 2026-12-11 by lane L47 (Sonnet), to be reviewed by Opus. It replaces the earlier video plan: the film and the narrated tour are now `docs/video-script.md`, and the earlier text of this file is in git history. Part A was run on a fresh clone on 2026-12-10 (`results/judge-run/README-run-2026-12-10.md`). Part B has been read against the Makefile and `tools/` but **not run from a fresh clone**; steps that need a result nobody has recorded carry a `⟦awaiting: ...⟧` marker |
+| Status | Rewritten 2026-12-11 by lane L47 (Sonnet), to be reviewed by Opus. It replaces the earlier video plan: the film and the narrated tour are now `docs/video-script.md`, and the earlier text of this file is in git history. Part A was run on a fresh clone on 2026-12-10 (`results/judge-run/README-run-2026-12-10.md`). Part B has been read against the Makefile and `tools/` but **not run from a fresh clone**; steps that need a result nobody has recorded carry a `awaiting` marker |
 | Owner / authority | The user. The official hackathon rules win over this file |
 | Related | `README.md`, `qnx-evidence.md`, `docs/flow.md`, `docs/filesystem-spec.md`, `docs/bugs.md`, `docs/video-script.md` |
 
@@ -69,7 +69,7 @@ make host-test            # on a busy machine: make host-test NPROC=2
 
 **What it shows.** The referee's checks, the planner, the kinematics, the tree and the message formats are plain C with no operating-system calls, so they are tested on any machine. Contract tests in `tests/contracts/` are protected: nobody may delete, skip or weaken one.
 
-**Checked.** Run 2026-12-10 from a fresh clone: `host-test: 236 passed, 0 failed` in 60 min 41 s with two compile jobs on a laptop that was busy with other work (an earlier run of 83 tests took 302 s on an idle machine with four). ⟦awaiting: host-test line on the tagged commit⟧
+**Checked.** Run 2026-12-10 from a fresh clone: `host-test: 236 passed, 0 failed` in 60 min 41 s with two compile jobs on a laptop that was busy with other work (an earlier run of 83 tests took 302 s on an idle machine with four). ⟦awaiting: host-test line from the tagged commit⟧
 
 ### A4. Run the Python tests (optional)
 
@@ -120,7 +120,7 @@ curl -o bench.jpg http://127.0.0.1:8765/api/frame.jpg
 
 ```sh
 sh tools/start_host.sh stop
-sh tools/start_host.sh start offline      ⟦awaiting: start_host.sh argument names⟧
+sh tools/start_host.sh start offline      ⟦awaiting: argument names of tools/start_host.sh after the rename pass⟧
 ```
 
 **You should see.** The same page running its offline scene. Every number on it is generated, not measured, and the page says so.
@@ -224,13 +224,13 @@ make start
 
 **What it shows.** Both architectures build from the same C11 source with `qcc`.
 
-**Checked.** The builds ran clean for x86_64 and aarch64le on 2026-12-10. The image booted in QEMU on the laptop seven times (`results/qnx/qemu_bringup.md`). `make start` as one command from a fresh clone has **not** been run; the file names after the renaming pass ⟦awaiting: start_host.sh argument names⟧.
+**Checked.** The builds ran clean for x86_64 and aarch64le on 2026-12-10. The image booted in QEMU on the laptop seven times (`results/qnx/qemu_bringup.md`). `make start` as one command from a fresh clone has **not** been run; the file names after the renaming pass ⟦awaiting: argument names of tools/start_host.sh after the rename pass⟧.
 
 ### B4. The boot
 
 **You should see.** A root shell with the prompt `# ` and no login, 3.06 to 11.36 s after power-on (seven boots, QEMU on the laptop). `wfs-start` runs at the end of the boot and prints one line per process.
 
-**Checked.** The prompt times are measured. In the 2026-12-10 evidence image `wfs-start` started eight processes (`armdrv safety ctrl scene eyes referee plan tree`); `wfs-ask` is optional. ⟦awaiting: all nine processes up⟧
+**Checked.** The prompt times are measured. In the 2026-12-10 evidence image `wfs-start` started eight processes (`armdrv safety ctrl scene eyes referee plan tree`); `wfs-ask` is optional. ⟦awaiting: all nine processes up on the merged build⟧
 
 ### B5. The processes and their priorities
 
@@ -245,7 +245,7 @@ wfs status
 
 **What it shows.** Priority-based, pre-emptive scheduling, with the safety monitor outranking everything.
 
-**Checked.** `pidin` in the guest showed the loop thread at 58, perception at 12, planning at 25, referee at 28 and scene at 20, all FIFO. **It also showed `wfs-safety` at 58, not 62, and `wfs-armdrv` at 58, not 60** (BUG-050). Lane L38 attaches those channels with fixed priority; the effect is ⟦awaiting: pidin priorities (BUG-050)⟧.
+**Checked.** `pidin` in the guest showed the loop thread at 58, perception at 12, planning at 25, referee at 28 and scene at 20, all FIFO. **It also showed `wfs-safety` at 58, not 62, and `wfs-armdrv` at 58, not 60** (BUG-050). Lane L38 attaches those channels with fixed priority; the effect is ⟦awaiting: pidin priorities on the QEMU image (BUG-050)⟧.
 
 ### B6. Look at the world
 
@@ -262,7 +262,7 @@ cat /world/.wfs/status
 
 **What it shows.** A resource manager (`wfs-tree`, `qnx/tree/main.c` with `_RESMGR_FLAG_DIR`) serving live data, and a seqlock-protected shared scene that `wfs-scene` writes and everyone else reads.
 
-**Checked.** `wfs-tree` ran in the guest and `.wfs/status`, `.wfs/timing`, `.wfs/mode`, `.wfs/why` and `.wfs/version` were read with `cat` (scene empty, 25.39 s old). Objects in the listing need the plant and the scene running ⟦awaiting: all nine processes up⟧.
+**Checked.** `wfs-tree` ran in the guest and `.wfs/status`, `.wfs/timing`, `.wfs/mode`, `.wfs/why` and `.wfs/version` were read with `cat` (scene empty, 25.39 s old). Objects in the listing need the plant and the scene running ⟦awaiting: all nine processes up on the merged build⟧.
 
 ### B7. Release the arm
 
@@ -312,7 +312,7 @@ ls /world/shelf/lower
 
 **Checked.** The referee's rules were checked on the host: 124 of 124 moves that should succeed were approved and 75 of 75 that should be refused were refused with the documented error (`results/tests/README.md`; host only, no process, no plant). On QNX ⟦awaiting: QEMU mv run (lane L38)⟧.
 
-**A full tote.** Moving a second gear into tote 1042, which starts nearly full, should fail with `No space left on device`. ⟦awaiting: full-tote (BUG-073)⟧ — the beat was lost after the tote was resized.
+**A full tote.** Moving a second gear into tote 1042, which starts nearly full, should fail with `No space left on device`. ⟦awaiting: full-tote refusal beat (BUG-073)⟧ — the beat was lost after the tote was resized.
 
 ### B10. The control loop's timing, honestly
 
@@ -326,7 +326,7 @@ cat /world/.wfs/timing
 
 **What it shows.** The loop is a timer pulse (`qnx/ctrl/main.c`, `timer_create()` with `SIGEV_PULSE_INIT`; `qnx/ctrl/loop.c`, `MsgReceivePulse()`) at `SCHED_FIFO` 58. We publish what we measured instead of a number that looks good.
 
-**Checked.** Measured 2026-12-10 in QEMU on the laptop, KVM on, one 60 s run each (`results/timing/README.md`): the loop handled 841 ticks per second idle, 434 under load and 311 under high-priority load (nominal 1000), and a bare 1000 microsecond timer pulse with none of our code did the same (362 to 549 per second). **It did not hold 1 kHz.** The lateness `wfs-ctrl` reports is the running total of pulses that never arrived (BUG-048). Hardware timing is not measured. ⟦awaiting: measured timing (BUG-048)⟧
+**Checked.** Measured 2026-12-10 in QEMU on the laptop, KVM on, one 60 s run each (`results/timing/README.md`): the loop handled 841 ticks per second idle, 434 under load and 311 under high-priority load (nominal 1000), and a bare 1000 microsecond timer pulse with none of our code did the same (362 to 549 per second). **It did not hold 1 kHz.** The lateness `wfs-ctrl` reports is the running total of pulses that never arrived (BUG-048). Hardware timing is not measured. ⟦awaiting: measured timing numbers from QEMU (BUG-048)⟧
 
 ### B11. The emergency stop
 
@@ -354,7 +354,7 @@ mv /world/shelf/lower/solvent /world/orders/1042/
 
 **What it shows.** The caller's credentials come in the message and file permissions decide who may move which object (`qnx/tree/acl.c`, `acl_check_cred()`).
 
-**Checked.** Not yet. The console is a root shell with no login, so a non-root user has to exist on the image first. ⟦awaiting: non-root user⟧
+**Checked.** Not yet. The console is a root shell with no login, so a non-root user has to exist on the image first. ⟦awaiting: a non-root user on the QEMU image⟧
 
 ### B13. Kill a helper
 
@@ -369,7 +369,7 @@ pidin | grep wfs-
 
 **What it shows.** Each service is its own protected process (`qnx/supervisor/supervisor.c`: `posix_spawn()` and `waitpid()`, not a QNX high-availability manager).
 
-**Checked.** Not yet. The supervisor has not been run in the guest and there is no kill test. ⟦awaiting: wfs-eyes restart⟧ The `slay` form is itself unverified (VERIFY IN QNX 8.0).
+**Checked.** Not yet. The supervisor has not been run in the guest and there is no kill test. ⟦awaiting: wfs-eyes restart seen on QEMU⟧ The `slay` form is itself unverified (VERIFY IN QNX 8.0).
 
 ### B14. Order packing, the business case
 
@@ -383,7 +383,7 @@ sh /path/to/pack.sh /path/to/orders.csv      # qnx/tools/pack.sh and data/orders
 
 **What it shows.** An order list becomes a packed tote with a shell script; any program that can call `mv` can drive the arm, and the arm can say no.
 
-**Checked.** The script is about 50 lines and was read, not run in the guest. ⟦awaiting: orders.csv and pack.sh on the image⟧
+**Checked.** The script is about 50 lines and was read, not run in the guest. ⟦awaiting: orders.csv and pack.sh placed on the QEMU image⟧
 
 ### B15. A kernel trace of a `mv`
 
@@ -477,4 +477,4 @@ The places are defined in `data/worldfs.places`; the exact contract of every pat
 
 # 7. Markers in this file
 
-`⟦awaiting: ...⟧` marks a fact that depends on a run or a link that does not exist yet: start_host.sh argument names; host-test line on the tagged commit; all nine processes up; pidin priorities (BUG-050); QEMU mv run (lane L38); full-tote (BUG-073); measured timing (BUG-048); non-root user; wfs-eyes restart; orders.csv and pack.sh on the image; dashboard connected to the QEMU /world.
+`awaiting` marks a fact that depends on a run or a link that does not exist yet: start_host.sh argument names; host-test line on the tagged commit; all nine processes up; pidin priorities (BUG-050); QEMU mv run (lane L38); full-tote (BUG-073); measured timing (BUG-048); non-root user; wfs-eyes restart; orders.csv and pack.sh on the image; dashboard connected to the QEMU /world.

@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/devpost.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Draft written 2026-12-11 by lane L47 (Sonnet), to be reviewed by Opus. Text is ready to paste field by field. Every `⟦awaiting: ...⟧` marker is a fact that depends on a run or a link that does not exist yet; each is replaced or removed before pasting |
+| Status | Draft written 2026-12-11 by lane L47 (Sonnet), to be reviewed by Opus. Text is ready to paste field by field. Every `awaiting` marker is a fact that depends on a run or a link that does not exist yet; each is replaced or removed before pasting |
 | Authority | `docs/competition-rules.md` section 16d (field map) and `docs/submission.md` section 12 (claims audit) win over this file |
 | Related | `README.md`, `docs/video-script.md`, `docs/walkthrough.md`, `qnx-evidence.md`, `docs/models.md` |
 
@@ -130,10 +130,10 @@ build on any header outside an allowed list. The QNX mechanisms, file by file:
   heartbeat and the arm's limits, and can stop the arm without asking anyone.
 - **A priority ladder in one file.** `qnx/common/prio.h` orders all nine
   processes: safety 62, arm driver 60, control loop 58, tree 30, referee 28,
-  planner 25, scene 20, eyes 12, ask 8. ⟦awaiting: fixed-priority channels
-  (lane L38) merged and re-measured with pidin⟧ — the control loop, safety
-  monitor and arm driver attach on `_NTO_CHF_FIXED_PRIORITY` channels so each
-  keeps its own priority instead of the sender's.
+  planner 25, scene 20, eyes 12, ask 8. The control loop, safety monitor and
+  arm driver attach on `_NTO_CHF_FIXED_PRIORITY` channels so each keeps its own
+  priority instead of the sender's ⟦awaiting: fixed-priority channel helper (lane L38) merged to main⟧
+  ⟦awaiting: pidin priorities on the QEMU image (BUG-050)⟧.
 - **Message passing, pulses and shared memory.** Every request between the nine
   processes is a QNX message (`qnx/common/ipc.h`; each starts with a type and a
   version). Heartbeat, stop and "done" are pulses. The scene is published once,
@@ -144,10 +144,10 @@ build on any header outside an allowed list. The QNX mechanisms, file by file:
   own type and lets only `wfs-tree` attach `/world`, only `wfs-armdrv` attach
   `/dev/arm0`, and only `wfs-ctrl` and `wfs-safety` connect to the arm's
   channel. The grammar compiles with the SDK's `secpolcompile`; it has not been
-  loaded into a running kernel yet ⟦awaiting: security policy active⟧.
+  loaded into a running kernel yet ⟦awaiting: security policy active on the QEMU image⟧.
 - **Process isolation and restart.** `qnx/supervisor/supervisor.c` starts the
-  helpers with `posix_spawn()` and restarts them on `waitpid()` ⟦awaiting:
-  wfs-eyes restart⟧.
+  helpers with `posix_spawn()` and restarts them on `waitpid()`
+  ⟦awaiting: wfs-eyes restart seen on QEMU⟧.
 - **A bootable image.** `tools/mkimage.sh` builds the QEMU image with
   `mkqnximage`, and `tools/wfs-start.sh` starts the processes at boot.
 
@@ -160,17 +160,18 @@ The dashboard is a plain HTML page.
 
 **AI-assisted development.** This project was built with AI coding assistants
 (Claude models through Claude Code) under our direction. The assistants planned,
-wrote and reviewed code; we set the design, reviewed every change that touched
-the control loop, the safety monitor, the arm driver or the rename handler, and
-ran the tests. Which model did which part is recorded in `docs/models.md`.
+wrote and reviewed code. We set the design and approved every merge; a second,
+stronger model reviewed every change to the control loop, the safety monitor,
+the arm driver and the rename handler before we did; and the tests are run by
+us. Which model did which part is recorded in `docs/models.md`.
 
 ## Challenges we ran into
 
 - **Our initial `mv` on QNX was refused.** The planner answered "no
   collision-free path within 0.30 s" (`EHOSTUNREACH`) because the gear on the
   shelf had not been perceived from the recorded labels. Planner and perception
-  fixes have landed; the run that shows the move on QEMU is ⟦awaiting: QEMU mv
-  run (lane L38)⟧. It is BUG-077 in `docs/bugs.md`.
+  fixes have landed; the run that shows the move on QEMU is
+  ⟦awaiting: QEMU mv run (lane L38)⟧. It is BUG-077 in `docs/bugs.md`.
 - **QEMU is not a real-time machine.** The control loop handled 841 ticks per
   second when idle, 434 under load and 311 under high-priority load (nominal
   1000), in QEMU on a shared laptop. A bare 1000 microsecond timer pulse with
@@ -281,6 +282,6 @@ Run these on the final text (`docs/submission.md` section 12).
 | 8 | No third-party trademark in the gallery | Yes, diagrams and a dashboard capture only |
 | 9 | Every QNX mechanism named is in `qnx-evidence.md` with a file that exists | Yes; line numbers are in the README table |
 | 10 | The text and the video agree | Check against `docs/video-script.md` on the day |
-| 11 | No `⟦awaiting` marker is left | **Open until Opus fills them** (list below) |
+| 11 | No `awaiting` marker is left | **Open until Opus fills them** (list below) |
 
-Markers in this file: YouTube link; hosted read-only page live; fixed-priority channels (lane L38) merged and re-measured with pidin; security policy active; wfs-eyes restart; QEMU mv run (lane L38); provider names confirmed against docs/dependencies.md; dashboard connected to the QEMU /world; the 20 diagrams (lane L48).
+Markers in this file: YouTube link; hosted read-only page live; fixed-priority channel helper (lane L38) merged to main; pidin priorities on the QEMU image (BUG-050); security policy active on the QEMU image; wfs-eyes restart seen on QEMU; QEMU mv run (lane L38); provider names confirmed against docs/dependencies.md; dashboard connected to the QEMU /world; the 20 diagrams (lane L48). Find them with `grep -n "awaiting" docs/devpost.md`.
