@@ -1,0 +1,34 @@
+# qnx/security/worldfs-image.secpol -- the rules that name a type the QNX image declares.
+#
+# worldfs.secpol holds only WorldFS's own types, so it compiles on its own. These rules point at
+# types that mkqnximage's start-up script gives to the system services (startup.sh in
+# ~/qnx800/host/common/mkqnximage/inputs: io_sock_t, devb_t, slogger_t, console_t ...). A type
+# cannot be declared twice in one policy (secpolcompile: "type ... has already been declared"),
+# so this file does not declare them; it is added to a policy that already does.
+#
+# Use: pass worldfs.secpol and this file together, after the image's own policy text:
+#     secpolcompile -o secpol.bin <image policy> worldfs.secpol worldfs-image.secpol
+# qnx/security/check_policy.sh compiles it with throw-away declarations to prove the grammar.
+#
+# VERIFY IN QNX 8.0: each rule below is the expected one, not a recorded one. Start the image with
+# the policy generator (README.md), run `mv`, and compare with /dev/secpolgenerate/policy: a rule
+# missing here shows up there, a rule here that is not needed shows up in
+# /dev/secpolgenerate/unused.
+
+# The network stack: wfs-armdrv sends and receives UDP datagrams to and from the plant; wfs-eyes
+# opens TCP connections to the plant's frame port and to the coprocessor.
+allow { wfs_armdrv_t wfs_eyes_t } io_sock_t:channel connect;
+
+# The file system (rules file, names file, audit log, places file, class table and the binaries
+# and libraries that are not in the boot image). Every WorldFS process reads at least a library.
+allow { wfs_super_t wfs_armdrv_t wfs_safety_t wfs_ctrl_t wfs_scene_t wfs_eyes_t wfs_referee_t
+        wfs_plan_t wfs_tree_t } devb_t:channel connect;
+
+# Logging through the system logger.
+allow { wfs_super_t wfs_armdrv_t wfs_safety_t wfs_ctrl_t wfs_scene_t wfs_eyes_t wfs_referee_t
+        wfs_plan_t wfs_tree_t } slogger_t:channel connect;
+
+# The consoles the image starts (startup.sh: `on -T console_t ksh -l` and console2_t to
+# console4_t). A shell of one of these types may work on /world. A login over ssh gets a type
+# of the form user_<name>_t (pam_secpol): add each such type to this rule when it is needed.
+allow { console_t console2_t console3_t console4_t } wfs_tree_t:channel connect;

@@ -27,8 +27,9 @@
 #include "shm.h"
 
 /* What the referee must be told about the world that is not in the scene block. A zeroed
- * struct means "observe, not stopped": the safe reading (FS-3). The tree fills it from the
- * request flags (WFS_REQ_F_ACT, _STOPPED, _HAND_PRESENT, _BUSY, still to come in ipc.h). */
+ * struct means "observe, not stopped": the safe reading (FS-3). wfs-referee fills it from the
+ * judge request: the flags WFS_REQ_F_ACT, _STOPPED, _HAND_PRESENT and _BUSY, and the fields
+ * active_job_id and estop_time (ipc.h). */
 typedef struct {
     uint32_t act;             /* the world takes moves: mode simulate or act; 0 is observe */
     uint32_t stopped;         /* the emergency stop is latched                        */

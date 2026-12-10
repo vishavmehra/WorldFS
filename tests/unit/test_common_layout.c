@@ -21,7 +21,7 @@ static void test_sizes(void) {
 
     CHECK_EQ_INT(sizeof(wfs_msg_hdr_t), 8);
     CHECK_EQ_INT(sizeof(wfs_msg_status_t), 16);
-    CHECK_EQ_INT(sizeof(wfs_msg_judge_req_t), 64);
+    CHECK_EQ_INT(sizeof(wfs_msg_judge_req_t), 88);   /* v2: flags, job, caller, stop */
     CHECK_EQ_INT(sizeof(wfs_msg_judge_reply_t), 352);
     CHECK_EQ_INT(sizeof(wfs_msg_plan_req_t), 88);
     CHECK_EQ_INT(sizeof(wfs_msg_plan_reply_t), 288);
@@ -44,7 +44,7 @@ static void test_sizes(void) {
 
 static void test_versions(void) {
     CHECK_EQ_INT(WFS_SCENE_VERSION, 3);   /* 3: WFS_CLASS_LEN 36; 2: wfs_object_t.height_unknown */
-    CHECK_EQ_INT(WFS_IPC_VERSION, 1);
+    CHECK_EQ_INT(WFS_IPC_VERSION, 2);     /* 2: wfs_msg_judge_req_t grew to 88 bytes */
 }
 
 static void test_priority_order(void) {

@@ -13,7 +13,7 @@ import struct
 import threading
 from dataclasses import dataclass
 
-IPC_VERSION = 1
+IPC_VERSION = 2
 MSG_ARM_STATE = 0x0440
 MSG_ARM_CMD = 0x0441
 NJOINTS = 7

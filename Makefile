@@ -124,6 +124,12 @@ EXTRA_tree    := qnx/eyes/sanitize.c qnx/eyes/color.c qnx/eyes/jpeg.c qnx/eyes/j
 
 all: $(BINS)
 
+# Pure files of another process's folder that a process links (the rule below takes only its own
+# folder and qnx/common). kin.c is the arm model and ik.c the inverse kinematics; why.c holds the
+# refusal sentences, which wfs-plan also needs for a failed reach or path.
+EXTRA_referee := qnx/plan/kin.c qnx/plan/ik.c
+EXTRA_plan    := qnx/referee/why.c
+
 # One rule per process: its own folder plus qnx/common.
 define PROC_RULE
 build/wfs-$(1): $$(wildcard qnx/$(1)/*.c) $$(EXTRA_$(1)) $$(wildcard qnx/common/*.c) $$(wildcard qnx/*/*.h)

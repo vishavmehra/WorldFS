@@ -1,5 +1,6 @@
 /* qnx/plan/collide.c -- see collide.h. Pure: standard C and our own headers only. */
 #include <math.h>
+#include <stddef.h>
 
 #include "collide.h"
 #include "math3d.h"
