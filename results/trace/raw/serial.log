@@ -1,0 +1,54 @@
+
+non UEFI or UEFI+CSM boot
+ACPI table not found (0x4746434d)
+overriding mask for controller 2, vector_base 0
+---> Starting slogger2
+---> Starting PCI Services
+---> Starting fsevmgr
+# ---> Starting devb
+---> Mounting file systems
+Path=0 - Intel 82371SB
+ target=0 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+---> Mounting file systems
+
+Path=1 - Intel 82371SB
+ target=0 lun=0            CD-ROM(5) - QEMU     QEMU DVD-ROM     Rev: 2.5+
+---> Starting Networking
+---> Starting sshd
+---> Starting misc
+
+To exit QEMU, type <ctrl>a x
+
+[?7hProcess count:23
+Startup complete
+QNX worldfs 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+
+# uname -a
+QNX worldfs 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+# n=0; while [ $n -lt 30 ] && ! ifconfig vtnet0 2>/dev/null | grep -q "inet [0-9]"; do sleep 1; n=$((n + 1)); done; echo net_wait_s=$n
+net_wait_s=6
+# curl -s -m 5 http://10.0.2.2:8143/ping
+ok
+# curl -s -m 10 -o /tmp/ev_trace.sh http://10.0.2.2:8143/guest/ev_trace.sh && EV_HOST=10.0.2.2 EV_PORT=8143 sh /tmp/ev_trace.sh
+ev_trace: wfs-start with /data/wfs/evidence.conf
+wfs-start: host 192.168.208.1, logs in /data/wfs/log
+wfs-start: vtnet0 has an address after 0 s
+wfs-start: wfs-armdrv up (pid 847895)
+wfs-start: wfs-safety up (pid 880660)
+wfs-start: wfs-ctrl up (pid 901141)
+wfs-start: wfs-scene up (pid 921622)
+wfs-start: wfs-eyes up (pid 942104)
+wfs-start: wfs-referee up (pid 954393)
+wfs-start: wfs-plan up (pid 974874)
+wfs-sttart: wfs-tree up (pid 995355)
+wfs-start: started: armdrv safety ctrl scene eyes referee plan tree skipped: none failed: none
+ev_trace: status: WorldFS 0.1.0   mode: observe   stop: set|arm     loop 1000 Hz  worst late 1261883 us  overruns 7159|
+ev_trace: mv /world/by-class /world/lost+found/ (a REFUSED mv: /world/shelf/gear does not exist here (no plant, no camera), so the mv traced is one wfs-tree refuses)
+trace_mv: mv /world/by-class /world/lost+found/
+mv: bad '/world/by-class': Read-only file system
+trace_mv: mv exit status 1
+trace_mv: wrote /tmp/evt/wfs_mv.kev
+trace_mv: no traceprinter here; run it on the host on wfs_mv.kev
+trace_mv: copy /tmp/evt/wfs_mv.* off the guest, then: python3 tools/trace_summary.py wfs_mv.txt
+ev_trace: uploaded 14 files to 10.0.2.2:8143
+ev_trace: done
+# 

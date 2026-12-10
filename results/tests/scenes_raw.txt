@@ -1,0 +1,89 @@
+scene_01: 6/7 found, 0 false
+scene_02: 9/11 found, 0 false
+scene_03: 5/5 found, 0 false
+scene_04: 7/7 found, 0 false
+scene_05: 2/8 found, 0 false
+scene_06: 8/12 found, 0 false
+scene_07: 7/12 found, 0 false
+scene_08: 4/5 found, 1 false
+scene_09: 6/12 found, 1 false
+scene_10: 8/12 found, 1 false
+scene_11: 4/10 found, 0 false
+scene_12: 5/6 found, 0 false
+scene_13: 6/11 found, 0 false
+scene_14: 5/5 found, 0 false
+scene_15: 6/7 found, 1 false
+scene_16: 3/5 found, 0 false
+scene_17: 6/6 found, 0 false
+scene_18: 3/9 found, 0 false
+scene_19: 4/11 found, 0 false
+scene_20: 3/5 found, 0 false
+scene_21: 6/7 found, 0 false
+scene_22: 6/11 found, 0 false
+scene_23: 7/10 found, 0 false
+scene_24: 2/4 found, 0 false
+scene_25: 6/6 found, 0 false
+scene_26: 7/9 found, 0 false
+scene_27: 8/11 found, 1 false
+scene_28: 4/4 found, 0 false
+scene_29: 7/9 found, 0 false
+scene_30: 6/11 found, 0 false
+scene_31: 7/9 found, 0 false
+scene_32: 5/6 found, 1 false
+scene_33: 10/10 found, 0 false
+scene_34: 4/9 found, 1 false
+scene_35: 5/6 found, 0 false
+scene_36: 4/6 found, 0 false
+scene_37: 5/10 found, 0 false
+scene_38: 6/9 found, 0 false
+scene_39: 5/6 found, 0 false
+scene_40: 7/7 found, 0 false
+scene_41: 4/6 found, 0 false
+scene_42: 8/11 found, 1 false
+scene_43: 3/5 found, 0 false
+scene_44: 8/9 found, 0 false
+scene_45: 4/6 found, 0 false
+scene_46: 3/5 found, 0 false
+scene_47: 3/7 found, 0 false
+scene_48: 7/12 found, 0 false
+scene_49: 3/5 found, 0 false
+scene_50: 8/12 found, 0 false
+{
+ "scenes": 50,
+ "truth_objects": 404,
+ "matched": 275,
+ "detection_rate": 0.6806930693069307,
+ "detections": 283,
+ "false_objects": 8,
+ "false_rate": 0.028268551236749116,
+ "pos_median_mm": 0.1333668908344173,
+ "pos_p95_mm": 4.997989127545272,
+ "size_median_mm_all_dims": 0.11489326487045676,
+ "size_median_mm_by_dim": [
+  0.12536987094018126,
+  0.12504679750053455,
+  0.09889854807966503
+ ],
+ "shape_rate": 0.9927272727272727,
+ "targets": {
+  "detection": 0.98,
+  "false": 0.02,
+  "pos_median_mm": 5.0,
+  "pos_p95_mm": 12.0,
+  "size_median_mm": 4.0,
+  "shape": 0.9
+ },
+ "meets_target": {
+  "detection": false,
+  "false": false,
+  "pos_median": true,
+  "pos_p95": true,
+  "size_median": true,
+  "shape": true
+ },
+ "not_run": [
+  "name",
+  "mass",
+  "parent"
+ ]
+}

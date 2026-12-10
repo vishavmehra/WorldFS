@@ -1,0 +1,4 @@
+INFO cycles_per_sec=2339684738 clock_getres_ns=1000000 clockperiod_rc=0 clockperiod_nsec=1000000 fract=0
+TICK period_req_us=1000 pulses=21729 seconds=60.001 rate_hz=362.1 mean_us=2761.5 min_us=0.3 p50_us=1038.2 p99_us=15745.0 max_us=88854.5
+TICKGAPS period_req_us=1000 lt1100=12528 lt1500=1548 lt2000=2381 lt3000=1522 lt5000=554 lt10000=1100 ge10000=2095
+DONE

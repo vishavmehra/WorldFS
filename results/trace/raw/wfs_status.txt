@@ -1,0 +1,5 @@
+WorldFS 0.1.0   mode: observe   stop: set
+arm     loop 1000 Hz  worst late 1261883 us  overruns 7159
+scene   0 objects, 25.39 s old
+queue   0 waiting
+last    none

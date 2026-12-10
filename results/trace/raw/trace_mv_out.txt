@@ -1,0 +1,6 @@
+trace_mv: mv /world/by-class /world/lost+found/
+mv: bad '/world/by-class': Read-only file system
+trace_mv: mv exit status 1
+trace_mv: wrote /tmp/evt/wfs_mv.kev
+trace_mv: no traceprinter here; run it on the host on wfs_mv.kev
+trace_mv: copy /tmp/evt/wfs_mv.* off the guest, then: python3 tools/trace_summary.py wfs_mv.txt

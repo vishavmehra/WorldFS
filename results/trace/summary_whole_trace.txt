@@ -1,0 +1,31 @@
+# whole trace, every wfs process: python3 tools/trace_summary.py (options in the README), run on the traceprinter text
+TRACE   226830 events, 2 CPUs, 4.042 s from first to last event
+WINDOW  whole trace: 4041.554 ms
+LOGGER  tracelogger -c -s 60 -f /tmp/evt/wfs_mv.kev -F1 -F2 -A WFS_SCENARIO=mv
+
+PROCESSES that ran in the window, in order of first run
+  pid  name                  runs   cpu ms   first ms    last ms
+901141  wfs-ctrl               9344  222.921      0.106   4041.091
+847895  wfs-armdrv            10863  602.821      0.122   4041.070
+880660  wfs-safety            10422  251.097      0.148   4041.095
+921622  wfs-scene                42    5.820     35.046   4035.528
+995355  wfs-tree                121   18.391     38.121   4038.234
+942104  wfs-eyes                 10    0.231   1924.139   3926.349
+  (25285 other runs by 13 other processes hidden; --all shows them, --only picks by name)
+  first-run order: wfs-ctrl > wfs-armdrv > wfs-safety > wfs-scene > wfs-tree > wfs-eyes
+
+TIMELINE of bursts (runs of one process less than 2.0 ms apart)
+  start ms     end ms   runs   cpu ms  process
+     0.106      3.414      9    0.090  wfs-ctrl (pid 901141)
+     0.122      4.007      8    0.078  wfs-armdrv (pid 847895)
+     0.148      4.009      6    0.044  wfs-safety (pid 880660)
+  ... 488 more bursts (--max-rows)
+
+MESSAGES sent in the window (sender is the thread running on that CPU)
+  count  sender               receiver              first ms
+   6102  wfs-ctrl             > wfs-armdrv               0.121
+   3866  wfs-safety           > wfs-armdrv               3.982
+      6  wfs-eyes             > resmgr chan 2         1924.165
+      4  mv                   > wfs-tree              2016.757
+     15  wfs-tree             > proc_pool_thread      2017.437
+     10  wfs-tree             > fsys_resmgr           2017.523

@@ -1,0 +1,5 @@
+uname: QNX worldfs 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+date: Thu Dec 10 16:41:35 UTC 2026
+kernel_process: name                                                                             /proc/boot/procnto-smp-instr                                                     
+tracelogger: /system/bin/tracelogger
+traceprinter: 

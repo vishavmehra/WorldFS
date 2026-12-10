@@ -1,0 +1,3 @@
+INFO cycles_per_sec=2339684738 clock_getres_ns=1000000 clockperiod_rc=0 clockperiod_nsec=1000000 fract=0
+STALL seconds=30.002 jumps_gt5us=37062 gt50us=13983 gt500us=3068 gt1ms=2191 gt4ms=1128 worst_us=12526.4 stalled_share_pct=48.748
+DONE

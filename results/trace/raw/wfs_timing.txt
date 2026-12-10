@@ -1,0 +1,7 @@
+period_us 1000
+samples 7183
+median_us 602532
+p99_us 1243568
+p999_us 1268950
+max_us 1277394
+overruns 7177

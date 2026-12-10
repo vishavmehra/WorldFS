@@ -1,0 +1,122 @@
+     pid name                                                                             prio Blocked                     
+       1 /proc/boot/procnto-smp-instr                                                       0f                             
+       1 /proc/boot/procnto-smp-instr                                                       0f                             
+       1 /proc/boot/procnto-smp-instr                                                     255i                             
+       1 /proc/boot/procnto-smp-instr                                                     255i                             
+       1 /proc/boot/procnto-smp-instr                                                     254i                             
+       1 /proc/boot/procnto-smp-instr                                                     254i                             
+       1 /proc/boot/procnto-smp-instr                                                       1f                             
+       1 /proc/boot/procnto-smp-instr                                                      10r                             
+       1 /proc/boot/procnto-smp-instr                                                      10r 1                           
+       1 /proc/boot/procnto-smp-instr                                                      55r 1                           
+       1 /proc/boot/procnto-smp-instr                                                      10r 1                           
+       1 /proc/boot/procnto-smp-instr                                                      55r                             
+       1 /proc/boot/procnto-smp-instr                                                      55r 1                           
+       1 /proc/boot/procnto-smp-instr                                                      10r 1                           
+       1 /proc/boot/procnto-smp-instr                                                      55r 1                           
+       1 /proc/boot/procnto-smp-instr                                                      55r 1                           
+   16387 proc/boot/slogger2                                                                55r 1                           
+   28676 proc/boot/pci-server                                                              21r 1                           
+   28676 proc/boot/pci-server                                                              10r 1                           
+   28676 proc/boot/pci-server                                                              10r 1                           
+   49157 proc/boot/devc-ser8250                                                            55r 1                           
+   49157 proc/boot/devc-ser8250                                                           254i                             
+   49157 proc/boot/devc-ser8250                                                           254i                             
+   57351 proc/boot/ksh                                                                     10r                             
+   61446 proc/boot/fsevmgr                                                                 10r                             
+   61446 proc/boot/fsevmgr                                                                 10r 1                           
+   61446 proc/boot/fsevmgr                                                                 10r 2                           
+   61446 proc/boot/fsevmgr                                                                 10r 1                           
+   65544 proc/boot/devb-eide                                                               10r                             
+   65544 proc/boot/devb-eide                                                               21r 1                           
+   65544 proc/boot/devb-eide                                                              254i                             
+   65544 proc/boot/devb-eide                                                               21r 2                           
+   65544 proc/boot/devb-eide                                                              254i                             
+   65544 proc/boot/devb-eide                                                               21r 4                           
+   65544 proc/boot/devb-eide                                                               10r 5                           
+   65544 proc/boot/devb-eide                                                               10r 6                           
+   65544 proc/boot/devb-eide                                                               10r 3                           
+   65544 proc/boot/devb-eide                                                               10r 3                           
+   65544 proc/boot/devb-eide                                                               10r 3                           
+   65544 proc/boot/devb-eide                                                               10r 3                           
+   65544 proc/boot/devb-eide                                                               10r 3                           
+   65544 proc/boot/devb-eide                                                               10r 3                           
+   65544 proc/boot/devb-eide                                                               55r 3                           
+   65544 proc/boot/devb-eide                                                               55r 3                           
+  131081 system/bin/random                                                                 10r                             
+  131081 system/bin/random                                                                 10r                             
+  131081 system/bin/random                                                                 10r 1                           
+  131081 system/bin/random                                                                 10r 2                           
+  143370 system/bin/pipe                                                                   10r                             
+  143370 system/bin/pipe                                                                   55r 1                           
+  143370 system/bin/pipe                                                                   55r 1                           
+  143370 system/bin/pipe                                                                   55r 1                           
+  143370 system/bin/pipe                                                                   55r 1                           
+  155659 system/bin/devc-pty                                                               10r 1                           
+  159756 system/bin/dumper                                                                 10r 1                           
+  159756 system/bin/dumper                                                                 10r 2                           
+  163853 system/bin/io-sock                                                                21r                             
+  163853 system/bin/io-sock                                                                21r                             
+  163853 system/bin/io-sock                                                                21r 1c644901d8                  
+  163853 system/bin/io-sock                                                                21r 1c644900d8                  
+  163853 system/bin/io-sock                                                                21r 1c6448fed8                  
+  163853 system/bin/io-sock                                                                21r 1c6448fdd8                  
+  163853 system/bin/io-sock                                                                21r 1c6448fcd8                  
+  163853 system/bin/io-sock                                                                21r 1c6448fbd8                  
+  163853 system/bin/io-sock                                                                21r 1c6448fad8                  
+  163853 system/bin/io-sock                                                                21r 1c6448f9d8                  
+  163853 system/bin/io-sock                                                                21r 1c6448f8d8                  
+  163853 system/bin/io-sock                                                                21r 3                           
+  163853 system/bin/io-sock                                                                21r 4                           
+  163853 system/bin/io-sock                                                                21r 5                           
+  163853 system/bin/io-sock                                                                21r                             
+  163853 system/bin/io-sock                                                                21r 7                           
+  163853 system/bin/io-sock                                                                21r 1c6448e8d8                  
+  163853 system/bin/io-sock                                                                21r 1c6448dad8                  
+  163853 system/bin/io-sock                                                                21r (0x1c6433334c)              
+  163853 system/bin/io-sock                                                                21r (0x1c643333cc)              
+  163853 system/bin/io-sock                                                                21r 8                           
+  163853 system/bin/io-sock                                                                21r 9                           
+  163853 system/bin/io-sock                                                                21r (0x1c6433354c)              
+  163853 system/bin/io-sock                                                                21r 10                          
+  163853 system/bin/io-sock                                                                21r 2                           
+  163853 system/bin/io-sock                                                                21r 1                           
+  163853 system/bin/io-sock                                                                21r 1                           
+  163853 system/bin/io-sock                                                                21r 2                           
+  163853 system/bin/io-sock                                                                21r 2                           
+  163853 system/bin/io-sock                                                                21r 1                           
+  163853 system/bin/io-sock                                                                21r 1c650ff3d8                  
+  163853 system/bin/io-sock                                                                21r 1c651f35d8                  
+  163853 system/bin/io-sock                                                                21r 1c651f34d8                  
+  163853 system/bin/io-sock                                                                21r 1c651f30d8                  
+  163853 system/bin/io-sock                                                                21r                             
+  163853 system/bin/io-sock                                                                21r                             
+  163853 system/bin/io-sock                                                                21r                             
+  163853 system/bin/io-sock                                                                21r 1c651f29d8                  
+  163853 system/bin/io-sock                                                                21r 1c651f28d8                  
+  163853 system/bin/io-sock                                                                21r 2                           
+  225297 system/bin/dhcpcd                                                                 10r                             
+  249870 system/bin/sshd                                                                   10r                             
+  253967 system/bin/qconn                                                                  10r                             
+  253967 system/bin/qconn                                                                  10r 1                           
+  258064 system/bin/mqueue                                                                 10r 1                           
+  282643 system/bin/io-usb-otg                                                             10r                             
+  282643 system/bin/io-usb-otg                                                             10r (0x1e310f68e0)              
+  282643 system/bin/io-usb-otg                                                             10r (0x1e310f7400)              
+  282643 system/bin/io-usb-otg                                                             10r (0x1e310f7f20)              
+  282643 system/bin/io-usb-otg                                                             21r 1                           
+  282643 system/bin/io-usb-otg                                                             10r 2                           
+  282643 system/bin/io-usb-otg                                                             21r 1                           
+  282643 system/bin/io-usb-otg                                                             21r 1                           
+  720898 proc/boot/sh                                                                      55r                             
+  811026 system/bin/wfs-armdrv                                                             62f 1                           
+  823316 system/bin/wfs-safety                                                             62f 1                           
+  835605 system/bin/wfs-ctrl                                                               55r 2                           
+  835605 system/bin/wfs-ctrl                                                               58f                             
+  954390 tmp/ev_busy                                                                       10r                             
+  954391 tmp/ev_busy                                                                       10r                             
+  954392 tmp/ev_busy                                                                       10r                             
+  954394 tmp/ev_busy                                                                       10r                             
+  991259 proc/boot/cat                                                                     10r                             
+ 1077273 proc/boot/ls                                                                      10r                             
+ 1110044 proc/boot/pidin                                                                   55r 1                           
