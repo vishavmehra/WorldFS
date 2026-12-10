@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | This file. Lane L33 renames it to `docs/walkthrough.md`; the README already links that name. Git carries the edits across the rename |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Rewritten 2026-12-11 by lane L47 (Sonnet), to be reviewed by Opus. It replaces the earlier video plan: the film and the narrated tour are now `docs/video-script.md`, and the earlier text of this file is in git history. Part A was run on a fresh clone on 2026-12-10 (`results/judge-run/README-run-2026-12-10.md`). Part B has been read against the Makefile and `tools/` but **not run from a fresh clone**; steps that need a result nobody has recorded carry a `awaiting` marker |
+| Status | Rewritten 2026-12-11 by lane L47 (Sonnet), to be reviewed by Opus. It replaces the earlier video plan: the film and the narrated tour are now `docs/video-script.md`, and the earlier text of this file is in git history. Part A was run on a fresh clone on 2026-12-10 (`results/judge-run/README-run-2026-12-10.md`). Part B has been read against the Makefile and `tools/` but **not run from a fresh clone**; steps that need a result nobody has recorded carry an `awaiting` marker |
 | Owner / authority | The user. The official hackathon rules win over this file |
 | Related | `README.md`, `qnx-evidence.md`, `docs/flow.md`, `docs/filesystem-spec.md`, `docs/bugs.md`, `docs/video-script.md` |
 
@@ -477,4 +477,4 @@ The places are defined in `data/worldfs.places`; the exact contract of every pat
 
 # 7. Markers in this file
 
-`awaiting` marks a fact that depends on a run or a link that does not exist yet: start_host.sh argument names; host-test line on the tagged commit; all nine processes up; pidin priorities (BUG-050); QEMU mv run (lane L38); full-tote (BUG-073); measured timing (BUG-048); non-root user; wfs-eyes restart; orders.csv and pack.sh on the image; dashboard connected to the QEMU /world.
+An `awaiting` marker marks a fact that depends on a run or a link that does not exist yet: start_host.sh argument names; host-test line on the tagged commit; all nine processes up; pidin priorities (BUG-050); QEMU mv run (lane L38); full-tote (BUG-073); measured timing (BUG-048); non-root user; wfs-eyes restart; orders.csv and pack.sh on the image; dashboard connected to the QEMU /world.
