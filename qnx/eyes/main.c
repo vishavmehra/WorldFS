@@ -28,6 +28,15 @@
 
 static eyes_ctx_t ctx;                 /* about 1.4 MB with the job mailbox (8 crops): static */
 
+/* A port is plain digits, 1..65535: atoi took "70000" as 4464 and "abc" as 0. */
+static int port_arg(const char *s, uint16_t *out) {
+    char *end = NULL;
+    unsigned long v = strtoul(s, &end, 10);
+    if (s[0] < '0' || s[0] > '9' || *end != 0 || v == 0 || v > 65535) return -1;
+    *out = (uint16_t)v;
+    return 0;
+}
+
 static int parse_args(int argc, char **argv) {
     ctx.host = WFS_EYES_HOST_DEFAULT;
     ctx.camera_port = WFS_EYES_CAMERA_PORT_DEFAULT;
@@ -36,8 +45,12 @@ static int parse_args(int argc, char **argv) {
         if (strcmp(argv[i], "--truth") == 0) { ctx.truth = 1; continue; }
         if (i + 1 >= argc) return -1;
         if (strcmp(argv[i], "--host") == 0) ctx.host = argv[++i];
-        else if (strcmp(argv[i], "--camera-port") == 0) ctx.camera_port = (uint16_t)atoi(argv[++i]);
-        else if (strcmp(argv[i], "--coproc-port") == 0) ctx.coproc_port = (uint16_t)atoi(argv[++i]);
+        else if (strcmp(argv[i], "--camera-port") == 0) {
+            if (port_arg(argv[++i], &ctx.camera_port) != 0) return -1;
+        }
+        else if (strcmp(argv[i], "--coproc-port") == 0) {
+            if (port_arg(argv[++i], &ctx.coproc_port) != 0) return -1;
+        }
         else return -1;
     }
     return 0;
