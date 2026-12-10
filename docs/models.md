@@ -388,7 +388,7 @@ Template:
 | `referee/` reduced | Opus | Sonnet | Opus | technical-doc 5.7 to 5.10 | 12-12 |
 | `safety/` | Opus | Sonnet | Opus + user | design-doc 15 | 12-13 |
 | `tree/perm.c` | Opus | Sonnet | Opus | filesystem-spec permissions | 12-13 |
-| `ha/`, `security/` | Opus | Sonnet | Opus | technical-doc 7 | 12-13 |
+| `supervisor/`, `security/` | Opus | Sonnet | Opus | technical-doc 7 | 12-13 |
 | Dashboard | — | Sonnet | Sonnet + design skills | ui-design | 12-14 |
 | Order script, cookbook, `wfs` helper | — | Haiku | Sonnet | design-doc 16, 21 | 12-14 |
 | README, evidence file | — | Haiku | The user | competition-rules | 12-14 |

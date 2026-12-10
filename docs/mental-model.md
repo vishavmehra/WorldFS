@@ -272,7 +272,7 @@ No code here; just a map from the pictures above to the real parts.
 | The tape measure | `wfs-eyes` (geometry) | `qnx/eyes/` |
 | The memory for faces | `wfs-scene` | `qnx/scene/` |
 | The colleague with the label maker | The vision coprocessor | `host/coproc/` |
-| The supervisor who wakes people up | QNX's High Availability Manager | `qnx/ha/` |
+| The supervisor who wakes people up | QNX's High Availability Manager | `qnx/supervisor/` |
 | The interpreter | `wfs-ask` | `qnx/ask/` |
 | The pretend world | The plant | `host/plant/` |
 
