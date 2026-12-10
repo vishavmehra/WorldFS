@@ -392,7 +392,7 @@ Add a row whenever something is installed, upgraded or removed.
 | 2026-12-09 | firebase-tools (DEP-26) | 15.36.0 | Recorded (global npm install) | Not recorded in the brief | Emulator and project commands | VERIFY |
 | 2026-12-09 | QNX SDP 8.0 (DEP-01) | 8.0; qcc 12.2 | Installed by the user (WSL `~/qnx800`) | The user | QNX build of all processes | Under the user's non-commercial licence |
 | 2026-12-09 | libsecret-1-0 (WSL) | Ubuntu package | Installed for the QNX installer | Opus, for the user's SDP install | Needed by the QNX Software Center installer | Not checked |
-| 2026-12-09 | QEMU for Linux, QEMU 8.2.2 (DEP-36) | 8.2.2 | Installed by the user in WSL (`qemu-system-arm`) | The user | aarch64le guest | GPL-2.0 (tool) |
+| 2026-12-09 | qemu-system-arm (DEP-36) | QEMU 8.2.2 | Installed by the user in WSL (`qemu-system-arm`) | The user | aarch64le guest | GPL-2.0 (tool) |
 | 2026-12-09 | QNX BSP `qemuvirt` (DEP-38) | installed (137 KB) | Installed by the user | The user | aarch64le guest | QNX licence |
 | 2026-12-10 | CMake (DEP-27) | 4.5.1 | Used in WSL for the MuJoCo port build; the version is the one the lane recorded | The user approved the MuJoCo port on 2026-12-09 17:40; the rows are recorded here, with no per-row yes in the log | `ports/mujoco-qnx/` | BSD-3-Clause. VERIFY |
 | 2026-12-10 | MuJoCo for QNX (DEP-28) and its libraries (DEP-29 to DEP-35) | MuJoCo 4.1.0 (pinned tag, checksummed CMake) | Source fetched and built in WSL; no binaries committed | Same approval as CMake | The arm model on QNX (D-138) | VERIFY each licence on its own page |
