@@ -49,7 +49,7 @@ def test_struct_format_matches_the_one_quoted_in_ipc_h(name):
 
 def test_constants_match_ipc_h():
     d = _defines(IPC_H)
-    assert bridges.IPC_VERSION == d["WFS_IPC_VERSION"] == 1
+    assert bridges.IPC_VERSION == d["WFS_IPC_VERSION"] == 2
     assert bridges.MSG_ARM_STATE == d["WFS_MSG_ARM_STATE"] == 0x0440
     assert bridges.MSG_ARM_CMD == d["WFS_MSG_ARM_CMD"] == 0x0441
     assert bridges.FRAME_MAGIC == d["WFS_FRAME_MAGIC"]
@@ -66,12 +66,12 @@ def test_constants_match_ipc_h():
 def test_cmd_and_state_round_trip():
     cmd = bridges.ArmCmd(9, bridges.MODE_TORQUE, (1, -2, 3, -4, 5, -6, 7), 0.031, 12.5, req_id=77)
     raw = cmd.pack()
-    assert len(raw) == 88 and struct.unpack_from("<HH", raw) == (0x0441, 1)
+    assert len(raw) == 88 and struct.unpack_from("<HH", raw) == (0x0441, 2)
     assert bridges.ArmCmd.unpack(raw) == cmd
     st = bridges.ArmState(5, 0x9, tuple(range(7)), tuple(range(10, 17)), tuple(range(20, 27)),
                           0.0625, req_id=77)
     raw = st.pack()
-    assert len(raw) == 192 and struct.unpack_from("<HH", raw) == (0x0440, 1)
+    assert len(raw) == 192 and struct.unpack_from("<HH", raw) == (0x0440, 2)
     assert bridges.ArmState.unpack(raw) == st
 
 
@@ -83,7 +83,7 @@ def test_bad_cmd_is_refused(mutate):
     elif mutate == "type":
         struct.pack_into("<H", raw, 0, 0x0440)
     elif mutate == "version":
-        struct.pack_into("<H", raw, 2, 2)
+        struct.pack_into("<H", raw, 2, 1)   # a peer still speaking version 1
     elif mutate == "mode":
         struct.pack_into("<I", raw, 12, 5)   # mode follows hdr(8) and tick(4)
     else:

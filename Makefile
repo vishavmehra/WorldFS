@@ -118,27 +118,85 @@ $(BENCH_REFEREE): $(BENCH_DEPS) $(call sources_of,tests/bench/bench_referee.c) $
 QCC      ?= qcc
 # VERIFY IN QNX 8.0: target name (x86_64 for QEMU; aarch64le for a Raspberry Pi 5)
 QTARGET  ?= gcc_ntox86_64
-CFLAGS   := -V$(QTARGET) -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common
+# _QNX_SOURCE: -std=c11 alone hides the POSIX and QNX declarations the glue needs (open, clock_gettime,
+# CLOCK_MONOTONIC, SIGEV_PULSE_INIT, ...); sys/platform.h lines 176-293 show which macros enable what.
+CFLAGS   := -V$(QTARGET) -std=c11 -D_QNX_SOURCE -Wall -Wextra -Werror -O2 -g -Iqnx/common
 # VERIFY IN QNX 8.0: the resource-manager and message libraries to add beyond libm
 LDLIBS   := -lm
 
 PROCS := tree referee plan ctrl armdrv safety scene eyes ask
-BINS  := $(addprefix build/wfs-,$(PROCS)) build/wfs
+BINS  := $(addprefix build/wfs-,$(PROCS)) build/wfs-supervisor build/wfs build/wfs-rules-lint build/wfs-audit build/wfs-lint
+
+# Pure files of another process's folder that a process links (the rule below takes only its own
+# folder and qnx/common). kin.c is the arm model: wfs-ctrl (gravity term) and wfs-safety
+# (workspace check) use it.
+EXTRA_ctrl    := qnx/plan/kin.c
+EXTRA_safety  := qnx/plan/kin.c
+# libsocket holds socket(), connect(), send(), recv(), bind(), getsockopt() and inet_pton() on
+# QNX 8.0 (target/qnx/<arch>/lib/libsocket.so). libslog2 holds slog2_register() and slog2f()
+# (qnx/safety/rtlog.h; the SDK help page says "Use the -l slog2 option to qcc").
+LIBS_armdrv   := -lsocket
+LIBS_ctrl     := -lslog2
+LIBS_safety   := -lslog2
+
+# Pure files of another process's folder that a process links (the rule below takes only its own
+# folder and qnx/common). sanitize.c and color.c are the label and colour tables, jpeg.c and
+# jpeg_huff.c the picture reader of .image.jpg, timing.c the lateness ring reader of .wfs/timing,
+# why.c the sentences of content.md 4.2.
+EXTRA_tree    := qnx/eyes/sanitize.c qnx/eyes/color.c qnx/eyes/jpeg.c qnx/eyes/jpeg_huff.c qnx/ctrl/timing.c qnx/referee/why.c
+
+# Pure files of another process's folder that a process links (the rule below takes only its own
+# folder and qnx/common). kin.c is the arm model, sanitize.c the label and name rules; io.c,
+# sockline.c and coproc_client.c are the bounded socket helpers that wfs-ask shares with wfs-eyes.
+EXTRA_scene   := qnx/plan/kin.c qnx/eyes/sanitize.c
+EXTRA_eyes    := qnx/plan/kin.c
+EXTRA_ask     := qnx/eyes/io.c qnx/eyes/sockline.c qnx/eyes/coproc_client.c
+# libsocket holds socket(), connect(), send(), recv(), bind(), getsockopt() and inet_pton() on
+# QNX 8.0 (target/qnx/<arch>/lib/libsocket.so).
+LIBS_eyes     := -lsocket
+LIBS_ask      := -lsocket
 
 all: $(BINS)
 
+# Pure files of another process's folder that a process links (the rule below takes only its own
+# folder and qnx/common). kin.c is the arm model and ik.c the inverse kinematics; why.c holds the
+# refusal sentences, which wfs-plan also needs for a failed reach or path.
+EXTRA_referee := qnx/plan/kin.c qnx/plan/ik.c
+EXTRA_plan    := qnx/referee/why.c
+
 # One rule per process: its own folder plus qnx/common.
 define PROC_RULE
-build/wfs-$(1): $$(wildcard qnx/$(1)/*.c) $$(wildcard qnx/common/*.c) $$(wildcard qnx/*/*.h)
+build/wfs-$(1): $$(wildcard qnx/$(1)/*.c) $$(EXTRA_$(1)) $$(wildcard qnx/common/*.c) $$(wildcard qnx/*/*.h)
 	@mkdir -p build
-	$$(QCC) $$(CFLAGS) -o $$@ $$(filter %.c,$$^) $$(LDLIBS)
+	$$(QCC) $$(CFLAGS) -o $$@ $$(filter %.c,$$^) $$(LDLIBS) $$(LIBS_$(1))
 endef
 $(foreach p,$(PROCS),$(eval $(call PROC_RULE,$(p))))
+
+# The supervisor lives in qnx/supervisor and installs as wfs-supervisor.
+build/wfs-supervisor: $(wildcard qnx/supervisor/*.c) $(wildcard qnx/common/*.c) $(wildcard qnx/*/*.h)
+	@mkdir -p build
+	$(QCC) $(CFLAGS) -o $@ $(filter %.c,$^) $(LDLIBS)
 
 # The helper script is copied as is.
 build/wfs: $(wildcard qnx/tools/wfs)
 	@mkdir -p build
 	cp qnx/tools/wfs $@
+
+# The two checkers behind `wfs lint rules` (P1-22) and `wfs audit verify` (P1-23). qnx/tools/wfs hands
+# over to wfs-lint (a script, which runs wfs-rules-lint) and wfs-audit by name, so all of them go in
+# the image's /system/bin (tools/mkimage.sh copies build/wfs-*). The C files make no QNX call.
+build/wfs-rules-lint: qnx/tools/wfs_rules_lint.c qnx/referee/rules.c qnx/referee/rules_match.c \
+                      qnx/referee/rules_form.c qnx/referee/rules_lint.c $(wildcard qnx/*/*.h)
+	@mkdir -p build
+	$(QCC) $(CFLAGS) -o $@ $(filter %.c,$^) $(LDLIBS)
+
+build/wfs-audit: qnx/tools/wfs_audit_verify.c qnx/tree/audit_chain.c qnx/tree/sha256.c $(wildcard qnx/*/*.h)
+	@mkdir -p build
+	$(QCC) $(CFLAGS) -o $@ $(filter %.c,$^) $(LDLIBS)
+
+build/wfs-lint: qnx/tools/wfs-lint
+	@mkdir -p build
+	cp qnx/tools/wfs-lint $@
 
 # QEMU image (run inside WSL2 or Linux with the SDP env sourced: . ~/qnx800/qnxsdp-env.sh).
 # mkimage.sh builds the binaries itself for the chosen ARCH (x86_64 or aarch64le), because the

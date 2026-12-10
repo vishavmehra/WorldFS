@@ -86,7 +86,7 @@ def test_formats_are_the_ones_the_header_documents():
     assert struct.calcsize("<10d") == 80 and struct.calcsize("<II11d") == 96
     assert im.struct.calcsize("<HHIIIIIdd") == 40              # where box[0] starts, offsetof
     assert (im.MSG_REQ, im.MSG_REPLY) == (0x0442, 0x0443)
-    assert im.IPC_VERSION == 1
+    assert im.IPC_VERSION == 2                                  # ipc.h v2 (judge request, 88 B)
 
 
 def test_the_limits_are_read_from_the_header_not_typed_here():
@@ -199,7 +199,7 @@ def test_answer_echoes_the_request_and_counts_the_bodies():
     ("short", GOOD[:-1]),
     ("long", GOOD + b"\0"),
     ("not a request", pack_request([TABLE], [body(0, (.1, .1, .1), (0, 0, .05))], type_=0x0443)),
-    ("other version", pack_request([TABLE], [body(0, (.1, .1, .1), (0, 0, .05))], version=2)),
+    ("other version", pack_request([TABLE], [body(0, (.1, .1, .1), (0, 0, .05))], version=im.IPC_VERSION - 1)),
     ("no body", pack_request([TABLE], [], n_bodies=0)),
     ("too many bodies", pack_request([TABLE], [body(0, (.1, .1, .1), (0, 0, .05))],
                                      n_bodies=im.MAX_BODIES + 1)),

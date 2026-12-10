@@ -2,6 +2,7 @@
 #include "stability.h"
 
 #include <math.h>
+#include <stddef.h>
 
 #include "config.h"
 #include "shm.h"

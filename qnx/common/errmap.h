@@ -16,15 +16,15 @@
 #ifndef ESTALE
 #define ESTALE 1116   /* not 116: ENETDOWN is 116 on the MinGW host; no host errno is this big */
 #endif
-// VERIFY IN QNX 8.0: ESTALE exists in errno.h
+// QNX 8.0 headers: ESTALE errno.h:162 (built with qcc, not run). [docs https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/e/errno.html] ESTALE exists in errno.h
 #ifndef EHOSTUNREACH
 #define EHOSTUNREACH 113
 #endif
-// VERIFY IN QNX 8.0: EHOSTUNREACH exists in errno.h
+// QNX 8.0 headers: EHOSTUNREACH errno.h:200 (built with qcc, not run). [docs https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/e/errno.html] EHOSTUNREACH exists in errno.h
 #ifndef ECANCELED
 #define ECANCELED 125
 #endif
-// VERIFY IN QNX 8.0: ECANCELED exists in errno.h
+// QNX 8.0 headers: ECANCELED errno.h:98 (built with qcc, not run). [docs https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/e/errno.html] ECANCELED exists in errno.h
 #ifndef EMLINK
 #define EMLINK 31
 #endif

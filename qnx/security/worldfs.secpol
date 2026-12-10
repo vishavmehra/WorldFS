@@ -1,0 +1,136 @@
+# qnx/security/worldfs.secpol -- WorldFS security policy for QNX 8.0 (secpolcompile source).
+#
+# PROTECTED file: a wrong line is a silent hole (docs/constraints.md section 1). Opus reviews it.
+#
+# STATUS. The grammar below was written from the SDK's own documents and CHECKED by the SDK's
+# compiler: qnx/security/check_policy.sh runs secpolcompile over this file (exit 0, no warning).
+# Nothing here has been loaded into a running kernel yet, so the three things only a run can tell
+# (which path name_attach() registers, whether a rule is missing, whether the launcher drops to
+# the service account) carry a VERIFY marker. The way to settle them is in qnx/security/README.md.
+#
+# Sources of the syntax (SDP 8.0, installed under ~/qnx800/target/qnx/usr/help/eclipse/plugins):
+#   com.qnx.doc.security.system/topic/manual/secpol_language.html   type, allow ... ability,
+#       allow_attach, allow ... channel connect, attribute, self, default_spawn_type
+#   com.qnx.doc.security.system/topic/manual/abilities.html         ability names, what each gates
+#   com.qnx.doc.neutrino.utilities/topic/s/secpolcompile.html, secpollaunch.html, secpolpush.html
+#   com.qnx.doc.neutrino.lib_ref/topic/n/name_attach.html           public_channel yes, pathspace no
+#
+# WHAT THE POLICY SAYS (architecture P1 and P6: each process may do what its one job needs):
+#   - one TYPE per process, so that a stolen or buggy process holds only its own rights;
+#   - /world can be attached by wfs-tree only, and the arm's device path by wfs-armdrv only
+#     (once a policy is installed, a path with no allow_attach rule cannot be attached at all);
+#   - the arm's channel can be connected to by wfs-ctrl and wfs-safety only (I-4);
+#   - every channel connection that WorldFS needs is listed; any other is refused;
+#   - the only abilities granted are the ones a process uses: mlockall() for ctrl and safety,
+#     spawn for the supervisor, public channels for the servers;
+#   - nothing here runs as root: every grant has "nonroot" and no type has settypeid, setuid or
+#     the ability to gain root. The one root program is the system's own secpollaunch, which the
+#     supervisor uses to start a process under its type (see secpollaunch-wfs_super_t.cfg).
+#
+# One service account runs all nine processes (uid and gid 5000, "wfs"). A separate uid per process
+# would stop wfs-plan from opening the trajectory block that wfs-ctrl creates with mode 0644
+# (shm_glue.h), and would need the connection and wait abilities for pulses and waitpid. The TYPE
+# is the isolation here, not the uid.
+#
+# Priorities: the highest, 62 (prio.h), is below the unprivileged limit of 63 (abilities.html,
+# "priority"), so no process needs the priority ability.
+
+# ---- Types, one per process -----------------------------------------------------------------
+# The names carry the process name so that `pidin -f an_` reads like the process list.
+# The attribute wfs_server groups the six that create a channel others connect to; it exists for
+# the supervisor's connect rule below.
+attribute wfs_server;
+type wfs_super_t;                   # wfs-supervisor: starts the others, restarts one that dies
+type wfs_armdrv_t;                  # wfs-armdrv: serves the arm device, talks UDP to the plant
+type wfs_safety_t, wfs_server;      # wfs-safety: the safety monitor
+type wfs_ctrl_t, wfs_server;        # wfs-ctrl: the 1 kHz controller
+type wfs_scene_t, wfs_server;       # wfs-scene: tracker and world model
+type wfs_eyes_t;                    # wfs-eyes: depth geometry, coprocessor client
+type wfs_referee_t, wfs_server;     # wfs-referee: physics and rules checks
+type wfs_plan_t, wfs_server;        # wfs-plan: grasp, inverse kinematics, path
+type wfs_tree_t, wfs_server;        # wfs-tree: serves /world
+type wfs_user_t;                    # a console or login that works on /world with mv, ls and cat
+
+# ---- Abilities ------------------------------------------------------------------------------
+# public_channel: ChannelCreate() without _NTO_CHF_PRIVATE, which name_attach() and every
+#   resource manager do (abilities.html, name_attach.html). Not a privileged ability.
+# pathspace: resmgr_attach() of a path of our own. name_attach() does NOT need it
+#   (name_attach.html: /dev/name/local is "unprivileged"), so only the two resource managers do.
+# mem_lock: mlockall() in wfs-ctrl and wfs-safety (their main.c).
+# spawn: posix_spawn() in the supervisor.
+allow wfs_armdrv_t self:ability { nonroot public_channel pathspace };
+allow wfs_tree_t   self:ability { nonroot public_channel pathspace };
+allow wfs_ctrl_t   self:ability { nonroot public_channel mem_lock };
+allow wfs_safety_t self:ability { nonroot public_channel mem_lock };
+allow wfs_scene_t  self:ability { nonroot public_channel };
+allow wfs_referee_t self:ability { nonroot public_channel };
+allow wfs_plan_t   self:ability { nonroot public_channel };
+# VERIFY IN QNX 8.0: wfs-eyes receives its timer pulses on a channel of its own; a private channel
+# would make public_channel unnecessary. The policy generator's error file shows if it is needed.
+allow wfs_eyes_t   self:ability { nonroot public_channel };
+allow wfs_super_t  self:ability { nonroot spawn };
+
+# Root-only grants (no "nonroot", so a non-root process does not get them). The supervisor runs
+# as the service account; it starts a typed child through secpollaunch, the SDK's setuid-root
+# launcher, which is root only while it works and then holds the supervisor's type and these
+# abilities (secpollaunch.html: "one set of abilities when it runs as root and a different set
+# when it runs as non-root"). The child's type, user and group come from
+# secpollaunch-wfs_super_t.cfg, not from the supervisor.
+# VERIFY IN QNX 8.0: that these four lines are what the launcher needs; the policy generator's
+# error file names any that are missing.
+allow wfs_super_t self:ability {
+    settypeid: wfs_armdrv_t, wfs_safety_t, wfs_ctrl_t, wfs_scene_t,
+               wfs_eyes_t, wfs_referee_t, wfs_plan_t, wfs_tree_t
+    spawn_setuid:5000
+    spawn_setgid:5000
+    setuid:5000
+    setgid:5000
+};
+
+# ---- Attach points: who may put a name into the path space ---------------------------------
+# After a policy is installed a path without a rule cannot be attached (secpol_language.html).
+# /world and the arm device each have exactly one owner; the others own only their own names.
+allow_attach wfs_tree_t /world;
+allow_attach wfs_armdrv_t /dev/arm0;
+
+# name_attach("wfs/<role>") registers /dev/name/local/wfs/<role> (name_attach.html).
+# VERIFY IN QNX 8.0: that a name containing a slash registers as a sub-path, and whether the rule
+# needs the file-type prefix name: or name+: (secpol_language.html, "Specifying a file type").
+# The generator writes the exact line into /dev/secpolgenerate/policy on the first run.
+allow_attach wfs_tree_t    /dev/name/local/wfs/tree;
+allow_attach wfs_referee_t /dev/name/local/wfs/referee;
+allow_attach wfs_plan_t    /dev/name/local/wfs/plan;
+allow_attach wfs_ctrl_t    /dev/name/local/wfs/ctrl;
+allow_attach wfs_scene_t   /dev/name/local/wfs/scene;
+allow_attach wfs_safety_t  /dev/name/local/wfs/safety;
+
+# ---- Channel connections: who may send to whom ---------------------------------------------
+# A channel has the type of the process that created it. "allow A B:channel connect" lets a
+# process of type A open or send to a channel of type B; with no rule it cannot (secpol_language).
+# Pulses (MsgSendPulse) need the same permission.
+
+# tree sends the requests (ipc.h "tree -> ...")
+allow wfs_tree_t wfs_referee_t:channel connect;   # JUDGE_REQ, RULES_RELOAD
+allow wfs_tree_t wfs_plan_t:channel connect;      # PLAN_REQ
+allow wfs_tree_t wfs_ctrl_t:channel connect;      # EXEC_REQ
+allow wfs_tree_t wfs_scene_t:channel connect;     # VERIFY_REQ, RENAME_REQ, SETATTR_REQ
+allow wfs_tree_t wfs_safety_t:channel connect;    # ESTOP
+
+# ctrl: heartbeat to safety, EXEC_DONE to tree, HOLD to scene, and the arm device
+allow wfs_ctrl_t wfs_safety_t:channel connect;
+allow wfs_ctrl_t wfs_tree_t:channel connect;
+allow wfs_ctrl_t wfs_scene_t:channel connect;
+
+# The arm device: only the controller and the safety monitor (I-4, constraints.md). This is the
+# operating-system half of the single-door contract (tests/contracts/c_single_door.sh).
+allow wfs_ctrl_t wfs_armdrv_t:channel connect;
+allow wfs_safety_t wfs_armdrv_t:channel connect;
+
+# eyes: the frame pulse to scene
+allow wfs_eyes_t wfs_scene_t:channel connect;
+
+# the supervisor waits for each name to appear (name_open) before starting the next process
+allow wfs_super_t wfs_server:channel connect;
+
+# a user's console: /world and the .wfs control files are served by wfs-tree
+allow wfs_user_t wfs_tree_t:channel connect;
