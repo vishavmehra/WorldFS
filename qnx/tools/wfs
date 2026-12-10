@@ -567,6 +567,16 @@ w_ask() {
     exit 1
 }
 
+# w_commit COMMAND ARGS...: `wfs commit` and `wfs restore` (P1-2, P1-4). The work is in wfs-commit
+# (qnx/tools/wfs-commit); this hands over to it, as w_ask does to wfs-ask.
+# VERIFY IN QNX 8.0: that /proc/boot is on the PATH of the login shell, so wfs-commit in the boot
+# image is found by name.
+w_commit() {
+    if command -v wfs-commit > /dev/null 2>&1; then exec wfs-commit "$@"; fi
+    echo "wfs: $1: wfs-commit is not installed on this system" >&2
+    exit 1
+}
+
 if [ $# -eq 0 ]; then
     w_help >&2
     exit 3
@@ -586,6 +596,7 @@ case $w_cmd in
     why) w_why ;;
     watch) w_watch ;;
     ask) w_ask "$@" ;;
+    commit | restore) w_commit "$w_cmd" "$@" ;;
     mode) w_mode "$@" ;;
     stop) w_stopcmd ;;
     clear) w_clear ;;

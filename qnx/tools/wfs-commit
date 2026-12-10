@@ -1,0 +1,137 @@
+#!/bin/sh
+# wfs-commit -- the work of `wfs commit` (P1-2) and `wfs restore` (P1-4). wfs runs this file.
+#
+#   wfs commit [-n]            make /world match /whatif
+#   wfs restore [-n] <time>    make /world match what /past/<time> shows
+#
+# Both are the same job: read a plan the tree has written, then run its steps as real moves. The tree
+# has already judged every step against a copy of the world (qnx/whatif/commit.h): a read of
+# /whatif/.wfs/commit or /past/<time>/.wfs/restore gives, for example
+#     commit: 2 moves
+#     1. mv shelf/gear orders/1042
+#     2. mv bench/bolt shelf/stud
+#     would succeed
+#     duration  about 21.4 s
+# or, ending in "would be refused: <text>" and a sentence, when a step cannot be done. A refused
+# plan moves nothing. An approved plan is not a promise: each step is run by `wfs mv`, which asks the
+# tree and the referee again, and the first one that fails stops the run. What was moved stays moved
+# and the rest is left; running the command again plans what is still different.
+#
+# -n prints the plan and moves nothing. <time> is a word the tree reads (now, -90s, -5m, -2h, -1d,
+# 1530, 153012, 20261214-102231); a colon is dropped, so 15:30 works where a name may not hold one.
+#
+# Plain POSIX sh, as wfs is: no arrays, no [[ ]], no local, no printf, only the utilities of wfs.
+# Status: 0 done (or nothing to do, or -n and the plan is approved), 1 the plan or a step was refused,
+# 2 a step failed after the arm had started, 3 usage, 4 /whatif or /past is not there.
+# VERIFY IN QNX 8.0: that /bin/sh there runs this file, and that a read of the two plan files gives
+# the text above (the tree glue builds it with commit_format(), qnx/whatif/commit.c).
+LC_ALL=C                             # a range such as a-z must not take in capitals
+export LC_ALL
+WHATIF=${WFS_WHATIF:-/whatif}
+PAST=${WFS_PAST:-/past}
+WFS=${WFS_BIN:-wfs}
+
+c_usage() {                          # c_usage TEXT: print "usage: TEXT" and leave with status 3
+    echo "usage: $1" >&2
+    exit 3
+}
+
+# c_run PLAN VERB DRY: PLAN is the plan file, VERB the word the messages use, DRY "-n" or "".
+c_run() {
+    c_plan=$1
+    c_verb=$2
+    c_dry=$3
+    if ! c_text=$(cat "$c_plan" 2>/dev/null); then
+        echo "wfs: $c_verb: cannot read $c_plan" >&2
+        exit 4
+    fi
+    echo "$c_text"
+    if echo "$c_text" | grep "^would be refused" > /dev/null 2>&1; then
+        echo "$c_verb: nothing was moved"
+        exit 1
+    fi
+    c_n=$(echo "$c_text" | awk '$1 ~ /^[0-9]+\.$/ { n++ } END { print n + 0 }')
+    if [ "$c_n" -eq 0 ]; then
+        exit 0
+    fi
+    # Each step is "<n>. mv <src> <dst>". A name is [a-z0-9][a-z0-9.-]* (FS-6), so a step has
+    # exactly four words; a line that does not is not guessed at.
+    c_steps=$(echo "$c_text" | awk '
+        $1 ~ /^[0-9]+\.$/ { if ($2 == "mv" && NF == 4) print $3 " " $4; else print "?" }')
+    case $c_steps in
+        *\?*)
+            echo "wfs: $c_verb: a line of the plan is not a move; nothing was moved" >&2
+            exit 1
+            ;;
+    esac
+    if [ "$c_dry" = -n ]; then
+        exit 0
+    fi
+    c_i=0
+    while read -r c_src c_dst; do
+        c_i=$((c_i + 1))
+        echo "step $c_i of $c_n   mv $c_src $c_dst"
+        c_out=$("$WFS" mv "$c_src" "$c_dst" 2>&1)
+        c_rc=$?
+        if [ "$c_rc" -ne 0 ]; then
+            echo "$c_out"
+            echo "$c_verb: stopped at step $c_i of $c_n. $((c_i - 1)) moved, the rest were left."
+            exit "$c_rc"
+        fi
+        echo "$c_out" | tail -n 1
+    done <<EOT
+$c_steps
+EOT
+    # What the tree sees now: a plan that still has steps means something did not land.
+    c_after=$(cat "$c_plan" 2>/dev/null)
+    if echo "$c_after" | grep "nothing to do" > /dev/null 2>&1; then
+        echo "$c_verb: done. /world matches."
+        exit 0
+    fi
+    echo "$c_verb: the moves ran, but /world still differs:" >&2
+    echo "$c_after" >&2
+    exit 1
+}
+
+c_commit() {
+    c_d=
+    if [ "${1:-}" = -n ]; then
+        c_d=-n
+        shift
+    fi
+    if [ $# -ne 0 ]; then c_usage "wfs commit [-n]"; fi
+    if [ ! -d "$WHATIF/.wfs" ]; then
+        echo "wfs: /whatif is not there: $WHATIF" >&2
+        exit 4
+    fi
+    c_run "$WHATIF/.wfs/commit" commit "$c_d"
+}
+
+c_restore() {
+    c_d=
+    if [ "${1:-}" = -n ]; then
+        c_d=-n
+        shift
+    fi
+    if [ $# -ne 1 ]; then c_usage "wfs restore [-n] <time>"; fi
+    c_t=$(echo "$1" | sed 's/://g')
+    case $c_t in
+        "" | -) c_usage "wfs restore [-n] <time>" ;;
+        *[!0-9a-z-]*) c_usage "wfs restore [-n] <time>: $1 is not a time" ;;
+    esac
+    if [ ! -d "$PAST" ]; then
+        echo "wfs: /past is not there: $PAST" >&2
+        exit 4
+    fi
+    if [ ! -r "$PAST/$c_t/.wfs/restore" ]; then
+        echo "wfs: restore: no snapshot at or before $1" >&2
+        exit 1
+    fi
+    c_run "$PAST/$c_t/.wfs/restore" restore "$c_d"
+}
+
+case ${1:-} in
+    commit) shift; c_commit "$@" ;;
+    restore) shift; c_restore "$@" ;;
+    *) c_usage "wfs-commit commit|restore ..." ;;
+esac
