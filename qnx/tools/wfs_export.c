@@ -360,7 +360,7 @@ int main(int argc, char **argv) {
     static export_snap_t snap;
     static export_events_t ev = { .fd = -1 };
     const char *world = "/world", *target = "unspecified";
-    char system[320] = "";
+    char system[400] = "";
     struct utsname u;
     int port = WFS_EXPORT_PORT;
     long long built = -1;
@@ -383,7 +383,7 @@ int main(int argc, char **argv) {
         return 3;
     }
     if (uname(&u) == 0) {
-        snprintf(system, sizeof system, "%s %s %s %s %s\ntarget %s", u.sysname, u.nodename,
+        snprintf(system, sizeof system, "%.63s %.63s %.63s %.63s %.63s\ntarget %s", u.sysname, u.nodename,
                  u.release, u.version, u.machine, target);
     }
     signal(SIGPIPE, SIG_IGN);
