@@ -48,7 +48,11 @@ REQUEST_S = 30               # SEC-11: a whole request (line and payload) must a
 WRITE_S = 10                 # a reply the peer will not take in this long drops the connection
 MAX_CONNS = 16               # SEC-11: connections served at once; more get "ERR busy"
 SHAPES = {"box", "cylinder", "sphere", "other"}
-INT_RE = re.compile(r"^[0-9]{1,9}\Z")
+# L44-01: the grammar the C emitter writes (coproc_parse_id, and "%.3f" for a size): a canonical
+# decimal, no leading zero, no sign, no exponent, no "_" or edge whitespace that float() and int()
+# would take. A request the C side could not have written is malformed here too.
+INT_RE = re.compile(r"^(0|[1-9][0-9]{0,8})\Z")
+SIZE_RE = re.compile(r"^[0-9]{1,9}(\.[0-9]{1,9})?\Z")
 COLOR_RE = re.compile(r"^[A-Za-z0-9_,#.-]{1,24}\Z")
 USER_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}\Z")
 GROUPS_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}(,[a-z][a-z0-9_-]{0,31}){0,15}\Z")
@@ -59,11 +63,8 @@ def versions_token():
 
 
 def _num(s):
-    try:
-        v = float(s)
-    except ValueError:
-        return None
-    return v if v == v and abs(v) != float("inf") and v >= 0 else None
+    """A size in metres: plain decimal digits (SIZE_RE), never nan, inf, an exponent or a sign."""
+    return float(s) if SIZE_RE.match(s) else None
 
 
 def split_line(raw):
