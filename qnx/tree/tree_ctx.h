@@ -248,6 +248,12 @@ int  tree_prop_is_set(const tl_node_t *n);
  * EACCES (why set for the caller), EINVAL, ENOENT (the object has gone), or a send error. */
 int  tree_prop_set(tree_ctx_t *ctx, const tl_node_t *n, const tl_cred_t *cred, const char *path,
                    const char *data, size_t len);
+/* ---- tl_zone.c: mkdir and rmdir of a zone (FS-24 to FS-29) ---------------------------------- */
+/* path is clean (tl_path_clean). mkdir: the zone's mode is req_mode masked by 0775 (FS-24). Both
+ * judge the request on one snapshot (zones.h), ask wfs-scene (ZONE_CREATE, ZONE_REMOVE), and write
+ * the refusal's why text, refused event and audit line themselves. 0, or the errno to reply. */
+int  tree_zone_mkdir(tree_ctx_t *ctx, const tl_cred_t *cred, const char *path, uint32_t req_mode);
+int  tree_zone_rmdir(tree_ctx_t *ctx, const tl_cred_t *cred, const char *path);
 /* A move of object obj_id from src to dst (paths below /world) by uid into its .history; the line
  * names the places each path is in, not the object (filesystem-spec 5.2). */
 void tree_history_push(tree_ctx_t *ctx, uint32_t obj_id, const char *src, const char *dst,
