@@ -1,12 +1,17 @@
 /* qnx/armdrv/main.c -- wfs-armdrv: the resource manager for /dev/arm0. PROTECTED. UNVERIFIED.
  *
  * The only door to the arm (invariant I-4). Start-up order step 1 (technical-doc 7.3). One
- * resource-manager thread plus the plant link's receive thread (sim_backend.c). A timer pulse
- * drives the watchdog: link timeout, monitor silence, hold command while braked.
+ * resource-manager thread plus the link's own thread: the plant link's receive thread
+ * (sim_backend.c) or the serial servo bus thread (hw_backend.c). A timer pulse drives the
+ * watchdog: link timeout, monitor silence, hold command while braked.
  *
- * Usage: wfs-armdrv [--loopback]    --loopback: simulated loopback arm, no plant (technical-doc 8)
- * Environment: WFS_HOST_ADDR (required unless --loopback), WFS_PLANT_CMD_PORT,
- *              WFS_PLANT_STATE_PORT (docs/env.template.md)
+ * Usage: wfs-armdrv [--loopback | --hw]
+ *        --loopback: simulated loopback arm, no plant (technical-doc 8)
+ *        --hw:       the serial servos of the real arm instead of the plant (P1-13)
+ * Environment: WFS_HOST_ADDR (required unless --loopback or --hw), WFS_PLANT_CMD_PORT,
+ *              WFS_PLANT_STATE_PORT (docs/env.template.md);
+ *              with --hw: WFS_ARM_TTY (default WFS_HW_TTY_DEFAULT) and WFS_ARM_CAL (default
+ *              WFS_HW_CAL_DEFAULT), the serial port and the calibration file
  */
 #include <errno.h>
 #include <pthread.h>
@@ -64,8 +69,25 @@ static int start_watchdog(dispatch_t *dpp) {
     return timer_settime(tid, 0, &its, NULL);
 }
 
-static int open_link(int loopback) {
-    if (loopback) return sim_backend_open_loopback(&ctx.link);
+/* The serial servos. hw_backend_open prints nothing and says why in a buffer. The bus thread
+ * it starts takes this thread's SCHED_FIFO priority, so this runs after the priority is set. */
+static int open_hw_link(void) {
+    const char *tty = getenv("WFS_ARM_TTY");
+    const char *cal = getenv("WFS_ARM_CAL");
+    char why[160];
+    if (tty == NULL || tty[0] == '\0') tty = WFS_HW_TTY_DEFAULT;
+    if (cal == NULL || cal[0] == '\0') cal = WFS_HW_CAL_DEFAULT;
+    if (hw_backend_open(&ctx.link.hwb, tty, cal, why, sizeof why) != 0) {
+        startup_fail(why);
+        return -1;
+    }
+    ctx.link.hw = 1;
+    return 0;
+}
+
+static int open_link(int loopback, int hw) {
+    if (hw) return open_hw_link();
+    if (loopback) return sim_backend_open_loopback(&ctx.link.sim);
     const char *host = getenv("WFS_HOST_ADDR");
     const char *cmd_port = getenv("WFS_PLANT_CMD_PORT");
     const char *state_port = getenv("WFS_PLANT_STATE_PORT");
@@ -76,7 +98,7 @@ static int open_link(int loopback) {
                      "(wfs-start exports it from WFS_HOST_IP in wfs.conf)");
         return -1;
     }
-    if (sim_backend_open(&ctx.link, host,
+    if (sim_backend_open(&ctx.link.sim, host,
                          (uint16_t)(cmd_port ? atoi(cmd_port) : WFS_ARM_PLANT_CMD_PORT),
                          (uint16_t)(state_port ? atoi(state_port) : WFS_ARM_PLANT_STATE_PORT))
         != 0) {
@@ -88,6 +110,7 @@ static int open_link(int loopback) {
 
 int main(int argc, char **argv) {
     int loopback = argc > 1 && strcmp(argv[1], "--loopback") == 0;
+    int hw = argc > 1 && strcmp(argv[1], "--hw") == 0;
 
     struct sched_param sp;
     memset(&sp, 0, sizeof sp);
@@ -99,7 +122,7 @@ int main(int argc, char **argv) {
     }
 
     armdrv_limits_init(&ctx.lim);
-    if (open_link(loopback) != 0) return EXIT_FAILURE;      /* open_link said why */
+    if (open_link(loopback, hw) != 0) return EXIT_FAILURE;      /* open_link said why */
     dev.ctx = &ctx;
 
     // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/dispatch_create.html): dispatch_create() returns NULL on failure
