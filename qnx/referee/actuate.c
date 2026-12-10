@@ -49,7 +49,7 @@ int actuate_set_state(wfs_actuators_t *acts, uint32_t target_id, uint32_t kind, 
     return 0;
 }
 
-/* ---- Sentences (WORDING TO CONFIRM: content.md 4.2 has no rows for these) ------------ */
+/* ---- Sentences (PLACEHOLDER: content.md 4.2 has no rows for these) ------------------------- */
 
 static int say(char *buf, size_t len, const char *path, const char *tail) {
     if (buf == NULL || len == 0) {
