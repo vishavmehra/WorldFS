@@ -26,6 +26,7 @@
 #include "prio.h"
 #include "../safety/status.h"
 #include "tl_log.h"
+#include "tl_view.h"
 #include "tree.h"
 
 /* CONFIG-REQUEST (all four): tunables, move to config.h. Start-up wait for its servers. */
@@ -188,6 +189,7 @@ static int stream_pulse(message_context_t *mctp, int code, unsigned flags, void 
     static unsigned tick;
     tree_ctx_t *c = handle;
     tree_props_tick(c);                          /* "low" and "short" events, the history of vanished objects */
+    tv_tick(c);                                  /* a snapshot for /past, once a second at most */
     (void)tree_stream_scan(c, tree_stream_reply, NULL);
     tree_io_poll_wake(c);
     if (c->thumb == NULL && tick++ % WFS_TREE_THUMB_RETRY == 0) {
@@ -280,6 +282,126 @@ static int attach_world(void) {
                          &mount_attr);
 }
 
+/* ---- /whatif and /past ------------------------------------------------------------------ */
+
+/* The two extra mounts have path-level handlers of their own (below), so connect.c, which resolves
+ * against the live scene, stays as it is. What they open is served by io.c as every open is: the
+ * OCB's tree_open_t says which scene it shows (tl_view.h). */
+static struct tree_mount view_attr[2];                 /* [0] /whatif, [1] /past */
+static resmgr_connect_funcs_t view_connect_funcs;
+static resmgr_io_funcs_t view_io_funcs;
+
+// VERIFY IN QNX 8.0: as tree_open in connect.c: msg->connect.path is relative to the attach point,
+// msg->connect.ioflag carries _IO_FLAG_RD / _IO_FLAG_WR, and iofunc_ocb_attach() takes our own OCB
+static int view_open(resmgr_context_t *ctp, io_open_t *msg, struct tree_mount *h, void *extra) {
+    (void)extra;
+    tl_cred_t cred;
+    char path[TL_MAX_PATH];
+    int err = tree_cred_from_ctp(ctp, &cred);
+    if (err) return err;
+    if (tl_path_clean(msg->connect.path, path, sizeof path) != 0) return EINVAL;
+    wfs_ocb_t *ocb = calloc(1, sizeof *ocb);
+    if (ocb == NULL) return ENOMEM;
+    uint32_t f = msg->connect.ioflag;
+    int want = ((f & _IO_FLAG_RD) ? TL_R : 0) | ((f & _IO_FLAG_WR) ? TL_W : 0);
+    err = tv_open(h->ctx, h->view, &cred, path, want, (f & O_CREAT) != 0, &ocb->o);
+    if (err == 0) err = iofunc_ocb_attach(ctp, msg, &ocb->base, &h->attr, tree_io_table);
+    if (err != EOK) {
+        free(ocb->o.snap);
+        free(ocb);
+        return err;
+    }
+    return EOK;
+}
+
+// VERIFY IN QNX 8.0: as tree_rename in connect.c: the new name is msg->connect.path and the
+// original is extra->path (docs-confirmed there), both relative to the attach point
+static int view_rename(resmgr_context_t *ctp, io_rename_t *msg, struct tree_mount *h,
+                       io_rename_extra_t *extra) {
+    tl_cred_t cr;
+    char from[TL_MAX_PATH], to[TL_MAX_PATH];
+    int err = tree_cred_from_ctp(ctp, &cr);
+    if (err) return err;
+    if (tl_path_clean(extra->path, from, sizeof from) != 0 ||
+        tl_path_clean(msg->connect.path, to, sizeof to) != 0) {
+        return EINVAL;
+    }
+    return tv_rename(h->ctx, h->view, &cr, from, to);
+}
+
+/* unlink, mknod (mkdir too) and link: nothing is created or removed in a copy or in the past. */
+static int view_refuse(resmgr_context_t *ctp, struct tree_mount *h) {
+    tl_cred_t cr;
+    int err = tree_cred_from_ctp(ctp, &cr);
+    return err ? err : tv_refuse(h->ctx, h->view, &cr);
+}
+
+static int view_unlink(resmgr_context_t *ctp, io_unlink_t *msg, struct tree_mount *h,
+                       void *reserved) {
+    (void)msg; (void)reserved;
+    return view_refuse(ctp, h);
+}
+
+static int view_mknod(resmgr_context_t *ctp, io_mknod_t *msg, struct tree_mount *h,
+                      void *reserved) {
+    (void)msg; (void)reserved;
+    return view_refuse(ctp, h);
+}
+
+static int view_link(resmgr_context_t *ctp, io_link_t *msg, struct tree_mount *h,
+                     io_link_extra_t *extra) {
+    (void)msg; (void)extra;
+    return view_refuse(ctp, h);
+}
+
+// VERIFY IN QNX 8.0: as tree_readlink in connect.c: a thread-local buffer outlives the handler,
+// and the reply is the target text from the IOV, not NUL-ended
+static int view_readlink(resmgr_context_t *ctp, io_readlink_t *msg, struct tree_mount *h,
+                         void *reserved) {
+    (void)reserved;
+    tl_cred_t cr;
+    char path[TL_MAX_PATH];
+    static __thread char target[TL_MAX_PATH];
+    size_t len = 0;
+    int err = tree_cred_from_ctp(ctp, &cr);
+    if (err) return err;
+    if (tl_path_clean(msg->connect.path, path, sizeof path) != 0) return EINVAL;
+    err = tv_readlink(h->ctx, h->view, &cr, path, target, sizeof target, &len);
+    if (err) return err;
+    SETIOV(ctp->iov, target, len);
+    return _RESMGR_NPARTS(1);
+}
+
+static int attach_views(void) {
+    static const char *const names[2] = { WFS_WHATIF_MOUNT, WFS_PAST_MOUNT };
+    resmgr_attr_t rattr;
+    memset(&rattr, 0, sizeof rattr);
+    rattr.nparts_max = 2;
+    rattr.msg_max_size = 4096;
+    // QNX 8.0 headers: iofunc_func_init sys/iofunc.h:464 (built with qcc, not run); as attach_world
+    iofunc_func_init(_RESMGR_CONNECT_NFUNCS, &view_connect_funcs, _RESMGR_IO_NFUNCS,
+                     &view_io_funcs);
+    tree_connect_init(&view_connect_funcs);              /* the unblock handler stays connect.c's */
+    view_connect_funcs.open = view_open;
+    view_connect_funcs.rename = view_rename;
+    view_connect_funcs.unlink = view_unlink;
+    view_connect_funcs.mknod = view_mknod;
+    view_connect_funcs.link = view_link;
+    view_connect_funcs.readlink = view_readlink;
+    tree_io_init(&view_io_funcs);
+    for (int i = 0; i < 2; i++) {
+        iofunc_attr_init(&view_attr[i].attr, S_IFDIR | 0555, NULL, NULL);
+        view_attr[i].attr.mount = &io_mount;
+        view_attr[i].ctx = &ctx;
+        view_attr[i].view = i == 0 ? TV_WHATIF : TV_PAST;
+        if (resmgr_attach(ctx.dpp, &rattr, names[i], _FTYPE_ANY, _RESMGR_FLAG_DIR,
+                          &view_connect_funcs, &view_io_funcs, &view_attr[i]) == -1) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *audit = (argc > 2 && strcmp(argv[1], "--audit") == 0) ? argv[2]
                                                                       : WFS_TREE_AUDIT_DEFAULT;
@@ -317,6 +439,10 @@ int main(int argc, char **argv) {
     if (attach_world() == -1) {
         fprintf(stderr, "wfs-tree: cannot attach %s\n", WFS_TREE_MOUNT);
         return EXIT_FAILURE;
+    }
+    if (attach_views() != 0) {                 /* /world is the product; these two are not */
+        fprintf(stderr, "wfs-tree: cannot attach %s or %s; they are not served\n",
+                WFS_WHATIF_MOUNT, WFS_PAST_MOUNT);
     }
     // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/n/name_attach.html): name_attach(dpp, name, 0) registers the name on this dispatch handle so
     // that wfs-ctrl's name_open() and its pulses reach the pulse handlers below
