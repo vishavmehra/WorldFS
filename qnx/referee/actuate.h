@@ -16,7 +16,8 @@
  *
  * The check is added without editing checks.c: actuate_judge_move() runs referee_judge() and
  * then, only if no check up to number 5 has already refused, applies this one in its place in
- * the fixed order (FS-110). The sentences are PLACEHOLDERs: content.md 4.2 has no row for them.
+ * the fixed order (FS-110). The sentences are WORDING TO CONFIRM: content.md 4.2 has no row for
+ * them.
  *
  * No QNX call, no allocation, no printf of the real-time kind.
  */
@@ -94,7 +95,7 @@ int actuate_judge_move(const wfs_scene_t *scene, const referee_request_t *reques
 
 /* The three sentences, written into buf (at least WFS_WHY_LEN is plenty). Each ends with a full
  * stop and one newline and returns the length, or -1 for a NULL buf or len 0. path is the tree
- * name without /world/. PLACEHOLDER: content.md 4.2 has no rows for these. */
+ * name without /world/. WORDING TO CONFIRM: content.md 4.2 has no rows for these. */
 int actuate_format_closed(char *buf, size_t len, const char *path);
 int actuate_format_moving(char *buf, size_t len, const char *path);
 int actuate_format_running(char *buf, size_t len, const char *path);
