@@ -69,12 +69,12 @@ bfeaab56944dfe9dc19f608f068a987708247b4f33a0e39b2339ce43a60506d0  lib/libmujoco.
 (That holds for the same SDP, the same paths and the same day's source; it is not a promise across
 machines.) The programs built from this folder and `qnx/armdrv` by the same script in round 3
 (`wfs-plant` changed in round 3 for the pose message and for IPC version 2, `armprobe` and
-`wfs-armdrv` are new), x86_64:
+`wfs-armdrv` are new; `wfs-armdrv` is from `main` at 319c755, which added `arm_link.h`), x86_64:
 
 ```
 e9a6ae82aee3b21b3d9b8c674de12c9fd6054247ab1c8787e9a058b7f1f3417d  bin/wfs-plant
 df5ffef3f060af60f0b1109832e79625bfbac7cc638da254367731e25f161345  bin/armprobe
-0067c0aaa8da7f144bf05317a6b6ebb1a08ddda00465c8097242914897f52e1b  bin/wfs-armdrv
+b3a78aef297de8c106010b4a1199bbd72b816a4046fe6a3ff0bc21850a988e8e  bin/wfs-armdrv
 ```
 
 The aarch64le build, from the same script:
@@ -83,7 +83,7 @@ The aarch64le build, from the same script:
 cc3b4d431bd63f719d84737f2389c09fdd8689940fcb6208259bdc3e80a65dc5  bin/mjtest
 fe1a86f31c5b8a242a79d3b763a24887e2047a5e5b2e91106a0b26842e822814  bin/wfs-plant
 353eac6193a3f2eb475c437150bd8b62e55e8eb2e3de1156cb4f21152148a0b5  bin/armprobe
-eff749a1fd0918cb2e79ef47aabc518d77ccaaeca7217b174a0f54da421d99ea  bin/wfs-armdrv
+d1f50dcd915d7b520ef131315549da35f9f78599748df368a33fc70adad1e5b0  bin/wfs-armdrv
 355356d5206b97108eae9acb1b7a15b7c85006e5fd1b8222a182a93a21484ff6  lib/libmujoco.so.4.1.0
 ```
 
@@ -597,9 +597,11 @@ for `/dev/arm0`, and `armprobe N` writes N hold-the-park-pose commands through `
 for each tick's state before the next. Each command crosses the driver, the UDP link and one plant
 step. `tools/mkimage.sh` is not touched; this is a recipe next to the other two modes.
 
-Measured, 200 commands, QEMU `virt` aarch64le under TCG on the loaded laptop, run twice (the first
-attempt failed on my own mistake, a `$(...)` in the guest script: this image has no pipe service,
-so ksh stopped with "can't create pipe"):
+Measured, 200 commands, QEMU `virt` aarch64le under TCG on the loaded laptop, three successful
+runs (a fourth attempt, the first, failed on my own mistake, a `$(...)` in the guest script: this
+image has no pipe service, so ksh stopped with "can't create pipe"). The first two ran the
+driver as of `main` at e9d6440, the third the one after the merge of 319c755 (`arm_link.h`, the
+driver's hardware-or-plant link); the printout below is from the second:
 
 ```
 armprobe: opened /dev/arm0, enabled 1, braked 0, link_ok 0, fault 1
@@ -607,6 +609,10 @@ armprobe: 200 commands accepted, 0 refused, 0 without a state; last state tick 2
 armprobe: round trip over 200 commands (this machine's clock): min 20964 us, median 44502 us, max 108564 us; 99 of the states carried FAULT
 armprobe: status at the end: enabled 1, braked 0, link_ok 0, fault 1, rejected 0, link_age_ms 40
 ```
+
+The third run, with the merged driver (hashes above), gave the same result: 200 accepted, 0
+refused, 0 without a state, last tick 200, worst `|q - park|` 6.379e-03 rad, round trip min
+21355 us, median 36719 us, max 86754 us, 97 of 200 states with FAULT, `link_age_ms` 38 at the end.
 
 What this shows: `wfs-armdrv` started, attached `/dev/arm0`, answered `devctl` ENABLE and STATUS,
 accepted all 200 `write()` calls and served each tick's state through `read()`, with the plant
@@ -618,8 +624,8 @@ are in `qnx/armdrv` and are not mine to change.
 What it does not show, and the honest part: the round trip (median 44.5 ms, QEMU under TCG) is
 longer than the driver's own link timeout (`WFS_ARM_LINK_TIMEOUT_MS`, 10 ms), so the driver flagged
 `FAULT` on 99 of 200 states and `link_ok` was 0 at the end. The first successful run (an earlier
-`armprobe` that did not print these figures) ended with FAULT in the last state (`flags 0x5`), the
-second without (`0x1`): the flag follows the age of the latest state, it is not an error in the
+`armprobe` that did not print these figures) and the third ended with FAULT in the last state
+(`flags 0x5`), the second without (`0x1`): the flag follows the age of the latest state, it is not an error in the
 chain. That the 10 ms limit is only
 exceeded because of TCG's speed is a guess: the x86_64 guest (KVM) was not run with the driver. No
 timing here is a QNX or Cortex-A57 timing. `wfs-ctrl`, `wfs-safety` and the other processes were not
