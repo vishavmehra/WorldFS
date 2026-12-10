@@ -1,0 +1,37 @@
+# Guest console (my own QEMU guest, QNX 8.0 x86_64, pid file in ~/qemu-wfs/l46-x86_64), typed over its serial socket
+# 
+uname -a
+QNX worldfs 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+# 
+cat /world/.wfs/status
+WorldFS 0.1.0   mode: observe   stop: set
+arm     loop 1000 Hz  worst late 4294967 us  overruns 7965616
+scene   0 objects, 8938.01 s old
+queue   0 waiting
+last    none
+# 
+pidin -F "%a %N" | grep -c wfs-
+9
+# 
+
+# Host: bridge on 127.0.0.1:8792 reading the guest through hostfwd 127.0.0.1:18766 -> guest 8766 (wfs-export)
+{
+ "source": {
+  "kind": "qnx",
+  "label": "live: QNX 8.0 in QEMU",
+  "detail": "read through wfs-export",
+  "system": "QNX worldfs 8.0.0 2026/10/30-09:10:05EDT x86pc",
+  "peer": "127.0.0.1:18766",
+  "problem": null
+ },
+ "status_text": [
+  "WorldFS 0.1.0   mode: observe   stop: set",
+  "arm     loop 1000 Hz  worst late 4294967 us  overruns 7971935",
+  "scene   0 objects, 8944.87 s old",
+  "queue   0 waiting",
+  "last    none"
+ ],
+ "connected": true,
+ "stop": "STOPPED",
+ "mode": "observe"
+}

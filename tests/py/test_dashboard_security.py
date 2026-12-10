@@ -452,22 +452,22 @@ def test_sec52_frames_without_a_camera_word_refuses_to_start(tmp_path, monkeypat
     assert started[-1][-1] == "simulated"
 
 
-def test_sec53_a_scripted_stream_never_wears_a_measured_caption():
+def test_sec53_a_recorded_sequence_never_wears_a_measured_caption():
     import shutil
     import subprocess
     js = read("common.js")
-    body = re.search(r"function captionFor\(s\) \{(.*?)\n  \}", js, re.S).group(1)
-    assert body.index("s.fake") < body.index('"QEMU"') < body.index('"host"')       # FAKE is asked first
+    body = re.search(r"function captionFor\(s, kind\) \{(.*?)\n  \}", js, re.S).group(1)
+    assert body.index('kind !== "live"') < body.index('"QEMU"') < body.index('"host"')   # the source kind is asked first
     node = shutil.which("node")
     if not node:
         return
     consts = "\n".join(re.findall(r"var CAPTION_\w+ = .*?;", js))
-    prog = consts + "\nfunction captionFor(s) {" + body + "\n}\n" + \
-        "console.log(JSON.stringify([captionFor({fake:true,measured:'QEMU'}),captionFor({fake:true,measured:'host'})," \
-        "captionFor({fake:false,measured:'QEMU'}),captionFor({fake:false,measured:null})]));"
+    prog = consts + "\nfunction captionFor(s, kind) {" + body + "\n}\n" + \
+        "console.log(JSON.stringify([captionFor({measured:'QEMU'},'recorded'),captionFor({measured:'host'},'recorded')," \
+        "captionFor({measured:'QEMU'},'none'),captionFor({measured:'QEMU'},'live'),captionFor({measured:null},'live')]));"
     out = json.loads(subprocess.run([node, "-e", prog], capture_output=True, text=True, timeout=20).stdout)
-    assert out[0] == out[1] == "Not QNX.\nA scripted demo stream."
-    assert out[2].startswith("QNX 8.0 in QEMU") and out[3] == "Simulated arm and scene."
+    assert out[0] == out[1] == out[2] == ""                       # nothing is claimed about a recording or a dead link
+    assert out[3] == "Simulated arm and scene." and out[4] == "Simulated arm and scene."
 
 
 def test_sec54_an_error_answer_carries_the_same_headers_as_any_other(tmp_path):

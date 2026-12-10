@@ -8,19 +8,23 @@ var WFS = (function () {
   var Y_FLOOR_US = 100;    // the trace never zooms in below 0 to 100 us, so noise stays small
   var BUDGET_US = 100;     // docs/performance.md P-3: loop lateness p99.9 under 100 us. A target, not a result
   var NARROW_PX = 1400;    // below this the readout column is too narrow for "all since start, n=99,999,999" on one line
-  var q = location.search; // ?t=17 freezes the fake stream at second 17 (fake mode only)
+  var q = location.search; // ?t=17 freezes the recorded sequence at second 17 (recorded mode only)
   // Lookup tables take keys from the server (process names, health words): no prototype to hit.
   var WORD = Object.assign(Object.create(null), {
     healthy: "ok", restarting: "restarting", starting: "starting", degraded: "degraded",
-    dead: "dead", absent: "absent", unknown: "unknown"});
+    dead: "dead", absent: "absent", unknown: "—"});
   var HALF = Object.assign(Object.create(null), { restarting: 1, starting: 1, degraded: 1 });   // up, not yet ready
   var PROCS = ["tree", "referee", "plan", "ctrl", "armdrv", "safety", "scene", "eyes", "ask"];
   // The caption and the "measured" chip both come from the timing file's `where`, so they cannot disagree
-  // (demo.md section 2).
-  var CAPTION_QEMU = "QNX 8.0 in QEMU.\nSimulated arm and scene.";
-  var CAPTION_HOST = "Run on the host, not on QNX.\nSimulated arm and scene.";
+  // (the run-of-show doc, section 2).
+  // The source chip above them says what is on the other end ("live: QNX 8.0 in QEMU"), so the caption does not
+  // repeat it: it says what is simulated, and where the timing ran when that is not QEMU.
+  var CAPTION_QEMU = "Simulated arm and scene.";
+  var CAPTION_HOST = "Timing run on the host, not on QNX.\nSimulated arm and scene.";
   var CAPTION_NONE = "Simulated arm and scene.";                  // where the timing ran was not reported
-  var CAPTION_FAKE = "Not QNX.\nA scripted demo stream.";          // the QEMU line would be a lie here
+  var RECORDED = "Recorded sequence (not live)";                  // the one banner of a recorded sequence, word for word
+  var NO_LINK = "QNX: not connected";
+  var DASH = "—";                                                 // an empty value: a dash, never a made-up number
   // Fonts: SIL OFL 1.1, files and licences in fonts/. Loaded from bytes so the stylesheet has no
   // external reference at all.
   var FONTS = [
@@ -66,7 +70,7 @@ var WFS = (function () {
     var ul = $("lights");
     if (!ul) { return; }
     PROCS.forEach(function (name) {
-      var li = make("li"), dot = make("span", "dot"), word = make("span", "word", "unknown");
+      var li = make("li"), dot = make("span", "dot"), word = make("span", "word", DASH);
       dot.setAttribute("aria-hidden", "true");
       li.append(dot, make("span", "name", name), word);
       li.dataset.state = "unknown";
@@ -81,7 +85,7 @@ var WFS = (function () {
       if (!l) { return; }
       var known = WORD[p.state] !== undefined;
       l.li.dataset.state = known ? p.state : "unknown";
-      text(l.word, known ? WORD[p.state] : "unknown");
+      text(l.word, known ? WORD[p.state] : DASH);
     });
     var dead = 0, warn = 0, hp = $("procs");
     list.forEach(function (p) { if (p.state === "dead") { dead++; } else if (HALF[p.state]) { warn++; } });
@@ -95,21 +99,40 @@ var WFS = (function () {
   // from -60 s to now, so a number can fall as well as rise.
   function num(x) { return typeof x === "number" && isFinite(x) ? x : null; }
   function group(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  // A real guest can report a lateness of seconds (a loop that never ran reads as 4,294,967 us), and the readout
+  // columns hold three digits: from 1,000 us the figure is shown in ms (whole), from 1,000,000 us in s (one decimal),
+  // and a count of 10,000 or more as 12k or 2.5M. The exact figure stays in the tooltip; nothing under 1,000 us is
+  // rounded, so the numbers that matter (tens of us) are exactly what the guest said.
+  function latParts(v) {
+    return v < 1000 ? [String(v), "us"] : v < 1e6 ? [String(Math.floor(v / 1000)), "ms"]
+         : [v < 1e8 ? (v / 1e6).toFixed(1) : String(Math.floor(v / 1e6)), "s"];
+  }
+  function usText(v) { return latParts(v).join(" "); }
+  function count(n) { return n < 10000 ? String(n) : n < 1e6 ? Math.round(n / 1000) + "k" : (n / 1e6).toFixed(1) + "M"; }
+  function lateness(id, v) {
+    var el = $(id), u = el && el.nextElementSibling;
+    if (!el) { return; }
+    var p = v == null ? [DASH, "us"] : latParts(v);
+    text(el, p[0]);
+    if (u && u.classList.contains("u")) { u.textContent = p[1]; }
+    el.title = v != null && v >= 1000 ? group(v) + " us" : "";
+  }
 
   function renderLoop(lp, tm, up) {
     var periodUs = lp && lp.hz ? Math.round(1e6 / lp.hz) : null;
     var worst = lp ? num(lp.worst_us) : null;
     var p99 = tm ? num(tm.p99_us) : null, p999 = tm ? num(tm.p999_us) : null;
     var n = tm ? num(tm.samples) : null, med = tm ? num(tm.median_us) : null;
-    text($("r-period"), periodUs != null ? String(periodUs) : "-");
-    text($("r-worst"), worst != null ? String(worst) : "-");
-    text($("r-p99"), p99 != null ? String(p99) : "-");
-    text($("r-p999"), p999 != null ? String(p999) : "-");
-    text($("r-over"), lp && lp.overruns != null ? String(lp.overruns) : "-");
+    text($("r-period"), periodUs != null ? String(periodUs) : DASH);
+    lateness("r-worst", worst);
+    lateness("r-p99", p99);
+    lateness("r-p999", p999);
+    text($("r-over"), lp && lp.overruns != null ? count(lp.overruns) : DASH);
+    $("r-over").title = lp && lp.overruns >= 10000 ? group(lp.overruns) : "";
     // Two lines, each one unit that never breaks inside ("median 18 us" is not three words to the wrapper), so a
     // line never ends in a lone "us". Under 1400 px the word "all" goes, and what the numbers cover stays.
     text($("win-a"), up ? (window.innerWidth < NARROW_PX ? "" : "all ") + "since start" + (n != null ? ", n=" + group(n) : "") : "");
-    text($("win-b"), up && med != null ? "median " + med + " us" : "");
+    text($("win-b"), up && med != null ? "median " + usText(med) : "");
     if (!up) { hist.length = 0; }
     else {
       hist.push({ w: tm ? num(tm.window_us) : null, o: lp && lp.overruns || 0 });
@@ -240,25 +263,37 @@ var WFS = (function () {
   }
 
   // ---- one poll ----------------------------------------------------------------------------
-  function captionFor(s) {
-    return s.fake ? CAPTION_FAKE : s.measured === "QEMU" ? CAPTION_QEMU : s.measured === "host" ? CAPTION_HOST
+  // What is on the other end, in the words the bridge chose (it is the only part that knows). The page never
+  // decides this from the data: a recorded sequence says it is not live, a link that is down says so, and nothing
+  // is ever called live unless the bridge read it just now.
+  function sourceOf(s, up) {
+    var src = s && s.source;
+    if (s && (s.fake || (src && src.kind === "recorded"))) { return { kind: "recorded", label: RECORDED }; }
+    if (!up) { return { kind: "none", label: s ? NO_LINK : "waiting for /world" }; }
+    if (src && src.kind === "directory") { return { kind: "live", label: "live: /world on this machine" }; }
+    return { kind: "live", label: src && src.label ? src.label : "live: /world" };
+  }
+
+  function captionFor(s, kind) {
+    return kind !== "live" ? "" : s.measured === "QEMU" ? CAPTION_QEMU : s.measured === "host" ? CAPTION_HOST
          : CAPTION_NONE;
   }
 
   function common(s) {
-    var up = !!(s && s.connected), fake = !!(s && s.fake), b = document.body.classList;
+    var up = !!(s && s.connected), b = document.body.classList, src = sourceOf(s, up);
     b.remove("waiting");
     b.toggle("down", !up);
-    b.toggle("fake", fake);
+    b.toggle("recorded", src.kind === "recorded");
     b.toggle("stopped", up && s.stop === "STOPPED");
     b.toggle("stale", up && !!s.stale);
     if ($("conn")) { $("conn").hidden = up; }
-    document.title = baseTitle + (fake ? " (FAKE DATA)" : "");
+    document.title = baseTitle + (src.kind === "recorded" ? " (recorded, not live)" : "");
+    if ($("source")) { $("source").dataset.kind = src.kind; text($("source-label"), src.label); }
     if (s) {
-      text($("caption"), captionFor(s));
-      // The label comes from the timing file (`where`), never from a flag. A scripted stream measured
-      // nothing, so it says FAKE and never "measured"; an unlabelled file says so.
-      text($("measured"), s.fake ? "FAKE" : !up ? "" : s.measured
+      text($("caption"), captionFor(s, src.kind));
+      // The label comes from the timing file (`where`), never from a flag. A recorded sequence measured
+      // nothing, so it says so and never "measured"; an unlabelled file says so.
+      text($("measured"), src.kind === "recorded" ? "recorded, not live" : !up ? "" : s.measured
            ? "measured " + (s.measured === "host" ? "on host" : "in QEMU") : "origin not stated");
     }
     renderLights(up ? s.processes : PROCS.map(function (n) { return { name: n, state: "unknown" }; }));
