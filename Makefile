@@ -102,7 +102,19 @@ CFLAGS   := -V$(QTARGET) -std=c11 -D_QNX_SOURCE -Wall -Wextra -Werror -O2 -g -Iq
 LDLIBS   := -lm
 
 PROCS := tree referee plan ctrl armdrv safety scene eyes ask
-BINS  := $(addprefix build/wfs-,$(PROCS)) build/wfs
+BINS  := $(addprefix build/wfs-,$(PROCS)) build/wfs-supervisor build/wfs
+
+# Pure files of another process's folder that a process links (the rule below takes only its own
+# folder and qnx/common). kin.c is the arm model: wfs-ctrl (gravity term) and wfs-safety
+# (workspace check) use it.
+EXTRA_ctrl    := qnx/plan/kin.c
+EXTRA_safety  := qnx/plan/kin.c
+# libsocket holds socket(), connect(), send(), recv(), bind(), getsockopt() and inet_pton() on
+# QNX 8.0 (target/qnx/<arch>/lib/libsocket.so). libslog2 holds slog2_register() and slog2f()
+# (qnx/safety/rtlog.h; the SDK help page says "Use the -l slog2 option to qcc").
+LIBS_armdrv   := -lsocket
+LIBS_ctrl     := -lslog2
+LIBS_safety   := -lslog2
 
 # Pure files of another process's folder that a process links (the rule below takes only its own
 # folder and qnx/common). sanitize.c and color.c are the label and colour tables, jpeg.c and
@@ -119,6 +131,11 @@ build/wfs-$(1): $$(wildcard qnx/$(1)/*.c) $$(EXTRA_$(1)) $$(wildcard qnx/common/
 	$$(QCC) $$(CFLAGS) -o $$@ $$(filter %.c,$$^) $$(LDLIBS) $$(LIBS_$(1))
 endef
 $(foreach p,$(PROCS),$(eval $(call PROC_RULE,$(p))))
+
+# The supervisor lives in qnx/supervisor and installs as wfs-supervisor.
+build/wfs-supervisor: $(wildcard qnx/supervisor/*.c) $(wildcard qnx/common/*.c) $(wildcard qnx/*/*.h)
+	@mkdir -p build
+	$(QCC) $(CFLAGS) -o $@ $(filter %.c,$^) $(LDLIBS)
 
 # The helper script is copied as is.
 build/wfs: $(wildcard qnx/tools/wfs)
