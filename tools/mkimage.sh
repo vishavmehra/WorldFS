@@ -231,6 +231,10 @@ echo "wfs-start" > local/snippets/post_start.custom
 echo "$HOST_IP" > local/host_ip    # read by run_demo.sh to warn about a stale address
 
 # ---- 4. build ---------------------------------------------------------------------------------
+# mkqnximage does not notice that a file named in a snippet changed (measured: a rebuilt wfs-safety
+# was not in the next image, the boot image still held the old one), so the boot image and the
+# data disk are made again every time.
+rm -f output/ifs.bin output/disk-qemu output/disk-qemu.vmdk
 mkqnximage --build || { arm_hint; die "mkqnximage failed; read the message above"; }
 [ -r output/ifs.bin ] && [ -r output/disk-qemu.vmdk ] || die "no image was produced in $DIR/output"
 echo "mkimage: image ready in $DIR/output ($ARCH, $have of 9 wfs-* binaries, $ntests guest unit tests)"

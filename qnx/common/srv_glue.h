@@ -20,6 +20,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "fixed_chan.h"
 #include "ipc.h"
 #include "shm_glue.h"
 
@@ -34,8 +35,8 @@ typedef union {
 
 /* Name server: the dispatch-less form, one channel, receive with MsgReceive. */
 static inline name_attach_t *wfs_srv_attach(const char *name) {
-    // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/n/name_attach.html): name_attach(NULL, name, 0) creates a channel and registers the name
-    return name_attach(NULL, name, 0);
+    // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/n/name_attach.html): name_attach() registers the name on a channel; the channel is made fixed-priority (fixed_chan.h) so the server keeps its prio.h priority
+    return wfs_name_attach_fixed(name);
 }
 
 /* Wait for a peer to register its name. -1 after the tries run out. */
