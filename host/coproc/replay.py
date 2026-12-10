@@ -176,8 +176,9 @@ class Cache:
 
     def label_by_size(self, cls, color, sizes):
         """The entry of the size key nearest the sizes: the same shape, every sorted axis within
-        SIZE_TOL_M, the same colour word preferred (light and shading move a colour word, a size
-        does not). None if no key is that close, or if sizes are not three finite numbers."""
+        SIZE_TOL_M. The nearest wins; for sizes a millimetre apart the same colour word does
+        (light and shading move a colour word, a size does not, so the colour only breaks a tie).
+        None if no key is that close, or if sizes are not three finite numbers."""
         try:
             want = sorted(float(v) for v in sizes)
         except (TypeError, ValueError):
@@ -188,7 +189,7 @@ class Cache:
         for (c, col, dims), key in self.by_size:
             gap = max(abs(a - b) for a, b in zip(dims, want))
             if c == cls and gap <= SIZE_TOL_M:
-                rank = (col != color.lower(), gap)
+                rank = (round(gap, 3), col != color.lower(), gap)
                 if best is None or rank < best[0]:
                     best = (rank, key)
         return self.labels[best[1]] if best else None

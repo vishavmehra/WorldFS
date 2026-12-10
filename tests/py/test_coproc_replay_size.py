@@ -1,6 +1,6 @@
 """Replay: a size key tells two objects of the same shape and colour word apart.
 
-The demo's grey bracket and its grey motor are both "box grey" to a stub keyed by shape and colour,
+The bench's grey bracket and its grey motor are both "box grey" to a stub keyed by shape and colour,
 and a stub can name only one of them. The live model is given the measured sizes with the crop; so
 the replay cache is too, when the caller hands them over: a key "<class> <color> <a> <b> <c>"
 (metres) is found by the nearest sizes, ahead of the plain stub key and after the crop's hash.
@@ -85,6 +85,17 @@ def test_the_same_colour_word_wins_when_two_sizes_are_both_in_reach(tmp_path):
     })
     assert c.label(b"x", "cylinder", "blue", ("0.03",) * 3)["label"] == "blue-one"
     assert c.label(b"x", "cylinder", "grey", ("0.03",) * 3)["label"] == "grey-one"
+
+
+def test_the_nearer_size_beats_the_same_colour_word(tmp_path):
+    """A sensor-box (black) and a bracket (grey) are 10 mm apart in length. A sensor-box that
+    reads grey in a shaded spot is still nearer its own key."""
+    c = make_cache(tmp_path, {
+        size_key("box", "black", ("0.0688", "0.0496", "0.0399")): entry("sensor-box"),
+        size_key("box", "grey", BRACKET): entry("bracket"),
+    })
+    assert c.label(b"x", "box", "grey", ("0.0690", "0.0494", "0.0401"))["label"] == "sensor-box"
+    assert c.label(b"x", "box", "black", ("0.0586", "0.0390", "0.0500"))["label"] == "bracket"
 
 
 def test_the_crop_hash_still_wins_over_every_size_key(cache, tmp_path):

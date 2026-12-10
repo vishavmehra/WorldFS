@@ -1,7 +1,7 @@
 // SOURCES: qnx/eyes/fit.c qnx/eyes/plane.c qnx/eyes/backproject.c tests/synth/synth.c
 /* tests/unit/test_geom_fit_rest.c -- a ball stands on its support (technical-doc 5.4).
  *
- * The demo's gear is a disc 2.2 cm across and 1.9 cm tall. Seen from the camera only its top and
+ * The bench scene's gear is a disc 2.2 cm across and 1.9 cm tall. Seen from the camera only its top and
  * a little of its side are in the depth image, and a sphere fits that cap about as well as a
  * cylinder does, with its centre BELOW the shelf the gear stands on. The fit chose the sphere,
  * the class table read "sphere grey" as a ball-bearing, and the gears were not seen. A sphere is
@@ -9,7 +9,7 @@
  *
  * Two kinds of cloud: (1) a spherical cap that a sphere fits exactly but whose centre is under the
  * plane, which must not come out as a sphere, and a whole ball standing on the plane, which must;
- * (2) the gear and the ball-bearing of the demo scene from the synthetic renderer, seen from the
+ * (2) the gear and the ball-bearing of the bench scene from the synthetic renderer, seen from the
  * camera heights and distances of the real bench. */
 #include <stdint.h>
 
@@ -86,7 +86,7 @@ static size_t cloud(const synth_prim_t *o, double az, double elev_deg, double di
     return m;
 }
 
-static void test_demo_gear_is_a_cylinder_and_the_bearing_a_ball(void) {
+static void test_scene_gear_is_a_cylinder_and_the_bearing_a_ball(void) {
     const double elev[] = { 35.0, 45.0, 60.0, 75.0 };
     const double dist[] = { 0.8, 1.0, 1.2 };
     for (size_t i = 0; i < sizeof elev / sizeof elev[0]; i++) {
@@ -111,6 +111,6 @@ static void test_demo_gear_is_a_cylinder_and_the_bearing_a_ball(void) {
 int main(void) {
     test_cap_below_the_plane_is_not_a_ball();
     test_ball_on_the_plane_is_a_ball();
-    test_demo_gear_is_a_cylinder_and_the_bearing_a_ball();
+    test_scene_gear_is_a_cylinder_and_the_bearing_a_ball();
     return UT_DONE();
 }
