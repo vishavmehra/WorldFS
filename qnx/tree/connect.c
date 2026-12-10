@@ -329,6 +329,13 @@ static int tree_unlink(resmgr_context_t *ctp, io_unlink_t *msg, struct tree_moun
 
     tl_node_t n, bin;
     err = tl_resolve(snap, &cr, path, &n);
+    // VERIFY IN QNX 8.0: rmdir() marks its unlink with S_IFDIR in msg->connect.mode. If it does,
+    // rmdir on an object is refused here (FS-29, D-116), so `rm -r` can never bin objects one by one.
+    if (err == 0 && n.kind == TK_OBJECT && S_ISDIR(msg->connect.mode)) {
+        free(snap);
+        why_format_no_delete(why, sizeof why);
+        return refuse(c, &cr, "rmdir", path, "", EPERM, why);
+    }
     if (err == 0 && n.kind == TK_OBJECT) {                             /* FS-59: a move to bin */
         int have_bin = tl_resolve(snap, &cr, "bin", &bin) == 0 && bin.kind == TK_PLACE;
         tl_node_t src_parent;
@@ -350,6 +357,9 @@ static int tree_unlink(resmgr_context_t *ctp, io_unlink_t *msg, struct tree_moun
     }
     free(snap);
     if (err) return err;
+    // VERIFY IN QNX 8.0: rmdir() arrives here, as _IO_CONNECT_UNLINK, like unlink(); nothing in
+    // sys/iomsg.h tells them apart. A zone is the only directory either may remove (FS-27).
+    if (n.kind == TK_ZONE) return tree_zone_rmdir(c, &cr, path);
     if (n.kind == TK_USER_LINK) return ENOSYS;   /* NOT DRAFTED: user symlinks (FS-61) */
     if (is_view_kind(n.kind)) return refuse(c, &cr, "unlink", path, "", EROFS, WFS_TREE_WHY_VIEW_RO);
     why_format_no_delete(why, sizeof why);
@@ -365,12 +375,10 @@ static int tree_mknod(resmgr_context_t *ctp, io_mknod_t *msg, struct tree_mount 
     if (err) return err;
     // VERIFY IN QNX 8.0: mkdir() and mknod() both arrive as _IO_CONNECT_MKNOD; the type bits are
     // in msg->connect.mode
-    if (S_ISDIR(msg->connect.mode)) {
-        // NOT DRAFTED: creating a zone (FS-24) needs a message to wfs-scene that ipc.h does not
-        // define yet (ZONE_CREATE). Everything else in FS-25 is refused below.
-        return ENOSYS;
-    }
     if (tl_path_clean(msg->connect.path, path, sizeof path) != 0) return EINVAL;
+    if (S_ISDIR(msg->connect.mode)) {         /* FS-24 to FS-26: tl_zone.c judges and asks wfs-scene */
+        return tree_zone_mkdir(h->ctx, &cr, path, (uint32_t)(msg->connect.mode & 07777));
+    }
     why_format_no_create(why, sizeof why);
     return refuse(h->ctx, &cr, "mknod", path, "", EPERM, why);          /* FS-64 */
 }
