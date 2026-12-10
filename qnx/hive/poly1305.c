@@ -107,7 +107,7 @@ void poly1305_final(poly1305_ctx_t *c, uint8_t tag[POLY1305_TAG_LEN]) {
     uint32_t h0, h1, h2, h3, h4, g0, g1, g2, g3, g4, t, mask;
     uint64_t f;
 
-    if (c->leftover > 0) {                           /* the short last block: a 1 byte, then zeros */
+    if (c->leftover > 0) {                    /* the short last block: a 1 byte, then zeros */
         c->buf[c->leftover++] = 1;
         while (c->leftover < 16) {
             c->buf[c->leftover++] = 0;

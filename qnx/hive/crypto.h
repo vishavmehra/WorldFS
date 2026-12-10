@@ -10,7 +10,8 @@
  * Tested against the RFC test vectors: tests/unit/test_hive_chacha.c, _poly.c, _aead.c, _hkdf.c.
  *
  * Every function checks its lengths and returns a HIVE_ERR_* code (or void when it cannot fail).
- * Buffers may be the same pointer (in place) or not overlap at all; a partial overlap is not allowed.
+ * Buffers may be the same pointer (in place) or not overlap at all; a partial overlap is not
+ * allowed.
  */
 #ifndef WFS_HIVE_CRYPTO_H
 #define WFS_HIVE_CRYPTO_H
@@ -18,7 +19,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Return codes, shared with hive.h. Negative so that a length or a count can be returned as >= 0. */
+/* Return codes, shared with hive.h. Negative, so a length or a count can be returned as >= 0. */
 #define HIVE_OK              0
 #define HIVE_ERR_ARG        (-1)   /* a null pointer, or a length outside what the call allows  */
 #define HIVE_ERR_SHORT      (-2)   /* the output buffer is too small, or more input is needed   */
@@ -35,9 +36,9 @@
 #define HIVE_AEAD_KEY_LEN   32
 #define HIVE_AEAD_NONCE_LEN 12
 #define HIVE_AEAD_TAG_LEN   16
-#define HIVE_AEAD_MAX_LEN   0x7fffff00u   /* the most one call seals; RFC 8439 allows far more     */
+#define HIVE_AEAD_MAX_LEN   0x7fffff00u   /* the most one call seals; the RFC allows far more   */
 #define HKDF_HASH_LEN       32
-#define HKDF_INFO_MAX       128           /* the longest info string; RFC 5869 sets no limit        */
+#define HKDF_INFO_MAX       128           /* the longest info string; the RFC sets no limit     */
 #define HKDF_OKM_MAX        (255u * HKDF_HASH_LEN)   /* RFC 5869 2.3: 255 blocks of the hash   */
 
 /* ---- memory hygiene ----------------------------------------------------------------------- */
