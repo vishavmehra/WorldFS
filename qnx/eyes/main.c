@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include "eyes_priv.h"
+#include "handpub.h"
 #include "prio.h"
 #include "srv_glue.h"
 #include "thumb_shm.h"
@@ -85,6 +86,20 @@ static void map_thumbnails(void) {
     thumb_shm_init(ctx.thumbs);
 }
 
+/* The hand block, created and emptied here, read by wfs-scene. Without it the process runs and
+ * says nothing about hands. */
+static void map_hand(void) {
+    wfs_hand_block_t *hb = wfs_shm_map(WFS_HAND_SHM_NAME, sizeof *hb, 1, 1);
+    if (hb == NULL) {
+        fprintf(stderr, "wfs-eyes: cannot create the hand block, hand presence is not reported\n");
+        return;
+    }
+    uint32_t seq = atomic_load(&hb->seq);            /* a writer killed half way left it odd */
+    atomic_store(&hb->seq, seq + (seq & 1u));
+    hb->version = WFS_HAND_VERSION;
+    eyes_hand_attach(hb);
+}
+
 int main(int argc, char **argv) {
     if (parse_args(argc, argv) != 0 || ctx.truth) {
         fprintf(stderr, "usage: wfs-eyes [--host a] [--camera-port n] [--coproc-port n]\n"
@@ -108,6 +123,7 @@ int main(int argc, char **argv) {
     atomic_store(&ctx.out->seq, seq + (seq & 1u));
     ctx.out->version = WFS_CLUSTER_VERSION;
     map_thumbnails();
+    map_hand();
     wfs_srv_set_prio(WFS_PRIO_EYES);
     start_threads();
     return EXIT_FAILURE;
