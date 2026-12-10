@@ -34,6 +34,7 @@
 #include "../armdrv/arm_dcmd.h"
 #include "../ctrl/ctrl_pulse.h"
 #include "core.h"
+#include "fixed_chan.h"
 #include "prio.h"
 #include "rtlog.h"
 #include "status.h"
@@ -322,8 +323,8 @@ int main(void) {
     publish(now_ns());                      /* latched, "start-up", before anyone can ask */
     brake();                                /* the world starts stopped (technical-doc 7.3) */
 
-    // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/n/name_attach.html): name_attach(NULL, name, 0) creates a channel plus the name entry
-    name_attach_t *att = name_attach(NULL, WFS_NAME_SAFETY, 0);
+    // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/n/name_attach.html): name_attach() registers the name on a channel; fixed-priority (fixed_chan.h): this process keeps WFS_PRIO_SAFETY instead of taking its senders' priority
+    name_attach_t *att = wfs_name_attach_fixed(WFS_NAME_SAFETY);
     if (att == NULL) {
         startup_fail("cannot register " WFS_NAME_SAFETY);
         return EXIT_FAILURE;
