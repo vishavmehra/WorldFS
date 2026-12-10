@@ -187,6 +187,7 @@ static int stream_pulse(message_context_t *mctp, int code, unsigned flags, void 
     (void)mctp; (void)code; (void)flags;
     static unsigned tick;
     tree_ctx_t *c = handle;
+    tree_props_tick(c);                          /* "low" and "short" events, the history of vanished objects */
     (void)tree_stream_scan(c, tree_stream_reply, NULL);
     tree_io_poll_wake(c);
     if (c->thumb == NULL && tick++ % WFS_TREE_THUMB_RETRY == 0) {

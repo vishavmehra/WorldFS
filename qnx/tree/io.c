@@ -54,7 +54,9 @@ static int render_value(tree_ctx_t *c, wfs_ocb_t *ocb) {
         if (snap == NULL) return ENOMEM;
         if (tree_snapshot(c, snap) != 0) { free(snap); return EAGAIN; }
         int err = tl_refresh(snap, &o->node);
-        if (err == 0) {
+        if (err == 0 && tree_prop_is_ours(&o->node)) {
+            err = tree_prop_render(c, snap, &o->node, o->val, WFS_TREE_VAL_MAX, &o->val_len);
+        } else if (err == 0) {
             o->val_len = tl_render_node(snap, &o->node, o->val, WFS_TREE_VAL_MAX);
         }
         free(snap);
@@ -140,6 +142,24 @@ static int tree_read(resmgr_context_t *ctp, io_read_t *msg, wfs_ocb_t *ocb) {
 
 /* ---- write ------------------------------------------------------------------------------ */
 
+/* A write to .picklist or .min replaces the whole file (props_place.h). The bytes of this open
+ * are kept together and the whole text is handed over after every write, so a bad text is refused
+ * to the writer's own write() and the old one stands; a text of several writes is judged whole once
+ * the last one is in. */
+static int write_place_prop(tree_ctx_t *c, wfs_ocb_t *ocb, const char *data, size_t n) {
+    tree_open_t *o = &ocb->o;
+    size_t off = (size_t)ocb->base.offset;
+    if (off > o->wlen) return EINVAL;                       /* a gap: the file is never sparse */
+    if (off + n > (size_t)WFS_PICKLIST_BYTES_MAX + 1u) return EFBIG;
+    char *nb = realloc(o->wbuf, off + n + 1);
+    if (nb == NULL) return ENOMEM;
+    memcpy(nb + off, data, n);
+    nb[off + n] = '\0';
+    o->wbuf = nb;
+    o->wlen = off + n;
+    return tree_prop_write(c, &o->node, o->wbuf, o->wlen);
+}
+
 static int tree_write(resmgr_context_t *ctp, io_write_t *msg, wfs_ocb_t *ocb) {
     tree_ctx_t *c = ocb->base.attr->ctx;
     tree_open_t *o = &ocb->o;
@@ -158,12 +178,16 @@ static int tree_write(resmgr_context_t *ctp, io_write_t *msg, wfs_ocb_t *ocb) {
 
     if (o->node.kind == TK_CTRL_FILE) {
         err = tree_control_write(c, &o->node, &o->cred, data, n);
+    } else if (o->node.kind == TK_PROPERTY && tree_prop_is_ours(&o->node)) {
+        err = write_place_prop(c, ocb, data, n);                          /* .picklist, .min */
     } else {
-        // NOT WIRED YET: property writes (.class, .mass, .fragile, .min, .picklist) are step 4.
+        // IPC-REQUEST: .class, .mass and .fragile (FS-76, SEC-03) change the scene, and ipc.h has no
+        // message for it (only RENAME_REQ and SETATTR_REQ go to wfs-scene). Refused until it has.
         err = ENOSYS;
     }
     free(data);
     if (err) return err;
+    ocb->base.offset += (off64_t)n;
     // QNX 8.0 headers: _IO_SET_WRITE_NBYTES sys/iomsg.h:446; _RESMGR_NPARTS sys/resmgr.h:214 (built with qcc, not run). [docs https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.resmgr/topic/read_write_Sample_IO_WRITE.html] _IO_SET_WRITE_NBYTES(ctp, n) then _RESMGR_NPARTS(0)
     _IO_SET_WRITE_NBYTES(ctp, n);
     return _RESMGR_NPARTS(0);
@@ -178,6 +202,14 @@ static int tree_stat(resmgr_context_t *ctp, io_stat_t *msg, wfs_ocb_t *ocb) {
     if (tree_snapshot(c, snap) != 0) { free(snap); return EAGAIN; }
     int err = ocb->o.node.kind == TK_CTRL_FILE || ocb->o.node.kind == TK_CTRL_DIR
                   ? 0 : tl_refresh(snap, &ocb->o.node);
+    if (err == 0 && tree_prop_is_ours(&ocb->o.node)) {      /* st_size of .history, .image.jpg, ... */
+        char *tmp = malloc(WFS_TREE_VAL_MAX);
+        size_t len = 0;
+        if (tmp != NULL && tree_prop_render(c, snap, &ocb->o.node, tmp, WFS_TREE_VAL_MAX, &len) == 0) {
+            ocb->o.node.size = len;
+        }
+        free(tmp);
+    }
     free(snap);
     if (err) return err;
 

@@ -36,7 +36,8 @@
 #define WFS_TREE_MOUNT        "/world"
 #define WFS_TREE_THREADS_LO   4        /* CONFIG-REQUEST: move to config.h */
 #define WFS_TREE_THREADS_HI   16       /* CONFIG-REQUEST: a blocked rename holds one */
-#define WFS_TREE_VAL_MAX      16384    /* largest rendered file: rules text, WFS_RULES_MAX_BYTES */
+/* largest rendered file: the rules text (WFS_RULES_MAX_BYTES) or a full .history */
+#define WFS_TREE_VAL_MAX      (PROPS_HISTORY_TEXT_MAX > 16384u ? PROPS_HISTORY_TEXT_MAX : 16384u)
 #define WFS_TREE_WAITERS      32       /* blocked streaming reads (FS-77) */
 #define WFS_TREE_STREAM_MS    50       /* how often the watcher looks for changes, CONFIG-REQUEST */
 #define WFS_TREE_QUEUE_MAX_WAITING 8   /* CONFIG-REQUEST: content.md "Queue full ... limit {max}" */
@@ -96,6 +97,7 @@ typedef struct tree_ctx {
     tl_events_t events;
     ctl_texts_t texts;                   /* why and plan per caller (FS-83) */
     tree_waiter_t waiters[WFS_TREE_WAITERS];
+    tree_open_t *scan_op;                /* the open tree_stream_scan is reading (stream.c) */
     uint32_t exec_seq;                   /* bumped by every EXEC_DONE pulse */
     int      exec_result;                /* WFS_EXEC_* of the latest */
     FILE    *audit_fp;
@@ -191,6 +193,23 @@ void tree_stream_forget(tree_ctx_t *ctx, tree_open_t *op);   /* the open is goin
 typedef void (*tree_stream_reply_fn)(int rcvid, tree_open_t *op, const char *data, size_t n,
                                     void *arg);
 int  tree_stream_scan(tree_ctx_t *ctx, tree_stream_reply_fn reply, void *arg);
+
+/* ---- tl_props.c: the property files that need the tree's own state ------------------------ */
+/* .history, .image.jpg, and a place's .picklist, .status and .min. The text of every other
+ * property is tl_render_node's. */
+int  tree_prop_is_ours(const tl_node_t *n);
+/* The file's bytes into buf (cap bytes; WFS_TREE_VAL_MAX suffices). 0 and *len, or an errno:
+ * ENOENT (no picture yet), EAGAIN (the picture is being written), EIO (not a picture), EFBIG. */
+int  tree_prop_render(tree_ctx_t *ctx, const wfs_scene_t *snap, const tl_node_t *n, char *buf,
+                      size_t cap, size_t *len);
+/* The whole new text of .picklist or .min. 0, EINVAL (malformed: the old text stands) or EACCES. */
+int  tree_prop_write(tree_ctx_t *ctx, const tl_node_t *n, const char *data, size_t len);
+/* A move of object obj_id from src to dst (paths below /world) by uid into its .history; the line
+ * names the places each path is in, not the object (filesystem-spec 5.2). */
+void tree_history_push(tree_ctx_t *ctx, uint32_t obj_id, const char *src, const char *dst,
+                       uint32_t uid);
+/* One look at the scene for the "low" and "short" events (called on every timer pass). */
+void tree_props_tick(tree_ctx_t *ctx);
 
 /* ---- views.c ---------------------------------------------------------------------------- */
 int  tree_readlink_node(const wfs_scene_t *snap, const tl_node_t *n, char *buf, size_t cap,

@@ -1,4 +1,4 @@
-// SOURCES: qnx/tree/ctx.c qnx/tree/control.c qnx/tree/stream.c qnx/tree/tl_log.c qnx/tree/tl_adapter.c qnx/tree/tl_queue.c qnx/tree/tl_path.c qnx/tree/control_logic.c qnx/tree/queue_logic.c qnx/tree/events.c qnx/tree/audit.c qnx/tree/links.c qnx/tree/locks.c qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c qnx/tree/views_logic.c qnx/common/logring.c qnx/ctrl/timing.c qnx/eyes/sanitize.c qnx/eyes/color.c
+// SOURCES: qnx/tree/ctx.c qnx/tree/control.c qnx/tree/stream.c qnx/tree/tl_log.c qnx/tree/tl_adapter.c qnx/tree/tl_queue.c qnx/tree/tl_path.c qnx/tree/control_logic.c qnx/tree/queue_logic.c qnx/tree/events.c qnx/tree/audit.c qnx/tree/links.c qnx/tree/locks.c qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c qnx/tree/views_logic.c qnx/common/logring.c qnx/ctrl/timing.c qnx/eyes/sanitize.c qnx/eyes/color.c qnx/eyes/jpeg.c qnx/eyes/jpeg_huff.c qnx/tree/tl_props.c qnx/tree/props_obj.c qnx/tree/props_place.c
 /* The pure half of wfs-tree's process glue: ctx.c (snapshot, audit file, event ring, why and plan
  * of each caller), control.c (the files of .wfs: what they read and what a write does) and
  * stream.c (the clients parked on a live file). The OS calls they make (clocks, messages to other
@@ -6,11 +6,14 @@
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <pthread.h>
 #include <string.h>
+#include <time.h>
 
 #include "ut.h"
 #include "../../qnx/tree/tree_ctx.h"
 #include "../../qnx/tree/tl_log.h"
+#include "../../qnx/eyes/thumb_shm.h"
 
 /* ---- stubs for the glue --------------------------------------------------------------- */
 
@@ -356,11 +359,15 @@ static void test_stream(void) {
     free(op.val);
 }
 
+#include "tree_glue_props.inc"
+
 int main(void) {
     test_ctx();
     test_render();
     test_write_mode_estop();
     test_write_rules_plan();
     test_stream();
+    test_props();
+    test_forget_waits_for_scan();
     return UT_DONE();
 }

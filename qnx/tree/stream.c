@@ -67,7 +67,32 @@ void tree_stream_forget(tree_ctx_t *c, tree_open_t *op) {
     for (int i = 0; i < WFS_TREE_WAITERS; i++) {
         if (c->waiters[i].op == op) memset(&c->waiters[i], 0, sizeof c->waiters[i]);
     }
+    /* The timer thread may be reading this open right now (tree_stream_scan copied the waiter
+     * before the lock was released): wait until it has finished, then the open can be freed. */
+    while (c->scan_op == op) pthread_cond_wait(&c->cv, &c->lock);
     pthread_mutex_unlock(&c->lock);
+}
+
+/* One parked client: is its file different from what it last saw? If so it is taken out of the
+ * table, its open gets the new text and reply() is called. 1 if released. */
+static int scan_one(tree_ctx_t *c, int i, tree_waiter_t w, char *buf, tree_stream_reply_fn reply,
+                    void *arg) {
+    size_t n = render_now(c, w.op, buf, WFS_TREE_VAL_MAX);
+    int changed = w.op->node.kind == TK_CTRL_FILE && w.op->node.sel == TC_EVENTS
+                      ? n > 0 : (n > 0 && fnv1a(buf, n) != w.op->seen_hash);
+    if (!changed) return 0;
+
+    pthread_mutex_lock(&c->lock);
+    int still = c->waiters[i].rcvid == w.rcvid;               /* not released meanwhile */
+    if (still) memset(&c->waiters[i], 0, sizeof c->waiters[i]);
+    pthread_mutex_unlock(&c->lock);
+    if (!still) return 0;
+
+    if (n > w.nbytes) n = w.nbytes;
+    memcpy(w.op->val, buf, n);                                /* the new value is this open's now */
+    w.op->val_len = n;
+    reply(w.rcvid, w.op, buf, n, arg);
+    return 1;
 }
 
 int tree_stream_scan(tree_ctx_t *c, tree_stream_reply_fn reply, void *arg) {
@@ -78,25 +103,16 @@ int tree_stream_scan(tree_ctx_t *c, tree_stream_reply_fn reply, void *arg) {
     for (int i = 0; i < WFS_TREE_WAITERS; i++) {
         pthread_mutex_lock(&c->lock);
         tree_waiter_t w = c->waiters[i];
+        if (w.rcvid != 0) c->scan_op = w.op;                  /* tree_stream_forget waits for this */
         pthread_mutex_unlock(&c->lock);
         if (w.rcvid == 0) continue;
 
-        size_t n = render_now(c, w.op, buf, WFS_TREE_VAL_MAX);
-        int changed = w.op->node.kind == TK_CTRL_FILE && w.op->node.sel == TC_EVENTS
-                          ? n > 0 : (n > 0 && fnv1a(buf, n) != w.op->seen_hash);
-        if (!changed) continue;
+        released += scan_one(c, i, w, buf, reply, arg);
 
         pthread_mutex_lock(&c->lock);
-        int still = c->waiters[i].rcvid == w.rcvid;       /* not released meanwhile */
-        if (still) memset(&c->waiters[i], 0, sizeof c->waiters[i]);
+        c->scan_op = NULL;
+        pthread_cond_broadcast(&c->cv);
         pthread_mutex_unlock(&c->lock);
-        if (!still) continue;
-
-        if (n > w.nbytes) n = w.nbytes;
-        memcpy(w.op->val, buf, n);                        /* the new value is this open's now */
-        w.op->val_len = n;
-        reply(w.rcvid, w.op, buf, n, arg);
-        released++;
     }
     free(buf);
     return released;
