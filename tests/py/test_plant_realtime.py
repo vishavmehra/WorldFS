@@ -8,6 +8,7 @@ and are only indicative; the real-time claim is made on QNX, not here.
 --root is a tree laid out like the repo (host/plant, data, qnx/common), to time older code.
 """
 import argparse
+import multiprocessing
 import queue
 import re
 import socket
@@ -208,6 +209,34 @@ def test_a_client_that_stops_reading_costs_frames_not_plant_time(rig):
     assert np.median(due) * 1000 < INLINE_RENDER_MS / 10   # a send, not a render
     assert worst * 1000 < MAX_GAP_MS
     c.close()
+
+
+def test_the_render_process_renders_once_before_it_says_ready(monkeypatch):
+    """BUG-024: the first render costs ten times a steady one (0.7 to 0.9 s of CPU against 0.1 s).
+    Paid after a client connects, a loaded host took 5 to 13 s over it and the client got one
+    frame, late. So the first render must happen before "ready", when nobody waits for a frame.
+    The renderer runs in a thread here so the test can see its calls; the logic is the same."""
+    import camera
+    import render_proc
+    calls = []
+    real = camera.Camera.capture
+
+    def spy(self, *args):
+        calls.append(args)
+        return real(self, *args)
+    monkeypatch.setattr(camera.Camera, "capture", spy)
+    parent, child = multiprocessing.Pipe()
+    t = threading.Thread(target=render_proc._serve, daemon=True,
+                         args=(str(ROOT / "data" / "demo_scene.xml"), HOST, 0, child))
+    t.start()
+    try:
+        assert parent.poll(60), "the renderer never said ready"
+        kind, _ = parent.recv()
+        assert kind == "ready"
+        assert len(calls) >= 1   # a frame was already rendered when "ready" came
+    finally:
+        parent.send(None)
+        t.join(10)
 
 
 def test_plant_carries_on_if_the_render_process_dies(rig):
