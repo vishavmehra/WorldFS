@@ -15,6 +15,9 @@ Port: the environment's WFS_IMAGINE_PORT, else the one in qnx/imagine/imagine.h 
 after the coprocessor's 47004). Prints one line, "LISTENING <host>:<port>", once the socket is
 bound, then answers until it is stopped.
 
+The reply should leave from the address the request was sent to, so --bind is the address the asker
+uses (as plant.py's --bind is), not 0.0.0.0. Not tried through the QEMU network yet.
+
 Datagrams come from another machine and are not trusted (as in bridges.ArmLink):
   - a datagram that is not exactly REQ_SIZE bytes is dropped and counted in `bad`, and is not
     answered, so that no short datagram can draw a longer reply;
