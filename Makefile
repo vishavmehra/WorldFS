@@ -122,6 +122,17 @@ LIBS_safety   := -lslog2
 # why.c the sentences of content.md 4.2.
 EXTRA_tree    := qnx/eyes/sanitize.c qnx/eyes/color.c qnx/eyes/jpeg.c qnx/eyes/jpeg_huff.c qnx/ctrl/timing.c qnx/referee/why.c
 
+# Pure files of another process's folder that a process links (the rule below takes only its own
+# folder and qnx/common). kin.c is the arm model, sanitize.c the label and name rules; io.c,
+# sockline.c and coproc_client.c are the bounded socket helpers that wfs-ask shares with wfs-eyes.
+EXTRA_scene   := qnx/plan/kin.c qnx/eyes/sanitize.c
+EXTRA_eyes    := qnx/plan/kin.c
+EXTRA_ask     := qnx/eyes/io.c qnx/eyes/sockline.c qnx/eyes/coproc_client.c
+# libsocket holds socket(), connect(), send(), recv(), bind(), getsockopt() and inet_pton() on
+# QNX 8.0 (target/qnx/<arch>/lib/libsocket.so).
+LIBS_eyes     := -lsocket
+LIBS_ask      := -lsocket
+
 all: $(BINS)
 
 # Pure files of another process's folder that a process links (the rule below takes only its own
