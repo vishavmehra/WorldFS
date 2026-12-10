@@ -8,6 +8,7 @@
 #include "imagine.h"
 #include "math3d.h"
 #include "../referee/stability.h"
+#include "../referee/why.h"
 
 /* ---- Scene look-ups ------------------------------------------------------------------------- */
 
@@ -269,17 +270,13 @@ static int judge_object(const wfs_imagine_body_t *b, const wfs_imagine_result_t 
     size_t n = sizeof v->why;
     int tipped = r->tilt_rad > WFS_IMAGINE_TILT_RAD && r->drop_m <= body_height(b);
     if (r->drop_m > WFS_IMAGINE_DROP_M && !tipped) {
-        snprintf(w, n, "%.40s would fall off %.40s. A simulated placement dropped it %.0f mm.\n",
-                 obj, dst, r->drop_m * 1000.0);
+        why_format_imagine_fall(w, n, obj, dst, r->drop_m);
     } else if (r->tilt_rad > WFS_IMAGINE_TILT_RAD) {
-        snprintf(w, n, "%.40s would tip over on %.40s. A simulated placement tilted it %.0f "
-                 "degrees.\n", obj, dst, r->tilt_rad * DEG_PER_RAD);
+        why_format_imagine_tip(w, n, obj, dst, r->tilt_rad * DEG_PER_RAD);
     } else if (r->moved_m > WFS_IMAGINE_MOVED_M) {
-        snprintf(w, n, "%.40s would slide off its place on %.40s. A simulated placement moved it "
-                 "%.0f mm.\n", obj, dst, r->moved_m * 1000.0);
+        why_format_imagine_slide(w, n, obj, dst, r->moved_m);
     } else if (r->speed_mps > WFS_IMAGINE_SPEED_MPS) {
-        snprintf(w, n, "%.40s would keep rolling on %.40s. It was still moving at %.0f mm/s after "
-                 "a simulated placement.\n", obj, dst, r->speed_mps * 1000.0);
+        why_format_imagine_roll(w, n, obj, dst, r->speed_mps);
     } else {
         return 0;
     }
@@ -303,9 +300,8 @@ int imagine_judge(const wfs_scene_t *sc, const wfs_msg_imagine_req_t *rq,
     for (uint32_t i = 1; i < rq->n_bodies; i++) {
         const wfs_imagine_result_t *r = &rp->res[i];
         if (r->moved_m > WFS_IMAGINE_NEIGHBOUR_M || r->tilt_rad > WFS_IMAGINE_NEIGHBOUR_RAD) {
-            snprintf(v->why, sizeof v->why, "Placing %.40s on %.40s would disturb %.40s in a "
-                     "simulated placement.\n", name_of(sc, rq->body[0].id), dst,
-                     name_of(sc, rq->body[i].id));
+            why_format_imagine_disturb(v->why, sizeof v->why, name_of(sc, rq->body[0].id), dst,
+                                       name_of(sc, rq->body[i].id));
             begin_refusal(v);
             return IMAGINE_REFUSED;
         }

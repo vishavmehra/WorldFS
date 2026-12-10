@@ -79,6 +79,50 @@ int why_format_rule_unsure(char *buf, size_t len, unsigned line, const char *rul
 int why_format_rules_failed(char *buf, size_t len, const char *file, unsigned line,
                             const char *reason);
 
+/* ---- Sentences that had no row in content.md 4.2 (L42; rows proposed in 4.2.1) -------------
+ * Each is the wording its caller wrote before, word for word, so the caller changes and the
+ * sentence does not. PLACEHOLDER until content.md 4.2 takes the rows. */
+
+/* wfs-tree, rename and create (connect.c). */
+int why_format_view_ro(char *buf, size_t len);              /* EROFS: a write into a view        */
+int why_format_bad_name(char *buf, size_t len);             /* EINVAL: the new name is not valid */
+int why_format_not_object(char *buf, size_t len);           /* EPERM: a place cannot be renamed  */
+int why_format_exists(char *buf, size_t len, const char *path);  /* EEXIST, path as typed        */
+int why_format_into_self(char *buf, size_t len);            /* EINVAL: into its own subtree      */
+/* wfs-tree, the move queue (queue.c): a peer that does not answer, a refusal by the controller,
+ * and a mode that went to simulate while the move waited. These end in a newline; the queue's
+ * own copies did not. */
+int why_format_judge_silent(char *buf, size_t len);         /* EIO: the referee did not answer   */
+int why_format_plan_silent(char *buf, size_t len);          /* EIO: the planner did not answer   */
+int why_format_ctrl_refused(char *buf, size_t len);         /* EIO or EBUSY: wfs-ctrl said no    */
+int why_format_simulate(char *buf, size_t len);             /* EROFS: simulate mode              */
+/* The whole-world what-if and commit (qnx/whatif). place is the destination's path, name the
+ * name the object would have there. */
+int why_format_name_taken(char *buf, size_t len, const char *place, const char *name); /* EEXIST */
+int why_format_name_invalid(char *buf, size_t len, const char *name);                  /* EINVAL */
+int why_format_obstacles(char *buf, size_t len);            /* EHOSTUNREACH: too many obstacles  */
+/* wfs-plan: a request it cannot read (EINVAL), and a motion longer than one plan holds (EFBIG;
+ * max_s is the longest motion one plan holds, seconds). */
+int why_format_plan_args(char *buf, size_t len, const char *obj);
+int why_format_plan_long(char *buf, size_t len, const char *obj, double max_s);
+/* Doors and switches (check 4, EBUSY; qnx/referee/actuate.c keeps its own copy until its owner
+ * switches it): path is the tree name of the place or object that has the door or the switch. */
+int why_format_door_closed(char *buf, size_t len, const char *path);
+int why_format_door_moving(char *buf, size_t len, const char *path);
+int why_format_switch_on(char *buf, size_t len, const char *path);
+/* Imagination (qnx/imagine), ENOSPC at the stability check: what a simulated placement did.
+ * Metres, degrees and metres per second in; the sentence names millimetres. */
+int why_format_imagine_fall(char *buf, size_t len, const char *obj, const char *dst,
+                            double drop_m);
+int why_format_imagine_tip(char *buf, size_t len, const char *obj, const char *dst,
+                           double tilt_deg);
+int why_format_imagine_slide(char *buf, size_t len, const char *obj, const char *dst,
+                             double moved_m);
+int why_format_imagine_roll(char *buf, size_t len, const char *obj, const char *dst,
+                            double speed_mps);
+int why_format_imagine_disturb(char *buf, size_t len, const char *obj, const char *dst,
+                               const char *other);
+
 /* ---- Tree and planner rows of content.md 4.2, here so every sentence lives in one file --- */
 
 int why_format_perm_object(char *buf, size_t len, const char *obj, const char *owner,
