@@ -76,15 +76,21 @@ class ImagineLink:
         reply = imagine.answer(buf)
         self.last_ms = (time.perf_counter() - t0) * 1000.0
         self.max_ms = max(self.max_ms, self.last_ms)
-        try:
-            self.sock.sendto(reply, peer)
-        except OSError:
-            self.lost += 1
-            return False
-        if imagine.parse_reply(reply)[1] == 0:
+        # Count before sending: the asker may read the counters the moment its reply arrives.
+        answered = imagine.parse_reply(reply)[1] == 0
+        if answered:
             self.served += 1
         else:
             self.refused += 1
+        try:
+            self.sock.sendto(reply, peer)
+        except OSError:
+            if answered:
+                self.served -= 1
+            else:
+                self.refused -= 1
+            self.lost += 1
+            return False
         return True
 
     def serve_forever(self, stop=None, poll_s=0.2):

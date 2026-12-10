@@ -32,7 +32,7 @@ static uint32_t own_flags(const armdrv_ctx_t *ctx) {
 /* The state to serve: the plant's latest, or an empty one marked FAULT before the first. */
 static void current_state(armdrv_ctx_t *ctx, wfs_arm_state_t *out) {
     uint32_t age_ms = 0;
-    if (sim_backend_latest(&ctx->link, out, &age_ms) != 0) {
+    if (arm_link_latest(&ctx->link, out, &age_ms) != 0) {
         memset(out, 0, sizeof *out);
         wfs_hdr_init(&out->hdr, WFS_MSG_ARM_STATE, 0);
         out->flags = WFS_ARM_F_FAULT;
@@ -77,13 +77,13 @@ static int arm_write(resmgr_context_t *ctp, io_write_t *msg, iofunc_ocb_t *ocb) 
 
     wfs_arm_state_t st;
     uint32_t age_ms = 0;
-    int have_state = sim_backend_latest(&ctx->link, &st, &age_ms) == 0;
+    int have_state = arm_link_latest(&ctx->link, &st, &age_ms) == 0;
     /* limits.h: armdrv_limits_check refuses a non-finite state as NOT_FINITE without saying
      * whether command or state was bad. Here the driver knows, and a bad state is a fault. */
     if (have_state && !state_finite(&st)) ctx->fault = 1;
     armdrv_lim_e why = armdrv_limits_check(&ctx->lim, &cmd, have_state ? &st : NULL);
     if (why != ARMDRV_LIM_OK) return armdrv_limits_errno(why);
-    if (sim_backend_send_cmd(&ctx->link, &cmd) != 0) return EIO;
+    if (arm_link_send_cmd(&ctx->link, &cmd) != 0) return EIO;
 
     // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.resmgr/topic/read_write_Sample_IO_WRITE.html): _IO_SET_WRITE_NBYTES reports the bytes written
     _IO_SET_WRITE_NBYTES(ctp, sizeof cmd);
@@ -93,7 +93,7 @@ static int arm_write(resmgr_context_t *ctp, io_write_t *msg, iofunc_ocb_t *ocb) 
 static void fill_status(armdrv_ctx_t *ctx, wfs_arm_status_t *s) {
     wfs_arm_state_t st;
     uint32_t age_ms = UINT32_MAX;
-    int have = sim_backend_latest(&ctx->link, &st, &age_ms) == 0;
+    int have = arm_link_latest(&ctx->link, &st, &age_ms) == 0;
     memset(s, 0, sizeof *s);
     s->enabled = (uint32_t)ctx->enabled;
     s->braked = (uint32_t)ctx->braked;
@@ -105,6 +105,7 @@ static void fill_status(armdrv_ctx_t *ctx, wfs_arm_status_t *s) {
 }
 
 static void brake_now(armdrv_ctx_t *ctx) {
+    if (!ctx->braked) ctx->brake_hold_valid = 0;   /* a new brake holds where the arm is now */
     ctx->braked = 1;
     armdrv_watchdog_tick(ctx);       /* send the first hold command without waiting a period */
 }
@@ -122,6 +123,7 @@ static int arm_devctl(resmgr_context_t *ctp, io_devctl_t *msg, iofunc_ocb_t *ocb
          * wfs-ctrl and wfs-safety open the device (I-4); telling them apart is not done here. */
         ctx->enabled = 1;
         ctx->braked = 0;
+        arm_link_enable(&ctx->link);     /* servos: run the start-up again if the arm needs it */
         break;
     case WFS_ARM_DCMD_DISABLE:
         ctx->enabled = 0;
@@ -164,7 +166,7 @@ void armdrv_io_init(resmgr_connect_funcs_t *connect_funcs, resmgr_io_funcs_t *io
 void armdrv_watchdog_tick(armdrv_ctx_t *ctx) {
     wfs_arm_state_t st;
     uint32_t age_ms = 0;
-    int have = sim_backend_latest(&ctx->link, &st, &age_ms) == 0;
+    int have = arm_link_latest(&ctx->link, &st, &age_ms) == 0;
     /* A state with a NaN or an infinity is a fault AND is never the source of a hold command
      * (limits.h): copying it would put the NaN into the motors' target. The fault reaches
      * wfs-safety through WFS_ARM_F_FAULT in the state it reads, and safety owns the stop. */
@@ -176,16 +178,24 @@ void armdrv_watchdog_tick(armdrv_ctx_t *ctx) {
         uint64_t silent = sim_backend_now_ns() - ctx->last_ping_ns;
         if (silent > (uint64_t)WFS_SAFE_DRV_SILENCE_MS * 1000000ULL) ctx->braked = 1;
     }
+    if (!ctx->braked) ctx->brake_hold_valid = 0;   /* the next brake takes a new target */
     if (ctx->braked && finite) {
-        wfs_arm_cmd_t hold;
-        /* -1: the state has a NaN or an infinity after all (the finite guard above is the first
-         * line, this the second); *hold is all zero and is not sent. A fault, to wfs-safety. */
-        if (armdrv_limits_hold_cmd(&st, &hold) != 0) {
-            ctx->fault = 1;
-        } else if (sim_backend_send_cmd(&ctx->link, &hold) == 0) {
+        /* The target is where the arm was when the brake came on, taken once and kept until the
+         * brake is released. Re-aiming it at the measured position on every tick (what this did
+         * before) lets a gravity-loaded arm sag: against the simulated plant, in QEMU on the
+         * laptop, q[3] went from -2.82 rad to its limit (-3.07) within 28 s of boot and the stop
+         * could not be cleared again (wfs-safety: joint inside the 0.05 rad margin). */
+        if (!ctx->brake_hold_valid) {
+            /* -1: the state has a NaN or an infinity after all (the finite guard above is the
+             * first line, this the second); the target is all zero and is not sent. A fault, to
+             * wfs-safety. */
+            if (armdrv_limits_hold_cmd(&st, &ctx->brake_hold) == 0) ctx->brake_hold_valid = 1;
+            else ctx->fault = 1;
+        }
+        if (ctx->brake_hold_valid && arm_link_send_cmd(&ctx->link, &ctx->brake_hold) == 0) {
             ctx->hold_sent++;
             /* The next command is compared with what the motors really got (limits.h). */
-            armdrv_limits_note_sent(&ctx->lim, &hold);
+            armdrv_limits_note_sent(&ctx->lim, &ctx->brake_hold);
         }
     }
 }
