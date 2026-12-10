@@ -58,8 +58,12 @@ int tl_path_split(const char *clean, char *parent, size_t pcap, char *leaf, size
     const char *slash;
     size_t plen;
 
-    if (clean == NULL || parent == NULL || leaf == NULL || pcap == 0 || lcap == 0 ||
-        clean[0] == '\0') {
+    if (parent == NULL || leaf == NULL || pcap == 0 || lcap == 0) {
+        return EINVAL;
+    }
+    parent[0] = '\0';                  /* callers that ignore an EINVAL still read empty strings */
+    leaf[0] = '\0';
+    if (clean == NULL || clean[0] == '\0') {
         return EINVAL;
     }
     slash = strrchr(clean, '/');
