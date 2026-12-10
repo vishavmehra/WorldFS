@@ -341,7 +341,7 @@ static int plausible(double size) {
 #define WFS_FIT_SPHERE_REST_M  0.01
 
 /* The sphere fit is free to put its centre anywhere, and the top of a flat object (a gear 2 cm
- * tall, the top 6 cm across) is a cap that a sphere of the same width fits about as well as a
+ * tall, 4 cm across) is a cap that a sphere of the same width fits about as well as a
  * cylinder does, with its centre sunk below the very plane the object stands on. That is not an
  * object that can exist, so it is not a candidate: the cylinder is judged instead. */
 static int sphere_rests(const sph_t *s) {
