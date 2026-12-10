@@ -1,9 +1,8 @@
 #!/bin/sh
 # wfs-lint -- `wfs lint rules`: check a site rules file before it is loaded (P1-22).
 #
-# Kept in its own file so the main wfs helper is not touched. To make `wfs lint rules` work, the
-# wfs dispatch needs one line (PROPOSED, for whoever owns qnx/tools/wfs):
-#     lint) exec sh "${0%/*}/wfs-lint" "$@" ;;
+# Kept in its own file; qnx/tools/wfs hands over to it (`lint) w_tool wfs-lint "$@"`), as it does to
+# wfs-commit, so `wfs lint rules` finds it by name on the PATH.
 #
 # Plain POSIX sh, written to run under the ksh QNX uses as /bin/sh: no arrays, no [[ ]], no local,
 # no echo -e. Function names carry a w_ prefix so none can clash with a ksh alias.
