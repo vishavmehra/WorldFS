@@ -191,7 +191,7 @@ These are not separate code. Each is a demo beat that depends on features above.
 
 | ID | Moment | What happens | Why a buyer cares | Depends on | Pri |
 | --- | --- | --- | --- | --- | --- |
-| M1 | Drag and drop reality | Drag an object's folder onto a tote's folder in a file manager | No training needed | B3, C8, U-03 | P0 |
+| M1 | Drag and drop reality | Drag an object's folder onto a tote's folder in a file manager | No training needed | B3, C8, U-03 | Cut (D-136) |
 | M2 | `chmod` stops a robot | One permission change; the arm refuses | Controlled stock with IT's own tools | N1 | P0 |
 | M3 | Physics as error messages | "No space left on device", "File too large" | Mistakes are refused with a reason | N2, B7 | P0 |
 | M4 | An AI that needs no robot API | `wfs ask "pack order 1044"` | Any assistant can drive the cell, under the same rules | B3, A4 | P0 |
@@ -450,7 +450,7 @@ Features depend on each other. This is the order that never asks for something n
 | 12 | N10, R1, R3, R4 | Restarts, policy, trace, boot image |
 | 13 | A1, A2, A8, A9, C8 | Live files, views, links, thumbnails |
 | 14 | C2, C6, H1 to H7, W4 to W6 | Helper, dashboard, cookbook |
-| 15 | M1, M4, A3, A12, A13, A14, A15 | Demo moments and depth |
+| 15 | M1 (cut, D-136), M4, A3, A12, A13, A14, A15 | Demo moments and depth |
 | 16 | R5, R7, C4, C5 | Evidence, results, packaging |
 
 **Why step 4 uses plant truth:** motion can be developed and tested before perception exists. Each half is debugged alone, then joined at step 5.
@@ -510,7 +510,7 @@ Which criterion each group mainly serves. Use it when deciding what to cut: do n
 | Technological implementation | B1, B3, B8, B9, N5, N9, N10, R1, R2, R3, A1, A11 |
 | Design | B7, N7, N8, A4, C2, C4, C5, C6, R4 |
 | Potential impact | N1, N6, A3, W1 to W6, H1 to H7 |
-| Innovation and AI creativity | B3, B13, M1, M4, M7, M8 |
+| Innovation and AI creativity | B3, B13, M1 (cut, D-136), M4, M7, M8 |
 | Best Use of QNX-specific Technologies | B1, B8, A1, A11, N10, R1, R3 |
 
 ---

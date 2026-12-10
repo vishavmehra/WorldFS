@@ -66,7 +66,8 @@
     </body>
     <body name="apple" pos="0.455967 -0.00803232 0.048" quat="0.623247 0 0 0.782025">
       <freejoint name="apple_free"/>
-      <geom name="apple_g0" type="sphere" size="0.0375" pos="0 0 0" rgba="0.8 0.1 0.1 1" mass="0.18" friction="0.9 0.005 0.0001" solimp="0.99 0.999 0.001 0.5 2"/>
+      <!-- apple: rolling friction 0.001 m at condim 6, not the 0.0001 of a steel ball that condim 3 ignores. A soft, not quite round fruit dents what it rolls on and must come to rest in the demo's settle window. See FRUIT_ROLLING_M in host/plant/scene.py. -->
+      <geom name="apple_g0" type="sphere" size="0.0375" pos="0 0 0" rgba="0.8 0.1 0.1 1" mass="0.18" friction="0.9 0.005 0.001" condim="6" solimp="0.99 0.999 0.001 0.5 2"/>
     </body>
     <body name="motor" pos="0.0729081 -0.502512 0.0505" quat="-0.365138 0 0 0.930953">
       <freejoint name="motor_free"/>
