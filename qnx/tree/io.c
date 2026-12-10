@@ -142,12 +142,23 @@ static int read_dir(resmgr_context_t *ctp, io_read_t *msg, wfs_ocb_t *ocb) {
 }
 
 static int tree_read(resmgr_context_t *ctp, io_read_t *msg, wfs_ocb_t *ocb) {
-    // QNX 8.0 headers: iofunc_read_verify sys/iofunc.h:529 (built with qcc, not run). [docs https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/i/iofunc_read_verify.html] iofunc_read_verify(ctp, msg, ocb, &nonblock) signature and its checks
-    int err = iofunc_read_verify(ctp, msg, &ocb->base, NULL);
-    if (err != EOK) return err;
-    // QNX 8.0 headers: _IO_XTYPE_MASK sys/iomsg.h:132; _IO_XTYPE_NONE sys/iomsg.h:122 (built with qcc, not run). [docs https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.resmgr/topic/read_write_Sample_IO_READ.html] _IO_XTYPE_MASK / _IO_XTYPE_NONE names for rejecting extended reads
-    if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE) return ENOSYS;
-    return ocb->o.node.is_dir ? read_dir(ctp, msg, ocb) : read_file(ctp, msg, ocb);
+    // Not iofunc_read_verify() (draft commit af759a6, found in the first run on QNX 8.0 in QEMU): it
+    // judges "is this a directory" by the attribute the OCB is bound to, and every node here shares
+    // the mount's attribute, which is a directory. With it `cat /world/.wfs/status` said "Is a
+    // directory", and the ENOSYS this function used to answer to an extended type meant `ls /world`
+    // listed nothing (readdir() sends _IO_XTYPE_READDIR). The checks are done per node instead.
+    // Doc: iofunc_read_verify returns EBADF when the client did not open for read, EISDIR for a
+    // directory unless the message is _IO_XTYPE_READDIR, ENOTDIR for a non-directory with it.
+    // QNX 8.0 headers: _IO_FLAG_RD sys/iomsg.h; _IO_XTYPE_MASK, _IO_XTYPE_NONE, _IO_XTYPE_READDIR sys/iomsg.h:122-132 (built with qcc; the READDIR one confirmed in QEMU on 2026-12-09)
+    if ((ocb->base.ioflag & _IO_FLAG_RD) == 0) return EBADF;
+    uint32_t xtype = msg->i.xtype & _IO_XTYPE_MASK;
+    if (ocb->o.node.is_dir) {
+        if (xtype != _IO_XTYPE_READDIR) return EISDIR;
+        return read_dir(ctp, msg, ocb);
+    }
+    if (xtype == _IO_XTYPE_READDIR) return ENOTDIR;
+    if (xtype != _IO_XTYPE_NONE) return ENOSYS;
+    return read_file(ctp, msg, ocb);
 }
 
 /* ---- write ------------------------------------------------------------------------------ */
@@ -173,9 +184,11 @@ static int write_place_prop(tree_ctx_t *c, wfs_ocb_t *ocb, const char *data, siz
 static int tree_write(resmgr_context_t *ctp, io_write_t *msg, wfs_ocb_t *ocb) {
     tree_ctx_t *c = ocb->base.attr->ctx;
     tree_open_t *o = &ocb->o;
-    // QNX 8.0 headers: iofunc_write_verify sys/iofunc.h:532 (built with qcc, not run). [docs https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/i/iofunc_write_verify.html] iofunc_write_verify(ctp, msg, ocb, NULL) signature
-    int err = iofunc_write_verify(ctp, msg, &ocb->base, NULL);
-    if (err != EOK) return err;
+    // Not iofunc_write_verify(), for the reason given in tree_read: it answers EISDIR for every node
+    // because the OCB is bound to the mount's directory attribute (draft commit af759a6; in QEMU
+    // `echo 0 > /world/.wfs/estop` failed with "Is a directory").
+    int err = EOK;
+    if ((ocb->base.ioflag & _IO_FLAG_WR) == 0) return EBADF;
     if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE) return ENOSYS;
     if (o->node.is_dir || !o->node.writable) return EACCES;                  /* FS-76 */
     size_t n = msg->i.nbytes;
