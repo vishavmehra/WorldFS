@@ -14,7 +14,7 @@ static void test_sizes(void) {
     CHECK_EQ_INT(sizeof(wfs_pose_t), 56);
     CHECK_EQ_INT(sizeof(wfs_object_t), 256);
     CHECK_EQ_INT(sizeof(wfs_place_t), 184);
-    CHECK_EQ_INT(sizeof(wfs_scene_t), 22296);
+    CHECK_EQ_INT(sizeof(wfs_scene_t), 22312);
     CHECK_EQ_INT(sizeof(wfs_traj_sample_t), 176);
     CHECK_EQ_INT(sizeof(wfs_traj_slot_t), 7040024);
     CHECK_EQ_INT(sizeof(wfs_traj_buf_t), 14080056);
@@ -43,7 +43,7 @@ static void test_sizes(void) {
 }
 
 static void test_versions(void) {
-    CHECK_EQ_INT(WFS_SCENE_VERSION, 3);   /* 3: WFS_CLASS_LEN 36; 2: wfs_object_t.height_unknown */
+    CHECK_EQ_INT(WFS_SCENE_VERSION, 4);   /* 4: hand_present, t_hand_ns; 3: WFS_CLASS_LEN 36 */
     CHECK_EQ_INT(WFS_IPC_VERSION, 2);     /* 2: wfs_msg_judge_req_t grew to 88 bytes */
 }
 
