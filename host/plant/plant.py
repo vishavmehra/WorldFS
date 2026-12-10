@@ -229,12 +229,15 @@ class FramePump:
 
 # ---- run loops ------------------------------------------------------------------------------
 
-def lockstep_once(plant, link, pump=None, timeout=1.0):
-    """Wait for one command, advance exactly one tick, reply. False if none arrived in time."""
+def lockstep_once(plant, link, pump=None, timeout=1.0, actuators=None):
+    """Wait for one command, advance exactly one tick, reply. False if none arrived in time.
+    Door and switch commands (actuate_cmd.CommandSocket) are taken just before the step."""
     cmd = link.recv_cmd(timeout)
     if cmd is None:
         return False
     plant.apply_cmd(cmd)
+    if actuators:
+        actuators.poll()
     plant.step()
     link.send_state(plant.state(cmd.req_id))
     if pump:
@@ -242,7 +245,7 @@ def lockstep_once(plant, link, pump=None, timeout=1.0):
     return True
 
 
-def run_realtime(plant, link, pump=None):
+def run_realtime(plant, link, pump=None, actuators=None):
     t0 = time.perf_counter()
     while True:
         cmd = None
@@ -250,6 +253,8 @@ def run_realtime(plant, link, pump=None):
             cmd = c
         if cmd:
             plant.apply_cmd(cmd)
+        if actuators:
+            actuators.poll()                           # between two steps, never inside one
         plant.step()
         link.send_state(plant.state(cmd.req_id if cmd else 0))
         if pump:
@@ -269,6 +274,9 @@ def _env_int(name, default):
 
 
 def main(argv=None):
+    import actuate          # here and not at the top: actuate imports plant
+    import actuate_cmd
+
     ap = argparse.ArgumentParser(description=__doc__.split("Usage:")[0].strip().split("\n")[0])
     ap.add_argument("--scene", default=os.environ.get("WFS_SCENE", "data/demo_scene.xml"))
     mode = ap.add_mutually_exclusive_group()
@@ -278,6 +286,10 @@ def main(argv=None):
     ap.add_argument("--cmd-port", type=int, default=_env_int("WFS_PLANT_CMD_PORT", 47001))
     ap.add_argument("--state-port", type=int, default=_env_int("WFS_PLANT_STATE_PORT", 47002))
     ap.add_argument("--camera-port", type=int, default=_env_int("WFS_CAMERA_PORT", 47003))
+    ap.add_argument("--actuate-port", type=int,
+                    default=_env_int("WFS_PLANT_ACTUATE_PORT", actuate_cmd.DEFAULT_PORT))
+    ap.add_argument("--actuator-ids", default=os.environ.get("WFS_ACTUATOR_IDS", ""),
+                    help="name=id,... for the scene's doors and switches, e.g. cabinet=3,lamp=9")
     ap.add_argument("--no-render", action="store_true",
                     default=os.environ.get("WFS_PLANT_RENDER", "1") == "0")
     a = ap.parse_args(argv)
@@ -289,6 +301,13 @@ def main(argv=None):
         print(f"plant: {e}", file=sys.stderr)
         return 1
     link = bridges.ArmLink(a.bind, a.cmd_port, a.state_port)
+    acts = actuate.ActuatorSet(plant.model, plant.data)
+    actuators = None
+    if acts.doors or acts.powers:       # a scene without a door or a switch opens no port
+        acts.reset()
+        actuators = actuate_cmd.CommandSocket(
+            actuate_cmd.CommandPort(acts, actuate_cmd.parse_ids(a.actuator_ids)), a.bind,
+            a.actuate_port)
     pump = None
     if not a.no_render and lockstep:
         pump = FramePump(plant, bridges.FrameServer(a.bind, a.camera_port))
@@ -305,9 +324,9 @@ def main(argv=None):
     try:
         if lockstep:
             while True:
-                lockstep_once(plant, link, pump)
+                lockstep_once(plant, link, pump, actuators=actuators)
         else:
-            run_realtime(plant, link, pump)
+            run_realtime(plant, link, pump, actuators)
     except KeyboardInterrupt:
         pass
     finally:
