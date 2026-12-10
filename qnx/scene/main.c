@@ -18,6 +18,7 @@
 #include "prio.h"
 #include "scene.h"
 #include "srv_glue.h"
+#include "weigh_feed.h"
 #include "../plan/kin.h"
 #include "../safety/status.h"
 
@@ -38,6 +39,7 @@ static const char *names_path = WFS_SCENE_NAMES_PATH;
 static const char *places_path = WFS_SCENE_PLACES_PATH;
 static const char *classes_path = WFS_SCENE_CLASSES_PATH;
 static uint64_t last_save_ns;
+static weigh_feed_t weigh_feed;                   /* torque samples of the carry in progress (P1-10) */
 
 /* ---- the arm ---------------------------------------------------------------------------- */
 
@@ -169,13 +171,31 @@ static void on_frame(void) {
 /* wfs-ctrl closed or opened the gripper on an object (value = WFS_HOLD_*). */
 static void on_hold(uint32_t v) {
     wfs_pose_t tool;
-    if (scene_world_hold(&world, v, tool_pose(&tool) == 0 ? &tool : NULL, wfs_mono_ns()) == 0) {
+    int have_tool = tool_pose(&tool) == 0;
+    uint32_t weighed_id = 0;
+    double weighed_kg = 0.0;
+    /* P1-10: a release makes the estimate; an accepted one becomes the object's measured mass. */
+    int weighed = weigh_feed_hold(&weigh_feed, v, have_tool ? &tool.p[2] : NULL, &weighed_id,
+                                  &weighed_kg);
+    if (scene_world_hold(&world, v, have_tool ? &tool : NULL, wfs_mono_ns()) == 0) {
+        if (weighed) (void)tracker_set_mass(&world.tracker, weighed_id, weighed_kg, MASS_MEASURED);
         publish();
+    }
+}
+
+/* One torque sample per tick while an object is carried, when the safety mirror has torque. */
+static void weigh_sample(uint64_t now) {
+    weigh_sample_t s;
+    wfs_pose_t tool;
+    if (safety != NULL && weigh_feed_read(safety, now, &s) == 0) {
+        kin_compute_tool(s.q, &tool);
+        (void)weigh_feed_add(&weigh_feed, &s, tool.p[2]);
     }
 }
 
 static void on_tick(void) {
     uint64_t now = wfs_mono_ns();
+    weigh_sample(now);
     settle_pending(now);
     if (scene_world_save_due(&world, now, last_save_ns)) save_names();
 }
