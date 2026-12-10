@@ -1,0 +1,117 @@
+{
+  "v": 1,
+  "stub": true,
+  "_meta": {
+    "kind": "label-cache",
+    "prompt_version": 1,
+    "model": "none: hand-written from the bench scene's object classes, not model output",
+    "created": "2026-12-10",
+    "command": "hand-written by lane L39; no model key was available, so no live call was made",
+    "commit": "n/a",
+    "note": "Answers for the bench scene's nine object classes, keyed the way replay.py reads them: '<shape> <colour> <a> <b> <c>' with the sizes of the LABEL request line in metres (a cylinder or sphere sends its diameter), found by the nearest sizes; and '<shape> <colour>' as the fallback. The sizes and the colour words are what wfs-eyes measures on host renders of the bench scene (tests/py/test_perception_script.py). label, conf, fragile and mass_kg are those of data/cache/labels.json, a hand-written stub: the conf values are invented numbers. Replace with recorded answers when a key is available: record.py --scenes <manifest> --out-dir host/coproc/recordings."
+  },
+  "entries": {
+    "cylinder grey 0.0440 0.0440 0.0190": {
+      "label": "gear",
+      "conf": 0.91,
+      "fragile": false,
+      "mass_kg": 0.31
+    },
+    "box grey 0.0580 0.0390 0.0500": {
+      "label": "bracket",
+      "conf": 0.88,
+      "fragile": false,
+      "mass_kg": null
+    },
+    "box black 0.0690 0.0500 0.0400": {
+      "label": "sensor-box",
+      "conf": 0.87,
+      "fragile": false,
+      "mass_kg": null
+    },
+    "box grey 0.0930 0.0780 0.0800": {
+      "label": "motor",
+      "conf": 0.9,
+      "fragile": false,
+      "mass_kg": 3.1
+    },
+    "cylinder orange 0.0650 0.0650 0.0980": {
+      "label": "solvent",
+      "conf": 0.89,
+      "fragile": false,
+      "mass_kg": 0.48
+    },
+    "cylinder yellow 0.0480 0.0480 0.1000": {
+      "label": "oil-bottle",
+      "conf": 0.86,
+      "fragile": false,
+      "mass_kg": null
+    },
+    "cylinder blue 0.0240 0.0240 0.0600": {
+      "label": "vial",
+      "conf": 0.84,
+      "fragile": true,
+      "mass_kg": 0.018
+    },
+    "sphere grey 0.0330 0.0330 0.0330": {
+      "label": "ball-bearing",
+      "conf": 0.85,
+      "fragile": false,
+      "mass_kg": null
+    },
+    "sphere orange 0.0710 0.0710 0.0710": {
+      "label": "apple",
+      "conf": 0.93,
+      "fragile": false,
+      "mass_kg": 0.18
+    },
+    "cylinder grey": {
+      "label": "gear",
+      "conf": 0.91,
+      "fragile": false,
+      "mass_kg": 0.31
+    },
+    "box grey": {
+      "label": "bracket",
+      "conf": 0.88,
+      "fragile": false,
+      "mass_kg": null
+    },
+    "box black": {
+      "label": "sensor-box",
+      "conf": 0.87,
+      "fragile": false,
+      "mass_kg": null
+    },
+    "cylinder orange": {
+      "label": "solvent",
+      "conf": 0.89,
+      "fragile": false,
+      "mass_kg": 0.48
+    },
+    "cylinder yellow": {
+      "label": "oil-bottle",
+      "conf": 0.86,
+      "fragile": false,
+      "mass_kg": null
+    },
+    "cylinder blue": {
+      "label": "vial",
+      "conf": 0.84,
+      "fragile": true,
+      "mass_kg": 0.018
+    },
+    "sphere grey": {
+      "label": "ball-bearing",
+      "conf": 0.85,
+      "fragile": false,
+      "mass_kg": null
+    },
+    "sphere orange": {
+      "label": "apple",
+      "conf": 0.93,
+      "fragile": false,
+      "mass_kg": 0.18
+    }
+  }
+}

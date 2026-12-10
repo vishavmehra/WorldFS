@@ -778,7 +778,7 @@ class HostedAnswers:
             self.log(e)
         except Exception:      # SEC-19: whatever else goes wrong still ends in the cache answer
             self.log(ModelError("gemini", "error"))
-        return self.cache.label(png, shape, color)
+        return self.cache.label(png, shape, color, sizes)
 
     def ask(self, sentence, user="alex", groups="mover", listing=""):
         try:
