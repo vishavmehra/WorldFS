@@ -82,3 +82,21 @@ def open_scripted(t=0.0):
     root = tempfile.mkdtemp(prefix="wfs-scripted-")
     materialise(root, t)
     return ScriptedWorld(root), lambda: shutil.rmtree(root, ignore_errors=True)
+
+
+def main(argv=None):
+    """`python scripted.py DIR`: write the scripted tree into an empty or new DIR and leave it."""
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 1 or args[0].startswith("-"):
+        print("usage: scripted.py DIR   (writes the scripted tree into DIR)", file=sys.stderr)
+        return 2
+    if os.path.isdir(args[0]) and os.listdir(args[0]):
+        print("scripted: %s is not empty" % args[0], file=sys.stderr)
+        return 2
+    materialise(args[0])
+    print("scripted tree (not WorldFS) written to %s" % args[0])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
