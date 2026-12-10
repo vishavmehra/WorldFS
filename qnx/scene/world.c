@@ -10,6 +10,7 @@
  * "now" in the same base.
  */
 #include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -310,6 +311,45 @@ int scene_world_setattr(scene_world_t *w, const wfs_msg_setattr_req_t *req) {
     if (req->which & WFS_ATTR_GID) e.gid = req->gid;
     if (req->which & WFS_ATTR_MODE) e.mode = req->mode;
     return store_entry(w, &e);
+}
+
+int scene_world_propset(scene_world_t *w, const wfs_msg_propset_req_t *req) {
+    if (tracker_find_track(&w->tracker, req->object_id) == NULL) return ENOENT;
+    switch (req->which) {
+    case WFS_PROPSET_CLASS: {
+        char cls[WFS_CLASS_LEN];
+        /* A class is a sanitised word already; one that changes when sanitised again is not. */
+        if (memchr(req->cls, '\0', sizeof req->cls) == NULL) return EINVAL;
+        size_t n = strlen(req->cls);
+        if (sanitize_label(req->cls, n, cls, sizeof cls) != n || memcmp(cls, req->cls, n) != 0) {
+            return EINVAL;
+        }
+        if (tracker_set_class(&w->tracker, req->object_id, cls) != 0) return EINVAL;
+        /* The table keeps the class too: it is saved, and a name still waiting for a model's word
+         * (class "unknown") must not be renamed by the next frame over a person's correction. */
+        const wfs_name_entry_t *old = names_find(&w->names, req->object_id);
+        if (old != NULL && strcmp(old->cls, cls) != 0) {
+            wfs_name_entry_t e = *old;
+            memcpy(e.cls, cls, sizeof e.cls);
+            (void)store_entry(w, &e);   /* a full or odd table keeps its old class: not an error */
+        }
+        return 0;
+    }
+    case WFS_PROPSET_MASS:
+        if (!isfinite(req->mass_kg) || req->mass_kg <= 0.0 ||
+            req->mass_kg > WFS_SCENE_MASS_MAX_KG) {
+            return EINVAL;
+        }
+        return tracker_set_mass(&w->tracker, req->object_id, req->mass_kg,
+                                (req->flags & WFS_PROPSET_F_MEASURED) ? MASS_MEASURED : MASS_VLM)
+                   == 0 ? 0 : ENOENT;
+    case WFS_PROPSET_FRAGILE:
+        if (req->fragile > 1u) return EINVAL;
+        return tracker_set_fragile(&w->tracker, req->object_id, (int)req->fragile) == 0
+                   ? 0 : ENOENT;
+    default:
+        return EINVAL;
+    }
 }
 
 int scene_world_save_due(const scene_world_t *w, uint64_t now_ns, uint64_t last_save_ns) {

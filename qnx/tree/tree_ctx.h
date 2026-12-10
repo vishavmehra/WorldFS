@@ -240,6 +240,14 @@ int  tree_prop_render(tree_ctx_t *ctx, const wfs_scene_t *snap, const tl_node_t 
                       size_t cap, size_t *len);
 /* The whole new text of .picklist or .min. 0, EINVAL (malformed: the old text stands) or EACCES. */
 int  tree_prop_write(tree_ctx_t *ctx, const tl_node_t *n, const char *data, size_t len);
+/* ---- tl_propset.c: .class, .mass and .fragile (C7, filesystem-spec 5.2) --------------------- */
+/* Is n a property whose write changes the scene through wfs-scene? */
+int  tree_prop_is_set(const tl_node_t *n);
+/* A write of data to such a property by cred; path is the file's path for the audit line. Who
+ * may (SEC-03), what the text means (props_set.h), then WFS_MSG_PROPSET_REQ to wfs-scene. 0, or
+ * EACCES (why set for the caller), EINVAL, ENOENT (the object has gone), or a send error. */
+int  tree_prop_set(tree_ctx_t *ctx, const tl_node_t *n, const tl_cred_t *cred, const char *path,
+                   const char *data, size_t len);
 /* A move of object obj_id from src to dst (paths below /world) by uid into its .history; the line
  * names the places each path is in, not the object (filesystem-spec 5.2). */
 void tree_history_push(tree_ctx_t *ctx, uint32_t obj_id, const char *src, const char *dst,

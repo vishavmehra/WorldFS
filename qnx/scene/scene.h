@@ -69,6 +69,12 @@
 #define WFS_SCENE_PLACE_MODE     0775
 #endif
 
+/* CONFIG-REQUEST: move to config.h. The heaviest mass a person may state for an object; the same
+ * number as WFS_PROPS_MASS_MAX_KG in qnx/tree/props_set.h (one name in config.h would serve both). */
+#ifndef WFS_SCENE_MASS_MAX_KG
+#define WFS_SCENE_MASS_MAX_KG    1000.0
+#endif
+
 /* The class an entry carries while no model has named the object (names.h wants a valid one). */
 #define SCENE_CLASS_UNKNOWN "unknown"
 
@@ -180,6 +186,14 @@ int scene_world_settle(scene_world_t *w, uint64_t now_ns, scene_settled_t *out, 
  * the caller builds, publishes and saves the table at once. */
 int scene_world_rename(scene_world_t *w, const wfs_msg_rename_req_t *req);
 int scene_world_setattr(scene_world_t *w, const wfs_msg_setattr_req_t *req);
+
+/* PROPSET (C7): a person's class, mass or fragile flag for an object. The tree has checked who may
+ * write; this process owns the values, so it checks the request again (I-11) and keeps what it
+ * is told against the camera's own labels. 0 or the errno to reply: ENOENT (no such object),
+ * EINVAL (which unknown, a class that is not a sanitised word, a mass that is not finite or is
+ * above WFS_SCENE_MASS_MAX_KG, a fragile that is not 0 or 1). On 0 the caller builds and
+ * publishes at once (the class also changes the name table, so names_dirty may be set). */
+int scene_world_propset(scene_world_t *w, const wfs_msg_propset_req_t *req);
 
 /* 1 when the name table should be written now: it changed and WFS_NAMETABLE_SAVE_S have passed
  * since last_save_ns. */
