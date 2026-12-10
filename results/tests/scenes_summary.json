@@ -1,0 +1,39 @@
+{
+ "scenes": 50,
+ "truth_objects": 404,
+ "matched": 275,
+ "detection_rate": 0.6806930693069307,
+ "detections": 283,
+ "false_objects": 8,
+ "false_rate": 0.028268551236749116,
+ "pos_median_mm": 0.1333668908344173,
+ "pos_p95_mm": 4.997989127545272,
+ "size_median_mm_all_dims": 0.11489326487045676,
+ "size_median_mm_by_dim": [
+  0.12536987094018126,
+  0.12504679750053455,
+  0.09889854807966503
+ ],
+ "shape_rate": 0.9927272727272727,
+ "targets": {
+  "detection": 0.98,
+  "false": 0.02,
+  "pos_median_mm": 5.0,
+  "pos_p95_mm": 12.0,
+  "size_median_mm": 4.0,
+  "shape": 0.9
+ },
+ "meets_target": {
+  "detection": false,
+  "false": false,
+  "pos_median": true,
+  "pos_p95": true,
+  "size_median": true,
+  "shape": true
+ },
+ "not_run": [
+  "name",
+  "mass",
+  "parent"
+ ]
+}
