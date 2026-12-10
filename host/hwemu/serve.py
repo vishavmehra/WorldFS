@@ -38,7 +38,12 @@ def serve(board, host="127.0.0.1", port=DEFAULT_PORT, stop=None, ready=None, bin
         raise ValueError(f"{host} is not a loopback address; pass bind_any=True to allow it")
     stop = stop or threading.Event()
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        # L44-05 (as SEC-10): on Windows SO_REUSEADDR lets a second process bind a port that is
+        # already listening and take the guest's serial connection. There it is exclusive instead.
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    else:
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     srv.bind((host, port))
     srv.listen(1)
     srv.settimeout(0.2)

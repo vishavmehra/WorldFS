@@ -37,6 +37,7 @@ VMAX_RAW_S = 3000.0          # free-running speed ceiling, counts/s
 ACCEL_UNIT_RAW_S2 = 100.0    # counts/s^2 per LSB of the acceleration register (0 = unlimited)
 JUMP_RAW = 40                # torque-on with a goal this far from the position is a "jump"
 KP_RAW_S = 25.0              # speed command per count of error, 1/s
+REQUESTS_KEEP = 50_000       # L44-04: the most valid requests Board.requests holds; the oldest half goes
 
 
 def checksum(body):
@@ -362,6 +363,8 @@ class Board:
         sid, instr, params = fr
         self.stats["frames"] += 1
         self.requests.append((t_end, sid, instr, bytes(params)))
+        if len(self.requests) > REQUESTS_KEEP:      # about 115 bytes each, measured on the host
+            del self.requests[:REQUESTS_KEEP // 2]
         if instr == INSTR_SYNC_WRITE:
             self._sync_write(params)
         elif sid == ID_BROADCAST:
