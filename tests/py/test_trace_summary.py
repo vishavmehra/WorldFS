@@ -209,7 +209,10 @@ def test_trace_mv_runs_the_mv_between_start_and_stop_and_makes_the_text(tmp_path
 @needs_sh
 def test_trace_mv_stops_when_tracelogger_is_gone_and_before_the_mv(tmp_path):
     s = Stand(tmp_path, tracelogger_exits=True)
-    p = s.run(s.src.as_posix(), "d", WFS_TRACE_FILTERS="2 4 6", WFS_TRACE_WIDE="1")
+    # The script's default wait (1 s): with the stand's 0 the check could run before the stub had
+    # exited, a race the default exists to avoid.
+    p = s.run(s.src.as_posix(), "d", WFS_TRACE_FILTERS="2 4 6", WFS_TRACE_WIDE="1",
+              WFS_TRACE_SETTLE_S="1")
     assert p.returncode == 1 and "kernel is not instrumented" in p.stderr
     flags = (s.bin / "tl.args").read_text().split()           # the filter and wide settings
     assert flags[5:9] == ["-F2", "-F4", "-F6", "-w"]
