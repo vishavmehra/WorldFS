@@ -2,6 +2,7 @@
 #include "monitor.h"
 
 #include <math.h>
+#include <stddef.h>
 
 static mon_result_t result(mon_verdict_e v, int joint) {
     mon_result_t r = { v, joint };

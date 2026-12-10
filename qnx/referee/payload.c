@@ -4,6 +4,7 @@
 #include "payload.h"
 
 #include <math.h>
+#include <stddef.h>
 
 #include "arm_limits.gen.h"
 #include "config.h"

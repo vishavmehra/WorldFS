@@ -14,7 +14,7 @@
 
 #include "shm.h"
 
-#define WFS_IPC_VERSION 1
+#define WFS_IPC_VERSION 2
 
 typedef struct {
     uint16_t type;       /* one of WFS_MSG_*            */
@@ -80,6 +80,14 @@ typedef struct {
 #define WFS_RULES_MAX_BYTES  16384
 
 #define WFS_REQ_F_DRY_RUN    0x1u
+/* The world the tree tells the referee about; they ride in the judge request flags because the
+ * scene block does not hold them (checks.h referee_world_t). */
+#define WFS_REQ_F_ACT          0x2u   /* the world takes moves (mode simulate or act) */
+#define WFS_REQ_F_STOPPED      0x4u   /* the emergency stop is latched                */
+#define WFS_REQ_F_HAND_PRESENT 0x8u   /* a hand is in the work area                   */
+#define WFS_REQ_F_BUSY         0x10u  /* a job is executing now; active_job_id is set */
+
+#define WFS_TIME_LEN         16       /* "HH:MM:SS", its NUL, and room                */
 
 #define WFS_ATTR_UID         0x1u
 #define WFS_ATTR_GID         0x2u
@@ -104,6 +112,9 @@ typedef struct {
     uint32_t flags;                        /* WFS_REQ_F_* */
     uint32_t ngroups;
     uint32_t groups[WFS_IPC_MAX_GROUPS];
+    uint32_t active_job_id;                /* the running job, valid when WFS_REQ_F_BUSY    */
+    uint32_t caller_pid;                   /* who asked; 0 if unknown; a flock() holder     */
+    char     estop_time[WFS_TIME_LEN];     /* "HH:MM:SS" the stop was set; empty if not     */
 } wfs_msg_judge_req_t;
 
 typedef struct {
@@ -274,7 +285,7 @@ typedef struct {
 
 _Static_assert(sizeof(wfs_msg_hdr_t) == 8, "wfs_msg_hdr_t size");
 _Static_assert(sizeof(wfs_msg_status_t) == 16, "wfs_msg_status_t size");
-_Static_assert(sizeof(wfs_msg_judge_req_t) == 64, "wfs_msg_judge_req_t size");
+_Static_assert(sizeof(wfs_msg_judge_req_t) == 88, "wfs_msg_judge_req_t size");
 _Static_assert(sizeof(wfs_msg_judge_reply_t) == 352, "wfs_msg_judge_reply_t size");
 _Static_assert(sizeof(wfs_msg_plan_req_t) == 88, "wfs_msg_plan_req_t size");
 _Static_assert(sizeof(wfs_msg_plan_reply_t) == 288, "wfs_msg_plan_reply_t size");
