@@ -48,11 +48,14 @@ host-build: $(TEST_BINS)
 	@:
 
 # Build, then run every host test, then the shell contract tests and the include check.
+# The loop globs the same files as TEST_SRCS instead of expanding TEST_BINS: with 228 programs the
+# expanded command passed 8191 characters and Windows cut the shell script short.
 # One summary line, always last; non-zero exit if anything failed.
 host-test:
 	@$(MAKE) --no-print-directory -j$(NPROC) $(OSYNC) host-build
 	@p=0; f=0; \
-	for t in $(TEST_BINS); do \
+	for s in tests/unit/test_*.c tests/contracts/c_*.c; do \
+	    t=$(BUILD_HOST)/$${s##*/}; t=$${t%.c}$(EXE); \
 	    if ./$$t; then p=$$((p+1)); else f=$$((f+1)); echo "FAILED: $$t"; fi; \
 	done; \
 	for t in $(wildcard tests/contracts/c_*.sh); do \
