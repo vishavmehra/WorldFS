@@ -58,7 +58,7 @@ This file lists everything WorldFS depends on, why, under what licence, and what
 | DEP-07 | PyYAML | Host | Scene and test files | Yes | MIT |
 | DEP-08 | Pillow | Host | Writing PNG frames | Yes | HPND (permissive). VERIFY |
 | DEP-09 | pytest | Host | Host-side tests | Dev only | MIT |
-| DEP-10 | Arm model from a public model collection | Host asset | The arm | Yes | VERIFY (see `assets.md` AS-001) |
+| DEP-10 | Arm model from a public model collection | Host asset | The arm | Yes | Apache-2.0 (MuJoCo Menagerie; D-128 corrects the earlier VERIFY). See `assets.md` AS-001 |
 | DEP-11 | A vision-language model, local or hosted | Coprocessor | Naming objects | Optional (replay works without) | Per model; see `models.md` |
 | DEP-12 | A language model, hosted or local | Coprocessor | The agent | Optional | Per model |
 | DEP-13 | An HTTP client for hosted models (`requests` or the standard library) | Host | Calling hosted models | Optional | Apache-2.0 if `requests`; prefer the standard library |
@@ -75,6 +75,18 @@ This file lists everything WorldFS depends on, why, under what licence, and what
 | DEP-25 | Google Chrome 158.0.8127.109 (headless, for screenshots; a tool run) | Host, only for the browser checks | Screenshots and console checks of the dashboard | Optional | Chrome is proprietary; the headless run is a tool, not shipped (VERIFY) |
 | DEP-26 | firebase-tools 15.36.0 (npm global, a CLI) | Host, `host/cloud/` deploy and emulator steps only | Firebase emulator and project commands for the cloud mirror (L18). Nothing is deployed by this row | Optional. Needs the user's yes before any cloud write | MIT (VERIFY) |
 | DEP-23 | Java 21 or newer (a runtime, not a package) | Host, `tests/cloud/emu/` only | The Firestore emulator rehearsals of the cloud mirror (L18). Point `WFS_EMU_JAVA` at the `java` binary if the one on PATH is older | Optional. The plant, the coprocessor and `make demo` run without it | Depends on the distribution installed: VERIFY. Not installed by this change |
+| DEP-27 | CMake 4.5.1 | Dev (WSL) | Build of the MuJoCo port in `ports/mujoco-qnx/` | Dev only | BSD-3-Clause. VERIFY |
+| DEP-28 | MuJoCo 4.1.0 C++ source, pinned tag, for QNX | Dev (WSL), built into the guest | The arm model on QNX (`ports/`, never `qnx/`; D-138) | Dev only for the build; the guest runs it | Apache-2.0. VERIFY on the pinned tag |
+| DEP-29 | libccd | Dev (WSL), part of the MuJoCo build | Collision detection in MuJoCo | Dev only | BSD-3-Clause. VERIFY |
+| DEP-30 | lodepng | Dev (WSL), part of the MuJoCo build | PNG output in the port | Dev only | zlib licence. VERIFY |
+| DEP-31 | MarchingCubeCpp | Dev (WSL), part of the MuJoCo build | Mesh tools in the port | Dev only | Public domain or MIT (the log says PD/MIT). VERIFY |
+| DEP-32 | miniz | Dev (WSL), part of the MuJoCo build | ZIP and PNG helpers in the port | Dev only | MIT. VERIFY |
+| DEP-33 | qhull | Dev (WSL), part of the MuJoCo build | Convex hulls in the port | Dev only | Qhull licence. VERIFY |
+| DEP-34 | tinyobjloader | Dev (WSL), part of the MuJoCo build | OBJ loading in the port | Dev only | MIT. VERIFY |
+| DEP-35 | tinyxml2 | Dev (WSL), part of the MuJoCo build | MJCF XML parsing in the port | Dev only | zlib licence. VERIFY |
+| DEP-36 | qemu-system-arm (QEMU 8.2.2, machine `virt`) | Host (WSL Ubuntu-24.04) | The aarch64le guest | Optional | GPL-2.0 (a tool we run; not linked or redistributed) |
+| DEP-37 | QNX SDP components used beyond the base: `slog2` (logging), `io-sock`, `devs-vtnet_mmio` (aarch64 RAM image, D-139) | QNX | Logging on the real-time processes; the aarch64 guest network | Yes, for the QNX build | QNX non-commercial licence (inside DEP-01). Not third-party |
+| DEP-38 | QNX target BSP for QEMU `virt` (`com.qnx.qnx800.target.qemuvirt`, 137 KB) | QNX | The aarch64le guest | Optional | QNX licence (inside DEP-01). The Raspberry Pi 5 BSP (25.5 MB) is not installed |
 
 "Tool" licences (GPL for QEMU, make, git) do not affect our code's licence: we run them; we do not link or ship them.
 
@@ -378,6 +390,12 @@ Add a row whenever something is installed, upgraded or removed.
 | 2026-12-09 | Blender (DEP-24) | 5.2 | Recorded | Not recorded in the brief | Headless asset scripts | VERIFY |
 | 2026-12-09 | Google Chrome (DEP-25) | 158.0.8127.109 | Recorded | Not recorded in the brief | Headless screenshots | VERIFY |
 | 2026-12-09 | firebase-tools (DEP-26) | 15.36.0 | Recorded (global npm install) | Not recorded in the brief | Emulator and project commands | VERIFY |
+| 2026-12-09 | QNX SDP 8.0 (DEP-01) | 8.0; qcc 12.2 | Installed by the user (WSL `~/qnx800`) | The user | QNX build of all processes | Under the user's non-commercial licence |
+| 2026-12-09 | libsecret-1-0 (WSL) | Ubuntu package | Installed for the QNX installer | Opus, for the user's SDP install | Needed by the QNX Software Center installer | Not checked |
+| 2026-12-09 | qemu-system-arm (DEP-36) | QEMU 8.2.2 | Installed by the user in WSL (`qemu-system-arm`) | The user | aarch64le guest | GPL-2.0 (tool) |
+| 2026-12-09 | QNX BSP `qemuvirt` (DEP-38) | installed (137 KB) | Installed by the user | The user | aarch64le guest | QNX licence |
+| 2026-12-10 | CMake (DEP-27) | 4.5.1 | Used in WSL for the MuJoCo port build; the version is the one the lane recorded | The user approved the MuJoCo port on 2026-12-09 17:40; the rows are recorded here, with no per-row yes in the log | `ports/mujoco-qnx/` | BSD-3-Clause. VERIFY |
+| 2026-12-10 | MuJoCo for QNX (DEP-28) and its libraries (DEP-29 to DEP-35) | MuJoCo 4.1.0 (pinned tag, checksummed CMake) | Source fetched and built in WSL; no binaries committed | Same approval as CMake | The arm model on QNX (D-138) | VERIFY each licence on its own page |
 | | | | | | | |
 
 ---

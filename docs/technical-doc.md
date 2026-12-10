@@ -182,7 +182,7 @@ worldfs/
       estop.c                   Latch and re-arm
     ask/
       agent.c
-    ha/
+    supervisor/
       setup.c                   High Availability Manager conditions and actions
     security/
       worldfs.secpol            Security policy source
@@ -692,7 +692,7 @@ Read-only TCP: the scene snapshot as JSON at 10 Hz, timing statistics at 1 Hz, a
 | `ClockCycles()` | `ctrl/timing.c` | `clock_gettime(CLOCK_MONOTONIC)` |
 | Shared memory | `common/shm.c` | Message passing for scene queries |
 | Name service | all `main.c` | Fixed channel IDs passed at start-up |
-| High Availability Manager | `ha/setup.c` | A parent supervisor process using `waitpid` |
+| High Availability Manager | `supervisor/setup.c` | A parent supervisor process using `waitpid` |
 | Security policy | `security/worldfs.secpol` | `procmgr_ability()` drops at start-up |
 | Kernel tracing | `tools/trace.sh` | Our own timing ring buffer only |
 | Custom boot image | `image/` | Start processes by hand from a script |

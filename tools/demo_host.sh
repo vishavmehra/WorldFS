@@ -24,7 +24,7 @@ ours() {
     args=$(ps -p "$1" -o args= 2>/dev/null)
     [ -n "$args" ] || args=$(tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null)
     case "$args" in
-        *host/coproc/server.py*|*host/dashboard/bridge.py*|*host/plant/plant.py*) return 0 ;;
+        *host/coproc/server.py*|*host/dashboard/bridge.py*|*host/plant/plant.py*|*host/plant/imagine_link.py*) return 0 ;;
     esac
     return 1
 }
@@ -76,7 +76,7 @@ start_demo() {
     if [ -f host/dashboard/bridge.py ]; then
         fake=""
         [ "$1" = "fake" ] && fake="--fake"
-        "$PY" host/dashboard/bridge.py --frames "127.0.0.1:$CAMERA_PORT" --port "$DASH_PORT" $fake > build/demo_dashboard.log 2>&1 &
+        "$PY" host/dashboard/bridge.py --frames "127.0.0.1:$CAMERA_PORT" --camera simulated --port "$DASH_PORT" $fake > build/demo_dashboard.log 2>&1 &
         echo $! >> "$PIDFILE"
         echo "demo-host: dashboard on 127.0.0.1:$DASH_PORT (pid $!); no /world here, so it shows disconnected"
     else
@@ -89,6 +89,12 @@ start_demo() {
         echo "demo-host: plant started (pid $!)"
     else
         echo "demo-host: plant not on this branch yet"
+    fi
+
+    if [ -f host/plant/imagine_link.py ]; then
+        "$PY" host/plant/imagine_link.py > build/imagine_link.log 2>&1 &
+        echo $! >> "$PIDFILE"
+        echo "imagine-link: rollouts on 127.0.0.1 (pid $!)"
     fi
 
     # Wait for the children. INT or TERM runs stop_all through the trap.
