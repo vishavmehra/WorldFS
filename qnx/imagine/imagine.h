@@ -54,7 +54,7 @@
                                          * body that falls off ends its fall there */
 /* The service (host/plant/imagine_link.py reads the port from this file; a conf key or the
  * environment, WFS_IMAGINE_PORT, overrides it on either side). */
-#define WFS_IMAGINE_PORT         47005  /* UDP: the next one after the coprocessor's 47004 */
+#define WFS_IMAGINE_PORT         47006  /* UDP; 47005 is the plant actuator port (L27) */
 #define WFS_IMAGINE_WAIT_MS      2000   /* the asker waits this long, then approves as it was. A
                                          * target: on the host a typical request takes about 20 ms
                                          * and the biggest legal one 1.2 s; nothing measured on

@@ -9,10 +9,10 @@ refusal), so everything that goes wrong here is a missing reply and never an app
 This runs as its own process, not inside the plant's tick loop: a rollout is a few hundred to a few
 thousand MuJoCo steps and must not delay a state reply to the arm driver.
 
-  python host/plant/imagine_link.py [--bind 127.0.0.1] [--port 47005]
+  python host/plant/imagine_link.py [--bind 127.0.0.1] [--port 47006]
 
-Port: the environment's WFS_IMAGINE_PORT, else the one in qnx/imagine/imagine.h (47005, the next
-after the coprocessor's 47004). Prints one line, "LISTENING <host>:<port>", once the socket is
+Port: the environment's WFS_IMAGINE_PORT, else the one in qnx/imagine/imagine.h (47006; 47005
+is the plant actuator port). Prints one line, "LISTENING <host>:<port>", once the socket is
 bound, then answers until it is stopped.
 
 The reply should leave from the address the request was sent to, so --bind is the address the asker

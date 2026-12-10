@@ -78,7 +78,7 @@ def reply_of(buf):
 
 def test_the_default_port_is_the_headers_and_follows_the_coprocessors():
     header = cfg.load(ROOT / "qnx" / "imagine" / "imagine.h")
-    assert il.DEFAULT_PORT == im.PORT == header["WFS_IMAGINE_PORT"] == 47005
+    assert il.DEFAULT_PORT == im.PORT == header["WFS_IMAGINE_PORT"] == 47006
 
 
 def test_a_placement_is_answered_with_its_own_id_and_the_measurements(link):
