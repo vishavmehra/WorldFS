@@ -12,6 +12,8 @@
 #include "../../qnx/referee/actuate.h"
 #include "ipc.h"
 
+#ifndef WFS_IPC_ACTUATE_DEFINED   /* ipc.h has not adopted the layouts yet: play it */
+#define ADOPT_PLAYED_IPC
 #define WFS_MSG_ACTUATE_CMD    (WFS_MSG_BASE + 0x42u)
 #define WFS_MSG_ACTUATE_STATE  (WFS_MSG_BASE + 0x43u)
 
@@ -37,11 +39,18 @@ typedef struct {
 } wfs_msg_actuate_state_t;
 
 #define WFS_IPC_ACTUATE_DEFINED
+#endif   /* else the real ipc.h holds the copy, and the checks below hold it to the same numbers */
 #include "../../qnx/referee/actuate_msg.h"
+
+#ifdef ADOPT_PLAYED_IPC
+#define SPARE reserved      /* only this file's copy has the field under this name */
+#else
+#define SPARE _pad0         /* the real ipc.h copy */
+#endif
 #include "ut.h"
 
 int main(void) {
-    wfs_msg_actuate_cmd_t c = { .reserved = 0 };
+    wfs_msg_actuate_cmd_t c = { .SPARE = 0 };
     wfs_msg_actuate_reply_t r = { .err = 0 };
     wfs_msg_actuate_state_t s = { .acts = { .n = 0 } };
     CHECK_EQ_INT(sizeof c, 24);
