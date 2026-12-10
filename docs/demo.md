@@ -1,537 +1,480 @@
-# WorldFS — Demo Plan
+# WorldFS — Judge Walkthrough
 
 | Field | Value |
 | --- | --- |
-| Document | `docs/demo.md` |
+| Document | This file. Lane L33 renames it to `docs/walkthrough.md`; the README already links that name. Git carries the edits across the rename |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Draft 1, 2026-12-08. Nothing recorded. Every command output below is the **intended** output, not a captured one. Rehearsed on paper against the referee on 2026-12-09 and amended (D-114). That rehearsal does not show that the moves succeed in physics: the dry run of the demo move currently fails (BUG-026) |
+| Status | Rewritten 2026-12-11 by lane L47 (Sonnet), to be reviewed by Opus. It replaces the earlier video plan: the film and the narrated tour are now `docs/video-script.md`, and the earlier text of this file is in git history. Part A was run on a fresh clone on 2026-12-10 (`results/judge-run/README-run-2026-12-10.md`). Part B has been read against the Makefile and `tools/` but **not run from a fresh clone**; steps that need a result nobody has recorded carry a `⟦awaiting: ...⟧` marker |
 | Owner / authority | The user. The official hackathon rules win over this file |
-| Edit policy | Keep in sync with `features.md`. If a feature is cut, change the scene that used it the same day |
-| Related | `submission.md`, `features.md`, `design-doc.md` section 20, `competition-rules.md`, `ui-design.md`, `assets.md` |
+| Related | `README.md`, `qnx-evidence.md`, `docs/flow.md`, `docs/filesystem-spec.md`, `docs/bugs.md`, `docs/video-script.md` |
 
 ---
 
-# 0. Purpose
+# 0. How to use this
 
-## 0.1 Why this document exists
+Two paths, in this order.
 
-The video is the only thing most judges will see first, and it must be under three minutes. Without a written plan:
-
-- **The best moment comes too late.** Judges decide in the first 20 seconds whether to pay attention.
-- **A scene depends on a feature that was cut.** Found out on recording day.
-- **A claim slips in that is not true.** "Guaranteed real-time" said aloud over a QEMU window.
-- **A trademark appears.** A logo on an object or a model name on screen, against the rules.
-- **Recording day becomes debugging day.** Nothing was rehearsed.
-
-## 0.2 What the demo must achieve
-
-| In the first | The viewer must |
-| --- | --- |
-| 10 seconds | Understand the idea: files are objects |
-| 45 seconds | Have seen an object move because of `mv` |
-| 70 seconds | Believe physics and permissions are enforced |
-| 100 seconds | See it do a business job with no robot programming |
-| 150 seconds | See it survive a crash and see a measured timing number |
-| 170 seconds | Know it is built on QNX mechanisms, by name |
-
-## 0.3 Hard rules for the video
-
-From the official rules. Re-check them in `competition-rules.md` before recording.
-
-| Rule | What it means for us |
-| --- | --- |
-| Under three minutes | Target 2:50. Judges need not watch beyond three minutes |
-| Shows the project running on the intended device | Real QNX in QEMU on screen, not slides |
-| Public on YouTube, Vimeo, Facebook Video or Youku | Upload to YouTube as public or unlisted-but-viewable; confirm which the rules accept |
-| No third-party trademarks | No brand names on objects, the arm, the terminal, or spoken |
-| No copyrighted music without permission | No music, or music with a licence that covers public upload |
-| Matches the description and the repo | Everything shown must be in the submitted commit |
-
-## 0.4 Our own rules
-
-1. **Record real output.** No faked terminal text. Judges will run the repo.
-2. **Label simulation.** A caption stays up throughout: "QNX 8.0 in QEMU. Simulated arm and scene."
-3. **Label speed-ups.** Anything faster than real time carries "4x".
-4. **Say "measured in QEMU"** with every timing number.
-5. **Keep the fun.** The stray apple and "you cannot copy stock, sadly" stay.
-6. **Show the business.** The order-packing scene is not optional.
-
----
-
-# 1. The scene
-
-A parts-kitting bench at a small manufacturer. Stock on a shelf; one tote per customer order.
-
-## 1.1 Layout
-
-```
-                 camera (overhead, 1.1 m)
-                          |
-   +------------------------------------------------+
-   |  shelf/upper   gear gear.2 gear.3 bracket sensor-box|
-   |  shelf/lower   oil-bottle  vial  solvent  motor |
-   +------------------------------------------------+
-   |                                                 |
-   |   orders/1042   orders/1043   orders/1044       |   bench 1.2 x 0.8 m
-   |   [ tote ]      [ tote ]      [ tote ]          |
-   |                                                 |
-   |   inbox [tray]        apple          bin [ ]    |
-   |   bench/left (zone)                             |
-   +------------------------[ arm ]------------------+
-```
-
-## 1.2 What is in it and why
-
-| Item | Path | Why it is there |
-| --- | --- | --- |
-| Gears (3: `gear`, `gear.2`, `gear.3`), bracket, sensor box | `/world/shelf/upper/` | Ordinary stock for orders. Three gears so that each scene has one left (scene 3 takes `gear`, scene 5 takes `gear.2`, scene 7 takes `gear.3`) |
-| Oil bottle, glass vial | `/world/shelf/lower/` | Stock; the vial is fragile and moves slowly |
-| Solvent bottle | `/world/shelf/lower/solvent` | Owned by group `supervisor`. Triggers "Permission denied". 100 mm tall, so `sam`'s scene-7 move fits |
-| Motor, 3.1 kg | `/world/shelf/lower/motor` | Over payload. Triggers "File too large" |
-| Ball bearing | `/world/bench/ball-bearing` | Nothing stacks on a sphere |
-| Three totes | `/world/orders/1042`, `1043`, `1044` | One per order. 1042 starts nearly full: scene 3's gear fills it, so scene 4b gets "No space left on device" |
-| Inbox tray | `/world/inbox` | Arrivals |
-| Bin | `/world/bin` | Where `wfs rm` and `mv` send things (D-116) |
-| The apple | `/world/bench/apple` | Someone's lunch. On no pick list. The light moment, and the drag-and-drop subject |
-| Zone | `/world/bench/left` | A no-go zone for a later scene or the README |
-
-## 1.3 Users
-
-| User | Groups | Used for |
-| --- | --- | --- |
-| `alex` | `mover` | Most commands |
-| `sam` | `mover`, `supervisor` | Shown once to move the solvent, if time allows |
-| `ops` | `operator` | Mode changes, re-arm |
-
-Names are generic on purpose.
-
-## 1.4 Starting state checklist
-
-- [ ] Mode is `act`; safety is armed.
-- [ ] Tote 1042 holds enough parts that one more gear fits and a second does not (scene 3 adds the one, scene 4b is refused).
-- [ ] `orders/1043/.picklist` and `orders/1044/.picklist` exist; both `.status` read `open`.
-- [ ] `data/orders.csv` is the header plus three lines, all for order 1043 (`gear`, `bracket`, `sensor-box`), and matches the pick list of 1043. Order 1044 is not in the file: scene 7 packs it from its `.picklist` (D-121).
-- [ ] Coprocessor in `replay` mode (repeatable), all objects already named.
-- [ ] No object shows a logo from the camera's view or the 3D view.
-
----
-
-# 2. Screen layout
-
-| Region | Content | Share of screen |
-| --- | --- | --- |
-| Left | Terminal on QNX (large monospace, dark) | 45% |
-| Right | 3D view of the arm and bench | 45% |
-| Bottom strip | Control-loop timing: a live lateness trace and three numbers | 10% |
-| Caption, top right | "QNX 8.0 in QEMU. Simulated arm and scene." | Always |
-
-For scene 6 (file manager) the left region shows the QNX desktop's file manager instead of the terminal.
-
-**Why this layout:** cause on the left, effect on the right, and the real-time evidence always in view so the "never noticed" line in scene 8 is visibly true.
-
-Record at 1920 × 1080. Terminal font large enough to read at 720p on a phone.
-
----
-
-# 3. The script
-
-Total 2:50. Each scene lists what is typed, what should appear, the narration, the features it proves and the fallback.
-
-## Scene 1 — Hook (0:00 to 0:10)
-
-| | |
-| --- | --- |
-| On screen | Title card (2 s): "WorldFS — the physical world as a filesystem". Cut to the split screen, arm at rest |
-| Typed | Nothing |
-| Narration | "On QNX, everything is a file. We took that literally." |
-| Proves | — |
-| Fallback | None needed |
-
-## Scene 2 — The world is a directory (0:10 to 0:26)
-
-| | |
-| --- | --- |
-| Typed | `ls /world/shelf/upper` then `ls -l /world/shelf/upper` then `tail -f /world/shelf/upper/gear/.pose` (nudge the gear in the simulator) |
-| Intended output | `bracket  gear  gear.2  gear.3  sensor-box`; then a long listing with sizes near 310, 310, 310, 90, 120; then a pose line that changes when the gear is nudged |
-| Narration | "A camera and a vision model fill this directory. Nobody typed these names. Size is weight. And the files are live." |
-| Proves | B1, B2, B4, B13, A1 (M6) |
-| Fallback | If live streams are cut: `cat .pose` before and after the nudge |
-
-## Scene 3 — Move the file, move the part (0:26 to 0:42)
-
-| | |
-| --- | --- |
-| Typed | `mv /world/shelf/upper/gear /world/orders/1042/` then `ls /world/orders/1042` |
-| Intended output | The command blocks about 8 seconds while the arm picks and places, then returns; `ls` shows `gear` |
-| Narration | "Move the file, and the part moves. The command returns only when the camera confirms it." |
-| Proves | B3, N3 |
-| Fallback | None. This must work. If it is unreliable, fix it before anything else |
-| Edit note | Do not speed this up. Real time sells it |
-
-## Scene 4 — Physics and permissions (0:42 to 1:05)
-
-| # | Typed | Intended message | Narration |
+| Path | Needs | Takes | Shows |
 | --- | --- | --- | --- |
-| a | `mv /world/shelf/lower/motor /world/orders/1043/` | `File too large` | "File too large: the motor is over the arm's payload." |
-| b | `mv /world/shelf/upper/gear.2 /world/orders/1042/` | `No space left on device` (tote 1042 is full after scene 3) | "No space left on device: that tote is full." |
-| c | `mv /world/shelf/lower/solvent /world/orders/1043/` | `Permission denied` | "Permission denied: solvent belongs to supervisors." |
-| d | `cp -r /world/shelf/upper/bracket /world/orders/1043/` | `Operation not permitted` | "And you cannot copy stock, sadly." |
-| e | `wfs why` | One sentence with numbers for the last refusal | "A physics and rules engine decides each of these before a motor turns." |
+| **A. Host only** | git, Python 3.12, `gcc`, `make`. No QNX, no key, no GPU | Set-up about 6 minutes of work plus the C test run (see A3); the steps after that, 15 minutes | The logic, the simulated world, the dashboard, the filesystem idea |
+| **B. On QNX** | A Linux machine or WSL2, QNX SDP 8.0 (free non-commercial licence), QEMU, and path A's environment | About 30 minutes | The real `/world`, the processes, the move, the refusals, the evidence |
 
-| | |
-| --- | --- |
-| Proves | B7, N1, N2 (reduced), N7 (M2, M3, M7) |
-| Visual | The arm does not move at all during this scene. That stillness is the point |
-| Fallback | If a check is not built, drop that line; keep at least payload and permission |
+Each step has four parts: **Do**, **You should see**, **What it shows**, and **Checked**, which says honestly whether the step has been run and where. A QEMU number is a QEMU number: measured on a laptop, not a QNX guarantee and not a hard real-time result. The arm, the bench and the camera picture are simulated. Nothing here is certified.
 
-## Scene 5 — A business job, no robot programmer (1:05 to 1:32)
+If a step does not give what the page says, that is a finding; `docs/bugs.md` lists what is already known (section 4 below).
 
-| | |
-| --- | --- |
-| Typed | `cat orders.csv`; `cat pack.sh`; `./pack.sh orders.csv` (marked 4x); `cat /world/orders/1043/.status`; `tail -1 /world/.wfs/log` |
-| Intended output | Three CSV lines; a six-line script; the arm packs order 1043 (`gear.2`, `bracket`, `sensor-box`); `complete`; one log line with user, operation and verdict |
-| Narration | "This file came from an everyday order system. Six lines of shell turned it into a robot job, checked against the pick list and logged. No robot programmer wrote anything." |
-| Proves | W1, W2, W3, N6, H2 |
-| Say on camera | It is an ordinary shell script that uses `ls` and `mv`. The CSV names a class (`gear`); the script packs the first free instance of it, so `gear.2` goes into 1043, because scene 3 already took `gear`. The script packs the order that came in as a CSV export; scene 7's AI packs the next one from a sentence |
-| Fallback | If `.status` is not built: `ls` the tote and compare by eye with the CSV |
+---
 
-The script shown:
+# 1. Path A: the host side (no QNX, no key)
+
+### A1. Get the code and the environment
+
+**Do**
 
 ```sh
-#!/bin/sh
-while IFS=, read order item; do
-  [ "$order" = order ] && continue
-  mv "$(ls -d /world/shelf/*/"$item"* | head -1)" "/world/orders/$order/" \
-    || echo "$order $item: $(wfs why)"
-done < "$1"
+git clone https://github.com/vishavmehra/WorldFS.git && cd WorldFS
+py -3.12 -m venv .venv            # Linux and macOS: python3.12 -m venv .venv
+.venv/Scripts/python -m pip install -r host/requirements-dev.txt   # Linux and macOS: .venv/bin/python
 ```
 
-The script text above is intended, not yet run. `ls -d` lists `gear`, `gear.2`, `gear.3` in that order, and `head -1` takes the first one still on the shelf.
+**You should see.** Five packages installed (`mujoco`, `numpy`, `PyYAML`, `Pillow`, `pytest`, about 43 MB). On Windows with MSYS2 the make is called `mingw32-make`; use it wherever this says `make`.
 
-## Scene 6 — Programs that never heard of robots (1:32 to 1:46)
+**What it shows.** The host side has five Python packages and nothing else; `docs/dependencies.md` gives their licences.
 
-| | |
-| --- | --- |
-| On screen | The graphical file manager on the QNX desktop, showing `/world/bench` with thumbnails. Drag the `apple` folder onto `bin` |
-| Result | The arm carries the apple to the bin |
-| Narration | "Any program that works with files now works with the world. This file manager has never heard of robots." |
-| Proves | M1, M8, C8 |
-| Fallback 1 | A terminal file manager doing the same move |
-| Fallback 2 | A three-line Python script: `import os; os.rename("/world/bench/apple", "/world/bin/apple")` |
+**Checked.** Run 2026-12-10 on a fresh clone of `main` (e1c2b0d): the environment took 1 min 14 s and the packages 4 min 33 s, on a laptop other jobs were also using. Python 3.12 is the version everything was run with.
 
-## Scene 7 — An AI that needs no robot API (1:46 to 2:04)
+### A2. Fetch the arm model
 
-| | |
-| --- | --- |
-| Typed | `wfs ask "pack order 1044"` |
-| Intended output | Three `mv` lines into `/world/orders/1044/`, for `gear.3`, `oil-bottle` and `vial` (the gear line names `gear.3`: scenes 3 and 5 took `gear` and `gear.2`, so `gear.3` is the only gear left on the shelf); a line "dry run: all approved"; a prompt to proceed; then the arm executes (marked 4x) |
-| Narration | "A language model already knows shell. Given only this directory, it writes the commands, and it passes the same permissions and physics as everyone else." |
-| Proves | M4, A4 |
-| Story line | Scene 5's script packed the order that came in as a CSV export. Here the AI packs the next one, 1044, from a sentence, using its `.picklist` (D-121) |
-| Fallback | Cut the scene. Use the 18 seconds to show `sam` moving the solvent (100 mm tall, so it fits), and a `find /world -size +200` inventory query |
-
-## Scene 8 — Kill it on camera (2:04 to 2:26)
-
-| | |
-| --- | --- |
-| Typed | `slay wfs-eyes` (or `kill`), `cat /world/orders/1043/gear.2/.seen` twice, `mv /world/orders/1043/gear.2 /world/orders/1044/` (refused), wait, `wfs status`, the same `mv` (works) |
-| Intended output | `.seen` climbing; `Stale file handle`; then status showing eyes restarted; then a successful move |
-| Bottom strip | The lateness trace stays flat. A CPU-hog process is visibly running |
-| Narration | "Vision just crashed. The arm held, the tree went stale, QNX restarted it. The one-kilohertz control loop never noticed." Then read the measured numbers: "Worst wake-up lateness, [X] microseconds, measured in QEMU over [N] minutes." |
-| Proves | N4, N10, R2 (M5) |
-| Fallback | If automatic restart is cut: restart the process by hand on camera and say so. The staleness behaviour alone still makes the point |
-
-## Scene 9 — Built on QNX (2:26 to 2:50)
-
-| | |
-| --- | --- |
-| On screen | The architecture diagram (8 seconds) with a list beside it: resource manager, synchronous message passing, priority inheritance, timer pulses, shared memory, security policy, High Availability Manager, kernel trace. Then a closing card with the repository address |
-| Narration | "Nine QNX processes, one resource manager, no robotics framework. Integrating a robot is commonly quoted at several times the robot's price. WorldFS turns the software part of that into file operations every IT team already knows. Every program that works with files now works with the physical world." |
-| Proves | R5; the business case |
-| Fallback | None needed |
-
----
-
-# 4. Timing budget
-
-| Scene | Start | Length | Running total |
-| --- | --- | --- | --- |
-| 1 Hook | 0:00 | 10 s | 0:10 |
-| 2 Directory | 0:10 | 16 s | 0:26 |
-| 3 First move | 0:26 | 16 s | 0:42 |
-| 4 Refusals | 0:42 | 23 s | 1:05 |
-| 5 Order script | 1:05 | 27 s | 1:32 |
-| 6 File manager | 1:32 | 14 s | 1:46 |
-| 7 Agent | 1:46 | 18 s | 2:04 |
-| 8 Crash | 2:04 | 22 s | 2:26 |
-| 9 QNX and close | 2:26 | 24 s | 2:50 |
-
-**If the cut runs long:** shorten scene 7 first, then scene 2's `ls -l`, then scene 4d. Never shorten scene 3.
-
----
-
-# 5. Narration script, clean copy
-
-About 300 words, for 2:50 at a calm pace.
-
-> On QNX, everything is a file. We took that literally.
->
-> A camera and a vision model fill this directory. Nobody typed these names. Size is weight. And the files are live.
->
-> Move the file, and the part moves. The command returns only when the camera confirms it.
->
-> File too large: the motor is over the arm's payload. No space left on device: that tote is full. Permission denied: solvent belongs to supervisors. And you cannot copy stock, sadly. A physics and rules engine decides each of these before a motor turns.
->
-> This file came from an everyday order system. Six lines of shell turned it into a robot job, checked against the pick list and logged. No robot programmer wrote anything.
->
-> Any program that works with files now works with the world. This file manager has never heard of robots.
->
-> A language model already knows shell. Given only this directory, it writes the commands, and it passes the same permissions and physics as everyone else.
->
-> Vision just crashed. The arm held, the tree went stale, QNX restarted it. The one-kilohertz control loop never noticed. Worst wake-up lateness: [measured figure], in QEMU.
->
-> Nine QNX processes, one resource manager, no robotics framework. Integrating a robot is commonly quoted at several times the robot's price. WorldFS turns the software part of that into file operations every IT team already knows.
->
-> Every program that works with files now works with the physical world.
-
-**Voice:** calm, plain, no hype words. Let the arm do the impressing.
-
----
-
-# 6. What each judging criterion sees
-
-| Criterion | Scenes that carry it | The single frame to remember |
-| --- | --- | --- |
-| Technological implementation | 3, 8, 9 | The flat timing strip while vision is dead |
-| Design | 2, 4, 5 | `wfs why` giving a sentence with numbers |
-| Potential impact | 5, 9 | A CSV becoming a packed tote |
-| Innovation and AI creativity | 3, 6, 7 | Dragging a folder and the arm moving |
-
----
-
-# 7. Recording plan
-
-## 7.1 Tools
-
-| Need | Tool | Notes |
-| --- | --- | --- |
-| Screen capture | Any recorder at 1080p, 30 or 60 frames per second | Capture the whole composed layout, or capture regions separately and compose |
-| 3D view | The dashboard's 3D pane, or the simulator's own viewer | Check for logos |
-| Terminal | The QEMU console or an SSH session into QNX | Large font, dark theme, no personal prompt text |
-| Voice | A quiet room and any decent microphone | Record separately; lay over the cut |
-| Edit | Any editor that can speed up a clip and add captions | Keep cuts simple |
-| Music | None, or a track from a licensed library whose licence covers public upload | Record the licence in `assets.md` |
-
-## 7.2 Before recording
-
-- [ ] The submitted commit is tagged and checked out clean.
-- [ ] `make demo` from a clean checkout works twice in a row.
-- [ ] Each scene has been run five times; note how many succeeded.
-- [ ] The timing numbers have been measured for 10 minutes and written down.
-- [ ] The terminal history is cleared; the prompt shows nothing personal.
-- [ ] Notifications off; no other windows; no bookmarks bar.
-- [ ] Every object and the arm checked for logos.
-
-## 7.3 Recording
-
-- One take per scene. Keep every take.
-- Leave two seconds of stillness at the start and end of each take.
-- Type at a natural speed; do not paste commands (pasting looks faked).
-- If a scene fails, do not hide it in the edit by splicing two attempts into one command. Re-record the scene.
-
-## 7.4 After recording
-
-- [ ] Total length under 3:00.
-- [ ] Caption present for the whole video.
-- [ ] Speed-up labels present.
-- [ ] Narration matches what is on screen.
-- [ ] Timing figures spoken match `results/`.
-- [ ] Watch once muted: does it still make sense?
-- [ ] Watch once on a phone: is the terminal readable?
-- [ ] Someone who has not seen the project watches it and says what it does in one sentence.
-
----
-
-# 8. Rehearsal log
-
-Run each scene and record the result. A scene is ready at 5 out of 5.
-
-| Date | Scene | Runs | Passed | Problem seen | Fix |
-| --- | --- | --- | --- | --- | --- |
-| — | — | — | — | Nothing rehearsed yet | — |
-
-Template:
-
-```
-| YYYY-MM-DD | <scene #> | <n> | <n> | <what went wrong> | <B-xx or fix> |
-```
-
----
-
-# 9. Risks and fallbacks
-
-| ID | Risk | Early sign | Fallback |
-| --- | --- | --- | --- |
-| R-D1 | `mv` does not send a plain `rename` | Day-one test fails (U-01) | `wfs mv`; scenes 5 and 6 use programs that call `rename` directly |
-| R-D2 | The first move is unreliable | Fewer than 5 of 5 in rehearsal | Simplify: larger object, shorter path, top-down grasp only |
-| R-D3 | The file manager misbehaves on drag | It copies, or creates temporary files | Terminal file manager, then the Python script |
-| R-D4 | Timing looks bad in QEMU | Lateness spikes | Enable hardware virtualisation; pin cores; report honest numbers |
-| R-D5 | The agent writes wrong commands | Dry run refuses | Show the refusal (it is a feature), or cut the scene |
-| R-D6 | Automatic restart not built | N10 cut | Restart by hand on camera; say so |
-| R-D7 | A logo is spotted late | Review | Replace the object; re-record that scene |
-| R-D8 | The video runs over | Rough cut over 3:00 | Cut order in section 4 |
-| R-D9 | The plant stutters while recording | Laptop under load | Record the 3D view from a replayed log of plant state |
-| R-D10 | Narration sounds rushed | Over 320 words | Cut words, not scenes |
-
----
-
-# 10. Shorter cuts
-
-## 10.1 Twenty seconds (social, Community Choice)
-
-| Time | Shot |
-| --- | --- |
-| 0 to 3 s | `ls /world/shelf/upper` |
-| 3 to 14 s | `mv` and the arm moving (real time, trimmed) |
-| 14 to 18 s | `chmod a-w`, then `Permission denied` |
-| 18 to 20 s | Card: "WorldFS. The physical world as a filesystem. Built on QNX 8.0." |
-
-No narration needed. Captions only.
-
-## 10.2 Sixty seconds
-
-Scenes 1, 3, 4 (a and c only), 5 (trimmed), 9 (closing line only).
-
-## 10.3 The README demo (for a judge at a terminal)
+**Do**
 
 ```sh
-make demo-host                              # terminal 1: the simulated world and the dashboard
-make demo                                   # terminal 2: builds the image and boots QNX in QEMU
-# then, in the QNX shell (the programs start stopped, in observe mode):
-wfs mode act ; wfs clear
+make models
+```
+
+**You should see.** One line saying the arm model was fetched into `host/plant/models/` (about 35 MB, pinned to one commit).
+
+**What it shows.** The only network step in path A. After it, nothing reads the network or a key file.
+
+**Checked.** Run 2026-12-10: 28 s.
+
+### A3. Run the C tests
+
+**Do**
+
+```sh
+make host-test            # on a busy machine: make host-test NPROC=2
+```
+
+**You should see.** Many test lines, and a last line `host-test: N passed, 0 failed`.
+
+**What it shows.** The referee's checks, the planner, the kinematics, the tree and the message formats are plain C with no operating-system calls, so they are tested on any machine. Contract tests in `tests/contracts/` are protected: nobody may delete, skip or weaken one.
+
+**Checked.** Run 2026-12-10 from a fresh clone: `host-test: 236 passed, 0 failed` in 60 min 41 s with two compile jobs on a laptop that was busy with other work (an earlier run of 83 tests took 302 s on an idle machine with four). ⟦awaiting: host-test line on the tagged commit⟧
+
+### A4. Run the Python tests (optional)
+
+**Do**
+
+```sh
+make py-test
+```
+
+**You should see.** pytest passes.
+
+**Checked.** Not repeated in full in the fresh-clone run. The codelab tests alone (`tests/py/test_codelab.py`) gave `3 passed in 83.15s` there. Earlier full runs are in `results/host/`.
+
+### A5. Start the simulated world and the dashboard
+
+**Do**
+
+```sh
+make start-host           # stop with Ctrl+C, or from another terminal: sh tools/start_host.sh stop
+```
+
+then, from another terminal:
+
+```sh
+curl http://127.0.0.1:8765/api/state
+curl -o bench.jpg http://127.0.0.1:8765/api/frame.jpg
+```
+
+**You should see.** The simulated world, the vision coprocessor (replay mode) and the dashboard start. `/api/state` answers 200 with `connected` false (there is no `/world` without QNX) and a camera frame available. `bench.jpg` is a JPEG of the simulated bench and arm; open it. Reload `/api/frame.jpg` for a new frame.
+
+**What it shows.** The simulated plant: a physics simulation of a 7-joint arm and a bench with a shelf, three order totes and the parts. The camera image comes from the simulation. Everything binds 127.0.0.1 only.
+
+**Checked.** Run 2026-12-10: the dashboard answered about 50 s after the start on a loaded laptop, `connected` was false and a frame was available, and `frame.jpg` returned a 54 KB JPEG of the bench and arm.
+
+### A6. Open the dashboard
+
+**Do.** Open <http://127.0.0.1:8765>.
+
+**You should see.** A page that says "no connection": the dashboard reads `/world`, and without QNX there is none.
+
+**What it shows.** The dashboard is read-only, and it says so instead of showing numbers it does not have.
+
+**Checked.** By reading `host/dashboard/app.js`, **not by looking at the page**: the browser tools did not connect in the 2026-12-10 run.
+
+### A7. See the dashboard at work, offline
+
+**Do**
+
+```sh
+sh tools/start_host.sh stop
+sh tools/start_host.sh start offline      ⟦awaiting: start_host.sh argument names⟧
+```
+
+**You should see.** The same page running its offline scene. Every number on it is generated, not measured, and the page says so.
+
+**What it shows.** What the dashboard looks like with a world behind it, without claiming that world is QNX.
+
+**Checked.** The earlier form of this option (the same mode under its old name) answered in 10 s on 2026-12-10. The renamed command has not been run.
+
+### A8. Stop it
+
+**Do**
+
+```sh
+sh tools/start_host.sh stop
+```
+
+**You should see.** The script says it stopped; port 8765 closes and no Python process from the clone is left.
+
+**Checked.** Run 2026-12-10 under the old script name: stopped in 20.9 s, port closed, pidfile removed.
+
+### A9. The filesystem idea in fifteen minutes
+
+**Do.** Follow `codelab/README.md`.
+
+**You should see.** A tree laid out like `/world` served as a network folder and a web API; `mv` moves an item and is refused with an ordinary error when the rules say no.
+
+**What it shows.** The idea, with no QNX. It is not WorldFS on QNX.
+
+**Checked.** The codelab tests passed (A4).
+
+### A10. What happens without the SDP
+
+**Do**
+
+```sh
+make
+make help
+```
+
+**You should see.** `make` says in four lines that `qcc`, the compiler of QNX SDP 8.0, is not on PATH, so the QNX programs cannot be built here, and that the host side still works. `make help` lists every target.
+
+**What it shows.** The host-only path never needs QNX, and a missing SDP is explained instead of failing with a cryptic error.
+
+**Checked.** Run 2026-12-10.
+
+### A11. No third-party library on the QNX side
+
+**Do**
+
+```sh
+sh tools/check_includes.sh
+echo $?
+```
+
+**You should see.** No output and exit status 0. Any header outside the allowed list (the C library, POSIX and QNX's own headers) makes it list the offender and fail.
+
+**What it shows.** The claim "no third-party library on the QNX side" is enforced by a script, and the script is part of the test suite.
+
+**Checked.** Run 2026-12-11 on this branch: exit 0.
+
+---
+
+# 2. Path B: on QNX in QEMU
+
+Needs a Linux machine or WSL2 Ubuntu with QNX SDP 8.0 (free non-commercial licence, installed to `~/qnx800`), QEMU (`qemu-system-x86_64`), and path A's environment with `make models` done. Two terminals. The programs start with the arm **stopped** and the tree in `observe` mode, so nothing can move until step B7.
+
+### B1. Check the machine
+
+**Do**
+
+```sh
+source ~/qnx800/qnxsdp-env.sh        # your SDP path
+make qnx-check
+```
+
+**You should see.** One line per requirement: `PASS` or `MISSING` for `QNX_HOST`, `qcc`, `/dev/kvm` and QEMU. It only reads; it changes nothing.
+
+**Checked.** Run 2026-12-10 on a machine without the SDP: the `MISSING` lines and the `PASS` lines for KVM and QEMU appeared as described.
+
+### B2. Start the simulated world (terminal 1)
+
+**Do**
+
+```sh
+make start-host
+```
+
+**You should see.** The same as A5. Leave it running: QNX will connect to it.
+
+**Checked.** Windows with WSL2: run this in Windows and B3 in WSL; the guest then reaches the plant at the WSL gateway address and the plant must listen there (`results/qnx/qemu_bringup.md` sections 5.2 and 12).
+
+### B3. Build and boot QNX (terminal 2)
+
+**Do**
+
+```sh
+make start
+```
+
+**You should see.** The nine QNX programs build with `qcc` (`-Wall -Wextra -Werror`, no warnings), the image is built with `mkqnximage` into `~/qemu-wfs/wfs-x86_64`, and QEMU boots it on this terminal. Leave QEMU with `ctrl-a x`. `make start ARCH=aarch64le` builds and boots the 64-bit ARM image instead (it needs one more SDP package; `tools/mkimage.sh` names it).
+
+**What it shows.** Both architectures build from the same C11 source with `qcc`.
+
+**Checked.** The builds ran clean for x86_64 and aarch64le on 2026-12-10. The image booted in QEMU on the laptop seven times (`results/qnx/qemu_bringup.md`). `make start` as one command from a fresh clone has **not** been run; the file names after the renaming pass ⟦awaiting: start_host.sh argument names⟧.
+
+### B4. The boot
+
+**You should see.** A root shell with the prompt `# ` and no login, 3.06 to 11.36 s after power-on (seven boots, QEMU on the laptop). `wfs-start` runs at the end of the boot and prints one line per process.
+
+**Checked.** The prompt times are measured. In the 2026-12-10 evidence image `wfs-start` started eight processes (`armdrv safety ctrl scene eyes referee plan tree`); `wfs-ask` is optional. ⟦awaiting: all nine processes up⟧
+
+### B5. The processes and their priorities
+
+**Do**
+
+```sh
+pidin | grep wfs-
+wfs status
+```
+
+**You should see.** The WorldFS processes, and a health summary from `wfs status`. The priorities in `qnx/common/prio.h` are safety 62, arm driver 60, control loop 58, tree 30, referee 28, planner 25, scene 20, eyes 12, ask 8.
+
+**What it shows.** Priority-based, pre-emptive scheduling, with the safety monitor outranking everything.
+
+**Checked.** `pidin` in the guest showed the loop thread at 58, perception at 12, planning at 25, referee at 28 and scene at 20, all FIFO. **It also showed `wfs-safety` at 58, not 62, and `wfs-armdrv` at 58, not 60** (BUG-050). Lane L38 attaches those channels with fixed priority; the effect is ⟦awaiting: pidin priorities (BUG-050)⟧.
+
+### B6. Look at the world
+
+**Do**
+
+```sh
+ls /world
 ls -l /world/shelf/upper
+cat /world/shelf/upper/gear/.pose
+cat /world/.wfs/status
+```
+
+**You should see.** Places are directories (`shelf`, `orders`, `bin`, `inbox`, `bench`); objects are directories inside them with their mass in grams as the size; `.pose` is a dot-file property; `.wfs/status` shows the processes and the age of the scene.
+
+**What it shows.** A resource manager (`wfs-tree`, `qnx/tree/main.c` with `_RESMGR_FLAG_DIR`) serving live data, and a seqlock-protected shared scene that `wfs-scene` writes and everyone else reads.
+
+**Checked.** `wfs-tree` ran in the guest and `.wfs/status`, `.wfs/timing`, `.wfs/mode`, `.wfs/why` and `.wfs/version` were read with `cat` (scene empty, 25.39 s old). Objects in the listing need the plant and the scene running ⟦awaiting: all nine processes up⟧.
+
+### B7. Release the arm
+
+**Do**
+
+```sh
+wfs mode act        # allow moves
+wfs clear           # release the stop; an operator does this
+wfs status
+```
+
+**You should see.** The mode is `act` and the arm is no longer stopped. Before this step, a `mv` is refused.
+
+**What it shows.** Nothing moves by accident: the boot state is "observe, stopped".
+
+**Checked.** By reading `tools/wfs-start.sh` and `qnx/tools/wfs`; not yet recorded in the guest.
+
+### B8. The move
+
+**Do**
+
+```sh
 mv /world/shelf/upper/gear /world/orders/1042/
-mv /world/shelf/lower/motor /world/orders/1043/ ; wfs why
+wfs why                              # empty when the move worked
+ls /world/orders/1042
+```
+
+**You should see.** The prompt **waits** while the simulated arm picks the gear off the shelf and sets it in the tote, then `mv` returns with no error. The dashboard shows the arm moving. `ls` of the tote shows `gear`; `wfs why` prints nothing.
+
+**What it shows.** `mv` is a rename request. `wfs-tree` (`qnx/tree/connect.c`, `tree_rename()`) checks permissions, the referee checks the physics and the rules, the planner plans, the 1 kHz loop in `wfs-ctrl` runs the trajectory through `/dev/arm0`, and the reply is held (`_RESMGR_NOREPLY`) until the camera verifies the result. While it waits, `pidin` in another shell shows the first shell reply-blocked on `wfs-tree`, and `ls` still answers.
+
+**Checked.** **Not yet.** A rename reached `wfs-tree` in the guest and was refused (a rename of a view); the first `mv` meant to move an object was refused with `EHOSTUNREACH` (BUG-077: "no collision-free path within 0.30 s", the shelf gear not perceived from the recorded labels). Planner fixes have landed. ⟦awaiting: QEMU mv run (lane L38)⟧
+
+### B9. A refusal
+
+**Do**
+
+```sh
+mv /world/shelf/lower/motor /world/orders/1043/
+wfs why
+ls /world/shelf/lower
+```
+
+**You should see.** `mv` fails at once with `File too large` (the motor is over the payload) and `wfs why` says why in a sentence. The motor is still on the shelf and the arm did not move.
+
+**What it shows.** A refusal is an ordinary errno, and a refused request never moves the arm. The table of where each refusal leaves the sequence is `docs/flow.md` section 5.1: `EACCES` at the permission check, the check's errno at the referee, `ERANGE` or `EHOSTUNREACH` at the planner, `EAGAIN` when the queue is full, `ECANCELED` after an emergency stop.
+
+**Checked.** The referee's rules were checked on the host: 124 of 124 moves that should succeed were approved and 75 of 75 that should be refused were refused with the documented error (`results/tests/README.md`; host only, no process, no plant). On QNX ⟦awaiting: QEMU mv run (lane L38)⟧.
+
+**A full tote.** Moving a second gear into tote 1042, which starts nearly full, should fail with `No space left on device`. ⟦awaiting: full-tote (BUG-073)⟧ — the beat was lost after the tote was resized.
+
+### B10. The control loop's timing, honestly
+
+**Do**
+
+```sh
 cat /world/.wfs/timing
 ```
 
-Five commands after the set-up, about two minutes. `README.md` ("Run it on QNX") is the version a judge follows; keep the two the same. `make demo` does not start the simulated world: that is `make demo-host`, a separate program.
+**You should see.** Lateness statistics for the control loop. In QEMU on the laptop the numbers are **large**: they report the laptop's scheduling gaps, not the loop's own jitter.
+
+**What it shows.** The loop is a timer pulse (`qnx/ctrl/main.c`, `timer_create()` with `SIGEV_PULSE_INIT`; `qnx/ctrl/loop.c`, `MsgReceivePulse()`) at `SCHED_FIFO` 58. We publish what we measured instead of a number that looks good.
+
+**Checked.** Measured 2026-12-10 in QEMU on the laptop, KVM on, one 60 s run each (`results/timing/README.md`): the loop handled 841 ticks per second idle, 434 under load and 311 under high-priority load (nominal 1000), and a bare 1000 microsecond timer pulse with none of our code did the same (362 to 549 per second). **It did not hold 1 kHz.** The lateness `wfs-ctrl` reports is the running total of pulses that never arrived (BUG-048). Hardware timing is not measured. ⟦awaiting: measured timing (BUG-048)⟧
+
+### B11. The emergency stop
+
+**Do.** Start a move, then in a second shell:
+
+```sh
+echo 1 > /world/.wfs/estop
+```
+
+**You should see.** Motion stops at once and the waiting `mv` returns `Operation canceled`. `wfs clear` releases the stop again.
+
+**What it shows.** The safety monitor (`qnx/safety/main.c`, priority 62, its own timer pulse) acts without asking anyone, and a pulse reaches it without blocking the sender.
+
+**Checked.** Not yet recorded in the guest. ⟦awaiting: QEMU mv run (lane L38)⟧
+
+### B12. Permissions
+
+**Do.** As a non-root user that is not in the owning group, try to move the solvent:
+
+```sh
+mv /world/shelf/lower/solvent /world/orders/1042/
+```
+
+**You should see.** `Permission denied`; the arm did not move.
+
+**What it shows.** The caller's credentials come in the message and file permissions decide who may move which object (`qnx/tree/acl.c`, `acl_check_cred()`).
+
+**Checked.** Not yet. The console is a root shell with no login, so a non-root user has to exist on the image first. ⟦awaiting: non-root user⟧
+
+### B13. Kill a helper
+
+**Do.** Start a move, then kill the vision process:
+
+```sh
+slay wfs-eyes
+pidin | grep wfs-
+```
+
+**You should see.** The arm stays controlled; the supervisor starts `wfs-eyes` again; names are unchanged.
+
+**What it shows.** Each service is its own protected process (`qnx/supervisor/supervisor.c`: `posix_spawn()` and `waitpid()`, not a QNX high-availability manager).
+
+**Checked.** Not yet. The supervisor has not been run in the guest and there is no kill test. ⟦awaiting: wfs-eyes restart⟧ The `slay` form is itself unverified (VERIFY IN QNX 8.0).
+
+### B14. Order packing, the business case
+
+**Do**
+
+```sh
+sh /path/to/pack.sh /path/to/orders.csv      # qnx/tools/pack.sh and data/orders.csv in the repository
+```
+
+**You should see.** One line per row of the order list, for example `1043 gear: packed shelf/upper/gear`, and `not packed, <error>: <reason>` for a refused row. Each line is one `mv`.
+
+**What it shows.** An order list becomes a packed tote with a shell script; any program that can call `mv` can drive the arm, and the arm can say no.
+
+**Checked.** The script is about 50 lines and was read, not run in the guest. ⟦awaiting: orders.csv and pack.sh on the image⟧
+
+### B15. A kernel trace of a `mv`
+
+**Do.** As root in the guest, `tools/trace_mv.sh`; then on the host `python3 tools/trace_summary.py <name>.txt`.
+
+**You should see.** Which process ran when, and who sent what to whom.
+
+**What it shows.** Synchronous message passing, pulses and the scheduler, from the kernel's own tracer.
+
+**Checked.** Run in the guest for a `mv` the tree refused: 226,830 events in 4.04 s, a 30.226 ms `mv` window, 4 messages from `mv` to `wfs-tree` (`results/trace/README.md`). No trace of a move that succeeds yet.
+
+### B16. The dashboard on the QNX world
+
+**Do.** With B2 and B3 running, reload <http://127.0.0.1:8765>.
+
+**You should see.** The connection indicator changes from "no connection" to connected, and the scene follows `/world`.
+
+**Checked.** Not yet. ⟦awaiting: dashboard connected to the QEMU /world⟧
+
+### B17. Leave
+
+`ctrl-a x` leaves QEMU. In terminal 1, `sh tools/start_host.sh stop`.
 
 ---
 
-# 11. Questions judges may ask, and honest answers
+# 3. Where each claim is checked
+
+| Claim in the README | Step | Evidence file |
+| --- | --- | --- |
+| The QNX side has no third-party library | A11 | `tools/check_includes.sh` |
+| It builds for x86_64 and aarch64le | B3 | The `qcc` build on 2026-12-10 |
+| It boots in QEMU | B4 | `results/qnx/qemu_bringup.md` |
+| `/world` is a resource manager | B6 | `qnx-evidence.md` rows 1 to 6 |
+| `mv` moves an object and the reply waits | B8 | ⟦awaiting: QEMU mv run (lane L38)⟧ |
+| A refusal is an ordinary error | B9 | `results/tests/README.md` (host); QNX ⟦awaiting: QEMU mv run (lane L38)⟧ |
+| The control loop runs on a timer pulse | B10 | `results/timing/README.md` (it did not hold 1 kHz) |
+| The safety monitor stops the arm | B11 | Not yet recorded |
+| Helpers are isolated and restart | B13 | Not yet recorded |
+| Every QNX mechanism, with file and function | all of path B | `qnx-evidence.md` and the table in `README.md` |
+
+---
+
+# 4. If a step differs from this page
+
+| Symptom | What it probably is |
+| --- | --- |
+| `mv` fails with `Host is unreachable` (`EHOSTUNREACH`) and `wfs why` says no collision-free path | BUG-077. Planner fixes have landed; the QEMU rerun is not yet recorded |
+| `pidin` shows safety and arm driver at 58 | BUG-050, known. The fixed-priority channel change is on lane L38 |
+| `/world/.wfs/timing` shows lateness of seconds | BUG-048 and `results/timing/README.md`: the figure is the laptop's accumulated scheduling gaps, not the loop's own jitter |
+| The shell prompt takes more than 12 s | QEMU on a shared laptop; the seven recorded boots took 3.06 to 11.36 s. Check KVM with `make qnx-check` |
+| The dashboard says "no connection" while QNX is running | The guest cannot reach the plant. On WSL2 the plant must listen at the WSL gateway address (`results/qnx/qemu_bringup.md` sections 5.2 and 12) |
+| The tote-full beat gives a different error | BUG-073 |
+| The arm model has 7 joints and the target kit has 5 | BUG-074, an open question for the user |
+| Everything else | `docs/bugs.md` lists every bug, open or closed |
+
+---
+
+# 5. The bench
+
+A parts-kitting bench at a small manufacturer: stock on a shelf and one tote per customer order. Names are generic on purpose and no object carries a logo.
+
+| Item | Path | Why it is there |
+| --- | --- | --- |
+| Gears (`gear`, `gear.2`, `gear.3` and more), bracket, sensor box | `/world/shelf/upper/` | Ordinary stock for orders |
+| Oil bottle, glass vial | `/world/shelf/lower/` | Stock; the vial is fragile and moves slowly |
+| Solvent bottle | `/world/shelf/lower/solvent` | Owned by group `supervisor`; gives `Permission denied` to others |
+| Motor, 3.1 kg | `/world/shelf/lower/motor` | Over the payload; gives `File too large` |
+| Ball bearing | `/world/bench/ball-bearing` | Nothing stacks on a sphere |
+| Three totes | `/world/orders/1042`, `1043`, `1044` | One per order. 1042 starts nearly full |
+| Inbox tray, bin | `/world/inbox`, `/world/bin` | Arrivals; where `wfs rm` and `mv <object> /world/bin/` send things |
+| The apple | `/world/bench/apple` | Someone's lunch; on no pick list |
+
+The places are defined in `data/worldfs.places`; the exact contract of every path, property and error is `docs/filesystem-spec.md`.
+
+---
+
+# 6. Questions a judge may ask, with honest answers
 
 | Question | Answer |
 | --- | --- |
-| Is the robot real? | No. A simulated arm in a physics engine. The QNX side talks to a driver at `/dev/arm0` and cannot tell the difference. Real hardware is the next step |
-| Do the vision models run on QNX? | The large models run off-target as a coprocessor. Geometry, tracking and everything the control depends on run on QNX. A small on-target model is planned |
-| Are the deadlines guaranteed? | No. We report what we measured in QEMU on a laptop. On real hardware we would expect better and would measure again |
-| What stops a script from doing something dangerous? | Five layers: permissions, rules and physics, collision-free planning, driver limits, an independent monitor. It is not certified |
-| Has this been done before? | Devices as files is old; Plan 9 did it decades ago. We found no system where perceived objects are files and `rename` causes motion. Our search was brief |
-| Why QNX and not Linux with FUSE? | On QNX a user process owns part of the path tree natively, the caller's priority follows its request, and each part can crash alone. The control loop shares the machine with vision without being disturbed |
+| Is the robot real? | No. A simulated arm in a physics engine. The QNX side talks to a driver at `/dev/arm0`; a hardware back end would replace only `qnx/armdrv/backend_sim.c`. Real hardware is the next step |
+| Do the vision models run on QNX? | The large models run off-target as a coprocessor, or from recorded answers (replay mode, used throughout this page). Geometry, tracking and everything the control depends on run on QNX |
+| Are the deadlines guaranteed? | No. We report what we measured in QEMU on a laptop, and the loop did not hold 1 kHz there (B10). Hardware is not measured |
+| What stops a script from doing something dangerous? | Permissions, rules and physics, collision-free planning, driver limits and an independent monitor. It is not certified, and the security policy has not been loaded into a running kernel |
+| Has this been done before? | Devices as files is old; Plan 9 did it decades ago. We make no claim of being first, and our search was brief |
+| Why QNX and not Linux with a user-space filesystem layer? | On QNX a user process owns part of the path tree natively, the reply is a message the server may hold, priorities decide who runs, and each part is its own process. `qnx-evidence.md` section 8 compares, without claims about systems we did not test |
 | What does it not handle? | Cloth, liquids, transparent objects, dense clutter |
-| How was it built? | One developer with AI coding models under a written routing policy; see `models.md` |
+| How was it built? | By one developer with AI coding assistants under a written routing policy; `docs/models.md` records which model did what |
 
 ---
 
-# 12. Instructions for AI agents
+# 7. Markers in this file
 
-- Do not change the script without the user's yes.
-- If a feature used by a scene changes status, update that scene's "Proves" and "Fallback" the same session.
-- Never write a captured output into this file unless it was actually captured. Until then every output here is "intended".
-- When a timing figure is measured, replace the bracketed placeholder in sections 3 and 5 and cite `results/timing.csv`.
-- Do not add a scene. Suggest it in `roadmap.md` under "later".
-
----
-
-# 13. Timeline to recording
-
-| Date | Demo task |
-| --- | --- |
-| 2026-12-09 | Day-one checks U-01 and U-03; scene file loads |
-| 2026-12-12 | Scene 3 works once |
-| 2026-12-13 | Scenes 2, 3, 4 rehearsed |
-| 2026-12-14 | Scenes 5 to 8 rehearsed; timing measured; fallbacks chosen |
-| 2026-12-15, morning IST | Record all scenes; record narration |
-| 2026-12-15, afternoon IST | Edit; checks in 7.4; upload |
-| 2026-12-15 21:00 IST | Submitted |
-
----
-
-# 14. On-screen text
-
-Every piece of text that appears in the video, so it can be checked for accuracy and trademarks in one place.
-
-| Where | Text | Shown |
-| --- | --- | --- |
-| Title card | WorldFS — the physical world as a filesystem | 0:00 to 0:02 |
-| Persistent caption | QNX 8.0 in QEMU. Simulated arm and scene. | Whole video |
-| Speed label | 4x | During sped-up clips in scenes 5 and 7 |
-| Timing strip labels | period 1000 us · worst lateness [X] us · overruns [N] | Whole video |
-| Scene 8 overlay | vision process killed | 2:06 to 2:10 |
-| Scene 8 overlay | restarted by QNX | When status shows it |
-| Scene 9 list | resource manager · message passing · priority inheritance · timer pulses · shared memory · security policy · High Availability Manager · kernel trace | 2:28 to 2:40 |
-| Closing card | Every program that works with files now works with the physical world. [repository address] | 2:44 to 2:50 |
-
-Rules for on-screen text:
-
-- "QNX" appears because it is the sponsor's own platform and the rules ask for the project to be shown on it. No other company or product name appears.
-- No model names. No arm maker's name. No simulator name on screen (credit it in the README).
-- Numbers shown are the measured ones. Brackets above are placeholders until measured.
-
----
-
-# 15. Footage checklist
-
-Tick each clip as it is captured. Capture a spare of everything.
-
-| Clip | Scene | Length needed | Captured | Spare |
-| --- | --- | --- | --- | --- |
-| Title card | 1 | 2 s | ⏳ | ⏳ |
-| Arm at rest, split screen | 1 | 8 s | ⏳ | ⏳ |
-| `ls`, `ls -l` | 2 | 8 s | ⏳ | ⏳ |
-| `tail -f` with nudge | 2 | 8 s | ⏳ | ⏳ |
-| First `mv`, full length | 3 | 16 s | ⏳ | ⏳ |
-| Four refusals and `wfs why` | 4 | 23 s | ⏳ | ⏳ |
-| CSV, script, packing run | 5 | 60 s raw, cut to 27 s | ⏳ | ⏳ |
-| `.status` and log line | 5 | 5 s | ⏳ | ⏳ |
-| File-manager drag | 6 | 14 s | ⏳ | ⏳ |
-| Fallback: terminal file manager | 6 | 14 s | ⏳ | — |
-| Agent run | 7 | 50 s raw, cut to 18 s | ⏳ | ⏳ |
-| Kill, stale, recover | 8 | 22 s | ⏳ | ⏳ |
-| Timing strip close-up | 8 | 5 s | ⏳ | ⏳ |
-| Architecture diagram | 9 | 12 s | ⏳ | — |
-| Closing card | 9 | 6 s | ⏳ | — |
-| Narration, full | all | 2:50 | ⏳ | ⏳ |
-
----
-
-# 16. A worked rehearsal
-
-What one honest rehearsal of scene 3 looks like, so the log in section 8 is filled the same way each time.
-
-1. Reset the plant to the starting state (section 1.4).
-2. Start a timer. Type the `mv` command by hand.
-3. Watch three things: does the arm grasp cleanly, does it place inside the tote, does the command return 0.
-4. Type `ls /world/orders/1042`. Is `gear` listed?
-5. Compare with the plant's own state. Is the gear really in that tote?
-6. Note the duration.
-7. Repeat five times without changing anything.
-
-Record: `2026-12-13 | 3 | 5 | 4 | run 3: grasp slipped, EIO returned, tree correct | B-07, lower approach speed`.
-
-A 4 out of 5 is not ready. Find the cause, fix it, and run five more.
-
----
-
-# Related documents
-
-| Document | Why you would open it |
-| --- | --- |
-| `submission.md` | The Devpost text, screenshots and final checklist |
-| `features.md` | Feature IDs and acceptance tests behind each scene |
-| `competition-rules.md` | Video rules and judging criteria |
-| `ui-design.md` | The dashboard and on-screen graphics |
-| `assets.md` | Scene objects, licences, music |
-| `performance.md` | How the timing numbers are measured |
-| `business-case.md` | The evidence behind the closing line |
+`⟦awaiting: ...⟧` marks a fact that depends on a run or a link that does not exist yet: start_host.sh argument names; host-test line on the tagged commit; all nine processes up; pidin priorities (BUG-050); QEMU mv run (lane L38); full-tote (BUG-073); measured timing (BUG-048); non-root user; wfs-eyes restart; orders.csv and pack.sh on the image; dashboard connected to the QEMU /world.
