@@ -483,7 +483,7 @@ Where each feature mainly lives. An agent given a feature ID opens these files a
 | N7 | `qnx/referee/why.c`, `qnx/tree/control.c` |
 | N8, A4 | `qnx/tree/control.c` |
 | N9, A10 | `qnx/tree/queue.c` |
-| N10 | `qnx/ha/setup.c` |
+| N10 | `qnx/supervisor/setup.c` |
 | R1 | `qnx/security/worldfs.secpol` |
 | R3 | `qnx/tools/trace.sh` |
 | R4 | `qnx/image/` |

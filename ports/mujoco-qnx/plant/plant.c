@@ -16,8 +16,12 @@
  *   wfs-plant --scene FILE [--bind IP] [--cmd-port N] [--state-port N] [--exit-after N]
  *
  * Environment (same names as plant.py): WFS_SCENE, WFS_PLANT_CMD_PORT, WFS_PLANT_STATE_PORT.
- * --exit-after N stops after N replies (0 = run until killed); plant.py has no such option, it is
- * for tests. Exit 0 on a clean stop, 1 when the scene or the arm model cannot be loaded.
+ * --exit-after N stops after N replies, state or pose (0 = run until killed); plant.py has no such
+ * option, it is for tests. Exit 0 on a clean stop, 1 when the scene or the arm model cannot be
+ * loaded.
+ *
+ * Besides the arm records it answers one more message: a request for a free object's pose
+ * (pose_msg.h). It does not step the model.
  */
 #include <errno.h>
 #include <math.h>
@@ -35,6 +39,7 @@
 
 #include "config.h"
 #include "ipc.h"
+#include "pose_msg.h"
 
 #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
 #error "the arm records are little-endian on the wire and are copied without conversion"
@@ -288,6 +293,38 @@ static int cmd_parse(const void *buf, ssize_t n, wfs_arm_cmd_t *c) {
     return isfinite(c->grip_target_m) && isfinite(c->grip_force_n);
 }
 
+static int pose_parse(const void *buf, ssize_t n, wfs_pose_req_t *q) {
+    if (n != (ssize_t)sizeof *q) {
+        return 0;
+    }
+    memcpy(q, buf, sizeof *q);
+    return wfs_hdr_ok(&q->hdr, WFS_MSG_POSE_REQ);
+}
+
+/* The name comes off the network: it must end inside the field before it is looked up. */
+static void pose_answer(const plant_t *p, const wfs_pose_req_t *q, wfs_pose_reply_t *r) {
+    memset(r, 0, sizeof *r);
+    wfs_hdr_init(&r->hdr, WFS_MSG_POSE_REQ | WFS_MSG_REPLY_BIT, q->hdr.req_id);
+    r->tick = p->tick;
+    r->err = EINVAL;
+    if (memchr(q->name, '\0', sizeof q->name) == NULL) {
+        return;
+    }
+    r->err = ENOENT;
+    int b = mj_name2id(p->m, mjOBJ_BODY, q->name);
+    if (b < 0 || !p->free_body[b]) {
+        return;
+    }
+    const mjtNum *x = p->d->qpos + p->m->jnt_qposadr[p->m->body_jntadr[b]];
+    for (int i = 0; i < 3; i++) {
+        r->pos[i] = x[i];
+    }
+    for (int i = 0; i < 4; i++) {
+        r->quat[i] = x[3 + i];
+    }
+    r->err = 0;
+}
+
 static int link_open(const char *ip, int port) {
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
     struct sockaddr_in sa;
@@ -347,7 +384,17 @@ static int parse_args(int argc, char **argv, opts_t *o) {
     return o->scene != NULL ? 0 : -1;
 }
 
-/* One tick per valid command. Returns the number of replies sent. */
+/* The reply goes to the sender's IP at the fixed state port, not to the sender's own port. */
+static void reply_to(int fd, struct sockaddr_in *peer, int state_port, const void *msg,
+                     size_t len) {
+    peer->sin_port = htons((uint16_t)state_port);
+    if (sendto(fd, msg, len, 0, (struct sockaddr *)peer, sizeof *peer) < 0) {
+        perror("plant: sendto");
+    }
+}
+
+/* One tick per valid command; a pose request is answered without a tick. Returns the number of
+ * replies sent. */
 static long serve(plant_t *p, int fd, const opts_t *o, long *bad) {
     struct sockaddr_in peer;
     long replies = 0;
@@ -355,6 +402,7 @@ static long serve(plant_t *p, int fd, const opts_t *o, long *bad) {
         unsigned char buf[2048];
         socklen_t plen = sizeof peer;
         wfs_arm_cmd_t c;
+        wfs_pose_req_t q;
         ssize_t n = recvfrom(fd, buf, sizeof buf, 0, (struct sockaddr *)&peer, &plen);
         if (n < 0) {
             if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
@@ -363,19 +411,21 @@ static long serve(plant_t *p, int fd, const opts_t *o, long *bad) {
             perror("plant: recvfrom");
             break;
         }
-        if (!cmd_parse(buf, n, &c)) {
+        if (cmd_parse(buf, n, &c)) {
+            set_mode(p, c.mode);
+            p->cmd = c;
+            step_once(p);
+            p->tick++;
+            wfs_arm_state_t s;
+            plant_state(p, c.hdr.req_id, &s);
+            reply_to(fd, &peer, o->state_port, &s, sizeof s);
+        } else if (pose_parse(buf, n, &q)) {
+            wfs_pose_reply_t r;
+            pose_answer(p, &q, &r);
+            reply_to(fd, &peer, o->state_port, &r, sizeof r);
+        } else {
             (*bad)++;
             continue;
-        }
-        set_mode(p, c.mode);
-        p->cmd = c;
-        step_once(p);
-        p->tick++;
-        wfs_arm_state_t s;
-        plant_state(p, c.hdr.req_id, &s);
-        peer.sin_port = htons((uint16_t)o->state_port);   /* fixed state port, not the sender's */
-        if (sendto(fd, &s, sizeof s, 0, (struct sockaddr *)&peer, sizeof peer) < 0) {
-            perror("plant: sendto");
         }
         replies++;
     }

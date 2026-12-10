@@ -10,6 +10,7 @@
  * "now" in the same base.
  */
 #include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -26,6 +27,7 @@ int scene_world_set_places(scene_world_t *w, const wfs_place_t *p, uint32_t n, c
     if (n > WFS_MAX_PLACES + 1u) n = WFS_MAX_PLACES + 1u;
     memcpy(w->places, p, n * sizeof *p);
     w->n_places = n;
+    w->n_config_places = n;
     return scene_model_check_places(w->places, w->n_places, why, why_sz);
 }
 
@@ -310,6 +312,150 @@ int scene_world_setattr(scene_world_t *w, const wfs_msg_setattr_req_t *req) {
     if (req->which & WFS_ATTR_GID) e.gid = req->gid;
     if (req->which & WFS_ATTR_MODE) e.mode = req->mode;
     return store_entry(w, &e);
+}
+
+int scene_world_propset(scene_world_t *w, const wfs_msg_propset_req_t *req) {
+    if (tracker_find_track(&w->tracker, req->object_id) == NULL) return ENOENT;
+    switch (req->which) {
+    case WFS_PROPSET_CLASS: {
+        char cls[WFS_CLASS_LEN];
+        /* A class is a sanitised word already; one that changes when sanitised again is not. */
+        if (memchr(req->cls, '\0', sizeof req->cls) == NULL) return EINVAL;
+        size_t n = strlen(req->cls);
+        if (sanitize_label(req->cls, n, cls, sizeof cls) != n || memcmp(cls, req->cls, n) != 0) {
+            return EINVAL;
+        }
+        if (tracker_set_class(&w->tracker, req->object_id, cls) != 0) return EINVAL;
+        /* The table keeps the class too: it is saved, and a name still waiting for a model's word
+         * (class "unknown") must not be renamed by the next frame over a person's correction. */
+        const wfs_name_entry_t *old = names_find(&w->names, req->object_id);
+        if (old != NULL && strcmp(old->cls, cls) != 0) {
+            wfs_name_entry_t e = *old;
+            memcpy(e.cls, cls, sizeof e.cls);
+            (void)store_entry(w, &e);   /* a full or odd table keeps its old class: not an error */
+        }
+        return 0;
+    }
+    case WFS_PROPSET_MASS:
+        if (!isfinite(req->mass_kg) || req->mass_kg <= 0.0 ||
+            req->mass_kg > WFS_SCENE_MASS_MAX_KG) {
+            return EINVAL;
+        }
+        return tracker_set_mass(&w->tracker, req->object_id, req->mass_kg,
+                                (req->flags & WFS_PROPSET_F_MEASURED) ? MASS_MEASURED : MASS_VLM)
+                   == 0 ? 0 : ENOENT;
+    case WFS_PROPSET_FRAGILE:
+        if (req->fragile > 1u) return EINVAL;
+        return tracker_set_fragile(&w->tracker, req->object_id, (int)req->fragile) == 0
+                   ? 0 : ENOENT;
+    default:
+        return EINVAL;
+    }
+}
+
+/* ---- zones ------------------------------------------------------------------------------ */
+
+#define ZONE_EPS 1e-6                       /* metres: edges closer than this touch, not overlap */
+
+static const wfs_place_t *place_by_id(const scene_world_t *w, uint32_t id) {
+    for (uint32_t i = 0; id != 0 && i < w->n_places; i++) {
+        if (w->places[i].id == id) return &w->places[i];
+    }
+    return NULL;
+}
+
+static int finite_pose(const wfs_pose_t *p) {
+    for (int k = 0; k < 3; k++) if (!isfinite(p->p[k])) return 0;
+    for (int k = 0; k < 4; k++) if (!isfinite(p->q[k])) return 0;
+    return 1;
+}
+
+/* A zone's rectangle against the surface it is on: inside it, and clear of its siblings. */
+static int zone_fits(const scene_world_t *w, const wfs_place_t *par, const wfs_place_t *z) {
+    double hx = 0.5 * z->extent[0], hy = 0.5 * z->extent[1];
+    if (fabs(z->pose.p[0] - par->pose.p[0]) + hx > 0.5 * par->extent[0] + ZONE_EPS ||
+        fabs(z->pose.p[1] - par->pose.p[1]) + hy > 0.5 * par->extent[1] + ZONE_EPS) {
+        return EINVAL;                              /* the tree never sends this */
+    }
+    for (uint32_t i = 0; i < w->n_places; i++) {
+        const wfs_place_t *q = &w->places[i];
+        if (q->parent_id != par->id || !(q->extent[0] > 0.0) || !(q->extent[1] > 0.0)) continue;
+        if (fabs(z->pose.p[0] - q->pose.p[0]) < hx + 0.5 * q->extent[0] - ZONE_EPS &&
+            fabs(z->pose.p[1] - q->pose.p[1]) < hy + 0.5 * q->extent[1] - ZONE_EPS) {
+            return ENOSPC;                          /* something took the room since the tree looked */
+        }
+    }
+    return 0;
+}
+
+int scene_world_zone_create(scene_world_t *w, const wfs_msg_zone_create_req_t *req,
+                            uint32_t *id_out) {
+    wfs_place_t z = req->zone;
+    char why[96];
+    *id_out = 0;
+    if (memchr(z.name, '\0', sizeof z.name) == NULL) return EINVAL;
+    const wfs_place_t *par = place_by_id(w, z.parent_id);
+    if (par == NULL) return ENOENT;
+    if (par->is_container) return EPERM;                         /* FS-25 */
+    if (w->n_places >= WFS_MAX_PLACES || w->tracker.next_id == 0) return ENOSPC;
+    if (!finite_pose(&z.pose) || !isfinite(z.extent[0]) || !isfinite(z.extent[1]) ||
+        !isfinite(z.load_limit_kg) || z.load_limit_kg < 0.0 || z.extent[0] < WFS_OBJ_MIN_M ||
+        z.extent[1] < WFS_OBJ_MIN_M) {
+        return EINVAL;
+    }
+    /* The name must be free in its directory: among the places, and among the objects shown there
+     * (the tree checks links, which are its own). */
+    for (uint32_t i = 0; i < w->n_places; i++) {
+        if (w->places[i].parent_id == par->id && strncmp(w->places[i].name, z.name, WFS_NAME_LEN) == 0) {
+            return EEXIST;
+        }
+    }
+    (void)scene_world_build(w);
+    for (uint32_t i = 0; i < w->image.n_objects && i < WFS_MAX_OBJECTS; i++) {
+        if (w->image.objects[i].parent_id == par->id &&
+            strncmp(w->image.objects[i].name, z.name, WFS_NAME_LEN) == 0) {
+            return EEXIST;
+        }
+    }
+    int fit = zone_fits(w, par, &z);
+    if (fit != 0) return fit;
+    z.id = w->tracker.next_id;                                    /* one id space with the objects */
+    z.is_zone = 1;
+    z.is_container = 0;
+    memset(z.opening, 0, sizeof z.opening);
+    memset(z._pad0, 0, sizeof z._pad0);
+    z.mode &= 0775u;                                               /* FS-24 */
+    z.t_changed_ns = w->t_frame_ns;
+    w->places[w->n_places] = z;
+    /* The reserved names and the FS-6 pattern: the same check the places file went through. */
+    if (scene_model_check_places(w->places, w->n_places + 1, why, sizeof why) != 0) {
+        memset(&w->places[w->n_places], 0, sizeof w->places[0]);
+        return EINVAL;
+    }
+    w->n_places++;
+    w->tracker.next_id++;
+    *id_out = z.id;
+    return 0;
+}
+
+int scene_world_zone_remove(scene_world_t *w, const wfs_msg_zone_remove_req_t *req) {
+    uint32_t idx = w->n_places;
+    for (uint32_t i = 0; req->zone_id != 0 && i < w->n_places; i++) {
+        if (w->places[i].id == req->zone_id) idx = i;
+    }
+    if (idx == w->n_places) return ENOENT;
+    if (idx < w->n_config_places || !w->places[idx].is_zone) return EPERM;   /* FS-29 */
+    for (uint32_t i = 0; i < w->n_places; i++) {
+        if (w->places[i].parent_id == req->zone_id) return ENOTEMPTY;       /* FS-28 */
+    }
+    (void)scene_world_build(w);
+    for (uint32_t i = 0; i < w->image.n_objects && i < WFS_MAX_OBJECTS; i++) {
+        if (w->image.objects[i].parent_id == req->zone_id) return ENOTEMPTY;
+    }
+    memmove(&w->places[idx], &w->places[idx + 1], (w->n_places - idx - 1) * sizeof w->places[0]);
+    w->n_places--;
+    memset(&w->places[w->n_places], 0, sizeof w->places[0]);
+    return 0;
 }
 
 int scene_world_save_due(const scene_world_t *w, uint64_t now_ns, uint64_t last_save_ns) {

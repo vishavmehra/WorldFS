@@ -1,5 +1,6 @@
 #!/bin/bash
-# ports/mujoco-qnx/build.sh -- fetch, patch and build MuJoCo 4.1.0 for QNX SDP 8.0, plus mjtest and wfs-plant.
+# ports/mujoco-qnx/build.sh -- fetch, patch and build MuJoCo 4.1.0 for QNX SDP 8.0, plus mjtest,
+# wfs-plant, armprobe and wfs-armdrv.
 #
 #   ports/mujoco-qnx/build.sh [x86_64|aarch64le]        default x86_64
 #
@@ -123,6 +124,14 @@ qcc -V"$V" -std=gnu11 -Wall -Wextra -Werror -O2 -I"$OUT/include" -o "$OUT/bin/mj
 qcc -V"$V" -std=gnu11 -Wall -Wextra -Werror -O2 -ffp-contract=off -I"$OUT/include" \
     -I"$HERE/../../qnx/common" -o "$OUT/bin/wfs-plant" "$HERE/plant/plant.c" -L"$OUT/lib" \
     -lmujoco -lm -lsocket
+# The probe that stands where wfs-ctrl would: a client of /dev/arm0 (no libmujoco).
+qcc -V"$V" -std=gnu11 -Wall -Wextra -Werror -O2 -I"$HERE/../../qnx/common" \
+    -I"$HERE/../../qnx/armdrv" -o "$OUT/bin/armprobe" "$HERE/plant/armprobe.c" -lm
+# wfs-armdrv itself, from the repository's own sources with the flags of the root Makefile (rule
+# build/wfs-armdrv), so the RAM image recipe (ram_image_aarch64le.sh --arm) has it.
+qcc -V"$V" -std=c11 -D_QNX_SOURCE -Wall -Wextra -Werror -O2 -g -I"$HERE/../../qnx/common" \
+    -o "$OUT/bin/wfs-armdrv" "$HERE"/../../qnx/armdrv/*.c "$HERE"/../../qnx/common/*.c -lm -lsocket
 say "done: $OUT"
 ls -l "$OUT/bin" "$OUT/lib"
-( cd "$OUT" && sha256sum bin/mjtest bin/wfs-plant lib/libmujoco.so.* 2> /dev/null | sed 's/^/sha256 /' )
+( cd "$OUT" && sha256sum bin/mjtest bin/wfs-plant bin/armprobe bin/wfs-armdrv lib/libmujoco.so.* 2> /dev/null |
+    sed 's/^/sha256 /' )

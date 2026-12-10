@@ -40,8 +40,8 @@ static void test_layout_and_names(void) {
                  offsetof(wfs_object_t, container) + 1);
     CHECK_EQ_INT(offsetof(wfs_object_t, state), 208);
     CHECK_EQ_INT(sizeof(wfs_object_t), 256);
-    CHECK_EQ_INT(sizeof(wfs_scene_t), 22296);
-    CHECK_EQ_INT(WFS_SCENE_VERSION, 3);   /* 3: WFS_CLASS_LEN 36, shape and cls moved */
+    CHECK_EQ_INT(sizeof(wfs_scene_t), 22312);
+    CHECK_EQ_INT(WFS_SCENE_VERSION, 4);   /* 4: hand_present, t_hand_ns; 3: WFS_CLASS_LEN 36 */
     CHECK_STR_EQ(WFS_TIMING_SHM_NAME, "/wfs_timing");
     CHECK(strcmp(WFS_TIMING_SHM_NAME, WFS_SCENE_SHM_NAME) != 0);
     CHECK(BOUND > 0.0 && BOUND < 1.0);

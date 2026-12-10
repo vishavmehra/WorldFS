@@ -32,6 +32,8 @@ HOLD_S = 4.0                    # ui-design 4.4: how long the refusal banner sta
 DEFAULT_STALE_S = 2.0
 WALK_EVERY_S = 0.5              # the tree is walked at most this often, whoever asks and however many ask (SEC-50)
 FRAME_MAX_AGE_S = 5.0           # a frame older than this is not shown as the live view (SEC-56)
+MAX_CONNS = 32                  # SEC-49: requests served at once; one more is closed without a thread
+REQUEST_S = 10                  # SEC-49: the whole of one request and its answer; a drip of bytes ends here
 MOVING = re.compile(r"^moving \S+ -> \S+$")        # the arm line while a job runs
 CONFIG_H = os.path.join(HERE, "..", "..", "qnx", "common", "config.h")
 PAGE = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -268,7 +270,25 @@ class Dashboard:
 class Handler(BaseHTTPRequestHandler):
     server_version = "wfs-dashboard"
     sys_version = ""
-    timeout = 10
+    timeout = 10                # per read; a byte every few seconds restarts it, so REQUEST_S is the real limit
+
+    def setup(self):
+        """SEC-49: one connection is one request (HTTP/1.0), and it has REQUEST_S in all. A watchdog
+        shuts the socket when that runs out, which ends a read the per-read timeout would keep alive."""
+        super().setup()
+        self._watchdog = threading.Timer(REQUEST_S, self._expire)
+        self._watchdog.daemon = True
+        self._watchdog.start()
+
+    def finish(self):
+        self._watchdog.cancel()
+        super().finish()
+
+    def _expire(self):
+        try:
+            self.connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass                                          # it had already finished
 
     def log_message(self, fmt, *args):
         pass
@@ -361,10 +381,32 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
     request_queue_size = 16
 
+    def __init__(self, *args, **kw):
+        self.slots = threading.BoundedSemaphore(MAX_CONNS)
+        super().__init__(*args, **kw)
+
     def server_bind(self):
         if os.name == "nt":
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
+
+    def process_request(self, request, client_address):
+        """SEC-49: a connection past MAX_CONNS is closed at once, with no thread of its own."""
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+    def handle_error(self, request, client_address):
+        """A peer that left, or was cut off by the watchdog, is not worth a traceback."""
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
 
 
 def make_server(world=None, fake=False, frames=None, port=0, stale_s=None, camera="simulated"):

@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/decisions.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active. Latest entry D-123, 2026-12-09 |
+| Status | Active. Latest entry D-148, 2026-12-10 |
 | Owner / authority | The user makes decisions. Agents record them |
 | Edit policy | **Append only.** Never rewrite a past decision. To change one, add a new entry that supersedes it |
 | Related | `design-doc.md`, `technical-doc.md`, `architecture.md`, `constraints.md`, `roadmap.md` |
@@ -1831,6 +1831,165 @@ Why:       Budget. P0 and the demo come first (D-129).
 Consequences:
  - datasets.md 5.3, its fallback row (line 213) and step 9 (line 422) still describe the local detector. Not edited in this batch.
  - features.md and roadmap.md have no DS-08 row, so no status change there.
+
+---
+
+## D-138 — The QNX port that needs a separate toolchain lives in `ports/`, never in `qnx/`
+
+Date:      2026-12-10
+Status:    accepted (user, in chat, 2026-12-09 17:40: "MuJoCo port approved"; Opus review of lane L31, 2026-12-10 02:22)
+Area:      build, plant
+Context:   Lane L31 ported MuJoCo 4.1.0 (C++) to QNX so that the arm model runs in the guest. CLAUDE.md section 3 (tech stack) says `qnx/` has no C++.
+Options:   A. Put the port in `qnx/`, against the rule. B. Put it in `ports/`, outside the C11 core (chosen).
+Decision:  Third-party ports (C++, a pinned tag, checksummed CMake) live in `ports/`. Nothing under `qnx/` is C++.
+Why:       The core stays C11 with no third-party code (CLAUDE.md 3.1 and 4.1). The port is a build of someone else's library, not our code.
+Consequences:
+ - `ports/mujoco-qnx/` holds the patches, toolchain file and test. No binaries are committed.
+ - The dependency rows are in `docs/dependencies.md`.
+
+---
+
+## D-139 — The aarch64le guest boots from a RAM image, because the SDP has no `devb-virtio`
+
+Date:      2026-12-10
+Status:    accepted in the work of lane L31 (approved by Opus at 06:02 and 09:20 on 2026-12-10); no separate ruling is recorded in the log
+Area:      build, QEMU
+Context:   The SDP 8.0 install has no `devb-virtio`, so a disk-backed aarch64le image cannot be built from it (BUG-045).
+Options:   A. Wait for a disk driver. B. A RAM image: `io-sock`, `devs-vtnet_mmio`, fixed guest address 10.0.2.15 (chosen for the aarch64le test).
+Decision:  The aarch64le QEMU test uses the RAM image. The x86_64 image keeps its disk path.
+Why:       The test needs the network and the arm model, not a disk. The RAM image runs both.
+Consequences:
+ - Timing numbers from the aarch64le guest run under TCG (no KVM). They are QEMU numbers and not a claim about hardware.
+Revisit if: a disk driver for the SDP is found, or the Raspberry Pi 5 path is taken.
+
+---
+
+## D-140 — `wfs-plant` is a C11 prototype in `ports/`, speaking the plant's protocol
+
+Date:      2026-12-10
+Status:    accepted in the work of lane L31 (approved by Opus at 06:02 and 09:20 on 2026-12-10); no separate ruling is recorded in the log
+Area:      plant, ports
+Context:   The Python plant (`host/plant/`) runs on the laptop. A guest-side plant tests the arm model on QNX.
+Options:   A. Port the whole plant. B. A prototype `wfs-plant` in C11 that speaks the plant.py protocol, in `ports/` (chosen).
+Decision:  `wfs-plant` is a prototype in `ports/`. It is not a process of the nine-process core and it is not a replacement for `host/plant/`.
+Why:       It proves the arm model on QNX (1000 ticks; host and guest agree to 1.3e-11 in one run, recorded by L31). The Python plant stays the reference.
+Consequences:
+ - Measured numbers are QEMU numbers. Do not present them as QNX guarantees.
+ - Per D-138, C++ stays out of `qnx/`.
+
+---
+
+## D-141 — Imagination glue: lane L25's proposals (whatif plan on open, `/past` read-only, imagine in the rename)
+
+Date:      2026-12-10
+Status:    proposed (lane L25, round 2, 2026-12-10; the glue list is in the lane's task output, not in the repository)
+Area:      tree, plant
+Context:   Lane L25 built `/whatif` and `/past` in the tree, and the imagination service (`host/plant/imagine_link.py`, UDP 47006). Its report proposes how the tree should use them.
+Options:   Proposed in the lane report. Not decided.
+Decision:  Not decided. The proposals are: a `/whatif` plan is made when the directory is opened; `/past` is read-only (EROFS for writes); the imagination service joins the rename pass after approval.
+Why:       Lane L25's reasoning, as given in its report.
+Consequences:
+ - Opus to rule. Until then, the behaviour is as the lane built it.
+
+---
+
+## D-142 — The audit quota: a 16th check returns EACCES; EDQUOT is the alternative
+
+Date:      2026-12-10
+Status:    proposed (lane L26, 2026-12-10 06:07; the user or Opus decides; open at the log's last entry)
+Area:      tree, audit, ACL
+Context:   Lane L26 adds per-user quotas. The referee has 15 checks; a quota is a 16th.
+Options:   A. Quota failure is `EACCES` (the user may not write). B. `EDQUOT` (the disk-quota errno), which the shell's error table may not know.
+Decision:  Not decided. The lane proposes A, and names B as the alternative.
+Why:       The lane's reasoning. `EACCES` is in the shell's table already; `EDQUOT` would need a new row in `wfs`'s error table.
+Consequences:
+ - Until ruled, the quota check is not wired to a user-visible error.
+
+---
+
+## D-143 — Actuator hook: a refused command leaves the scene unchanged; the default bind is 127.0.0.1
+
+Date:      2026-12-10
+Status:    accepted (Opus review of lane L27 round 2, approved with nits at 08:30 on 2026-12-10)
+Area:      plant, tree, actuator
+Context:   Lane L27 lets the tree send actuator commands for `.door` and `.power` to the plant through `host/plant/actuate_cmd.py`.
+Options:   The lane's design is the only one recorded.
+Decision:  A refused command (EINVAL, ENOENT or EBUSY) changes no scene; a twin-world test proves it. The plant's actuator port listens on 127.0.0.1 by default. The protocol's size and layout are guarded in `actuate_msg.h` (24 B, 24 B, 528 B).
+Why:       Refusal must not move the world. Loopback limits who can command the simulator.
+Consequences:
+ - The placeholder markers in the lane's files stay. A wording change (9e46033) had replaced the markers; Opus reverted it (aa48e9b).
+ - Port 47005 is in D-148.
+
+---
+
+## D-144 — Hardware link (lane L30): position mode only, no clamping, fault latch cleared by an operator
+
+Date:      2026-12-10
+Status:    proposed (lane L30 report, 2026-12-10 04:28); the 7-joint or 5-joint question is open with the user (BUG-074)
+Area:      armdrv hardware link, datasets
+Context:   Lane L30 adds the serial link to the real arm (`--hw`, `WFS_ARM_TTY`, `WFS_ARM_CAL`). The design is in its report.
+Options:   Proposed in the lane report. The alternatives were not recorded.
+Decision:  Proposed: position mode only; no clamping (an out-of-range goal is refused, not cut to a limit); a fault latches the link until an operator clears it.
+Why:       Lane L30's reasoning. Clamping hides a bad goal from the operator; a latch stops a fault from clearing itself.
+Consequences:
+ - Not yet approved. The real-arm joint count is open with the user (datasets.md and BUG-074).
+
+---
+
+## D-145 — The second `D-31` heading is a worked example, not a decision
+
+Date:      2026-12-10
+Status:    proposed (lane L30 report, 2026-12-10; the numbering is not yet ruled)
+Area:      docs
+Context:   The file has two headings `## D-31`. Both sit in section 8, the worked example on how to record a decision. Neither is a decision of the project. No real D-31 entry is in this file.
+Options:   A. Renumber the example headings. B. Leave them, and say so here (chosen, for now). The file is append-only, so renumbering would rewrite history.
+Decision:  Proposed: leave the two example headings as they are. Real decisions never reuse an id. New entries continue from the next free number (after D-148).
+Why:       The rule "append only" in the header of this file. The example headings are not cited as decisions anywhere.
+Consequences:
+ - Search for `D-31` finds the example headings too. Read section 8 before citing D-31.
+
+---
+
+## D-146 — Judge request v2: `ipc.h` carries the judge request with the active-job fields, and bridges use version 2
+
+Date:      2026-12-10
+Status:    accepted (Opus, 2026-12-10 05:35; committed as cb697e0 under a one-shot protected allow, which was then revoked)
+Area:      ipc, tree, referee, plant
+Context:   The judge request needed the active job id, the caller pid, the e-stop time and four flags (ACT, STOPPED, HAND_PRESENT, BUSY). The change needed a global `WFS_IPC_VERSION` bump to 2.
+Options:   A. Bump the global version and leave `bridges.py` at version 1: this breaks the plant link (rejected). B. Set `bridges.py` `IPC_VERSION` to 2 as well (chosen).
+Decision:  Option B. The judge request is 88 bytes, version 2. `bridges.py` `IPC_VERSION` is 2. The version test is re-pinned, and a version mutation now sends an older peer.
+Why:       Option A would have broken the plant link (a near miss, recorded in `bugs.md` section 8).
+Consequences:
+ - Lane L34 fills the new judge fields in the port.
+ - Any new peer must check the version.
+
+---
+
+## D-147 — The `rt-startup-only` waiver: `printf`-family calls are allowed before the loops only
+
+Date:      2026-12-10
+Status:    accepted (Opus, 2026-12-10 06:00; committed as 6f6aaf4 on `ai/port-rt`, approved with lane L36)
+Area:      ctrl, safety, armdrv, tests
+Context:   The contract `c_rt_forbidden_calls` bans `printf`-family calls in the real-time modules. Start-up messages in `main()` are useful and cannot hurt the loop, but the scan cannot tell them apart (BUG-058).
+Options:   A. Exclude whole files from the scan. B. A waiver marker, `rt-startup-only`, on a line, allowed only in `main()` before the loops start (chosen).
+Decision:  Option B. The waiver is a marker on the line, checked by the contract. Runtime paths log through slog2 and never through stdio.
+Why:       A file exclusion would also hide the runtime calls. A marker keeps the rule and the reviewable exception together.
+Consequences:
+ - The contract's exceptions are listed by the marker only; there is no file-level exclusion for the real-time modules.
+
+---
+
+## D-148 — Ports 47005 (plant actuators) and 47006 (imagination)
+
+Date:      2026-12-10
+Status:    accepted (Opus review: 47005 approved with lane L27 round 2 at 08:30; 47006 set by Opus at 08:45 after a collision)
+Area:      plant, tree, config
+Context:   Lane L27 chose 47005 for the actuator port. Lane L25 chose 47005 for imagination. They collided.
+Options:   A. Move the actuator port. B. Move the imagination port (chosen).
+Decision:  `WFS_PLANT_ACTUATE_PORT` is 47005 (env `WFS_PLANT_ACTUATE_PORT`, default in `host/plant/actuate_cmd.py`). `WFS_IMAGINE_PORT` is 47006 (`qnx/imagine/imagine.h`, env override).
+Why:       The log records the collision and the fix, not a longer reason. The actuator port is the one approved in L27 round 2.
+Consequences:
+ - Both are UDP or loopback-only defaults; see D-143 and `env.template.md`.
 
 ---
 

@@ -21,6 +21,7 @@
 #include "tree.h"
 #include "move_gate.h"
 #include "views_logic.h"
+#include "../scene/scene_hand.h"      /* scene_hand_fresh: the hand-present flag */
 #include "../referee/why.h"             /* every sentence of content.md 4.2 (CLAUDE.md 4.2) */
 
 /* What one run of the pipeline knows. It lives on the stack of the handler thread. */
@@ -141,8 +142,14 @@ static void fill_judge(wfs_msg_judge_req_t *j, const run_t *r, int dry_run) {
         j->flags |= WFS_REQ_F_BUSY;
         j->active_job_id = running;
     }
-    /* WFS_REQ_F_HAND_PRESENT stays clear: nothing in the scene block or the safety status reports a
-     * hand in the work area yet, so a `zone ... when hand_present` rule never fires (reported). */
+    /* WFS_REQ_F_HAND_PRESENT: wfs-eyes' hand verdict, debounced by wfs-scene into the scene block.
+     * A flag older than WFS_HAND_FRESH_MS (eyes stopped, scene stopped) counts as no hand. A
+     * snapshot that cannot be read leaves it clear, as for every other scene-derived bit. */
+    wfs_scene_t *hs = malloc(sizeof *hs);
+    if (hs != NULL && tree_snapshot(c, hs) == 0 && scene_hand_fresh(hs, tree_mono_ns())) {
+        j->flags |= WFS_REQ_F_HAND_PRESENT;
+    }
+    free(hs);
     j->ngroups = r->cr->ngroups;
     memcpy(j->groups, r->cr->groups, sizeof j->groups);
 }

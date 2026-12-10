@@ -1,0 +1,18 @@
+{
+ "_meta": {
+  "created": "2026-12-10",
+  "kind": "find-cache",
+  "model": "none",
+  "note": "Written by hand from the class table and data/meanings.csv; no model call was made. Keys are the content words of a description (the stems qnx/find keeps, filler left out). Each value is how well each class fits, 0 to 1. Record real answers with host/coproc/find_refine.py --record.",
+  "prompt_version": 1
+ },
+ "entries": {
+  "drink water": {"classes": {"jar": 0.3, "mug": 1.0}},
+  "keep pen": {"classes": {"jar": 0.7, "mug": 0.8, "tote": 0.3}},
+  "put flower": {"classes": {"jar": 0.9, "mug": 0.7, "vial": 0.5}},
+  "sweet": {"classes": {"apple": 0.6}},
+  "throw": {"classes": {"apple": 0.6, "ball-bearing": 0.5}}
+ },
+ "stub": true,
+ "v": 1
+}

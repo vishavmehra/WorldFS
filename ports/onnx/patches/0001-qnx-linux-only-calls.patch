@@ -1,0 +1,57 @@
+diff --git a/onnxruntime/core/common/logging/logging.cc b/onnxruntime/core/common/logging/logging.cc
+index cc7b61d..8b0fbe4 100644
+--- a/onnxruntime/core/common/logging/logging.cc
++++ b/onnxruntime/core/common/logging/logging.cc
+@@ -16,7 +16,7 @@
+ #include "core/platform/windows/logging/etw_sink.h"
+ #else
+ #include <unistd.h>
+-#if defined(__MACH__) || defined(__wasm__) || defined(_AIX)
++#if defined(__MACH__) || defined(__wasm__) || defined(_AIX) || defined(__QNX__)
+ #include <pthread.h>
+ #else
+ #include <sys/syscall.h>
+@@ -290,7 +290,7 @@ unsigned int GetThreadId() {
+   long tid;
+   thr_self(&tid);
+   return static_cast<unsigned int>(tid);
+-#elif defined(__wasm__) || defined(_AIX)
++#elif defined(__wasm__) || defined(_AIX) || defined(__QNX__)
+   return static_cast<unsigned int>(pthread_self());
+ #else
+   return static_cast<unsigned int>(syscall(SYS_gettid));
+diff --git a/onnxruntime/core/common/threadpool.cc b/onnxruntime/core/common/threadpool.cc
+index 49f0251..b7bbaba 100644
+--- a/onnxruntime/core/common/threadpool.cc
++++ b/onnxruntime/core/common/threadpool.cc
+@@ -139,6 +139,8 @@ void ThreadPoolProfiler::MainThreadStat::LogCore() {
+   core_ = emscripten_num_logical_cores();
+ #elif defined(_AIX)
+   core_ = mycpu();
++#elif defined(__QNX__)
++  core_ = 0;  // QNX 8.0 has no sched_getcpu(); the profiler reports core 0
+ #else
+   core_ = sched_getcpu();
+ #endif
+@@ -223,6 +225,8 @@ void ThreadPoolProfiler::LogRun(int thread_idx) {
+       child_thread_stats_[thread_idx].core_ = emscripten_num_logical_cores();
+ #elif defined(_AIX)
+       child_thread_stats_[thread_idx].core_ = mycpu();
++#elif defined(__QNX__)
++      child_thread_stats_[thread_idx].core_ = 0;
+ #else
+       child_thread_stats_[thread_idx].core_ = sched_getcpu();
+ #endif
+diff --git a/onnxruntime/core/platform/posix/env.cc b/onnxruntime/core/platform/posix/env.cc
+index 2c03a13..0a64d73 100644
+--- a/onnxruntime/core/platform/posix/env.cc
++++ b/onnxruntime/core/platform/posix/env.cc
+@@ -350,7 +350,7 @@ class PosixThread : public EnvThread {
+   static void* ThreadMain(void* param) {
+     std::unique_ptr<Param> p(static_cast<Param*>(param));
+     ORT_TRY {
+-#if !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__wasm__) && !defined(_AIX)
++#if !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__wasm__) && !defined(_AIX) && !defined(__QNX__)
+       if (p->affinity.has_value() && !p->affinity->empty()) {
+         cpu_set_t cpuset;
+         CPU_ZERO(&cpuset);

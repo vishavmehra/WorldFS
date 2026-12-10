@@ -43,6 +43,94 @@ one sentence, for the caller only.
 To check a move without doing it, write the command (`mv <src> <dst>` or `rm <path>`) to
 .IR /world/.wfs/plan ,
 then read the same file for the result.
+.SH STAGING AND TIME
+.I /whatif/
+is a private, simulated copy of the room.
+Arrange objects there as you want the room to be.
+Nothing in it moves the arm.
+.PP
+.B wfs commit
+makes
+.I /world
+match
+.IR /whatif .
+The tree checks every step against a copy of the world before any step runs.
+Each step is then run as a real move, and the tree and the referee check it again.
+The first step that fails stops the run; the steps already done stay done.
+.B wfs commit \-n
+prints the plan and moves nothing.
+.PP
+.I /past/<time>/
+holds read-only snapshots of the room at earlier times.
+Writing to them fails with
+.BR EROFS .
+.B wfs restore
+.RB [ \-n ]
+.I <time>
+makes
+.I /world
+match what
+.I /past/<time>
+shows, in the same way as
+.BR wfs commit .
+.SH DOORS AND POWER
+A container place has a
+.I .door
+property: read
+.IR open ,
+.I closed
+or
+.IR moving ;
+write
+.I open
+or
+.IR closed .
+.PP
+A place or an object may have a
+.I .power
+property: read
+.I on
+or
+.IR off ;
+write
+.I on
+or
+.IR off .
+.PP
+A write of any other word fails with
+.BR EINVAL .
+A write goes to the plant's actuator. A refused write changes nothing.
+.SH AUDIT AND RULES
+.B wfs audit verify
+.RB [ \-k
+.IR keyfile ]
+.RB [ \-t
+.IR last-tag ]
+.RI [ logfile ]
+checks the audit log's chain.
+The log defaults to
+.I $WFS_AUDIT
+or else
+.IR /var/worldfs/audit.log .
+With a key, from
+.I \-k
+or
+.IR $WFS_AUDIT_KEY ,
+the signatures are checked too.
+Without a key only the plain hash chain can be checked.
+Exit status: 0 the log verifies; 1 it is broken, or the last tag differs; 3 wrong arguments; 5 the log or key cannot be read.
+.PP
+.B wfs lint rules
+.RB [ \-c
+.IR classes.csv ]
+.RI [ rules-file ]
+checks a site rules file before it is loaded, with the same parser the referee uses.
+Nothing is loaded or changed.
+The rules file defaults to
+.I $WFS_RULES
+or else
+.IR /var/worldfs/rules .
+Exit status: 0 nothing to report; 1 findings, or a file that would not load; 3 wrong arguments; 5 the checker or a file could not be read.
 .SH WHAT YOU CANNOT DO, AND WHY
 Create, copy or delete objects.
 The world does not work that way.
@@ -132,6 +220,26 @@ Control-loop statistics.
 .TP
 .I /world/.wfs/version
 Specification version and build identifier.
+.TP
+.I /whatif/
+The private staging copy that
+.B wfs commit
+applies.
+.TP
+.I /past/<time>/
+Read-only snapshots of earlier times, for
+.B wfs restore
+and for looking back.
+.TP
+.I /var/worldfs/audit.log
+The audit log that
+.B wfs audit verify
+checks by default.
+.TP
+.I /var/worldfs/rules
+The site rules file that
+.B wfs lint rules
+checks by default.
 .SH PERMISSIONS
 To move an object you need write permission on the object, on the place it is in, and on the place it is going to.
 .PP

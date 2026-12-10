@@ -1,0 +1,17 @@
+/* WorldFS voice page. Uses the tokens of style.css (colours, type scale); nothing else. */
+body.voice { min-height: 100vh; }
+body.voice main { max-width: 46rem; margin: 0 auto; padding: 2.5rem var(--inset) 4rem; display: grid; gap: 1.5rem; }
+body.voice h1 { font: 700 var(--f4)/1.15 var(--sans); letter-spacing: 0.01em; }
+body.voice .lede { color: var(--muted); max-width: 40rem; }
+body.voice .row { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; }
+body.voice label { color: var(--muted); display: inline-flex; align-items: center; gap: 0.5rem; }
+body.voice button { font: 700 var(--f2)/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--bg);
+                    background: var(--accent); border: 0; border-radius: var(--r); padding: 0.75rem 1.5rem; cursor: pointer; }
+body.voice button:disabled { background: var(--line); color: var(--muted); cursor: default; }
+body.voice #status { min-height: 1.5em; color: var(--muted); }
+body.voice .sentence { min-height: 1.5em; font-size: var(--f3); color: var(--text); overflow-wrap: anywhere; }
+body.voice pre { margin: 0 0 0.75rem; padding: 0.75rem 1rem; background: var(--panel); border-left: 2px solid var(--line);
+                 white-space: pre-wrap; overflow-wrap: anywhere; min-height: 2.75rem; }
+body.voice details { border-top: 1px solid var(--line); padding-top: 1rem; color: var(--muted); }
+body.voice summary { cursor: pointer; color: var(--text); }
+body.voice details p { margin-top: 0.75rem; max-width: 40rem; }

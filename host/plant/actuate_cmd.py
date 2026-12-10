@@ -25,6 +25,7 @@ before the step, so a command lands between two steps and never inside one.
 """
 import socket
 import struct
+import time
 from collections import namedtuple
 
 import actuate
@@ -52,6 +53,8 @@ ENOENT, EBUSY, EINVAL = 2, 16, 22
 
 DEFAULT_PORT = 47005                              # CONFIG-REQUEST: WFS_PLANT_ACTUATE_PORT
 MAX_PER_POLL = 64                                 # datagrams one poll handles; the rest wait a tick
+PEER_IDLE_S = 10.0                                # L44-03: how long the guest may be silent before
+                                                  # a sender at another address can take the link
 
 Reply = namedtuple("Reply", "req_id err target_id kind state")
 
@@ -189,6 +192,18 @@ class CommandSocket:
         self.sock.setblocking(False)
         self.port = self.sock.getsockname()[1]
         self.peer = None
+        self._peer_seen = 0.0
+        self.foreign = 0                          # datagrams from another address, dropped unread
+
+    def _admit(self, sender):
+        """L44-03: once a peer has been answered, a datagram from another IP address is dropped
+        before the plant sees it, until the peer has been silent for PEER_IDLE_S. A new port at the
+        same address (the guest restarted) is the same peer."""
+        if (self.peer is not None and sender[0] != self.peer[0]
+                and time.monotonic() - self._peer_seen < PEER_IDLE_S):
+            self.foreign += 1
+            return False
+        return True
 
     def _send(self, data):
         try:
@@ -208,12 +223,15 @@ class CommandSocket:
             except ConnectionResetError:          # Windows: an earlier answer bounced; not data
                 continue
             n += 1
+            if not self._admit(sender):
+                continue
             reply = self.cmds.handle(raw)
             if reply is None:
                 continue
             if sender != self.peer:
                 self.peer = sender
                 self.cmds.resend()
+            self._peer_seen = time.monotonic()
             self._send(reply)
         if self.peer is not None:
             state = self.cmds.report_due()

@@ -85,6 +85,8 @@ WorldFS has settings in several places: the host's environment, files on the QNX
 | `WFS_PLANT_CMD_PORT` | `47001` | `wfs-armdrv`, plant | UDP: commands to the plant |
 | `WFS_PLANT_STATE_PORT` | `47002` | `wfs-armdrv`, plant | UDP: joint state from the plant |
 | `WFS_CAMERA_PORT` | `47003` | `wfs-eyes`, plant | TCP: camera frames |
+| `WFS_PLANT_ACTUATE_PORT` | `47005` | `wfs-tree` (via the plant actuator hook), `host/plant/actuate_cmd.py` | UDP or loopback: door and power commands to the plant. Loopback by default (D-143, D-148) |
+| `WFS_IMAGINE_PORT` | `47006` | `wfs` imagination client, `host/plant/imagine_link.py` | UDP: the imagination service (what-if verdicts). Overrides the default in `qnx/imagine/imagine.h`; `0` asks for a free port in tests (D-148) |
 | `WFS_COPROC_PORT` | `47004` | `wfs-eyes`, `wfs-ask`, coprocessor | TCP: the coprocessor line protocol |
 | `WFS_DASH_PORT` | `47080` | Dashboard bridge | HTTP on the host, local only |
 | `WFS_SSH_PORT` | `2222` | QEMU forward | Shell into the guest. VERIFY the stock image's method |
@@ -128,6 +130,17 @@ All listeners bind to the loopback interface or the emulator's private network. 
 | `QTARGET` | `gcc_ntox86_64` | Compiler target. VERIFY IN QNX 8.0 |
 | `WFS_BUILD` | `release` | `release` or `debug` |
 
+## 2.5a Real arm link and audit (added 2026-12-10)
+
+| Variable | Default | Read by | Meaning |
+| --- | --- | --- | --- |
+| `WFS_ARM_TTY` | *(empty)* | `wfs-armdrv` with `--hw` | The serial device node of the real arm's link. VERIFY the QNX device name on the chosen board. Lands with the hardware-link batch: on branch `ai/opus-batch1` at 2026-12-10 10:22, not yet confirmed on main |
+| `WFS_ARM_CAL` | *(empty)* | `wfs-armdrv` with `--hw` | The calibration file for the real arm. The image path is `/etc/worldfs-hw.cal` (lane L30). Same status as `WFS_ARM_TTY` |
+| `WFS_AUDIT` | `/var/worldfs/audit.log` | `wfs audit verify` (`qnx/tools/wfs_audit_verify.c`) | The audit log to check |
+| `WFS_AUDIT_KEY` | *(empty)* | `wfs audit verify` | The key file for the signed chain. Without a key only the plain hash chain can be checked |
+
+`WFS_ARM_TTY` and `WFS_ARM_CAL` are not in the host `.env` example: the hardware link is QNX-side only.
+
 ---
 
 # 3. `.env.example`
@@ -155,6 +168,8 @@ WFS_PLANT_CMD_PORT=47001
 WFS_PLANT_STATE_PORT=47002
 WFS_CAMERA_PORT=47003
 WFS_COPROC_PORT=47004
+WFS_PLANT_ACTUATE_PORT=47005
+WFS_IMAGINE_PORT=47006
 WFS_DASH_PORT=47080
 WFS_SSH_PORT=2222
 WFS_NFS_EXPORT=
