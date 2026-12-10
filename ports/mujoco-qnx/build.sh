@@ -1,5 +1,5 @@
 #!/bin/bash
-# ports/mujoco-qnx/build.sh -- fetch, patch and build MuJoCo 4.1.0 for QNX SDP 8.0, plus mjtest.
+# ports/mujoco-qnx/build.sh -- fetch, patch and build MuJoCo 4.1.0 for QNX SDP 8.0, plus mjtest and wfs-plant.
 #
 #   ports/mujoco-qnx/build.sh [x86_64|aarch64le]        default x86_64
 #
@@ -111,13 +111,18 @@ say "build libmujoco -j$JOBS"
 cmake --build "$BUILD" --target mujoco -j"$JOBS" > "$PORTS/build-$ARCH.log" 2>&1 || {
     grep -E 'error|Error' "$PORTS/build-$ARCH.log" | head -30; die "build failed (log: $PORTS/build-$ARCH.log)"; }
 
-# 7. Stage the library, headers and the test program.
+# 7. Stage the library, headers, the test program and the plant prototype (plant/plant.c).
 mkdir -p "$OUT/bin" "$OUT/lib" "$OUT/include"
 cp -a "$BUILD"/lib/libmujoco.so* "$OUT/lib/"
 cp -a "$SRC/include/mujoco" "$OUT/include/"
 case "$ARCH" in x86_64) V=gcc_ntox86_64 ;; aarch64le) V=gcc_ntoaarch64le ;; esac
 qcc -V"$V" -std=gnu11 -Wall -Wextra -Werror -O2 -I"$OUT/include" -o "$OUT/bin/mjtest" \
     "$HERE/test/mjtest.c" -L"$OUT/lib" -lmujoco -lm
+# -ffp-contract=off: no fused multiply-add, so the plant's own arithmetic rounds like plant.py's on
+# aarch64, where gcc would otherwise fuse by default. The records come from qnx/common/ipc.h.
+qcc -V"$V" -std=gnu11 -Wall -Wextra -Werror -O2 -ffp-contract=off -I"$OUT/include" \
+    -I"$HERE/../../qnx/common" -o "$OUT/bin/wfs-plant" "$HERE/plant/plant.c" -L"$OUT/lib" \
+    -lmujoco -lm -lsocket
 say "done: $OUT"
 ls -l "$OUT/bin" "$OUT/lib"
-( cd "$OUT" && sha256sum bin/mjtest lib/libmujoco.so.* 2> /dev/null | sed 's/^/sha256 /' )
+( cd "$OUT" && sha256sum bin/mjtest bin/wfs-plant lib/libmujoco.so.* 2> /dev/null | sed 's/^/sha256 /' )
