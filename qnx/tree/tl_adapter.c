@@ -230,6 +230,35 @@ int tl_refresh(const wfs_scene_t *s, tl_node_t *n) {
     }
 }
 
+int tl_is_inside(const wfs_scene_t *s, uint32_t ancestor, uint32_t id) {
+    /* The depth bound stops a loop in a corrupt block; a real chain is far shorter. */
+    for (int depth = 0; depth < WFS_MAX_OBJECTS + WFS_MAX_PLACES && id != 0; depth++) {
+        if (id == ancestor) return 1;
+        uint32_t parent = 0;
+        for (int i = 0; i < no(s); i++) {
+            if (s->objects[i].id == id) parent = s->objects[i].parent_id;
+        }
+        for (int i = 0; i < np(s); i++) {
+            if (s->places[i].id == id) parent = s->places[i].parent_id;
+        }
+        id = parent;
+    }
+    return 0;
+}
+
+int tl_is_destination(const wfs_scene_t *s, const tl_node_t *n) {
+    int i;
+    switch (n->kind) {
+    case TK_PLACE:
+    case TK_ZONE:
+        return 1;
+    case TK_OBJECT:
+        return (i = find_object(s, n->id)) >= 0 && s->objects[i].container != 0;
+    default:
+        return 0;
+    }
+}
+
 int tl_valid_name(const char *name) {
     return name != NULL && sanitize_name_ok(name, WFS_NAME_LEN - 1) && !sanitize_is_reserved(name)
                ? 0 : EINVAL;

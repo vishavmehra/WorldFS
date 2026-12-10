@@ -95,3 +95,39 @@ void tree_plan_get(tree_ctx_t *c, uint32_t uid, char *out, size_t cap) {
     (void)ctl_text_get(&c->texts, CTX_PLAN, uid, out, cap);
     pthread_mutex_unlock(&c->lock);
 }
+
+void tree_event_refused(tree_ctx_t *c, int err, const char *path) {
+    char num[16];
+    const char *name = audit_errno_name(err);
+    if (name == NULL) {                                  /* not in filesystem-spec 8.1: the number */
+        snprintf(num, sizeof num, "E%d", err);
+        name = num;
+    }
+    tree_event(c, "refused", path, name);
+}
+
+void tree_last_set(tree_ctx_t *c, const tl_cred_t *cr, const char *op, const char *src,
+                   const char *dst, int verdict, uint32_t dur_ms) {
+    wfs_civil_t civ;
+    uint32_t ms;
+    char user[32], line[sizeof c->last_line];
+    (void)tree_civil_of(tree_now_ns(), &civ, &ms);
+    if (tree_user_name(cr->uid, user, sizeof user) != 0) {
+        snprintf(user, sizeof user, "uid%u", (unsigned)cr->uid);
+    }
+    /* "10:41:07 ok   mv shelf/gear -> orders/1042   8.2 s   by vishav" (content.md 6.1) */
+    snprintf(line, sizeof line, "%02d:%02d:%02d %-4s %s %s -> %s   %.1f s   by %s", civ.hour,
+             civ.min, civ.sec, tl_result_word(verdict), op, src, dst, (double)dur_ms / 1000.0, user);
+    for (char *p = line; *p != '\0'; p++) {              /* a typed path must not break the line */
+        if ((unsigned char)*p < 0x20 || (unsigned char)*p >= 0x7f) *p = '?';
+    }
+    pthread_mutex_lock(&c->lock);
+    snprintf(c->last_line, sizeof c->last_line, "%s", line);
+    pthread_mutex_unlock(&c->lock);
+}
+
+void tree_event_to(tree_ctx_t *c, const char *type, const char *from, const char *to) {
+    char detail[TL_MAX_PATH + 4];
+    snprintf(detail, sizeof detail, "-> %s", to);        /* "moved shelf/gear -> orders/1042" */
+    tree_event(c, type, from, detail);
+}

@@ -79,7 +79,7 @@ static size_t render_status(tree_ctx_t *c, char *buf, size_t cap) {
         "scene   %s\n"
         "queue   %u waiting\n"
         "last    %s\n",
-        WFS_VERSION_TEXT, mode_word(mode), atomic_load(&c->safety->latched) ? "set" : "clear",
+        WFS_VERSION_TEXT, mode_word(mode), tree_stop_latched(c) ? "set" : "clear",
         1000000u / period, (unsigned)st.late_max_us, (unsigned)st.overruns, scene,
         (unsigned)waiting, last);
     return n < 0 || (size_t)n >= cap ? 0 : (size_t)n;
@@ -121,7 +121,7 @@ size_t tree_control_render(tree_ctx_t *c, const tl_node_t *n, uint32_t uid, uint
         pthread_mutex_unlock(&c->lock);
         return k < 0 ? 0 : (size_t)k;
     case TC_ESTOP:
-        k = ctl_format_estop(atomic_load(&c->safety->latched) != 0, buf, cap);
+        k = ctl_format_estop(tree_stop_latched(c), buf, cap);
         return k < 0 ? 0 : (size_t)k;
     case TC_VERSION:
         k = snprintf(buf, cap, "WorldFS %s (ipc %d, shm %d) built %s commit %s for QNX SDP 8.0\n",
@@ -213,7 +213,8 @@ static int write_plan(tree_ctx_t *c, const tl_cred_t *cr, const ctl_write_t *w) 
     char src[TL_MAX_PATH], dst[TL_MAX_PATH];
     if (tl_path_clean(w->src, src, sizeof src) != 0) snprintf(src, sizeof src, "%s", w->src);
     if (tl_path_clean(dst_path, dst, sizeof dst) != 0) snprintf(dst, sizeof dst, "%s", dst_path);
-    err = tree_move(c, cr, obj.id, place.id, NULL, src, dst, 1);
+    tree_move_req_t mv = { obj.id, place.id, NULL, src, dst, 1, 0 };
+    err = tree_move(c, cr, &mv);
     char body[WFS_CTL_PLAN_TEXT_MAX], head[2 * TL_MAX_PATH + 8], why[WFS_WHY_LEN];
     snprintf(head, sizeof head, "%s -> %s\n", src, dst);
     if (err == 0) {
@@ -235,7 +236,7 @@ int tree_control_write(tree_ctx_t *c, const tl_node_t *n, const tl_cred_t *cr, c
     ctl_state_t st;
     if (n->sel < TC_STATUS || n->sel > TC_VERSION) return EINVAL;
     tl_to_cred(cr, &cred);
-    st.latch_stopped = atomic_load(&c->safety->latched) != 0;
+    st.latch_stopped = tree_stop_latched(c);
     int err = ctl_parse_write((res_ctl_e)(n->sel - TC_STATUS), &cred, WFS_GID_OPERATOR, &st, data,
                               len, &w);
     if (err) {

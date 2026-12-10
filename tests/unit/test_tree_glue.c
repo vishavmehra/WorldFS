@@ -4,7 +4,6 @@
  * stream.c (the clients parked on a live file). The OS calls they make (clocks, messages to other
  * processes, the move itself) are stubbed here; main.c and queue.c are the real ones. */
 #include <errno.h>
-#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,10 +16,13 @@
 
 static uint64_t now_ns = 1765000000ULL * 1000000000ULL;
 static int estop_err, estop_sets, rules_err, rules_calls, move_calls, move_err;
+static int latched;                      /* the stop latch behind the tree_stop_latched seam */
 static struct { uint32_t obj, dst; int dry; char src[64], dst_path[64]; } last_move;
 
 uint64_t tree_now_ns(void) { return now_ns; }
 uint64_t tree_mono_ns(void) { return 5500000000ULL; }
+int tree_stop_latched(const tree_ctx_t *c) { (void)c; return latched; }
+uint64_t tree_stop_wall_ns(const tree_ctx_t *c) { (void)c; return 0; }
 
 int tree_civil_of(uint64_t t_ns, wfs_civil_t *c, uint32_t *ms_of_day) {
     (void)t_ns;
@@ -58,15 +60,13 @@ int tree_send_rules(int coid, const wfs_msg_rules_reload_req_t *hdr, const char 
     return 0;
 }
 
-int tree_move(tree_ctx_t *c, const tl_cred_t *cr, uint32_t obj, uint32_t dst, const char *new_name,
-              const char *src, const char *dst_path, int dry_run) {
-    (void)new_name;
+int tree_move(tree_ctx_t *c, const tl_cred_t *cr, const tree_move_req_t *req) {
     move_calls++;
-    last_move.obj = obj;
-    last_move.dst = dst;
-    last_move.dry = dry_run;
-    snprintf(last_move.src, sizeof last_move.src, "%s", src);
-    snprintf(last_move.dst_path, sizeof last_move.dst_path, "%s", dst_path);
+    last_move.obj = req->obj_id;
+    last_move.dst = req->dst_id;
+    last_move.dry = req->dry_run;
+    snprintf(last_move.src, sizeof last_move.src, "%s", req->src);
+    snprintf(last_move.dst_path, sizeof last_move.dst_path, "%s", req->dst);
     if (move_err) {
         tree_why_set(c, cr->uid, "It is too heavy.\n");
         return move_err;
@@ -79,7 +79,7 @@ int tree_move(tree_ctx_t *c, const tl_cred_t *cr, uint32_t obj, uint32_t dst, co
 
 static wfs_scene_t scene;
 static wfs_timing_t timing;
-static wfs_safety_status_t safety;
+
 static tree_ctx_t ctx;
 static const tl_cred_t USER = { .uid = 1001, .gid = 50, .ngroups = 1, .groups = { 50 } };
 static const tl_cred_t LEAD = { .uid = 1002, .gid = 100, .ngroups = 1, .groups = { 100 } };
@@ -109,7 +109,7 @@ static void setup(void) {
     g->gid = 100;
     g->mode = 0775;
     g->state = ST_RESTING;
-    memset(&safety, 0, sizeof safety);
+    latched = 0;
     timing_init(&timing, 1000);
     tree_ctx_init(&ctx);
     pthread_mutex_init(&ctx.lock, NULL);
@@ -117,7 +117,6 @@ static void setup(void) {
     pthread_mutex_init(&ctx.audit_lock, NULL);
     ctx.scene = &scene;
     ctx.timing = &timing;
-    ctx.safety = &safety;
     snprintf(ctx.audit_path, sizeof ctx.audit_path, "build/test_tree_glue.log");
     estop_err = estop_sets = rules_err = rules_calls = move_calls = move_err = 0;
 }
@@ -191,6 +190,27 @@ static void test_ctx(void) {
     CHECK(strstr(log, "ok") != NULL && strstr(log, "mv shelf/gear -> orders/1042 8.2 s") != NULL);
     CHECK(strstr(log, "refused") != NULL && strstr(log, "EFBIG") != NULL);
     remove(ctx.audit_path);
+
+    /* The refused event carries the errno's name (FS-111); a code outside the table, its number. */
+    uint32_t cur = 0;
+    tree_event_refused(&ctx, EFBIG, "bench/motor");
+    tree_event_refused(&ctx, 4242, "bench/odd");
+    const char *ev = render(TC_EVENTS, &USER, &cur);
+    CHECK(strstr(ev, "10:41:07.000 refused bench/motor EFBIG\n") != NULL);
+    CHECK(strstr(ev, "refused bench/odd E4242\n") != NULL);
+    tree_event_to(&ctx, "moved", "shelf/gear", "orders/1042");
+    tree_event_to(&ctx, "renamed", "shelf/object-3", "shelf/gear");
+    ev = render(TC_EVENTS, &USER, &cur);
+    CHECK(strstr(ev, "10:41:07.000 moved shelf/gear -> orders/1042\n") != NULL);
+    CHECK(strstr(ev, "renamed shelf/object-3 -> shelf/gear\n") != NULL);
+
+    /* The last line of .wfs/status (content.md 6.1): time, word, op, paths, seconds, user. */
+    tree_last_set(&ctx, &USER, "mv", "shelf/gear", "orders/1042", 0, 8200);
+    CHECK(strstr(render(TC_STATUS, &USER, NULL),
+                 "last    10:41:07 ok   mv shelf/gear -> orders/1042   8.2 s   by vishav\n") != NULL);
+    tree_last_set(&ctx, &LEAD, "mv", "bench/mo\ntor", "shelf/top", EFBIG, 0);
+    const char *st = render(TC_STATUS, &USER, NULL);       /* a typed newline cannot split the line */
+    CHECK(strstr(st, "last    10:41:07 refused mv bench/mo?tor -> shelf/top   0.0 s   by uid1002\n") != NULL);
 }
 
 /* ---- control.c ------------------------------------------------------------------------- */
@@ -199,9 +219,9 @@ static void test_render(void) {
     setup();
     CHECK_STR_EQ(render(TC_MODE, &USER, NULL), "observe\n");
     CHECK_STR_EQ(render(TC_ESTOP, &USER, NULL), "0\n");
-    atomic_store(&safety.latched, 1);
+    latched = 1;
     CHECK_STR_EQ(render(TC_ESTOP, &USER, NULL), "1\n");
-    atomic_store(&safety.latched, 0);
+    latched = 0;
     const char *st = render(TC_STATUS, &USER, NULL);
     CHECK(strstr(st, "WorldFS 0.1.0   mode: observe   stop: clear\n") == st);
     CHECK(strstr(st, "loop 1000 Hz") != NULL);
@@ -227,10 +247,10 @@ static void test_write_mode_estop(void) {
     CHECK_EQ_INT(wr(TC_MODE, &LEAD, "turbo\n"), EINVAL);
     CHECK_EQ_INT(wr(TC_MODE, &LEAD, "simulate\n"), 0);
     CHECK_STR_EQ(render(TC_MODE, &USER, NULL), "simulate\n");
-    atomic_store(&safety.latched, 1);
+    latched = 1;
     CHECK_EQ_INT(wr(TC_MODE, &LEAD, "act\n"), EBUSY);           /* FS-85 */
     CHECK_STR_EQ(render(TC_MODE, &USER, NULL), "simulate\n");
-    atomic_store(&safety.latched, 0);
+    latched = 0;
     CHECK_EQ_INT(wr(TC_MODE, &LEAD, "act\n"), 0);
     uint32_t cur = 0;
     CHECK(strstr(render(TC_EVENTS, &USER, &cur), "mode act") != NULL);

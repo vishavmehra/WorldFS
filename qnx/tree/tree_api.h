@@ -81,6 +81,11 @@ uint32_t tl_keepout_mask(const wfs_scene_t *s, const tl_cred_t *c);
 int  tl_refresh(const wfs_scene_t *s, tl_node_t *n);
 /* Name check of FS-6 and FS-10. 0 or EINVAL. */
 int  tl_valid_name(const char *name);
+/* FS-54: may objects be moved into this node? A place, a zone, or an object that is a container. */
+int  tl_is_destination(const wfs_scene_t *s, const tl_node_t *n);
+/* True when node id is ancestor itself or sits anywhere below it (FS-55: not into itself or its
+ * contents). Ids are object or place ids; 0 is the root and is below nothing. */
+int  tl_is_inside(const wfs_scene_t *s, uint32_t ancestor, uint32_t id);
 
 /* The credential record the pure modules take. */
 void tl_to_cred(const tl_cred_t *c, wfs_cred_t *w);
@@ -125,5 +130,7 @@ size_t   tl_events_read(const tl_events_t *e, uint32_t *cursor, char *buf, size_
 size_t   tl_audit_format(char *buf, size_t cap, uint64_t t_ns, const tl_cred_t *c, const char *op,
                          const char *src, const char *dst, int verdict, const char *rule,
                          uint32_t dur_ms);
+/* The result word of an outcome: "ok", "refused" or "failed" (content.md 7.2). */
+const char *tl_result_word(int verdict);
 
 #endif /* WFS_TREE_API_H */

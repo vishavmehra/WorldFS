@@ -95,20 +95,28 @@ $(BENCH_REFEREE): $(BENCH_DEPS) $(call sources_of,tests/bench/bench_referee.c) $
 QCC      ?= qcc
 # VERIFY IN QNX 8.0: target name (x86_64 for QEMU; aarch64le for a Raspberry Pi 5)
 QTARGET  ?= gcc_ntox86_64
-CFLAGS   := -V$(QTARGET) -std=c11 -Wall -Wextra -Werror -O2 -g -Iqnx/common
+# _QNX_SOURCE: -std=c11 alone hides the POSIX and QNX declarations the glue needs (open, clock_gettime,
+# CLOCK_MONOTONIC, SIGEV_PULSE_INIT, ...); sys/platform.h lines 176-293 show which macros enable what.
+CFLAGS   := -V$(QTARGET) -std=c11 -D_QNX_SOURCE -Wall -Wextra -Werror -O2 -g -Iqnx/common
 # VERIFY IN QNX 8.0: the resource-manager and message libraries to add beyond libm
 LDLIBS   := -lm
 
 PROCS := tree referee plan ctrl armdrv safety scene eyes ask
 BINS  := $(addprefix build/wfs-,$(PROCS)) build/wfs
 
+# Pure files of another process's folder that a process links (the rule below takes only its own
+# folder and qnx/common). sanitize.c and color.c are the label and colour tables, jpeg.c and
+# jpeg_huff.c the picture reader of .image.jpg, timing.c the lateness ring reader of .wfs/timing,
+# why.c the sentences of content.md 4.2.
+EXTRA_tree    := qnx/eyes/sanitize.c qnx/eyes/color.c qnx/eyes/jpeg.c qnx/eyes/jpeg_huff.c qnx/ctrl/timing.c qnx/referee/why.c
+
 all: $(BINS)
 
 # One rule per process: its own folder plus qnx/common.
 define PROC_RULE
-build/wfs-$(1): $$(wildcard qnx/$(1)/*.c) $$(wildcard qnx/common/*.c) $$(wildcard qnx/*/*.h)
+build/wfs-$(1): $$(wildcard qnx/$(1)/*.c) $$(EXTRA_$(1)) $$(wildcard qnx/common/*.c) $$(wildcard qnx/*/*.h)
 	@mkdir -p build
-	$$(QCC) $$(CFLAGS) -o $$@ $$(filter %.c,$$^) $$(LDLIBS)
+	$$(QCC) $$(CFLAGS) -o $$@ $$(filter %.c,$$^) $$(LDLIBS) $$(LIBS_$(1))
 endef
 $(foreach p,$(PROCS),$(eval $(call PROC_RULE,$(p))))
 

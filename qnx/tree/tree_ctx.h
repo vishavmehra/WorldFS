@@ -26,7 +26,6 @@
 #include "seqlock.h"
 #include "shm.h"
 #include "../ctrl/timing.h"
-#include "../safety/status.h"
 #include "control_logic.h"
 #include "links.h"
 #include "locks.h"
@@ -53,6 +52,7 @@ enum { TREE_MODE_OBSERVE = 0, TREE_MODE_SIMULATE = 1, TREE_MODE_ACT = 2 };
 typedef struct {
     tl_node_t node;                      /* what was opened */
     tl_cred_t cred;                      /* the opener's real credentials (FS-46) */
+    char     path[TL_MAX_PATH];          /* the path it was opened by, clean, for the audit line */
     wfs_scene_t *snap;                   /* directories: one snapshot per open (FS-18) */
     char    *val;                        /* files: the value taken at the first read (FS-75) */
     size_t   val_len;
@@ -84,7 +84,7 @@ typedef struct tree_ctx {
     const wfs_scene_t *scene;            /* wfs-scene's block, mapped read-only */
     wfs_scene_gate_t scene_gate;         /* seqlock.h: healthy = 0 shows in .wfs/status (3.4) */
     const wfs_timing_t *timing;          /* wfs-ctrl's lateness ring */
-    const wfs_safety_status_t *safety;   /* wfs-safety's latch mirror */
+    const void *safety;                  /* wfs-safety's latch mirror; only main.c reads it */
     const wfs_thumb_block_t *thumb;      /* wfs-eyes's pictures; NULL while it has none (.image.jpg) */
     int referee_coid, plan_coid, ctrl_coid, scene_coid, safety_coid;
 
@@ -122,6 +122,10 @@ int  tree_send(int coid, const void *msg, size_t n, void *rep, size_t rep_cap);
 /* The same for the rules reload: the header and then the text, as one message. */
 int  tree_send_rules(int coid, const wfs_msg_rules_reload_req_t *hdr, const char *text,
                      size_t len, wfs_msg_rules_reload_reply_t *rep);
+/* wfs-safety's stop latch (its status block is read in main.c only): 1 while the stop is set, and
+ * the wall-clock time of the latest stop in ns (0 if there was none). */
+int      tree_stop_latched(const tree_ctx_t *ctx);
+uint64_t tree_stop_wall_ns(const tree_ctx_t *ctx);
 
 /* ---- ctx.c ------------------------------------------------------------------------------ */
 /* Copy of the scene under its sequence lock and version gate (seqlock.h). 0 on success; else
@@ -134,11 +138,19 @@ int  tree_scene_stale(const wfs_scene_t *s);
 void tree_audit(tree_ctx_t *ctx, const tl_cred_t *c, const char *op, const char *src,
                 const char *dst, int verdict, const char *rule, uint32_t dur_ms);
 void tree_event(tree_ctx_t *ctx, const char *type, const char *path, const char *detail);
+/* An event of the form "<kind> <from> -> <to>" (moved, renamed; content.md 7.1). */
+void tree_event_to(tree_ctx_t *ctx, const char *type, const char *from, const char *to);
 void tree_why_set(tree_ctx_t *ctx, uint32_t uid, const char *text);
 void tree_why_get(tree_ctx_t *ctx, uint32_t uid, char *out, size_t cap);
 void tree_plan_set(tree_ctx_t *ctx, uint32_t uid, const char *text);
 void tree_plan_get(tree_ctx_t *ctx, uint32_t uid, char *out, size_t cap);
 void tree_why_clear(tree_ctx_t *ctx, uint32_t uid);
+/* The refused event of FS-111: "<time> refused <path> <ERRNAME>". */
+void tree_event_refused(tree_ctx_t *ctx, int err, const char *path);
+/* The "last" line of .wfs/status (content.md 6.1): time, result word, op, paths, duration, user.
+ * The result word follows the verdict (tl_result_word). Control bytes in the paths become '?'. */
+void tree_last_set(tree_ctx_t *ctx, const tl_cred_t *c, const char *op, const char *src,
+                   const char *dst, int verdict, uint32_t dur_ms);
 void tree_ctx_init(tree_ctx_t *ctx);
 
 /* ---- control.c -------------------------------------------------------------------------- */
@@ -152,11 +164,20 @@ int  tree_control_write(tree_ctx_t *ctx, const tl_node_t *n, const tl_cred_t *c,
 
 /* ---- queue.c (the move pipeline, glue) ---------------------------------------------------- */
 /* A physical move of object obj_id into place dst_id, optionally also renamed (FS-52). src and
- * dst are the paths the caller named, below /world, for the audit line and .history. Runs the
- * fixed sequence of FS-47 and blocks until the outcome is known. Returns 0 or an errno; on a
- * refusal the why text is set for the caller. dry_run stops after planning (FS-47 plan). */
-int  tree_move(tree_ctx_t *ctx, const tl_cred_t *c, uint32_t obj_id, uint32_t dst_id,
-               const char *new_name, const char *src, const char *dst, int dry_run);
+ * dst are the paths the caller named, below /world, for the audit line and .history. */
+typedef struct {
+    uint32_t    obj_id, dst_id;
+    const char *new_name;                /* NULL: keep the name */
+    const char *src, *dst;               /* clean paths below /world (tl_path_clean) */
+    int         dry_run;                 /* stop after planning (FS-47 plan), nothing is queued */
+    int         rcvid;                   /* the blocked client; 0 for a dry run */
+} tree_move_req_t;
+/* tree_move returns this instead of an errno when the client was released while it waited (FS-119):
+ * its reply is gone, the glue answers nothing (exactly one reply per request, I-10). */
+#define TREE_MOVE_NOREPLY (-1)
+/* Runs the fixed sequence of FS-47 and blocks until the outcome is known. Returns 0 or an errno;
+ * on a refusal the why text is set for the caller. */
+int  tree_move(tree_ctx_t *ctx, const tl_cred_t *c, const tree_move_req_t *req);
 
 /* ---- stream.c --------------------------------------------------------------------------- */
 /* Parks a client that read at the end of a streaming file. 0, or EAGAIN when the table is full. */

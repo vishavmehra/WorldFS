@@ -98,6 +98,10 @@ static audit_result_e result_of(int verdict) {
     }
 }
 
+const char *tl_result_word(int verdict) {
+    return audit_result_word(result_of(verdict));
+}
+
 size_t tl_audit_format(char *buf, size_t cap, uint64_t t_ns, const tl_cred_t *c, const char *op,
                        const char *src, const char *dst, int verdict, const char *rule,
                        uint32_t dur_ms) {

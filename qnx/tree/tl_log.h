@@ -18,4 +18,7 @@ int tree_civil_of(uint64_t t_ns, wfs_civil_t *c, uint32_t *ms_of_day);
  * then writes the number). */
 int tree_user_name(uint32_t uid, char *buf, size_t cap);
 
+/* The same for a group id, from the group table (the permission sentences name groups). */
+int tree_group_name(uint32_t gid, char *buf, size_t cap);
+
 #endif /* WFS_TL_LOG_H */

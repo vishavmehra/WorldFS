@@ -59,6 +59,7 @@ static void build(void) {
     l->uid = 1001;
     l->gid = 100;
     l->mode = 0664;
+    l->container = 1;                           /* an object that holds others (FS-54) */
     l->state = ST_RESTING;
 }
 
@@ -224,6 +225,29 @@ int main(void) {
     CHECK_EQ_INT(tl_valid_name(".hidden"), EINVAL);
     CHECK_EQ_INT(tl_valid_name("Gear"), EINVAL);
     CHECK_EQ_INT(tl_valid_name(""), EINVAL);
+
+    /* FS-54: a place or a container object takes objects; a plain object, a property, the root
+     * and a view do not. */
+    CHECK_EQ_INT(tl_resolve(&sc, &u, "shelf/upper", &n), 0);
+    CHECK_EQ_INT(tl_is_destination(&sc, &n), 1);
+    CHECK_EQ_INT(tl_resolve(&sc, &u, "lost+found/loose", &n), 0);
+    CHECK_EQ_INT(tl_is_destination(&sc, &n), 1);                 /* container object */
+    CHECK_EQ_INT(tl_resolve(&sc, &u, "shelf/upper/gear", &n), 0);
+    CHECK_EQ_INT(tl_is_destination(&sc, &n), 0);                 /* plain object */
+    CHECK_EQ_INT(tl_resolve(&sc, &u, "shelf/upper/gear/.mass", &n), 0);
+    CHECK_EQ_INT(tl_is_destination(&sc, &n), 0);
+    CHECK_EQ_INT(tl_resolve(&sc, &u, "", &n), 0);
+    CHECK_EQ_INT(tl_is_destination(&sc, &n), 0);
+    CHECK_EQ_INT(tl_resolve(&sc, &u, "by-class", &n), 0);
+    CHECK_EQ_INT(tl_is_destination(&sc, &n), 0);
+
+    /* FS-55: below means anywhere in the chain of parents. gear is in upper, upper in shelf. */
+    CHECK_EQ_INT(tl_is_inside(&sc, O_GEAR, O_GEAR), 1);
+    CHECK_EQ_INT(tl_is_inside(&sc, P_SHELF, P_UPPER), 1);
+    CHECK_EQ_INT(tl_is_inside(&sc, P_SHELF, O_GEAR), 1);         /* two levels down */
+    CHECK_EQ_INT(tl_is_inside(&sc, O_GEAR, P_UPPER), 0);         /* the other way round */
+    CHECK_EQ_INT(tl_is_inside(&sc, P_BENCH, O_GEAR), 0);
+    CHECK_EQ_INT(tl_is_inside(&sc, P_SHELF, 0), 0);              /* the root is inside nothing */
 
     return UT_DONE();
 }
