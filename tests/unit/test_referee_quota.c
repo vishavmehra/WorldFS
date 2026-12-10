@@ -185,7 +185,8 @@ static void test_bad_arguments(void) {
     CHECK_EQ_INT(quota_set_limit(&L, VISH, NAN), -1);
     CHECK_EQ_INT(quota_set_limit(&L, VISH, INFINITY), -1);
     CHECK_NEAR(quota_used(NULL, VISH, 0), 0.0, 0.0);
-    CHECK_EQ_INT(WFS_ERR_QUOTA, EACCES);          /* the errno proposed in quota.h: FS-91's row */
+    /* The user decides between EACCES (FS-91's row, proposed) and EDQUOT in errmap.h; either. */
+    CHECK(WFS_ERR_QUOTA == EACCES || WFS_ERR_QUOTA == EDQUOT);
 }
 
 static void test_sentence(void) {

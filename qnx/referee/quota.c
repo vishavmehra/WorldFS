@@ -190,19 +190,12 @@ int quota_refund(quota_ledger_t *l, uint32_t uid, double mass_kg, uint64_t charg
 
 int quota_format_why(char *buf, size_t len, const char *user, const char *obj,
                      const quota_verdict_t *v) {
-    char used[24], limit[24], mass[24];
     if (buf == NULL || len == 0 || user == NULL || obj == NULL || v == NULL) {
         return -1;
     }
+    /* The sentences are why.c's, like every other refusal. They are PLACEHOLDERs (why.h). */
     if (v->full) {
-        /* PLACEHOLDER sentence: content.md 4.2 has no row for it. */
-        return snprintf(buf, len, "The quota ledger holds %d users who have all moved parts in "
-                        "the last hour. Try again later.\n", WFS_QUOTA_USERS_MAX);
+        return why_format_quota_full(buf, len, WFS_QUOTA_USERS_MAX);
     }
-    why_format_number(used, sizeof used, v->used_kg);
-    why_format_number(limit, sizeof limit, v->limit_kg);
-    why_format_number(mass, sizeof mass, v->mass_kg);
-    /* PLACEHOLDER sentence: content.md 4.2 has no row for a quota refusal. */
-    return snprintf(buf, len, "%s has moved %s kg in the last hour. The limit is %s kg an hour and "
-                    "%s adds %s kg.\n", user, used, limit, obj, mass);
+    return why_format_quota(buf, len, user, obj, v->used_kg, v->limit_kg, v->mass_kg);
 }

@@ -18,14 +18,15 @@
  *     end, stops a user from queueing twenty moves that each saw an empty ledger. quota_refund()
  *     gives the kilograms back when a charged move never happened (refused later, cancelled, or
  *     failed before the arm left).
- *   - Where it runs: after wfs-referee has approved the move and before it is queued, so a move
- *     that is physically impossible says so first. PROPOSED as a 16th check named "quota"; the
- *     fixed order of FS-110 is not changed for the 15 that exist.
+ *   - Where it runs: it is the 16th check, WFS_CHECK_QUOTA, last in wfs-referee's chain
+ *     (quota_check.c), so a move that is physically impossible says so first; the fixed order
+ *     of FS-110 is not changed for the 15 that exist. The tree charges the ledger when it
+ *     queues the move (quota_charge); the referee only looks.
  *
- * Errno: filesystem-spec 8.1 has no row for it. WFS_ERR_QUOTA is EACCES, the row for "a site
- * rule denies this caller" (FS-91). PROPOSED alternative: EDQUOT ("Disc quota exceeded", exists
- * in the QNX 8.0 errno.h), which would need a row in the spec, one in content.md and one in the
- * helper's errno table. Changing the one define below switches it.
+ * Errno: filesystem-spec 8.1 has no row for it. WFS_ERR_QUOTA (errmap.h) is EACCES, the row for
+ * "a site rule denies this caller" (FS-91). DECISION FOR THE USER: EDQUOT ("Disc quota
+ * exceeded", QNX errno.h:101) would need a row in the spec, one in content.md and one in the
+ * helper's errno table. Changing the one define in errmap.h switches it.
  */
 #ifndef WFS_QUOTA_H
 #define WFS_QUOTA_H
@@ -33,6 +34,8 @@
 #include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
+
+#include "errmap.h"     /* WFS_ERR_QUOTA, WFS_CHECK_QUOTA */
 
 /* CONFIG-REQUEST: move to config.h. The window, in seconds: one hour. */
 #define WFS_QUOTA_WINDOW_S   3600
@@ -42,8 +45,7 @@
 /* CONFIG-REQUEST: move to config.h. Users with a charge in the window or their own limit at
  * once. WFS_CTL_CALLERS_MAX is 16 for the same reason: a bench has a handful of users. */
 #define WFS_QUOTA_USERS_MAX  16
-/* CONFIG-REQUEST: move to config.h (or errmap.h). The errno of a refusal; see above. */
-#define WFS_ERR_QUOTA        EACCES
+/* The errno of a refusal, WFS_ERR_QUOTA, is defined in errmap.h with the other checks. */
 /* The check name for the verdict, the audit line and the events. */
 #define WFS_QUOTA_CHECK_NAME "quota"
 

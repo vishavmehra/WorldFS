@@ -38,6 +38,7 @@ typedef struct {
     placement_foot_t foot;
     placement_pose_t pose;
     int loaded;                   /* carries contents: slow and level */
+    double carried_kg;            /* raw mass of the object and what is in it, set by check 7 */
 } judge_t;
 
 #endif /* WFS_JUDGE_H */

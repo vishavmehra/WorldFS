@@ -11,6 +11,7 @@
 #include "judge.h"
 #include "math3d.h"
 #include "payload.h"
+#include "quota_check.h"
 #include "stability.h"
 #include "upright.h"
 #include "why.h"
@@ -262,6 +263,7 @@ static int chk_payload(judge_t *j, referee_verdict_t *v) {
     double raw = 0.0, treated = 0.0;
     payload_result_t lim;
     mass_sum(j->sc, j->obj, 0, &raw, &treated);
+    j->carried_kg = raw;
     /* Flat limit, then joint torques with the tool pointing down at two points: the centre of
      * the object where it is now, and the centre of the surface it goes to (payload.h). */
     if (payload_judge(treated, j->obj->pose.p, j->d.surf.p, &lim)) {
@@ -439,7 +441,7 @@ typedef int (*check_fn)(judge_t *j, referee_verdict_t *v);
 /* Permission (3) is wfs-tree's and is not here; reach (14) and path (15) are wfs-plan's. */
 static const check_fn CHAIN[] = {chk_mode, chk_exist, chk_fresh, chk_busy, chk_rules, chk_payload,
                                  chk_grasp, chk_clear, chk_capacity, chk_load, chk_fit,
-                                 chk_stability};
+                                 chk_stability, chk_quota};
 
 /* Checks 3 and later read j->obj and the destination, which check 2 sets. Check 2 always runs
  * first, so this cannot be false for any request; if the chain is ever edited so that it is, the
