@@ -1,4 +1,4 @@
-// SOURCES: qnx/referee/rules_lint.c qnx/referee/rules.c qnx/referee/rules_match.c
+// SOURCES: qnx/referee/rules_lint.c qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/rules_form.c
 /* tests/unit/test_referee_rules_lint.c -- the rule checker (P1-22).
  *
  * Part 1: hand-worked tables, one per kind, plus the near misses it must stay silent on.
@@ -52,7 +52,10 @@ static void test_demo_rules_are_clean(void) {
     CHECK_EQ_INT(lint(demo, classes, 11), 0);
     CHECK_EQ_INT((int)L.n, 0);
     CHECK_EQ_INT((int)L.dropped, 0);
-    CHECK_EQ_INT(lint("", NULL, 0), 0);                          /* no rules, nothing to say */
+    /* The loader refuses a file with no rule in it (SEC-64), so there is nothing to lint. */
+    wfs_rules_error_t e;
+    CHECK_EQ_INT(rules_parse("# nothing\n", 10, &T, &e), -1);
+    CHECK_EQ_INT((int)e.code, RULES_ERR_EMPTY);
 }
 
 static void test_deny_shadowed(void) {

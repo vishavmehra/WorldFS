@@ -15,7 +15,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 WRAPPER = ROOT / "qnx" / "tools" / "wfs-lint"
 SRC = [ROOT / "qnx" / "tools" / "wfs_rules_lint.c", ROOT / "qnx" / "referee" / "rules.c",
-       ROOT / "qnx" / "referee" / "rules_match.c", ROOT / "qnx" / "referee" / "rules_lint.c"]
+       ROOT / "qnx" / "referee" / "rules_match.c", ROOT / "qnx" / "referee" / "rules_form.c",
+       ROOT / "qnx" / "referee" / "rules_lint.c"]
 SH = shutil.which("sh")
 
 pytestmark = pytest.mark.skipif(shutil.which("gcc") is None or SH is None, reason="needs gcc and sh")

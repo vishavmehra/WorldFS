@@ -11,7 +11,7 @@
  * file that would not load, 3 wrong arguments, 5 a file could not be read.
  *
  * Build (a BUILD-REQUEST, the Makefile is not this lane's): this file, qnx/referee/rules.c,
- * rules_match.c and rules_lint.c, with -Iqnx/common. The logic is in lint_run(), which fills
+ * rules_match.c, rules_form.c and rules_lint.c, with -Iqnx/common. The logic is in lint_run(), which fills
  * caller buffers; main() only prints them, so a host test can call lint_run() directly.
  */
 #include <stdio.h>

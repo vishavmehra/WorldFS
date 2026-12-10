@@ -1,4 +1,4 @@
-// SOURCES: qnx/referee/rules_lint.c qnx/referee/rules.c qnx/referee/rules_match.c
+// SOURCES: qnx/referee/rules_lint.c qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/rules_form.c
 /* tests/unit/test_referee_rules_lint_claims.c -- the rule checker's claims against the matcher.
  *
  * For 400 random tables, every finding of rules_lint() is turned into the table WITHOUT the

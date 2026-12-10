@@ -1,4 +1,4 @@
-// SOURCES: qnx/referee/rules_lint.c qnx/referee/rules.c qnx/referee/rules_match.c
+// SOURCES: qnx/referee/rules_lint.c qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/rules_form.c
 /* tests/unit/test_tools_rules_lint.c -- the program behind `wfs lint rules` (P1-22).
  *
  * The tool's logic is lint_run(), which fills caller buffers; this test includes the tool's source
@@ -107,14 +107,20 @@ static void test_a_file_that_would_not_load(void) {
     const char *argv2[] = {"x", path};
     CHECK_EQ_INT(run(2, argv2), 1);
     CHECK_STR_EQ(OUT, "build/host/lint_big: error: rules text too big.\n");
-    /* Exactly at the limit still loads. */
+    /* Exactly at the limit still loads, with one rule at its end. */
+    const char *last = "deny move class=solvent\n";
+    size_t ll = strlen(last);
+    big[WFS_RULES_MAX_BYTES - ll - 1] = '\n';
+    memcpy(big + WFS_RULES_MAX_BYTES - ll, last, ll);
     path = tmp("edge", big, WFS_RULES_MAX_BYTES);
     const char *argv3[] = {"x", path};
     CHECK_EQ_INT(run(2, argv3), 0);
-    /* An empty file loads and has nothing to say. */
+    /* A file with no rule in it does not load (SEC-64); the checker says so as the referee would. */
     path = tmp("empty", "", 0);
     const char *argv4[] = {"x", path};
-    CHECK_EQ_INT(run(2, argv4), 0);
+    CHECK_EQ_INT(run(2, argv4), 1);
+    CHECK_STR_EQ(OUT, "build/host/lint_empty: error: the file holds no rules, so it may have been "
+                      "cut short.\n");
 }
 
 static void test_class_table(void) {
