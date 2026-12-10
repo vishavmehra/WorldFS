@@ -76,7 +76,8 @@ If the platform cannot hold 1 kHz (U-05), run at 500 Hz, say so, and change `WFS
 
 | Name | Value | Safe range | Controls | Too high → | Too low → |
 | --- | --- | --- | --- | --- | --- |
-| `WFS_SAFE_MISSED_HEARTBEATS` | 2 | 2 to 5 | Missed heartbeats before a stop | Slower reaction to a hung controller | Nuisance stops from jitter |
+| `WFS_SAFE_HEARTBEAT_TIMEOUT_MS` | 100 (QEMU on the laptop). Hardware design value 2 | 2 to 100 | Time without a controller heartbeat before wfs-safety stops. The ticks below follow from it | Slower reaction to a hung controller | Nuisance stops from jitter |
+| `WFS_SAFE_MISSED_HEARTBEATS` | 100 (derived: timeout ÷ heartbeat period of 1 ms; outside the old range of 2 to 5 because wfs-ctrl in QEMU on the laptop runs 570 to 750 ticks a second and its heartbeats stall for tens of ms under host load). Hardware design value 2 | 2 to 100 | Missed heartbeats before a stop | Slower reaction to a hung controller | Nuisance stops from jitter |
 | `WFS_SAFE_JOINT_MARGIN_RAD` | 0.05 | 0.02 to 0.15 | Margin inside the hard joint limits | Lost workspace | Arm reaches a hard stop |
 | `WFS_SAFE_VEL_LIMIT_FRAC` | 0.8 | 0.3 to 0.95 | Fraction of rated joint speed allowed | Faster, less margin | Slow moves |
 | `WFS_SAFE_WORKSPACE_MIN[3]` | −0.2, −0.7, 0.0 m | — | Lower corner of the allowed gripper box | Arm can leave the cell | Legitimate poses refused |
@@ -85,7 +86,7 @@ If the platform cannot hold 1 kHz (U-05), run at 500 Hz, say so, and change `WFS
 | `WFS_SAFE_SLOW_FRAC` | 0.25 | 0.1 to 0.5 | Speed fraction when slowed | Less protective | Very slow |
 | `WFS_SAFE_PAUSE_DIST_M` | 0.10 | 0.05 to 0.25 | Distance at which motion pauses | Frequent pauses | Too close |
 | `WFS_SAFE_INTRUDER_MIN_PTS` | 1500 | 500 to 5000 | Blob size that counts as an intruder | Small hands missed | Objects trigger it |
-| `WFS_SAFE_DRV_SILENCE_MS` | 20 | 5 to 100 | Driver brakes if it hears no monitor for this long | Late braking if the monitor dies | Nuisance braking |
+| `WFS_SAFE_DRV_SILENCE_MS` | 100 (QEMU on the laptop, top of the range). Hardware design value 20 | 5 to 100 | Driver brakes if it hears no monitor for this long | Late braking if the monitor dies | Nuisance braking |
 | `WFS_SAFE_STOP_BUDGET_US` | 2000 | — | Target: stop request to brake command | (a target, not a control) | — |
 
 The intruder behaviour is a heuristic, not a safety function. Say so wherever it is described.
@@ -110,7 +111,8 @@ Copied from the arm model by `tests/gen_kin.py`, then reduced by the margins abo
 | `WFS_ARM_GRIP_FORCE_N` | 20 | Guess; range 5 to 60 | Closing force |
 | `WFS_ARM_GRIP_FORCE_FRAGILE_N` | 8 | Guess; range 3 to 15 | Closing force for fragile objects |
 | `WFS_ARM_PAYLOAD_KG` | 3.0 | Model's rated payload | Rated payload at the flange |
-| `WFS_ARM_LINK_TIMEOUT_MS` | 10 | 3 to 50 | No state from the plant for this long → fault |
+| `WFS_ARM_LINK_TIMEOUT_MS` | 10 | 3 to 50 | No state from the serial servos for this long → fault |
+| `WFS_ARM_SIM_LINK_TIMEOUT_MS` | 500 (QEMU on the laptop) | 50 to 500 | The same limit for the simulated arm over UDP. The state's age was 20 to 200 ms in a fifth of the samples and reached 376 ms with the laptop at full load (measured in QEMU on the laptop, 2026-12-10), so 10 ms latched a driver fault every few seconds |
 | `WFS_ARMDRV_TICK_GAP_MAX` | 10 ticks | Not recorded | Largest gap, in ticks, between two commands that still counts as one stream for the rate and speed checks. Past it the next command is compared with the measured state |
 
 | If a limit is… | Then |
@@ -449,14 +451,15 @@ static const double WFS_CTRL_KP[7] = { 600, 600, 600, 600, 250, 150, 50 };
 static const double WFS_CTRL_KD[7] = {  50,  50,  50,  50,  30,  25, 15 };
 
 /* ---- 2. Safety monitor ----------------------------------------------- */
-#define WFS_SAFE_MISSED_HEARTBEATS  2
+#define WFS_SAFE_HEARTBEAT_TIMEOUT_MS 100   /* QEMU on the laptop; hardware design value 2 */
+#define WFS_SAFE_MISSED_HEARTBEATS  ((WFS_SAFE_HEARTBEAT_TIMEOUT_MS * 1000) / (WFS_CTRL_HEARTBEAT_TICKS * WFS_CTRL_PERIOD_US))
 #define WFS_SAFE_JOINT_MARGIN_RAD   0.05
 #define WFS_SAFE_VEL_LIMIT_FRAC     0.8
 #define WFS_SAFE_SLOW_DIST_M        0.30
 #define WFS_SAFE_SLOW_FRAC          0.25
 #define WFS_SAFE_PAUSE_DIST_M       0.10
 #define WFS_SAFE_INTRUDER_MIN_PTS   1500
-#define WFS_SAFE_DRV_SILENCE_MS     20
+#define WFS_SAFE_DRV_SILENCE_MS     100     /* QEMU on the laptop; hardware design value 20 */
 static const double WFS_SAFE_WORKSPACE_MIN[3] = { -0.2, -0.7, 0.0 };
 static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 
@@ -467,7 +470,8 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_ARM_GRIP_FORCE_N        20.0
 #define WFS_ARM_GRIP_FORCE_FRAGILE_N 8.0
 #define WFS_ARM_PAYLOAD_KG          3.0
-#define WFS_ARM_LINK_TIMEOUT_MS     10
+#define WFS_ARM_LINK_TIMEOUT_MS     10      /* the serial servos */
+#define WFS_ARM_SIM_LINK_TIMEOUT_MS 500     /* the plant over UDP, QEMU on the laptop */
 #include "arm_limits.gen.h"   /* Q_MIN, Q_MAX, QD_MAX, QDD_MAX, TAU_MAX */
 
 /* ---- 4. Perception: geometry ----------------------------------------- */
