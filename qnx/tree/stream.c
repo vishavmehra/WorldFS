@@ -117,3 +117,75 @@ int tree_stream_scan(tree_ctx_t *c, tree_stream_reply_fn reply, void *arg) {
     free(buf);
     return released;
 }
+
+/* ---- poll() and select() (A1) ------------------------------------------------------------ */
+
+int tree_watch_add(tree_ctx_t *c, tree_open_t *op) {
+    int slot = -1;
+    pthread_mutex_lock(&c->lock);
+    for (int i = 0; i < WFS_TREE_WATCHES && slot < 0; i++) {
+        const tree_watch_t *w = &c->watches[i];
+        if (w->refs > 0 && w->node.kind == op->node.kind && w->node.sel == op->node.sel &&
+            w->node.id == op->node.id) {
+            slot = i;                                         /* the same file: share its look */
+        }
+    }
+    for (int i = 0; i < WFS_TREE_WATCHES && slot < 0; i++) {
+        if (c->watches[i].refs == 0) {
+            tree_watch_t *w = &c->watches[i];
+            w->node = op->node;
+            w->cred = op->cred;
+            w->seen = fnv1a(op->val, op->val_len);            /* what this open has already read */
+            w->cursor = op->cursor;
+            slot = i;
+        }
+    }
+    if (slot >= 0) c->watches[slot].refs++;
+    pthread_mutex_unlock(&c->lock);
+    return slot + 1;
+}
+
+void tree_watch_drop(tree_ctx_t *c, int slot_plus_one) {
+    if (slot_plus_one < 1 || slot_plus_one > WFS_TREE_WATCHES) return;
+    pthread_mutex_lock(&c->lock);
+    tree_watch_t *w = &c->watches[slot_plus_one - 1];
+    if (w->refs > 0 && --w->refs == 0) memset(w, 0, sizeof *w);
+    pthread_mutex_unlock(&c->lock);
+}
+
+int tree_watch_scan(tree_ctx_t *c, tree_watch_fire_fn fire, void *arg) {
+    int fired = 0;
+    char *buf = malloc(WFS_TREE_VAL_MAX);
+    if (buf == NULL) return 0;
+
+    for (int i = 0; i < WFS_TREE_WATCHES; i++) {
+        pthread_mutex_lock(&c->lock);
+        tree_watch_t w = c->watches[i];
+        pthread_mutex_unlock(&c->lock);
+        if (w.refs <= 0) continue;
+
+        tree_open_t look;                                     /* the watch reads like an open would */
+        memset(&look, 0, sizeof look);
+        look.node = w.node;
+        look.cred = w.cred;
+        look.cursor = w.cursor;
+        size_t n = render_now(c, &look, buf, WFS_TREE_VAL_MAX);
+        uint64_t h = fnv1a(buf, n);
+        int events = w.node.kind == TK_CTRL_FILE && w.node.sel == TC_EVENTS;
+        if (n == 0 || (!events && h == w.seen)) continue;     /* nothing new: nobody wakes */
+
+        pthread_mutex_lock(&c->lock);
+        int same = c->watches[i].refs > 0 && c->watches[i].node.sel == w.node.sel &&
+                   c->watches[i].node.id == w.node.id && c->watches[i].node.kind == w.node.kind;
+        if (same) {
+            c->watches[i].seen = h;
+            c->watches[i].cursor = look.cursor;
+        }
+        pthread_mutex_unlock(&c->lock);
+        if (!same) continue;
+        fire(i, arg);
+        fired++;
+    }
+    free(buf);
+    return fired;
+}

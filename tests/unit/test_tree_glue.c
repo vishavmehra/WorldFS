@@ -1,4 +1,4 @@
-// SOURCES: qnx/tree/ctx.c qnx/tree/control.c qnx/tree/stream.c qnx/tree/tl_log.c qnx/tree/tl_adapter.c qnx/tree/tl_queue.c qnx/tree/tl_path.c qnx/tree/control_logic.c qnx/tree/queue_logic.c qnx/tree/events.c qnx/tree/audit.c qnx/tree/links.c qnx/tree/locks.c qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c qnx/tree/views_logic.c qnx/common/logring.c qnx/ctrl/timing.c qnx/eyes/sanitize.c qnx/eyes/color.c qnx/eyes/jpeg.c qnx/eyes/jpeg_huff.c qnx/tree/tl_props.c qnx/tree/props_obj.c qnx/tree/props_place.c
+// SOURCES: qnx/tree/ctx.c qnx/tree/control.c qnx/tree/stream.c qnx/tree/tl_log.c qnx/tree/tl_adapter.c qnx/tree/tl_queue.c qnx/tree/tl_path.c qnx/tree/control_logic.c qnx/tree/queue_logic.c qnx/tree/events.c qnx/tree/audit.c qnx/tree/links.c qnx/tree/locks.c qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c qnx/tree/views_logic.c qnx/common/logring.c qnx/ctrl/timing.c qnx/eyes/sanitize.c qnx/eyes/color.c qnx/eyes/jpeg.c qnx/eyes/jpeg_huff.c qnx/tree/tl_props.c qnx/tree/props_obj.c qnx/tree/props_place.c qnx/tree/tl_lock.c
 /* The pure half of wfs-tree's process glue: ctx.c (snapshot, audit file, event ring, why and plan
  * of each caller), control.c (the files of .wfs: what they read and what a write does) and
  * stream.c (the clients parked on a live file). The OS calls they make (clocks, messages to other
@@ -233,7 +233,9 @@ static void test_render(void) {
     scene.version = WFS_SCENE_VERSION + 1;                 /* a layout we cannot read says so */
     CHECK(strstr(render(TC_STATUS, &USER, NULL), "UNHEALTHY") != NULL);
     scene.version = WFS_SCENE_VERSION;
-    CHECK(strstr(render(TC_VERSION, &USER, NULL), "WorldFS 0.1.0 (ipc 1, shm ") == render(TC_VERSION, &USER, NULL));
+    char vhead[64];                                        /* the protocol version it was built with */
+    snprintf(vhead, sizeof vhead, "WorldFS 0.1.0 (ipc %d, shm ", WFS_IPC_VERSION);
+    CHECK(strstr(render(TC_VERSION, &USER, NULL), vhead) == render(TC_VERSION, &USER, NULL));
     CHECK(strstr(render(TC_TIMING, &USER, NULL), "period_us 1000\nsamples 0\n") != NULL);
     tree_why_set(&ctx, 1001, "The mode is observe.");
     CHECK_STR_EQ(render(TC_WHY, &USER, NULL), "The mode is observe.\n");   /* a newline is added */
@@ -360,6 +362,7 @@ static void test_stream(void) {
 }
 
 #include "tree_glue_props.inc"
+#include "tree_glue_watch.inc"
 
 int main(void) {
     test_ctx();
@@ -369,5 +372,7 @@ int main(void) {
     test_stream();
     test_props();
     test_forget_waits_for_scan();
+    test_watch();
+    test_locks();
     return UT_DONE();
 }

@@ -8,6 +8,9 @@
  */
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -18,8 +21,15 @@
 #define WFS_TREE_NS_PER_S      1000000000ULL     /* pure unit constant */
 #define WFS_TREE_TOUCH_POLL_MS 10                /* touch: how often it looks for a new frame */
 
-/* The poll() and select() lists of the mount: one for every live file (FS-79). */
+/* The poll() and select() lists (FS-79). A streaming file somebody poll()s gets a list of its own
+ * (slot i of ctx->watches, stream.c), triggered only when that file changed (A1); poll_nop is for
+ * the rest: a file that is always readable, and a streaming one when the watch table is full (that
+ * one is woken on every tick, as a stand-in). One mutex guards every list: the timer thread
+ * triggers while the pool threads arm and remove. */
 static iofunc_notify_t poll_nop[3];
+static iofunc_notify_t watch_nop[WFS_TREE_WATCHES][3];
+static pthread_mutex_t notify_lock = PTHREAD_MUTEX_INITIALIZER;
+static volatile int poll_nop_used;
 
 /* ---- OCB life --------------------------------------------------------------------------- */
 
@@ -299,19 +309,83 @@ static int tree_utime(resmgr_context_t *ctp, io_utime_t *msg, wfs_ocb_t *ocb) {
 /* ---- poll, select, and the unblock of a parked read ---------------------------------------- */
 
 static int tree_notify(resmgr_context_t *ctp, io_notify_t *msg, wfs_ocb_t *ocb) {
-    const tree_open_t *o = &ocb->o;
+    tree_open_t *o = &ocb->o;
+    tree_ctx_t *c = ocb->base.attr->ctx;
     int trig = _NOTIFY_COND_OUTPUT;                       /* writable when the node allows it */
     if (!o->node.streaming || (size_t)ocb->base.offset < o->val_len || !o->val_taken) {
         trig |= _NOTIFY_COND_INPUT;                       /* a read would not block */
     }
+    iofunc_notify_t *nop = poll_nop;
+    if (!(trig & _NOTIFY_COND_INPUT)) {                   /* it will wait: for a change of this file */
+        if (o->watch == 0) o->watch = tree_watch_add(c, o);
+        if (o->watch > 0) nop = watch_nop[o->watch - 1];
+        else poll_nop_used = 1;
+    }
     // QNX 8.0 headers: iofunc_notify sys/iofunc.h:574 (built with qcc, not run). [docs https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/i/iofunc_notify.html] iofunc_notify(ctp, msg, nop, trig, notifycounts, armed) signature
-    return iofunc_notify(ctp, msg, poll_nop, trig, NULL, NULL);
+    pthread_mutex_lock(&notify_lock);
+    int rc = iofunc_notify(ctp, msg, nop, trig, NULL, NULL);
+    pthread_mutex_unlock(&notify_lock);
+    return rc;
 }
 
-void tree_io_poll_wake(tree_ctx_t *c) {
-    (void)c;
+static void watch_fire(int slot, void *arg) {
+    (void)arg;
     // QNX 8.0 headers: iofunc_notify_trigger sys/iofunc.h:577 (built with qcc, not run). [docs https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/i/iofunc_notify_trigger.html] iofunc_notify_trigger(nop, count, index) wakes poll()/select() clients
-    iofunc_notify_trigger(poll_nop, 1, IOFUNC_NOTIFY_INPUT);
+    pthread_mutex_lock(&notify_lock);
+    iofunc_notify_trigger(watch_nop[slot], 1, IOFUNC_NOTIFY_INPUT);
+    pthread_mutex_unlock(&notify_lock);
+}
+
+/* Once per tick: the clients poll()ing a file that changed are woken, no others. */
+void tree_io_poll_wake(tree_ctx_t *c) {
+    tree_watch_scan(c, watch_fire, NULL);
+    if (poll_nop_used) {
+        pthread_mutex_lock(&notify_lock);
+        iofunc_notify_trigger(poll_nop, 1, IOFUNC_NOTIFY_INPUT);
+        pthread_mutex_unlock(&notify_lock);
+    }
+}
+
+/* ---- the last close of an open: its lock and its poll() registration go (FS-71) ------------- */
+
+static int tree_close_ocb(resmgr_context_t *ctp, void *reserved, wfs_ocb_t *ocb) {
+    tree_ctx_t *c = ocb->base.attr->ctx;
+    tree_lock_close(c, (uint64_t)(uintptr_t)ocb);
+    if (ocb->o.watch > 0 || poll_nop_used) {
+        // QNX 8.0 headers: iofunc_notify_remove sys/iofunc.h:575 (built with qcc, not run). iofunc_notify_remove(ctp, nop) drops this client's poll()/select() entries from the list
+        pthread_mutex_lock(&notify_lock);
+        if (ocb->o.watch > 0) iofunc_notify_remove(ctp, watch_nop[ocb->o.watch - 1]);
+        if (poll_nop_used) iofunc_notify_remove(ctp, poll_nop);
+        pthread_mutex_unlock(&notify_lock);
+    }
+    tree_watch_drop(c, ocb->o.watch);
+    ocb->o.watch = 0;
+    // QNX 8.0 headers: iofunc_close_ocb_default sys/iofunc.h:473 (built with qcc, not run). iofunc_close_ocb_default(ctp, reserved, ocb) detaches the OCB and calls the mount's ocb_free
+    return iofunc_close_ocb_default(ctp, reserved, &ocb->base);
+}
+
+/* ---- advisory locks: flock() and fcntl() on an object directory (FS-70 to FS-72) ------------- */
+
+/* NOT DRAFTED: a blocking request (flock without LOCK_NB, F_SETLKW) on a lock another open holds
+ * is answered EAGAIN at once instead of waiting for the unlock; and F_GETLK answers ENOSYS. */
+static int tree_io_lock(resmgr_context_t *ctp, io_lock_t *msg, wfs_ocb_t *ocb) {
+    tree_ctx_t *c = ocb->base.attr->ctx;
+    int cmd = (int)msg->i.subtype;
+    if (cmd != F_SETLK && cmd != F_SETLKW) return ENOSYS;
+    flock_t fl;
+    // VERIFY IN QNX 8.0: for _IO_LOCK the flock_t follows the io_lock header (iomsg.h:761 "data[1], for F_*LK this will be flock_t"), so resmgr_msgread(ctp, &fl, sizeof fl, sizeof msg->i) fetches it
+    if (msg->i.nbytes < sizeof fl ||
+        resmgr_msgread(ctp, &fl, sizeof fl, sizeof msg->i) != (ssize_t)sizeof fl) {
+        return EINVAL;
+    }
+    // VERIFY IN QNX 8.0: flock() reaches the handler as F_SETLK or F_SETLKW with l_type F_RDLCK, F_WRLCK or F_UNLCK, possibly or'ed with F_FLOCK (fcntl.h:190, "OCB-based locking semantics")
+    int type = fl.l_type & ~F_FLOCK;
+    tree_lock_action_e what;
+    if (type == F_RDLCK) what = TREE_LOCK_SHARED;
+    else if (type == F_WRLCK || type == F_EXLCK) what = TREE_LOCK_EXCLUSIVE;
+    else if (type == F_UNLCK) what = TREE_LOCK_UNLOCK;
+    else return EINVAL;
+    return tree_lock_apply(c, &ocb->o, (uint64_t)(uintptr_t)ocb, (uint32_t)ctp->info.pid, what);
 }
 
 /* FS-80: a client killed or interrupted while parked on a live file is taken out of the table and
@@ -329,6 +403,7 @@ static int tree_io_unblock(resmgr_context_t *ctp, io_pulse_t *msg, wfs_ocb_t *oc
 
 void tree_io_init(resmgr_io_funcs_t *f) {
     IOFUNC_NOTIFY_INIT(poll_nop);               /* iofunc.h:375: every list starts disarmed */
+    for (int i = 0; i < WFS_TREE_WATCHES; i++) IOFUNC_NOTIFY_INIT(watch_nop[i]);
     f->read = tree_read;
     f->write = tree_write;
     f->stat = tree_stat;
@@ -337,5 +412,6 @@ void tree_io_init(resmgr_io_funcs_t *f) {
     f->utime = tree_utime;
     f->notify = tree_notify;
     f->unblock = tree_io_unblock;
-    // NOT WIRED YET: f->lock (advisory locks on object directories, FS-70 to FS-72), step 4.
+    f->lock = tree_io_lock;
+    f->close_ocb = tree_close_ocb;
 }

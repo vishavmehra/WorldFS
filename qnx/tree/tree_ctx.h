@@ -39,6 +39,7 @@
 /* largest rendered file: the rules text (WFS_RULES_MAX_BYTES) or a full .history */
 #define WFS_TREE_VAL_MAX      (PROPS_HISTORY_TEXT_MAX > 16384u ? PROPS_HISTORY_TEXT_MAX : 16384u)
 #define WFS_TREE_WAITERS      32       /* blocked streaming reads (FS-77) */
+#define WFS_TREE_WATCHES      16       /* CONFIG-REQUEST: streaming files with a poll()er at once */
 #define WFS_TREE_STREAM_MS    50       /* how often the watcher looks for changes, CONFIG-REQUEST */
 #define WFS_TREE_QUEUE_MAX_WAITING 8   /* CONFIG-REQUEST: content.md "Queue full ... limit {max}" */
 #define WFS_TREE_EXEC_SLACK_S 10.0     /* CONFIG-REQUEST: time allowed beyond the planned duration */
@@ -60,6 +61,7 @@ typedef struct {
     int      val_taken;
     uint32_t cursor;                     /* events: next line to deliver */
     uint64_t seen_hash;                  /* streaming files: value last delivered */
+    int      watch;                      /* poll(): slot + 1 in ctx->watches while one waits, else 0 */
     int      lock_kind;                  /* advisory lock held through this open (FS-70) */
     int      returned_eof;               /* OP-2: a plain cat sees one EOF, tail -f blocks after */
     char    *wbuf;                       /* a property write collects here until close (props_place.h) */
@@ -72,6 +74,15 @@ typedef struct {
     tree_open_t *op;
     size_t   nbytes;
 } tree_waiter_t;
+
+/* A streaming file somebody poll()s: what it held when poll() last looked (stream.c). */
+typedef struct {
+    int         refs;                    /* opens waiting on it; 0 = free slot */
+    tl_node_t   node;
+    tl_cred_t   cred;
+    uint64_t    seen;                    /* hash of the value poll() last saw */
+    uint32_t    cursor;                  /* events: next line, for the watch's own look */
+} tree_watch_t;
 
 /* Per-place state of the property files (.picklist, .status, .min): found by place id. */
 typedef struct {
@@ -98,8 +109,10 @@ typedef struct tree_ctx {
     ctl_texts_t texts;                   /* why and plan per caller (FS-83) */
     tree_waiter_t waiters[WFS_TREE_WAITERS];
     tree_open_t *scan_op;                /* the open tree_stream_scan is reading (stream.c) */
+    tree_watch_t watches[WFS_TREE_WATCHES];
     uint32_t exec_seq;                   /* bumped by every EXEC_DONE pulse */
     int      exec_result;                /* WFS_EXEC_* of the latest */
+    uint32_t exec_job;                   /* the ticket whose trajectory runs now, 0 if none (FS-114) */
     FILE    *audit_fp;
     char     audit_path[WFS_TREE_AUDIT_PATH_MAX];
     int      audit_degraded;             /* FS-123 */
@@ -193,6 +206,29 @@ void tree_stream_forget(tree_ctx_t *ctx, tree_open_t *op);   /* the open is goin
 typedef void (*tree_stream_reply_fn)(int rcvid, tree_open_t *op, const char *data, size_t n,
                                     void *arg);
 int  tree_stream_scan(tree_ctx_t *ctx, tree_stream_reply_fn reply, void *arg);
+
+/* poll() and select() on a streaming file (A1). An open that would block registers here; one scan
+ * per tick renders each watched file and calls fire(slot, arg) only for those whose text changed
+ * (for .wfs/events: that has new lines), so a client is woken on a change and not on every tick.
+ * tree_watch_add returns slot + 1 (opens of the same file share a slot) or 0 when the table is
+ * full; tree_watch_drop gives one reference back. */
+int  tree_watch_add(tree_ctx_t *ctx, tree_open_t *op);
+void tree_watch_drop(tree_ctx_t *ctx, int slot_plus_one);
+typedef void (*tree_watch_fire_fn)(int slot, void *arg);
+int  tree_watch_scan(tree_ctx_t *ctx, tree_watch_fire_fn fire, void *arg);
+
+/* ---- tl_lock.c: advisory locks of the opens (FS-70 to FS-72) ------------------------------ */
+typedef enum { TREE_LOCK_SHARED = 1, TREE_LOCK_EXCLUSIVE = 2, TREE_LOCK_UNLOCK = 3 } tree_lock_action_e;
+/* holder is the open (the OCB's address): the lock belongs to it, not to the process. 0, EAGAIN (a
+ * conflicting lock of another open), ENOLCK (table full) or EINVAL (not an object directory). */
+int  tree_lock_apply(tree_ctx_t *ctx, tree_open_t *op, uint64_t holder, uint32_t pid,
+                     tree_lock_action_e what);
+/* The last close of an open (FS-71). */
+void tree_lock_close(tree_ctx_t *ctx, uint64_t holder);
+/* FS-70: 0, or EBUSY when another process holds an exclusive lock on the object or on one it
+ * carries; *holder_pid then names that process (0 if it cannot be told). */
+int  tree_lock_check_move(tree_ctx_t *ctx, const wfs_scene_t *snap, uint32_t object_id,
+                          uint32_t caller_pid, uint32_t *holder_pid);
 
 /* ---- tl_props.c: the property files that need the tree's own state ------------------------ */
 /* .history, .image.jpg, and a place's .picklist, .status and .min. The text of every other
