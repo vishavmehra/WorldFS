@@ -20,16 +20,18 @@ struct arm_device;               /* named in the iofunc prototypes once the macr
 
 #include "arm_dcmd.h"
 #include "limits.h"
-#include "sim_backend.h"
+#include "arm_link.h"
 
 typedef struct {
-    sim_backend_t   link;
+    arm_link_t      link;
     armdrv_limits_t lim;
     int      enabled;          /* set by WFS_ARM_DCMD_ENABLE, cleared by DISABLE               */
     int      braked;           /* latched by BRAKE, monitor silence or a dead link             */
     int      fault;            /* the plant has been silent for WFS_ARM_LINK_TIMEOUT_MS        */
     uint64_t last_ping_ns;     /* last WFS_ARM_DCMD_PING; 0 = no monitor seen yet              */
     uint32_t hold_sent;        /* hold commands sent while braked, for the status record       */
+    wfs_arm_cmd_t brake_hold;  /* the hold target taken when the brake came on (see io.c)     */
+    int      brake_hold_valid; /* brake_hold is set; cleared when the brake is released        */
 } armdrv_ctx_t;
 
 struct arm_device {
