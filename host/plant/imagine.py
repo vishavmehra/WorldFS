@@ -18,8 +18,8 @@ WFS_IMAGINE_CATCH_M below the lowest support so that a body that falls off has s
 It has no arm: the arm has let go by the time the object is judged.
 
 Wire layout (little-endian, no padding beyond what imagine.h writes out) is the struct format
-strings below; tests/unit/test_imagine_request.c pins the C side and tests/py/test_imagine_rollout.py
-the Python side, and runs the two against each other.
+strings below; tests/unit/test_imagine_request.c pins the C side and
+tests/py/test_imagine_rollout.py the Python side, and runs the two against each other.
 
 Numbers this file prints or returns are HOST numbers (MuJoCo on the laptop); they say nothing about
 timing on QNX.
@@ -44,6 +44,7 @@ MAX_BODIES = _H["WFS_IMAGINE_MAX_BODIES"]
 SETTLE_S = _H["WFS_IMAGINE_SETTLE_S"]
 SIM_MAX_S = _H["WFS_IMAGINE_SIM_MAX_S"]
 CATCH_M = _H["WFS_IMAGINE_CATCH_M"]
+PORT = _H["WFS_IMAGINE_PORT"]            # the service's UDP port (imagine_link.py)
 IPC_VERSION = _IPC["WFS_IPC_VERSION"]
 MSG_BASE = 0x0400                       # ipc.h: written as 0x0400u, which cfg does not read
 MSG_REQ = MSG_BASE + 0x42

@@ -52,6 +52,13 @@
 #define WFS_IMAGINE_SIM_MAX_S    5.0    /* the longest run a request may ask for */
 #define WFS_IMAGINE_CATCH_M      0.30   /* a catch plane this far under the lowest support, so a
                                          * body that falls off ends its fall there */
+/* The service (host/plant/imagine_link.py reads the port from this file; a conf key or the
+ * environment, WFS_IMAGINE_PORT, overrides it on either side). */
+#define WFS_IMAGINE_PORT         47005  /* UDP: the next one after the coprocessor's 47004 */
+#define WFS_IMAGINE_WAIT_MS      2000   /* the asker waits this long, then approves as it was. A
+                                         * target: on the host a typical request takes about 20 ms
+                                         * and the biggest legal one 1.2 s; nothing measured on
+                                         * QNX or through the emulator's network */
 /* Risk. A placement is worth a rollout when any one of these holds. */
 #define WFS_IMAGINE_ASPECT       2.0    /* height over the narrower side of the footprint */
 #define WFS_IMAGINE_EDGE_FACTOR  3.0    /* the geometric margin is under this times what it needs */

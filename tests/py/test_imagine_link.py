@@ -24,6 +24,7 @@ import threading
 
 import pytest
 
+import cfg
 import imagine as im
 import imagine_link as il
 from test_imagine_rollout import (ROOT, TABLE, body, pack_request, run_shim, shim,  # noqa: F401
@@ -75,8 +76,9 @@ def reply_of(buf):
 
 # ---- 1. one request, one reply ---------------------------------------------------------------
 
-def test_the_default_port_follows_the_coprocessors():
-    assert il.DEFAULT_PORT == 47005
+def test_the_default_port_is_the_headers_and_follows_the_coprocessors():
+    header = cfg.load(ROOT / "qnx" / "imagine" / "imagine.h")
+    assert il.DEFAULT_PORT == im.PORT == header["WFS_IMAGINE_PORT"] == 47005
 
 
 def test_a_placement_is_answered_with_its_own_id_and_the_measurements(link):

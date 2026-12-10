@@ -11,8 +11,9 @@ thousand MuJoCo steps and must not delay a state reply to the arm driver.
 
   python host/plant/imagine_link.py [--bind 127.0.0.1] [--port 47005]
 
-Port: WFS_IMAGINE_PORT, default 47005 (the next after the coprocessor's 47004). Prints one line,
-"LISTENING <host>:<port>", once the socket is bound, then answers until it is stopped.
+Port: the environment's WFS_IMAGINE_PORT, else the one in qnx/imagine/imagine.h (47005, the next
+after the coprocessor's 47004). Prints one line, "LISTENING <host>:<port>", once the socket is
+bound, then answers until it is stopped.
 
 Datagrams come from another machine and are not trusted (as in bridges.ArmLink):
   - a datagram that is not exactly REQ_SIZE bytes is dropped and counted in `bad`, and is not
@@ -33,7 +34,7 @@ import time
 
 import imagine
 
-DEFAULT_PORT = 47005
+DEFAULT_PORT = imagine.PORT
 _RECV_BYTES = 2048          # room for REQ_SIZE and a margin, so an oversize datagram is seen as one
 
 
