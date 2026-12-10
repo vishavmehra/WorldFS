@@ -221,21 +221,7 @@ def test_jpeg_size_caps_the_pixel_count_at_16_mp():
 
 # ---- folder -------------------------------------------------------------------------------
 
-def test_folder_order_and_rate(tmp_path):
-    names = ["b.jpg", "a.jpeg", "c.JPG", "d.jpg"]
-    for i, n in enumerate(names):
-        (tmp_path / n).write_bytes(IMGS[i])
-    (tmp_path / "notes.txt").write_text("ignored")
-    expect = [IMGS[1], IMGS[0], IMGS[2], IMGS[3]]                  # sorted: a, b, c, d
-    src = sources.FolderSource(tmp_path, fps=20)
-    got = list(itertools.islice(src.frames(), 9))                  # two and a bit loops
-    assert [g[0] for g in got] == (expect * 3)[:9]
-    span_s = (got[-1][1] - got[0][1]) / 1e9
-    # never faster than the rate; the upper bound is loose because the machine may be busy
-    assert 0.8 * 0.4 < span_s < 2.5 * 0.4, f"8 intervals at 20 fps took {span_s:.3f} s"
-    assert all(b[1] >= a[1] for a, b in zip(got, got[1:]))
-    src.close()
-
+# test_folder_order_and_rate times the host's scheduling: it lives in test_camera_realtime.py.
 
 def test_folder_skips_files_that_are_not_whole_jpegs(tmp_path):
     (tmp_path / "a.jpg").write_bytes(IMGS[0])
