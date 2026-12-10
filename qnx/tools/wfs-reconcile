@@ -1,0 +1,193 @@
+#!/bin/sh
+# wfs-reconcile -- `wfs reconcile <sheet.csv>`: compare /world with an inventory sheet (P1-27).
+#
+# Kept in its own file so the main wfs helper is not touched. To make `wfs reconcile` work, the wfs
+# dispatch needs these two lines (PROPOSED, for whoever owns qnx/tools/wfs):
+#     reconcile) exec sh "${0%/*}/wfs-reconcile" "$@" ;;                (in the case below w_cmd)
+#       reconcile <sheet.csv>  compare /world with an inventory sheet      (in the help text)
+#
+# Plain POSIX sh and awk, written to run under the ksh QNX uses as /bin/sh: no arrays, no [[ ]], no
+# local, no echo -e, no printf in the shell part. Function names carry a w_ prefix.
+# VERIFY IN QNX 8.0: that /bin/sh there runs this file, and that its awk takes the program below
+# (functions, getline from a file, printf, an octal escape in a regular expression).
+#
+# The sheet is a CSV with a header line that names the columns place and class, and may name count:
+#     place,class,count
+#     shelf/upper,gear,3
+# One line is "this many objects of this class stand in this place". A line with no count column,
+# or an empty one, counts 1, so the output of `wfs inventory` (one object per line) is a valid sheet.
+# A place matches exactly: shelf/upper is not shelf. Lines for the same place and class add up.
+# Case and spaces around a cell do not matter; a leading ' (the spreadsheet guard of `wfs inventory`)
+# and a leading /world/ are dropped. A quoted cell may hold a comma; it may not hold a line break.
+#
+# What it prints, one line per difference, sorted by place and class:
+#     missing     shelf/upper/bracket     expected 2  found 0     the sheet has it, the world has none
+#     extra       bench/apple             expected 0  found 1     the world has it, the sheet does not
+#     miscounted  shelf/upper/gear        expected 4  found 3     both have it, the numbers differ
+# then one summary line. The world side is read by `wfs inventory`, so what is compared is what the
+# tree lists today, class by class (the class is the vision label or the operator's word, filesystem-
+# spec 5.2); a lost object (state lost) is still listed by the tree and still counts.
+#
+# Exit status as wfs(1) (docs/ui-design.md 2.5): 0 the world and the sheet agree; 1 they differ
+# (nothing was refused: the status says what diff says); 3 wrong arguments; 4 /world is not mounted
+# (said by wfs inventory); and, as wfs-lint has it, 5 the sheet or wfs could not be found or read, or
+# the sheet is not a sheet. Nothing in /world is read but what `wfs inventory` reads, and nothing is
+# written anywhere.
+#   $WFS_BIN   the wfs helper; default: beside this script, then on the PATH
+
+w_usage() {
+    echo "usage: wfs reconcile <sheet.csv>" >&2
+    exit 3
+}
+
+w_find_wfs() {                       # prints the helper's path, or nothing
+    if [ -n "$WFS_BIN" ]; then
+        if [ -f "$WFS_BIN" ]; then echo "$WFS_BIN"; fi
+        return 0
+    fi
+    w_dir=.
+    case $0 in
+        */*) w_dir=${0%/*} ;;
+    esac
+    if [ -f "$w_dir/wfs" ]; then
+        echo "$w_dir/wfs"
+        return 0
+    fi
+    w_old_ifs=$IFS
+    IFS=:
+    for w_d in $PATH; do
+        if [ -n "$w_d" ] && [ -f "$w_d/wfs" ]; then
+            echo "$w_d/wfs"
+            break
+        fi
+    done
+    IFS=$w_old_ifs
+}
+
+if [ $# -ne 1 ]; then w_usage; fi
+case $1 in
+    -*) w_usage ;;
+esac
+w_sheet=$1
+if [ ! -f "$w_sheet" ] || [ ! -r "$w_sheet" ]; then
+    echo "wfs reconcile: cannot read the sheet $w_sheet" >&2
+    exit 5
+fi
+w_wfs=$(w_find_wfs)
+if [ -z "$w_wfs" ]; then
+    echo "wfs reconcile: the wfs helper was not found" >&2
+    exit 5
+fi
+# The inventory is held in a variable and fed to awk through a here-document: an echo would let a
+# shell read a backslash in a class as an escape, a here-document does not.
+w_inv=$(sh "$w_wfs" inventory) || exit $?
+
+LC_ALL=C WFS_SHEET=$w_sheet awk '
+function die(msg) {
+    print "wfs reconcile: " msg | "cat 1>&2"
+    close("cat 1>&2")
+    rc = 5
+    exit 5
+}
+function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+function csv(line, f,    n, i, c, q, cur) {          # one record into f[1..n]; returns n
+    n = 1; cur = ""; q = 0
+    for (i = 1; i <= length(line); i++) {
+        c = substr(line, i, 1)
+        if (q) {
+            if (c == "\"") {
+                if (substr(line, i + 1, 1) == "\"") { cur = cur "\""; i++ } else q = 0
+            } else cur = cur c
+        } else if (c == "\"") q = 1
+        else if (c == ",") { f[n++] = cur; cur = "" }
+        else cur = cur c
+    }
+    f[n] = cur
+    return n
+}
+function name(s) {                                  # a cell as a name: no guard quote, lower case
+    s = trim(s)
+    if (substr(s, 1, 1) == "\047") s = substr(s, 2)
+    return tolower(trim(s))
+}
+function where(s) { s = name(s); sub(/^\/world\//, "", s); sub(/^\/+/, "", s); sub(/\/+$/, "", s); return s }
+function sheet_line(line, ln,    n, i, h, p, c, k, w) {
+    n = csv(line, fld)
+    if (!ncol) {                                    # the first line that is not blank names the columns
+        ncol = n
+        for (i = 1; i <= n; i++) {
+            h = tolower(trim(fld[i]))
+            if (h == "place") cp = i; else if (h == "class") cc = i; else if (h == "count") cn = i
+        }
+        if (!cp || !cc) die(sheet ": line " ln ": the first line must name the columns place and class")
+        return
+    }
+    if (n < cp || n < cc) die(sheet ": line " ln ": too few columns")
+    p = where(fld[cp]); c = name(fld[cc])
+    if (c == "") die(sheet ": line " ln ": the class is blank")
+    w = 1
+    if (cn && n >= cn && trim(fld[cn]) != "") {
+        w = trim(fld[cn])
+        if (w !~ /^[0-9]+$/) die(sheet ": line " ln ": the count must be a whole number")
+        w += 0
+    }
+    want[p SUBSEP c] += w
+}
+BEGIN {
+    sheet = ENVIRON["WFS_SHEET"]
+    while ((r = getline line < sheet) > 0) {
+        ln++
+        sub(/\015$/, "", line)
+        if (ln == 1) sub(/^\357\273\277/, "", line)
+        if (trim(line) == "") continue
+        sheet_line(line, ln)
+    }
+    if (r < 0 && !rc) die(sheet ": cannot be read")
+    if (!rc && !ncol) die(sheet ": the sheet is empty")
+}
+FNR == 1 {                                          # the header of `wfs inventory`
+    n = csv($0, hdr)
+    for (i = 1; i <= n; i++) {
+        if (hdr[i] == "place") ip = i; else if (hdr[i] == "class") ic = i
+    }
+    if (!ip || !ic) die("wfs inventory printed a header without place and class")
+    next
+}
+NF == 0 { next }
+{
+    n = csv($0, row)
+    c = name(row[ic])
+    if (c == "") c = "unknown"
+    have[where(row[ip]) SUBSEP c]++
+}
+END {
+    if (rc) exit rc
+    n = 0
+    for (k in want) key[++n] = k
+    for (k in have) if (!(k in want)) key[++n] = k
+    for (i = 2; i <= n; i++) {                      # insertion sort: a few hundred lines at most
+        k = key[i]
+        for (j = i - 1; j >= 1 && key[j] > k; j--) key[j + 1] = key[j]
+        key[j + 1] = k
+    }
+    for (i = 1; i <= n; i++) {
+        k = key[i]
+        split(k, part, SUBSEP)
+        e = (k in want) ? want[k] : 0
+        a = (k in have) ? have[k] : 0
+        if (e == a) { same++; continue }
+        kind = (a == 0) ? "missing" : (e == 0) ? "extra" : "miscounted"
+        cnt[kind]++
+        printf "%-11s %-30s expected %d  found %d\n", kind, (part[1] == "" ? part[2] : part[1] "/" part[2]), e, a
+    }
+    d = cnt["missing"] + cnt["extra"] + cnt["miscounted"]
+    if (d == 0) {
+        print "reconcile: the world matches the sheet (" same + 0 " stock lines)"
+        exit 0
+    }
+    print "reconcile: " d " differences (" cnt["missing"] + 0 " missing, " cnt["miscounted"] + 0 " miscounted, " cnt["extra"] + 0 " extra), " same + 0 " stock lines agree"
+    exit 1
+}
+' <<EOF
+$w_inv
+EOF
