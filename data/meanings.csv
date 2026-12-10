@@ -1,0 +1,42 @@
+# What a description means (feature P1-9: ls ".find/something to drink from").
+#
+# Read by qnx/find/find_table.c, and by host/coproc/find_refine.py, which writes the same columns
+# when a model refines a match. Both readers take the same grammar, so a row from either is the
+# same row. One row is one affordance, a thing an object lets you do or is.
+#
+#   affordance   the row name, lower case, digits and hyphens
+#   phrases      what asks for it, "|" between phrases, a space between the words of one phrase.
+#                A word is cut to its stem ("drinking" is "drink", "cups" is "cup")
+#   classes      the classes that fit, each "name:weight" (0 to 1, no weight means 1)
+#   needs        properties an object of a class NOT listed must have to fit at the prop_weight:
+#                container fragile graspable stackable box cylinder sphere heavy light, and "!"
+#                in front for "must not". The first four come from data/class_properties.csv;
+#                the class "unknown" has none. heavy is 1 kg and up, light 0.05 kg and down (WFS_FIND_HEAVY_KG, WFS_FIND_LIGHT_KG)
+#   prop_weight  the weight of an object that has all the needs; 0.5 when left empty
+#
+# A longer phrase wins over a shorter one: in "hold liquid" the words are taken by the phrase
+# "hold liquid" of hold-liquid, so the phrase "hold thing" of carry-things (the word hold alone)
+# does not also fire. The name of a class in the query takes its words the same way: "ball
+# bearing" is not also "ball".
+#
+# stop-words is not an affordance: its phrases are the filler words dropped from a query.
+affordance,phrases,classes,needs,prop_weight
+stop-words,something|anything|thing|object|item|stuff|a|an|the|to|of|from|with|in|on|at|by|for|and|or|that|which|can|could|would|will|i|me|my|you|it|is|are|be|find|show|give|get|list|want|need|like|please|some|any|out|up|me,,,
+drink-from,drink|sip|cup|mug|glass|tea|coffee|beverage,mug:1,,
+eat,eat|food|fruit|snack|edible|fresh|ripe|lunch,apple:1,,
+hold-liquid,liquid|water|pour|fluid|fill|bottle|jug|hold liquid|contain liquid|store liquid|carry liquid|hold water,mug:0.9|jar:0.9|oil-bottle:1|solvent:0.8|vial:0.8,,
+carry-things,carry|carrier|contain|container|store|storage|bin|tray|hold thing|put thing|move thing,tote:1|jar:0.7|mug:0.4,container,0.7
+cut-with,cut|slice|knife|blade|sharp|scissors|trim,knife:1|scissors:1|cutter:1,,
+oil-machine,oil|lubricate|lubricant|grease|slippery,oil-bottle:1,,
+chemical,chemical|hazard|toxic|dangerous|solvent|restricted|fume|harsh,solvent:1,,
+breakable,breakable|fragile|delicate|glass|careful|brittle,vial:1|mug:0.8,fragile,0.9
+rolls-sphere,roll|round|ball|spherical|spin|rolls,ball-bearing:1|apple:0.9,sphere,0.9
+rolls-cylinder,roll|cylindrical|rolls|tube,gear:0.6|oil-bottle:0.8|solvent:0.8|vial:0.8,cylinder,0.7
+heavy-thing,heavy|weighty|dense|solid|hard to lift,motor:1,heavy,0.8
+light-thing,light|lightweight|featherweight|easy to lift,vial:1,light,0.8
+turns,turn|rotate|drive|power|motor|spin,motor:1|gear:0.7|ball-bearing:0.4,,
+mounts,mount|attach|support|bracket|fasten,bracket:1|sensor-box:0.3,,
+senses,sense|measure|sensor|detect|monitor|reading,sensor-box:1,,
+machine-part,part|spare|component|machine|mechanical|assembly,gear:0.9|bracket:0.9|sensor-box:0.9|motor:0.9|ball-bearing:0.9,,
+stacks,stack|pile|stackable|tower|build up,,stackable|!fragile,0.6
+store-tea,tea box|tea bag|leaf|brew|keep tea|store tea|tea storage|carry tea,tea-box:1,,
