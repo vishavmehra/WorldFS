@@ -37,6 +37,17 @@ FLOOR_T = 0.01          # container floor and wall thickness, m
 BENCH_T = 0.04          # bench slab thickness, m
 DROP_GAP = 0.0005       # objects start this far above their support and settle in a few ticks
 FRICTION = "0.9 0.005 0.0001"   # assets.md 13b
+# Rolling friction of a piece of fruit. MuJoCo's third friction number is a length in metres (the
+# resisting torque is it times the normal force) and acts only when the geom's condim is 6: at the
+# default 3 it is ignored, so the 0.0001 above never did anything. A real apple is not a perfect
+# sphere and its skin is soft, so it dents what it rolls on. An engineering estimate for a soft
+# ball is a rolling resistance coefficient of 0.02 to 0.05 times the radius (0.0375 m), which is
+# 0.75e-3 to 1.9e-3. Measured on the demo script (tests/dry, in sequence): at condim 6, 0.0001 and
+# 0.0002 leave the apple that scene 6 put in the bin rolling 85 mm and 25 mm during the move that
+# follows (the others-still check allows 5 mm); 0.0005 and above stop it (0.1 mm). 0.001 is twice
+# the smallest value that stops it.
+FRUIT_ROLLING_M = 0.001
+FRUIT_CONDIM = 6
 # How stiff a held object's contacts are. MuJoCo's contacts are soft: a friction force is only
 # reached while the surfaces creep past each other, and the default softness (impedance 0.9 to
 # 0.95) let a gripped 310 g gear creep out of a 20 N pinch within 4 seconds. 0.99 to 0.999 and
@@ -75,7 +86,8 @@ CLASSES = {
          (0.25, 0.25, 0.28, 1), True),
     ]),
     "ball-bearing": dict(shape="sphere", size=(0.0165,), mass=0.142, rgba=(0.30, 0.31, 0.33, 1)),
-    "apple": dict(shape="sphere", size=(0.0375,), mass=0.180, rgba=(0.80, 0.10, 0.10, 1)),
+    "apple": dict(shape="sphere", size=(0.0375,), mass=0.180, rgba=(0.80, 0.10, 0.10, 1),
+                  rolling=FRUIT_ROLLING_M),
 }
 
 ASSET_DIR = cfg.REPO / "host" / "plant" / "assets"
@@ -292,14 +304,16 @@ def resolve_objects(scene):
 
 
 def _geom(name, kind, half, pos, rgba, mass=None, euler=None, collide=True, hide=False,
-          stiff=False):
+          stiff=False, friction=FRICTION, condim=None):
     attrs = [f'name="{name}"', f'type="{kind}"', f'size="{_fmt(*half)}"', f'pos="{_fmt(*pos)}"',
              f'rgba="{_fmt(*rgba)}"']
     if euler:
         attrs.append(f'euler="{_fmt(*euler)}"')
     if mass is not None:
         attrs.append(f'mass="{mass:.6g}"')
-    attrs.append(f'friction="{FRICTION}"' if collide else 'contype="0" conaffinity="0"')
+    attrs.append(f'friction="{friction}"' if collide else 'contype="0" conaffinity="0"')
+    if condim and collide:
+        attrs.append(f'condim="{condim}"')
     if stiff and collide:
         attrs.append(f'solimp="{SOLIMP}"')
     if hide:
@@ -322,9 +336,18 @@ def _object_xml(o, look=False, scene=None):
     quat = _fmt(math.cos(yaw / 2), 0, 0, math.sin(yaw / 2))
     lines = [f'<body name="{name}" pos="{_fmt(*o["pos"])}" quat="{quat}">',
              f'  <freejoint name="{name}_free"/>']
+    friction, condim = FRICTION, None
+    if "rolling" in cls:
+        slide, torsion = FRICTION.split()[:2]
+        friction, condim = f"{slide} {torsion} {cls['rolling']:g}", FRUIT_CONDIM
+        lines.append(f"  <!-- {o['cls']}: rolling friction {cls['rolling']:g} m at condim "
+                     f"{condim}, not the {FRICTION.split()[2]} of a steel ball that condim 3 "
+                     f"ignores. A soft, "
+                     f"not quite round fruit dents what it rolls on and must come to rest in the "
+                     f"demo's settle window. See FRUIT_ROLLING_M in host/plant/scene.py. -->")
     for i, (kind, h, pos, euler, mass, rgba, collide) in enumerate(parts):
         lines.append("  " + _geom(f"{name}_g{i}", kind, h, pos, rgba, mass, euler, collide, look,
-                                  stiff=True))
+                                  stiff=True, friction=friction, condim=condim))
     if look:
         for i, (mesh, mat) in enumerate(visuals_for(scene or {}, o["cls"])):
             lines.append("  " + _mesh_geom(f"{name}_v{i}", mesh, mat))

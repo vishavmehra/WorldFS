@@ -5,6 +5,7 @@
 #include "collide.h"
 #include "math3d.h"
 #include "arm_capsules.gen.h"
+#include "arm_model.gen.h"
 
 /* Numerical floors, not tunables. Squared lengths below this count as zero-length (1 nm). */
 #define DEGENERATE_SQ   1.0e-18
@@ -163,6 +164,49 @@ double collide_clear_capsule_box(const wfs_capsule_t *c, const wfs_obb_t *box) {
     return collide_dist_seg_box(c->a, c->b, box) - c->r;
 }
 
+/* Axes shorter than this are taken as parallel pairs (their cross product is no axis). */
+#define SAT_AXIS_MIN   1.0e-6
+
+/* Gap along axis L (any length) between boxes whose axes are in ax, bx (as rows). */
+static double gap_along(const double L0[3], const double ax[3][3], const double ha[3],
+                        const double bx[3][3], const double hb[3], const double t[3]) {
+    double L[3];
+    math3d_copy_v3(L0, L);
+    if (math3d_norm_v3(L) < SAT_AXIS_MIN) {
+        return -FAR_M;
+    }
+    math3d_normalize_v3(L);
+    double ra = 0.0, rb = 0.0;
+    for (int k = 0; k < 3; k++) {
+        ra += ha[k] * fabs(math3d_dot_v3(ax[k], L));
+        rb += hb[k] * fabs(math3d_dot_v3(bx[k], L));
+    }
+    return fabs(math3d_dot_v3(t, L)) - ra - rb;
+}
+
+double collide_gap_obb_obb(const wfs_obb_t *a, const wfs_obb_t *b) {
+    double Ra[3][3], Rb[3][3], ax[3][3], bx[3][3], t[3];
+    math3d_mat3_from_quat(a->pose.q, Ra);
+    math3d_mat3_from_quat(b->pose.q, Rb);
+    for (int i = 0; i < 3; i++) {
+        for (int k = 0; k < 3; k++) {
+            ax[i][k] = Ra[k][i];             /* axis i of the box, as a row */
+            bx[i][k] = Rb[k][i];
+        }
+    }
+    math3d_sub_v3(b->pose.p, a->pose.p, t);
+    double best = -FAR_M, L[3];
+    for (int i = 0; i < 3; i++) {
+        best = fmax(best, gap_along(ax[i], ax, a->half, bx, b->half, t));
+        best = fmax(best, gap_along(bx[i], ax, a->half, bx, b->half, t));
+        for (int j = 0; j < 3; j++) {
+            math3d_cross_v3(ax[i], bx[j], L);
+            best = fmax(best, gap_along(L, ax, a->half, bx, b->half, t));
+        }
+    }
+    return best;
+}
+
 /* The arm capsule `def`, placed in the bench frame by its kinematic frame. */
 static void place_capsule(const wfs_pose_t *frame, const wfs_arm_capsule_def_t *def,
                           wfs_capsule_t *out) {
@@ -220,29 +264,65 @@ int collide_check_self(const wfs_pose_t frames[WFS_KIN_NFRAMES], double *min_dis
     return best > WFS_COLLISION_MARGIN_M ? 0 : -1;
 }
 
-/* Shared body of collide_check_arm and collide_check_arm_held (held may be NULL). */
-static int check_all(const wfs_pose_t frames[WFS_KIN_NFRAMES], const wfs_capsule_t *held_tool,
-                     const wfs_obb_t *obstacles, int n, double *min_dist_m) {
+/* The held box in the bench frame, for the tool pose `tool`. */
+void collide_place_held_box(const wfs_pose_t *tool, const wfs_held_box_t *h, wfs_obb_t *out) {
+    math3d_apply_pose(tool, h->box.pose.p, out->pose.p);
+    if (h->upright) {
+        math3d_identity_quat(out->pose.q);
+    } else {
+        math3d_mul_quat(tool->q, h->box.pose.q, out->pose.q);
+    }
+    math3d_copy_v3(h->box.half, out->half);
+}
+
+/* Smallest gap of box `hb` to any obstacle, or `best` if nothing beats it. */
+static double min_gap_obstacles(const wfs_obb_t *hb, const wfs_obb_t *obstacles, int n,
+                                double best) {
+    double reach = math3d_norm_v3(hb->half);
+    for (int k = 0; k < n; k++) {
+        /* Bounding spheres bound the true distance from below: a box that far away is clear by
+         * at least `best`, whatever its (never larger) separating-axis gap says. */
+        double lower = math3d_dist_v3(hb->pose.p, obstacles[k].pose.p) - reach -
+                       math3d_norm_v3(obstacles[k].half);
+        if (lower >= best) {
+            continue;
+        }
+        best = fmin(best, collide_gap_obb_obb(hb, &obstacles[k]));
+    }
+    return best;
+}
+
+int collide_check_arm_with(const wfs_pose_t frames[WFS_KIN_NFRAMES], const wfs_capsule_t *held_tool,
+                           const wfs_held_box_t *held_box, const wfs_obb_t *obstacles, int n,
+                           const wfs_obb_t *support, double margin_m, double *min_dist_m) {
     wfs_capsule_t caps[WFS_ARM_NCAPSULES];
     place_all(frames, caps);
     double best = FAR_M;
     for (int i = 0; i < WFS_ARM_NCAPSULES; i++) {
         if (WFS_ARM_CAPSULES[i].frame != 0) {          /* the base never moves */
             best = min_clear_obstacles(&caps[i], obstacles, n, best);
+            if (support && i < WFS_ARM_FIRST_HAND_CAPSULE) {
+                best = min_clear_obstacles(&caps[i], support, 1, best);
+            }
         }
     }
+    const wfs_pose_t *tool = &frames[WFS_KIN_NFRAMES - 1];
     if (held_tool) {
         wfs_capsule_t held;
-        const wfs_pose_t *tool = &frames[WFS_KIN_NFRAMES - 1];
         math3d_apply_pose(tool, held_tool->a, held.a);
         math3d_apply_pose(tool, held_tool->b, held.b);
         held.r = held_tool->r;
         best = min_clear_obstacles(&held, obstacles, n, best);
     }
+    if (held_box) {
+        wfs_obb_t hb;
+        collide_place_held_box(tool, held_box, &hb);
+        best = min_gap_obstacles(&hb, obstacles, n, best);
+    }
     if (min_dist_m) {
         *min_dist_m = best;
     }
-    if (best <= WFS_COLLISION_MARGIN_M) {
+    if (best <= margin_m) {
         return COLLIDE_BLOCKED;
     }
     return collide_check_self(frames, NULL) == 0 ? 0 : COLLIDE_SELF;
@@ -250,13 +330,55 @@ static int check_all(const wfs_pose_t frames[WFS_KIN_NFRAMES], const wfs_capsule
 
 int collide_check_arm(const wfs_pose_t frames[WFS_KIN_NFRAMES], const wfs_obb_t *obstacles,
                       int n, double *min_dist_m) {
-    return check_all(frames, NULL, obstacles, n, min_dist_m);
+    return collide_check_arm_with(frames, NULL, NULL, obstacles, n, NULL, WFS_COLLISION_MARGIN_M,
+                                  min_dist_m);
 }
 
 int collide_check_arm_held(const wfs_pose_t frames[WFS_KIN_NFRAMES],
                            const wfs_capsule_t *held_tool, const wfs_obb_t *obstacles, int n,
                            double *min_dist_m) {
-    return check_all(frames, held_tool, obstacles, n, min_dist_m);
+    return collide_check_arm_with(frames, held_tool, NULL, obstacles, n, NULL,
+                                  WFS_COLLISION_MARGIN_M, min_dist_m);
+}
+
+int collide_check_arm_contact(const wfs_pose_t frames[WFS_KIN_NFRAMES],
+                              const wfs_capsule_t *held_tool, const wfs_obb_t *obstacles, int n,
+                              const wfs_obb_t *support, double *min_dist_m) {
+    return collide_check_arm_with(frames, held_tool, NULL, obstacles, n, support,
+                                  WFS_COLLISION_MARGIN_M, min_dist_m);
+}
+
+/* How far a finger capsule's far end (the larger z on link 7, the fingertip's end) reaches past
+ * the real fingertip, the lowest point of the finger's mesh, which is
+ * WFS_ARM_FINGERTIP_BELOW_TOOL_M past the tool point. The capsule is fitted round the whole
+ * finger, so its end is a sphere of the finger's width and reaches some millimetres past the
+ * flat tip. */
+static double finger_end_overreach_m(const wfs_arm_capsule_def_t *c) {
+    double end_z = fmax(c->a[2], c->b[2]) + c->r;
+    return fmax(0.0, end_z - (WFS_ARM_TOOL_POS[2] + WFS_ARM_FINGERTIP_BELOW_TOOL_M));
+}
+
+double collide_lowest_finger_z(const wfs_pose_t frames[WFS_KIN_NFRAMES]) {
+    double lowest = FAR_M;
+    for (int i = WFS_ARM_FIRST_FINGER_CAPSULE; i < WFS_ARM_NCAPSULES; i++) {
+        const wfs_arm_capsule_def_t *d = &WFS_ARM_CAPSULES[i];
+        wfs_capsule_t c;
+        place_capsule(&frames[d->frame], d, &c);
+        double relief = finger_end_overreach_m(d);
+        double far_a = d->a[2] > d->b[2] ? relief : 0.0;      /* the tip end's sphere is smaller */
+        double far_b = d->a[2] > d->b[2] ? 0.0 : relief;
+        lowest = fmin(lowest, fmin(c.a[2] - c.r + far_a, c.b[2] - c.r + far_b));
+    }
+    return lowest;
+}
+
+double collide_box_top_z(const wfs_obb_t *box) {
+    double R[3][3], top = box->pose.p[2];
+    math3d_mat3_from_quat(box->pose.q, R);
+    for (int i = 0; i < 3; i++) {
+        top += fabs(R[2][i]) * box->half[i];
+    }
+    return top;
 }
 
 /* How many equal steps of the capsule's cylinder length are tried when fitting a held object. */
@@ -317,5 +439,31 @@ int collide_make_held_capsule(const wfs_object_t *obj, const wfs_pose_t *tool_at
     math3d_axpy_v3(in_tool.p, -best_l, dir, out->a);
     math3d_axpy_v3(in_tool.p, best_l, dir, out->b);
     out->r = best_r;
+    return 0;
+}
+
+int collide_make_held_box(const wfs_object_t *obj, const wfs_pose_t *tool_at_grasp,
+                          wfs_held_box_t *out) {
+    if (!obj || !tool_at_grasp || !out || obj->shape > SHAPE_SPHERE) {
+        return -1;
+    }
+    for (int i = 0; i < 3; i++) {
+        if (!(obj->size[i] > 0.0)) {
+            return -1;
+        }
+    }
+    double *h = out->box.half;
+    if (obj->shape == SHAPE_BOX) {
+        for (int i = 0; i < 3; i++) {
+            h[i] = 0.5 * obj->size[i];
+        }
+    } else {
+        math3d_set_v3(h, obj->size[0], obj->size[0],
+                      obj->shape == SHAPE_SPHERE ? obj->size[0] : 0.5 * obj->size[2]);
+    }
+    out->upright = obj->shape != SHAPE_BOX;
+    wfs_pose_t inv;
+    math3d_invert_pose(tool_at_grasp, &inv);
+    math3d_compose_pose(&inv, &obj->pose, &out->box.pose);
     return 0;
 }

@@ -3,6 +3,7 @@
 // SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/referee/payload.c
 // SOURCES: qnx/plan/kin.c qnx/plan/ik.c qnx/common/math3d.c qnx/common/matn.c qnx/eyes/color.c
 // SOURCES: qnx/eyes/sanitize.c
+// SOURCES: qnx/referee/rules_form.c qnx/referee/upright.c qnx/referee/inputs.c
 /* tests/contracts/c_stale_refuses.c -- PROTECTED contract test (I-14, docs/testing.md section 3).
  * Add cases only; never skip, loosen or delete one.
  *

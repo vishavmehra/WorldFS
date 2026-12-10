@@ -110,11 +110,17 @@ def scene_py_tables(path):
     """CLASSES and FLOOR_T from host/plant/scene.py, without importing it (it needs mujoco)."""
     tree = ast.parse(path.read_text())
     want, found = {"CLASSES", "FLOOR_T"}, {}
+    names = {"math": math}                      # plain number constants CLASSES may name
+    for node in tree.body:
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Constant)
+                and type(node.value.value) in (int, float)):
+            names[node.targets[0].id] = node.value.value
     for node in tree.body:
         if (isinstance(node, ast.Assign) and len(node.targets) == 1
                 and isinstance(node.targets[0], ast.Name) and node.targets[0].id in want):
             code = compile(ast.Expression(node.value), str(path), "eval")
-            found[node.targets[0].id] = eval(code, {"__builtins__": {"dict": dict}}, {"math": math})
+            found[node.targets[0].id] = eval(code, {"__builtins__": {"dict": dict}}, names)
     if want - set(found):
         die(f"{path}: cannot find {sorted(want - set(found))}")
     return found["CLASSES"], found["FLOOR_T"]

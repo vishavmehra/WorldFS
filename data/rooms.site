@@ -1,0 +1,7 @@
+# Rooms for the mobile base (P1-8). One room per line:
+#   room <name> <x_m> <y_m> <yaw_deg>      the base's dock pose in the world frame
+# A room is a top-level place of /world with the same name. Parsed by qnx/plan/rooms.c.
+# The work surfaces of a room lie ahead of its dock (along the heading); the base backs out of a
+# dock and creeps into it, so a room can be left and entered with a table beside the base.
+room kitchen  0.0 0.0 0
+room store   -3.0 1.0 180

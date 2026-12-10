@@ -45,12 +45,19 @@ static const double WFS_ARM_JOINT_AXIS[7][3] = {
 
 /* Tool point in the link 7 frame. How it is derived: the hand body sits at the model's hand
  * offset from link 7; each finger is a body whose own z axis points out of the gripper; the
- * fingertip is the largest z, in the finger frame, over every vertex of the finger's mesh and
- * boxes that take part in contact (0.05385800025231674 m); the tool point is the midpoint of
- * the two fingertips, which lies on the hand z axis for any opening. Orientation is the hand
- * frame: z out of the gripper along the approach direction, y along the jaw opening. */
-static const double WFS_ARM_TOOL_POS[3] = {0.0, 0.0, 0.21925800025231673};
+ * pad centre is the middle, in the finger frame, of the z range of the boxes of the finger's
+ * collision geometry, the fingertip pads (0.0445 m; the finger's mesh reaches
+ * to 0.05385800025231674 m, the fingertip); the tool point is the midpoint of the two pad
+ * centres, which lies on the hand z axis for any opening. Orientation is the hand frame: z out
+ * of the gripper along the approach direction, y along the jaw opening. */
+static const double WFS_ARM_TOOL_POS[3] = {0.0, 0.0, 0.20989999999999998};
 static const double WFS_ARM_TOOL_QUAT[4] = {0.9238795391929064, 0.0, 0.0, -0.38268341623423263};
+
+/* How far the fingertip, the lowest point of the finger's mesh, is past the tool point along the
+ * tool z axis (the pad centre): 0.009358000252316742 m. The planner keeps
+ * this far from a surface it must not touch (grasp height, contact stages); the capsules of
+ * the fingers (arm_capsules.gen.h) reach further and are only for the clearance margin. */
+static const double WFS_ARM_FINGERTIP_BELOW_TOOL_M = 0.009358000252316742;
 
 /* Mass, kg, of link i+1 alone (the hand is separate, below). */
 static const double WFS_ARM_LINK_MASS_KG[7] = {

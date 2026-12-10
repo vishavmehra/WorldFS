@@ -3,6 +3,7 @@
 // SOURCES: qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c
 // SOURCES: qnx/referee/rules.c qnx/referee/rules_match.c qnx/referee/why.c qnx/referee/payload.c
 // SOURCES: qnx/plan/kin.c qnx/plan/ik.c qnx/common/math3d.c qnx/common/matn.c qnx/eyes/color.c
+// SOURCES: qnx/referee/rules_form.c qnx/referee/upright.c qnx/referee/inputs.c
 /* tests/contracts/c_estop_latch.c -- PROTECTED contract test (I-8, docs/testing.md section 3).
  * Add cases only; never skip, loosen or delete one.
  *

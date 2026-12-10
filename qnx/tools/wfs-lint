@@ -1,0 +1,86 @@
+#!/bin/sh
+# wfs-lint -- `wfs lint rules`: check a site rules file before it is loaded (P1-22).
+#
+# Kept in its own file; qnx/tools/wfs hands over to it (`lint) w_tool wfs-lint "$@"`), as it does to
+# wfs-commit, so `wfs lint rules` finds it by name on the PATH.
+#
+# Plain POSIX sh, written to run under the ksh QNX uses as /bin/sh: no arrays, no [[ ]], no local,
+# no echo -e. Function names carry a w_ prefix so none can clash with a ksh alias.
+#
+#   wfs-lint rules [-c classes.csv] [rules-file]
+#
+# The checking is done by wfs-rules-lint, built from qnx/tools/wfs_rules_lint.c and the referee's
+# own parser, so a file is judged by the code that will load it. Nothing is loaded or changed.
+#
+#   rules-file   default $WFS_RULES, else /var/worldfs/rules (env.template.md, rules_file)
+#   classes.csv  default $WFS_CLASSES; without one, class names are not checked
+#   $WFS_LINT_BIN  the checker program; default: beside this script, then on the PATH
+#
+# Exit status as wfs(1): 0 nothing to report, 1 findings or a file that would not load,
+# 3 wrong arguments, 5 the checker or a file could not be found or read.
+# VERIFY IN QNX 8.0: that /bin/sh there runs this file.
+
+w_usage() {
+    echo "usage: wfs lint rules [-c classes.csv] [rules-file]" >&2
+    exit 3
+}
+
+w_find_bin() {                       # prints the checker's path, or nothing
+    if [ -n "$WFS_LINT_BIN" ]; then
+        if [ -x "$WFS_LINT_BIN" ]; then echo "$WFS_LINT_BIN"; fi
+        return 0
+    fi
+    w_dir=.
+    case $0 in
+        */*) w_dir=${0%/*} ;;
+    esac
+    if [ -x "$w_dir/wfs-rules-lint" ]; then
+        echo "$w_dir/wfs-rules-lint"
+        return 0
+    fi
+    w_old_ifs=$IFS
+    IFS=:
+    for w_d in $PATH; do
+        if [ -n "$w_d" ] && [ -x "$w_d/wfs-rules-lint" ]; then
+            echo "$w_d/wfs-rules-lint"
+            break
+        fi
+    done
+    IFS=$w_old_ifs
+}
+
+if [ $# -lt 1 ]; then w_usage; fi
+case $1 in
+    rules) shift ;;
+    *) w_usage ;;
+esac
+
+w_csv=${WFS_CLASSES:-}
+w_file=
+while [ $# -gt 0 ]; do
+    case $1 in
+        -c)
+            if [ $# -lt 2 ]; then w_usage; fi
+            w_csv=$2
+            shift 2
+            ;;
+        -*) w_usage ;;
+        *)
+            if [ -n "$w_file" ]; then w_usage; fi
+            w_file=$1
+            shift
+            ;;
+    esac
+done
+if [ -z "$w_file" ]; then w_file=${WFS_RULES:-/var/worldfs/rules}; fi
+
+w_bin=$(w_find_bin)
+if [ -z "$w_bin" ]; then
+    echo "wfs lint: wfs-rules-lint is not installed" >&2
+    exit 5
+fi
+
+if [ -n "$w_csv" ]; then
+    exec "$w_bin" -c "$w_csv" "$w_file"
+fi
+exec "$w_bin" "$w_file"

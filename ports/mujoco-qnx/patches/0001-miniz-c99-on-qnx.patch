@@ -1,0 +1,21 @@
+MuJoCo 4.1.0 / QNX SDP 8.0 port. Apache-2.0, same as MuJoCo.
+Why: miniz's own CMakeLists forces CMAKE_C_STANDARD 90. In C90 'inline' is not a keyword, and the
+QNX 8.0 <stdlib.h> declares atexit() as 'static inline', so all four miniz sources fail with
+'expected ; before int' (stdlib.h:94). Build miniz as C99 on QNX only; other platforms unchanged.
+
+diff --git a/cmake/MujocoDependencies.cmake b/cmake/MujocoDependencies.cmake
+index 68accb2..b2c3e95 100644
+--- a/cmake/MujocoDependencies.cmake
++++ b/cmake/MujocoDependencies.cmake
+@@ -274,6 +274,11 @@ endif()
+ unset(_BUILD_TESTS_WAS_DEFINED)
+ 
+ if(TARGET miniz)
++  if(CMAKE_SYSTEM_NAME STREQUAL "QNX")
++    # miniz sets CMAKE_C_STANDARD 90, where `inline` is not a keyword. The QNX 8.0 <stdlib.h>
++    # declares atexit() as `static inline`, so every miniz source fails to compile at -std=c90.
++    set_target_properties(miniz PROPERTIES C_STANDARD 99)
++  endif()
+   target_compile_options(miniz PRIVATE ${MUJOCO_MACOS_COMPILE_OPTIONS})
+   target_link_options(miniz PRIVATE ${MUJOCO_MACOS_LINK_OPTIONS})
+   if(UNIX)

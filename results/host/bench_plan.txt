@@ -1,0 +1,54 @@
+WorldFS planner benchmark: 600 requests, seed 20261209, demo scene layout (tests/scenes/demo.yaml)
+Planning times are measured on host, not QNX.
+Moved: 8 shelf objects (the others over the 3.0 kg payload are left out), into 3 order totes.
+
+failed: request   0  gear.2     -> orders/1044 fragile start 3  TRAJ    does not fit the sample buffer
+failed: request   4  sensor-box -> orders/1043 fragile start 3  BLOCKED a stage pose or straight stage in collision
+failed: request   7  bracket    -> orders/1042 fragile start 3  BLOCKED a stage pose or straight stage in collision
+failed: request   8  oil-bottle -> orders/1042 fragile start 3  TRAJ    does not fit the sample buffer
+failed: request  11  sensor-box -> orders/1044 normal  start 3  BLOCKED a stage pose or straight stage in collision
+failed: request  14  bracket    -> orders/1043 fragile start 3  TRAJ    does not fit the sample buffer
+failed: request  18  gear.3     -> orders/1043 fragile start 1  TRAJ    does not fit the sample buffer
+failed: request  20  gear       -> orders/1044 fragile start 1  TRAJ    does not fit the sample buffer
+failed: request  30  gear.3     -> orders/1042 fragile start 3  TRAJ    does not fit the sample buffer
+failed: request  32  oil-bottle -> orders/1043 fragile start 3  TRAJ    does not fit the sample buffer
+failed: request  34  bracket    -> orders/1044 fragile start 3  TRAJ    does not fit the sample buffer
+failed: request  35  oil-bottle -> orders/1042 fragile start 3  TRAJ    does not fit the sample buffer
+
+success: 392 of 600 (65.3 %)   normal 292 of 346, fragile 100 of 254
+planning time per request, all requests (measured on host, not QNX): p50 114.0 ms, p95 676.0 ms, max 1977.4 ms
+planning time per request, successes only (measured on host, not QNX): p50 90.4 ms, p95 306.1 ms, max 720.8 ms
+trajectory samples of the successes (1 ms each): p50 10105, p95 18982 (95 % of WFS_TRAJ_MAX_SAMPLES), max 19874 (99 %), buffer 20000
+planned at all: 520 of 600 (86.7 %); 139 of them need more than the buffer (139 of those fragile)
+of those, 11 plan in the buffer with another grasp (the real planner tries the next one when a plan is too long)
+samples needed by every planned move: p50 11475, p95 28018, max 36715 (buffer 20000)
+failures by reason:
+    1  IK      a stage pose is unreachable
+   79  BLOCKED a stage pose or straight stage in collision
+  128  TRAJ    does not fit the sample buffer
+failures by the step they got furthest to:
+    1  pick IK
+    9  descent to the grasp
+   39  rise with the object
+   31  lowering to the place
+failures by object:
+  gear          17 of  70 failed
+  gear.2        17 of  73 failed
+  gear.3        15 of  64 failed
+  bracket       35 of  79 failed
+  sensor-box    57 of  87 failed
+  oil-bottle    15 of  69 failed
+  vial          26 of  92 failed
+  solvent       26 of  66 failed
+failures by tote:
+  orders/1042   85 of 199 failed
+  orders/1043   82 of 206 failed
+  orders/1044   41 of 195 failed
+failures by where the arm starts:
+  at PARK          141 of 362 failed
+  over a tote       17 of  82 failed
+  over the bench    34 of  77 failed
+  over the object   16 of  79 failed
+audit of the 520 planned moves (those too long for the buffer included): 0 broke a speed, acceleration, jerk or range limit; 0 touched a box (every 20th sample)
+smallest clearance of the arm to a box over the audited samples: 16.7 mm (margin 15 mm)
+the same from the hover above the place to the retreat, the object in the hand a box: 8.3 mm (margin 5 mm)

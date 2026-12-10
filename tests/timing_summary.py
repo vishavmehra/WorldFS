@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 # tests/timing_summary.py <lateness-file> — one row of timing.csv (docs/performance.md, testing.md 18b).
 # Input: one wake-up lateness per line, in nanoseconds. Standard library only.
-# Percentiles use the nearest-rank method. Overrun = lateness above 1000 us.
-import csv, math, sys
+# Percentiles use the nearest-rank method, exact integer ranks. Overrun = lateness above 1000 us.
+import csv, sys
 
 def percentile(sorted_vals, p):
-    rank = max(1, math.ceil(p / 100.0 * len(sorted_vals)))
+    # p is a percent in whole tenths (50, 99, 99.9). The rank is ceil(tenths * n / 1000) in integer
+    # arithmetic: ceil(p / 100.0 * n) in floating point is one rank high at p99.9 for n = 1000,
+    # 10000 and 100000 (1000, 9991, 99901 instead of 999, 9990, 99900).
+    tenths = round(p * 10)
+    if abs(p * 10 - tenths) > 1e-6:
+        raise ValueError(f"percentile {p}: only whole tenths of a percent are supported")
+    n = len(sorted_vals)
+    rank = min(n, max(1, -(-tenths * n // 1000)))
     return sorted_vals[rank - 1]
 
 def main(path):

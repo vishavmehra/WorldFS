@@ -3,6 +3,7 @@
 // SOURCES: qnx/plan/kin.c qnx/plan/ik.c qnx/common/math3d.c qnx/common/matn.c
 // SOURCES: qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c qnx/eyes/color.c
 // SOURCES: qnx/tree/queue_logic.c qnx/ctrl/exec.c qnx/ctrl/law.c
+// SOURCES: qnx/referee/rules_form.c qnx/referee/upright.c qnx/referee/inputs.c
 /* tests/contracts/c_refuse_no_motion.c -- PROTECTED contract test (I-2, docs/testing.md section 3).
  * Add cases only; never skip, loosen or delete one.
  *
@@ -103,7 +104,10 @@ int main(void) {
     int refusals = 0, judged = 0, planners = 0, approved = 0, controls = 0;
     double worst_refused_deg = 0.0, worst_control_deg = 1e9;
 
-    CHECK_EQ_INT(N_ENTRIES, 200);
+    /* testing.md section 7: 200 moves, 80 refusals (10 of them reach and path, wfs-plan's).
+     * D-117 (height unknown, M-201..M-205) and D-119/D-122 (fragile mass, M-206..M-209) add 9:
+     * 4 approvals and 5 refusals the referee judges. Exact counts, so a lost case still fails. */
+    CHECK_EQ_INT(N_ENTRIES, 200 + 9);
     for (int i = 0; i < N_ENTRIES; i++) {
         const mv_entry_t *e = &MV_ENTRIES[i];
         const mv_scene_t *sc = NULL;
@@ -152,9 +156,9 @@ int main(void) {
         worst_refused_deg = d > worst_refused_deg ? d : worst_refused_deg;
         CHECK(d < LIMIT_DEG);
     }
-    CHECK_EQ_INT(refusals, 80);                          /* testing.md section 7 */
+    CHECK_EQ_INT(refusals, 80 + 5);                      /* testing.md section 7, + D-117/D-119 */
     CHECK_EQ_INT(planners, 10);                          /* reach 5 + path 5 */
-    CHECK_EQ_INT(judged, 70);
+    CHECK_EQ_INT(judged, 70 + 5);
     CHECK(approved >= 100);
     CHECK_EQ_INT(controls, 5);
     CHECK(worst_refused_deg < LIMIT_DEG);

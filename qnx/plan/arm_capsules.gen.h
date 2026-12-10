@@ -17,6 +17,10 @@
 #define WFS_ARM_CAPSULES_GEN_H
 
 #define WFS_ARM_NCAPSULES 11
+/* Capsules from FIRST_HAND on are the hand and the fingers; from FIRST_FINGER on, the
+ * fingers only (contact stages: collide.h). */
+#define WFS_ARM_FIRST_HAND_CAPSULE   8
+#define WFS_ARM_FIRST_FINGER_CAPSULE 9
 
 typedef struct {
     int    frame;      /* index into the frames[] array of kin_compute_frames */

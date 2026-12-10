@@ -16,8 +16,8 @@ static void test_sizes(void) {
     CHECK_EQ_INT(sizeof(wfs_place_t), 184);
     CHECK_EQ_INT(sizeof(wfs_scene_t), 22296);
     CHECK_EQ_INT(sizeof(wfs_traj_sample_t), 176);
-    CHECK_EQ_INT(sizeof(wfs_traj_slot_t), 3520024);
-    CHECK_EQ_INT(sizeof(wfs_traj_buf_t), 7040056);
+    CHECK_EQ_INT(sizeof(wfs_traj_slot_t), 7040024);
+    CHECK_EQ_INT(sizeof(wfs_traj_buf_t), 14080056);
 
     CHECK_EQ_INT(sizeof(wfs_msg_hdr_t), 8);
     CHECK_EQ_INT(sizeof(wfs_msg_status_t), 16);
