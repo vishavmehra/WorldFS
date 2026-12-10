@@ -245,6 +245,38 @@ def lateness_accounting(snaps):
     return out
 
 
+def clock_agreement(snaps):
+    """The guest's two time sources, read back to back by tools/evidence/timing_dump.c in every
+    snapshot: CLOCK_MONOTONIC (mono_ns) and the cycle counter scaled to ns (cycles_ns), which is what
+    qnx/ctrl/loop.c reads. Their offset is whatever the boot left; what matters is whether it drifts."""
+    rows = []
+    base = None
+    for name in SNAP_NAMES:
+        s = snaps.get(name)
+        if s is None or "mono_ns" not in s.h or "cycles_ns" not in s.h:
+            continue
+        off = s.h["cycles_ns"] - s.h["mono_ns"]
+        if base is None:
+            base = (s.h["mono_ns"], off)
+        rows.append(dict(snap=name, mono_s=s.h["mono_ns"] / 1e9, offset_s=off / 1e9,
+                         change_us=(off - base[1]) / 1e3, since_s=(s.h["mono_ns"] - base[0]) / 1e9))
+    return rows
+
+
+def read_prios(raw):
+    """Priority and policy per thread as pidin showed them in the guest, from raw/pidin_*.txt."""
+    out = []
+    for fn in ("pidin_ctrl.txt", "pidin_safety.txt", "pidin_armdrv.txt"):
+        p = os.path.join(raw, fn)
+        if not os.path.exists(p):
+            continue
+        for line in open(p, encoding="utf-8", errors="replace"):
+            t = line.split()
+            if len(t) >= 4 and t[0].isdigit() and t[1].isdigit() and re.fullmatch(r"\d+[a-z]", t[3]):
+                out.append((os.path.basename(t[2]), int(t[1]), t[3]))
+    return out
+
+
 def _worst_gap(pulses):
     if not pulses:
         return "unknown (no pulse probe in this run)"
@@ -458,7 +490,7 @@ def read_text(path):
 
 
 def write_readme(out, rows, checks, env, hl, kvm, cores, plot_state, raw_rel, commit, pulses, stall, raw,
-                 acc=None):
+                 acc=None, clk=None, prios=None):
     kvm_word = "on" if kvm else ("off" if kvm == 0 else "unknown")
     L = []
     L.append("# Loop timing, measured in QEMU on the laptop\n")
@@ -541,6 +573,20 @@ def write_readme(out, rows, checks, env, hl, kvm, cores, plot_state, raw_rel, co
                  "start, of pulses the loop never received (the wall clock produced more than it counted); "
                  "they are not seconds of delay in any one wake-up. The single gaps between pulses, measured "
                  "separately in section 2, were at most %s.\n" % _worst_gap(pulses))
+    if clk:
+        L.append("Clock check. `qnx/ctrl/loop.c` takes its time from the cycle counter (`ClockCycles()`), its "
+                 "timer runs on CLOCK_MONOTONIC. `timing_dump` reads both back to back in every snapshot; the "
+                 "difference between the two readings is a constant left by the boot, and what matters is "
+                 "whether it moves:\n")
+        L.append("| Snapshot | CLOCK_MONOTONIC | Cycle counter minus CLOCK_MONOTONIC | Change since the first snapshot |")
+        L.append("| --- | --- | --- | --- |")
+        for c in clk:
+            L.append("| %s | %.3f s | %.6f s | %+.1f us after %.1f s |" % (
+                c["snap"], c["mono_s"], c["offset_s"], c["change_us"], c["since_s"]))
+        L.append("")
+        L.append("So the two clocks agreed to within %.0f us over %.0f s in this guest (the cycle counter "
+                 "is the loop's time base; both are read inside the guest, so this says nothing about whether "
+                 "the guest's clock follows the host's wall clock).\n" % (max(abs(c["change_us"]) for c in clk), clk[-1]["since_s"]))
     if pulses:
         L.append("## 2. The timer pulse alone (tools/evidence/tick_probe.c, wfs-ctrl stopped)\n")
         L.append("`tick_probe` does what `wfs-ctrl` does (a CLOCK_MONOTONIC timer with a pulse event every "
@@ -595,6 +641,16 @@ def write_readme(out, rows, checks, env, hl, kvm, cores, plot_state, raw_rel, co
     L.append("| `raw/` | what the guest sent unchanged: `snap*.txt` (the three largest gzip-compressed, the commit hook "
              "refuses 1 MB files), `probe_*.txt`, the console transcript, `pidin` lists, host record |")
     L.append("")
+    if prios:
+        L.append("## Priorities as `pidin` showed them in the guest\n")
+        L.append("| Process | Thread | Priority and policy (`f` = FIFO, `r` = round robin) |\n| --- | --- | --- |")
+        for name, tid, pr in prios:
+            L.append("| %s | %d | %s |" % (name, tid, pr))
+        L.append("")
+        L.append("The loop thread of `wfs-ctrl` is at 58 FIFO as `qnx/common/prio.h` says. `wfs-safety` and "
+                 "`wfs-armdrv` show 58 as well, where `prio.h` has 62 and 60. Why was not looked into (the "
+                 "calls that set the priority return success in the source); it means the safety monitor and the "
+                 "driver did not outrank the loop in this guest. Read from `raw/pidin_*.txt`.\n")
     L.append("## Limits, stated plainly\n")
     L.append("* A phase of %s s is far short of the 600,000 ticks (10 minutes) `docs/testing.md` 9 asks for a "
              "published figure. These are trial-length numbers.\n" % ", ".join("%d" % round(r["seconds"]) for r in rows))
@@ -664,7 +720,7 @@ def main():
     write_pulse_csv(out, pulses, stall)
     write_readme(out, rows, checks, env, host_load_summary(raw), kvm, cores, plot_state,
                  os.path.relpath(raw, out).replace(os.sep, "/"), commit_txt, pulses, stall, raw,
-                 lateness_accounting(snaps))
+                 lateness_accounting(snaps), clock_agreement(snaps), read_prios(raw))
     print(md_table(rows))
     print("c-vs-host percentile check:", checks)
     print("plot:", plot_state)

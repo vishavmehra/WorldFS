@@ -48,6 +48,19 @@ Where the lateness comes from. The loop measures lateness from its own start: ti
 
 The last column is the growth of the worst lateness minus the uncovered wall time; it is zero to within a few ms in every segment. So the seconds of lateness are the sum, from the start, of pulses the loop never received (the wall clock produced more than it counted); they are not seconds of delay in any one wake-up. The single gaps between pulses, measured separately in section 2, were at most 248 ms.
 
+Clock check. `qnx/ctrl/loop.c` takes its time from the cycle counter (`ClockCycles()`), its timer runs on CLOCK_MONOTONIC. `timing_dump` reads both back to back in every snapshot; the difference between the two readings is a constant left by the boot, and what matters is whether it moves:
+
+| Snapshot | CLOCK_MONOTONIC | Cycle counter minus CLOCK_MONOTONIC | Change since the first snapshot |
+| --- | --- | --- | --- |
+| snap0 | 29.278 s | 6.075161 s | +0.0 us after 0.0 s |
+| snap1 | 89.393 s | 6.075175 s | +13.9 us after 60.1 s |
+| snap2 | 150.248 s | 6.075158 s | -3.4 us after 121.0 s |
+| snap2b | 154.215 s | 6.075160 s | -1.7 us after 124.9 s |
+| snap3 | 214.537 s | 6.075159 s | -2.1 us after 185.3 s |
+| snap_end | 216.332 s | 6.075159 s | -2.7 us after 187.1 s |
+
+So the two clocks agreed to within 14 us over 187 s in this guest (the cycle counter is the loop's time base; both are read inside the guest, so this says nothing about whether the guest's clock follows the host's wall clock).
+
 ## 2. The timer pulse alone (tools/evidence/tick_probe.c, wfs-ctrl stopped)
 
 `tick_probe` does what `wfs-ctrl` does (a CLOCK_MONOTONIC timer with a pulse event every 1000 us, `MsgReceivePulse`, SCHED_FIFO 58) and writes down when each pulse arrived. A gap is the time between two pulses; 1000 us is correct.
@@ -139,6 +152,17 @@ That file is rendered by `wfs-tree` from the same record as section 1, so it sho
 | `ring_<phase>.csv.gz` | every tick of the phase, as `late_ns,work_ns`, from the ring |
 | `lateness.png` | tail curves and the ring over time (Pillow picture) |
 | `raw/` | what the guest sent unchanged: `snap*.txt` (the three largest gzip-compressed, the commit hook refuses 1 MB files), `probe_*.txt`, the console transcript, `pidin` lists, host record |
+
+## Priorities as `pidin` showed them in the guest
+
+| Process | Thread | Priority and policy (`f` = FIFO, `r` = round robin) |
+| --- | --- | --- |
+| wfs-ctrl | 1 | 55r |
+| wfs-ctrl | 2 | 58f |
+| wfs-safety | 1 | 58f |
+| wfs-armdrv | 1 | 58f |
+
+The loop thread of `wfs-ctrl` is at 58 FIFO as `qnx/common/prio.h` says. `wfs-safety` and `wfs-armdrv` show 58 as well, where `prio.h` has 62 and 60. Why was not looked into (the calls that set the priority return success in the source); it means the safety monitor and the driver did not outrank the loop in this guest. Read from `raw/pidin_*.txt`.
 
 ## Limits, stated plainly
 
