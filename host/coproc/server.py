@@ -285,7 +285,7 @@ class Handler(socketserver.StreamRequestHandler):
         png = self.payload(n)
         if png is None:
             return False
-        extra = {"sizes": parts[3:6]} if self.server.live else None
+        extra = {"sizes": parts[3:6]}     # replay's size keys too (replay.Cache.label)
         self.send(label_reply(cache, ident, shape, color, png, extra, self.server.mass_max))
         return True
 
