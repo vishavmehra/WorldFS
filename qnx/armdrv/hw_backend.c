@@ -4,8 +4,11 @@
  * is under __EXT_QNX in sys/siginfo.h, which -std=c11 alone switches off) are declared; set before
  * any include.
  * This file is under the real-time-file contract (tests/contracts/c_rt_forbidden_calls.sh): no
- * stdio, no allocation, no waiting call but a receive on the thread's own channel. */
+ * stdio, no allocation, no waiting call but a receive on the thread's own channel.
+ * The Makefile may already pass -D_QNX_SOURCE, so it is set here only when it is not. */
+#ifndef _QNX_SOURCE
 #define _QNX_SOURCE
+#endif
 #include "hw_backend.h"
 
 #include <errno.h>

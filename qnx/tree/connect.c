@@ -434,10 +434,13 @@ static int tree_conn_unblock(resmgr_context_t *ctp, io_pulse_t *msg, struct tree
     (void)msg; (void)reserved;
     // VERIFY IN QNX 8.0 (sys/resmgr.h:162): connect_funcs.unblock(ctp, msg, handle, reserved), and
     // that ctp->rcvid is the rcvid of the client being unblocked (it is for iofunc_unblock_default)
-    (void)tree_move_unblock(h->ctx, ctp->rcvid);
+    int found = tree_move_unblock(h->ctx, ctp->rcvid);
+    /* Only a job the queue holds is answered here; its handler then sends nothing (finish returns
+     * NOREPLY). A request still being judged, or one already answered, is not in the queue: its own
+     * handler answers it, exactly once (I-10), and a reply from here could reach a reused rcvid. */
     // VERIFY IN QNX 8.0: MsgError() on the rcvid of the unblocked client is the reply the
     // library's own default handler sends
-    if (MsgError(ctp->rcvid, EINTR) == -1) return errno;
+    if (found) (void)MsgError(ctp->rcvid, EINTR);        /* -1 only when the client is gone */
     return _RESMGR_NOREPLY;
 }
 
