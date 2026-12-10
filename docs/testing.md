@@ -304,7 +304,7 @@ Every timing result records: host CPU, cores given to QEMU, QEMU version, whethe
 | Demo scenes 1 to 9 | `demo.md` section 3, five runs each | `demo.md` rehearsal log |
 | Tool compatibility | Each tool in `filesystem-spec.md` section 11 | `handover.md` |
 | First ten minutes | `design-doc.md` section 20, following only the README | `user-testing.md` |
-| Fresh clone | A clean directory, `make demo` | `checklist.md` F1 |
+| Fresh clone | A clean directory, then the README's host steps (venv, `make models`, `make host-test`, `make demo-host`); `make check-clone` repeats them. The QNX steps (`make demo`) need the SDP | `checklist.md` F1; `results/judge-run/README-run-2026-12-10.md` |
 | File manager | Listing, thumbnails, drag | `handover.md` (U-03) |
 
 ---

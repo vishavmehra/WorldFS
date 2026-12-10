@@ -2,11 +2,34 @@
 #
 # Part 1 (host): unit and contract tests with the host C compiler. Works on Windows (MSYS2
 #   gcc, run as mingw32-make) and on Linux. Use this one every day.
-# Part 2 (QNX): builds with qcc. UNVERIFIED until QNX SDP 8.0 is installed: the target name,
-#   the library list and the image tools are all guesses marked VERIFY below.
+# Part 2 (QNX): builds with qcc from QNX SDP 8.0 (needs the SDP; `make help` lists the targets).
+#   Built with qcc 12.2 for x86_64 and aarch64le with no errors and no warnings, 2026-12-10. What is
+#   still to be checked on a running target is marked VERIFY below.
 # Paths here are relative on purpose: the repository path may contain a space.
 
 .DEFAULT_GOAL := all
+
+help:
+	@echo "WorldFS make targets. On Windows with MSYS2 the command is mingw32-make."
+	@echo ""
+	@echo "Host side (no QNX, no key):"
+	@echo "  make models        fetch the arm model once (about 35 MB, pinned to one commit)"
+	@echo "  make host-test     C unit and contract tests; the last line says how many passed and failed"
+	@echo "                     NPROC=2 compiles two at a time (default 4)"
+	@echo "  make py-test       Python tests (needs the .venv of README.md)"
+	@echo "  make demo-host     simulated arm, camera frames, coprocessor in replay mode, dashboard"
+	@echo "                     at http://127.0.0.1:8765; stop with Ctrl+C or: sh tools/demo_host.sh stop"
+	@echo "  make check-clone   repeat README.md's host steps from a fresh clone (needs the network)"
+	@echo ""
+	@echo "QNX (needs QNX SDP 8.0 and QEMU; Linux or WSL2 Ubuntu):"
+	@echo "  make qnx-check     is the SDP, qcc, mkqnximage, QEMU there? (read only)"
+	@echo "  make               build the QNX programs and helpers (ARCH is x86_64 by default)"
+	@echo "  make image         build them and the bootable QEMU image"
+	@echo "  make run           boot the image on this terminal; leave QEMU with ctrl-a x"
+	@echo "  make demo          make image, then make run (start make demo-host first, in another terminal)"
+	@echo "  make test          the full test plan on the target"
+	@echo ""
+	@echo "Steps in order: README.md, sections 'Run on a laptop' and 'Run it on QNX'."
 
 # ============================ Part 1: host ============================
 
@@ -118,7 +141,7 @@ $(BENCH_REFEREE): $(BENCH_DEPS) $(call sources_of,tests/bench/bench_referee.c) $
 	$(HOST_CC) $(HOST_CFLAGS) -o $@ tests/bench/bench_referee.c \
 	    $(call sources_of,tests/bench/bench_referee.c) $(HOST_LDLIBS)
 
-# ============================ Part 2: QNX (UNVERIFIED) ============================
+# ============================ Part 2: QNX (needs the SDP) ============================
 
 QCC      ?= qcc
 # VERIFY IN QNX 8.0: target name (x86_64 for QEMU; aarch64le for a Raspberry Pi 5)
@@ -161,7 +184,17 @@ EXTRA_ask     := qnx/eyes/io.c qnx/eyes/sockline.c qnx/eyes/coproc_client.c
 LIBS_eyes     := -lsocket
 LIBS_ask      := -lsocket
 
-all: $(BINS)
+# The QNX programs need the SDP's compiler. Say so before any qcc line runs: without this a machine
+# with no SDP prints "CreateProcess ... failed (e=2)" or "qcc: not found", which tells a judge nothing.
+check-sdp:
+	@command -v $(QCC) >/dev/null 2>&1 || { \
+	    echo "make: '$(QCC)', the compiler of QNX SDP 8.0, is not on PATH, so the QNX programs cannot be built here."; \
+	    echo "make: install the SDP (free non-commercial licence), then run: source ~/qnx800/qnxsdp-env.sh"; \
+	    echo "make: this machine can still run the host side without it: make host-test, make demo-host."; \
+	    echo "make: every target is listed by: make help"; \
+	    exit 1; }
+
+all: check-sdp $(BINS)
 
 # Pure files of another process's folder that a process links (the rule below takes only its own
 # folder and qnx/common). kin.c is the arm model and ik.c the inverse kinematics; why.c holds the
@@ -210,13 +243,16 @@ ARCH ?= x86_64
 image:
 	sh tools/mkimage.sh --arch $(ARCH) $(if $(STRICT),--require-all)
 
-# Boot the image on this terminal; leave QEMU with ctrl-a x.
+# Boot the image on this terminal; leave QEMU with ctrl-a x. The guest talks to the simulated arm,
+# which runs on the host: start it first in another terminal with `make demo-host`.
 run:
+	@echo "make run: the guest needs the simulated arm; if it is not running, start it in another terminal: make demo-host"
 	sh tools/run_demo.sh --arch $(ARCH)
 
+# Build the image, then boot it. The simulated arm is a separate program: make demo-host.
 demo: image run
 
-.PHONY: run
+.PHONY: run check-sdp help
 
 test: all
 	sh tools/check_includes.sh
