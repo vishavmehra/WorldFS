@@ -127,6 +127,7 @@ typedef struct tree_ctx {
     logring_t hist[WFS_MAX_OBJECTS];
     char     hist_store[WFS_MAX_OBJECTS][PROPS_HISTORY_STORE_BYTES];
     tree_place_state_t pstate[WFS_MAX_PLACES];
+    struct tree_actuate *actuate;        /* the link to the plant's doors and switches (actuate_net.c) */
 } tree_ctx_t;
 
 /* ---- defined in main.c (the OS) ---------------------------------------------------------- */

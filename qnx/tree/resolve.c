@@ -131,6 +131,15 @@ static perm_owner_t owner_of(const wfs_scene_t *sc, const node_t *n) {
 
 static int lookup_in_dir(const wfs_scene_t *sc, const node_t *cur, const char *c, size_t len,
                          node_t *out) {
+    if (c[0] == '.' && cur->is_place && cur->idx >= 0 &&
+        ((lit_is(".door", c, len) && sc->places[cur->idx].is_container) ||
+         lit_is(".power", c, len))) {
+        *out = *cur;                                     /* P1-6, P1-7: see RES_SEL_DOOR */
+        out->kind = RES_PROPERTY;
+        out->parent_id = cur->id;
+        out->sub = c[1] == 'd' ? RES_SEL_DOOR : RES_SEL_POWER;
+        return 0;
+    }
     if (c[0] == '.') {                                   /* FS-10: only properties start so */
         const prop_info_t *p = props_find(c, len);
         unsigned want = cur->is_place ? PROP_ON_PLACE : PROP_ON_OBJECT;

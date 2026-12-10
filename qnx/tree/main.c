@@ -27,6 +27,7 @@
 #include "../safety/status.h"
 #include "tl_log.h"
 #include "tree.h"
+#include "actuate_net.h"
 
 /* CONFIG-REQUEST (all four): tunables, move to config.h. Start-up wait for its servers. */
 #define WFS_TREE_WAIT_TRIES    60
@@ -188,6 +189,7 @@ static int stream_pulse(message_context_t *mctp, int code, unsigned flags, void 
     static unsigned tick;
     tree_ctx_t *c = handle;
     tree_props_tick(c);                          /* "low" and "short" events, the history of vanished objects */
+    tree_actuate_poll(c);                        /* the plant's doors and switches, and the referee's copy */
     (void)tree_stream_scan(c, tree_stream_reply, NULL);
     tree_io_poll_wake(c);
     if (c->thumb == NULL && tick++ % WFS_TREE_THUMB_RETRY == 0) {

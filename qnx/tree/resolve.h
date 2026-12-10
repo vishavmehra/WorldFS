@@ -49,6 +49,13 @@ typedef enum {
 #define RES_VIEW_CLASS 1
 #define RES_VIEW_COLOR 2
 
+/* The property selectors above prop_id_e: the files of props_actuate.h (P1-6, P1-7). A property's
+ * prop (and tl_node_t.sel) is a prop_id_e below PROP_COUNT, or one of these. .door is on a
+ * container place, .power on a place; whether the place really has one is the plant's table, which
+ * the resolver does not see, so a read of one that has none answers ENOENT (tl_props actuate glue). */
+#define RES_SEL_DOOR  100
+#define RES_SEL_POWER 101
+
 typedef struct {
     res_kind_e kind;
     uint32_t   id;          /* place or object id (owner of a property); 0 for the others   */
