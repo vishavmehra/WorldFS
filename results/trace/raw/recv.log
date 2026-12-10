@@ -1,0 +1,31 @@
+recv: listening on 127.0.0.1:8143, writing to /mnt/d/Development/AI ML/WorldFS-wt/L43/results/trace/raw
+recv: 127.0.0.1 "GET /ping HTTP/1.1" 200 -
+recv: 127.0.0.1 "GET /guest/ev_trace.sh HTTP/1.1" 200 -
+recv: 127.0.0.1 PUT files.txt 888 bytes
+recv: 127.0.0.1 "PUT /files.txt HTTP/1.1" 201 -
+recv: 127.0.0.1 PUT guest_env.txt 327 bytes
+recv: 127.0.0.1 "PUT /guest_env.txt HTTP/1.1" 201 -
+recv: 127.0.0.1 PUT mv_choice.txt 184 bytes
+recv: 127.0.0.1 "PUT /mv_choice.txt HTTP/1.1" 201 -
+recv: 127.0.0.1 PUT pidin_all.txt 15996 bytes
+recv: 127.0.0.1 "PUT /pidin_all.txt HTTP/1.1" 201 -
+recv: 127.0.0.1 PUT trace_mv_out.txt 321 bytes
+recv: 127.0.0.1 "PUT /trace_mv_out.txt HTTP/1.1" 201 -
+recv: 127.0.0.1 PUT wfs-start.txt 487 bytes
+recv: 127.0.0.1 "PUT /wfs-start.txt HTTP/1.1" 201 -
+recv: 127.0.0.1 PUT wfs_events.txt 0 bytes
+recv: 127.0.0.1 "PUT /wfs_events.txt HTTP/1.1" 201 -
+recv: 127.0.0.1 PUT wfs_mode.txt 8 bytes
+recv: 127.0.0.1 "PUT /wfs_mode.txt HTTP/1.1" 201 -
+recv: 127.0.0.1 PUT wfs_mv.kev 3948311 bytes
+recv: 127.0.0.1 "PUT /wfs_mv.kev HTTP/1.1" 201 -
+recv: 127.0.0.1 PUT wfs_mv.log 0 bytes
+recv: 127.0.0.1 "PUT /wfs_mv.log HTTP/1.1" 201 -
+recv: 127.0.0.1 PUT wfs_status.txt 163 bytes
+recv: 127.0.0.1 "PUT /wfs_status.txt HTTP/1.1" 201 -
+recv: 127.0.0.1 PUT wfs_timing.txt 105 bytes
+recv: 127.0.0.1 "PUT /wfs_timing.txt HTTP/1.1" 201 -
+recv: 127.0.0.1 PUT wfs_version.txt 78 bytes
+recv: 127.0.0.1 "PUT /wfs_version.txt HTTP/1.1" 201 -
+recv: 127.0.0.1 PUT wfs_why.txt 72 bytes
+recv: 127.0.0.1 "PUT /wfs_why.txt HTTP/1.1" 201 -

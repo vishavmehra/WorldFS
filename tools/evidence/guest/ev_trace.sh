@@ -22,7 +22,7 @@
 # and trace_mv.sh says so.
 HOST=${EV_HOST:-10.0.2.2}
 PORT=${EV_PORT:-8143}
-OUT=${EV_OUT:-/dev/shmem/evt}
+OUT=${EV_OUT:-/tmp/evt}
 PREFIX=${EV_PREFIX:-}
 UPLOAD=${EV_UPLOAD:-1}
 CONF=${EV_CONF:-/data/wfs/evidence.conf}

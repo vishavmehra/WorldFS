@@ -45,9 +45,12 @@ export WFS_HOSTFWD=
 if sh "$root/tools/run_demo.sh" --status >/dev/null 2>&1; then die "a QEMU of ours is already running on $DIR; stop it first"; fi
 mkdir -p "$OUT" || die "cannot make $OUT"
 if ! command -v traceprinter >/dev/null 2>&1; then
+    # qnxsdp-env.sh is a bash script: a POSIX sh that sources it can stop silently, so let bash read
+    # it and hand back the three variables the tools need.
     ENVSH=${QNX_ENV:-$HOME/qnx800/qnxsdp-env.sh}
-    # shellcheck disable=SC1090
-    [ -r "$ENVSH" ] && . "$ENVSH" >/dev/null 2>&1
+    if [ -r "$ENVSH" ]; then
+        eval "$(bash -c '. "$1" >/dev/null 2>&1; printf "PATH=\"%s\"; QNX_HOST=\"%s\"; QNX_TARGET=\"%s\"; export PATH QNX_HOST QNX_TARGET" "$PATH" "${QNX_HOST:-}" "${QNX_TARGET:-}"' _ "$ENVSH")"
+    fi
 fi
 command -v traceprinter >/dev/null 2>&1 || die "traceprinter not on PATH (source qnxsdp-env.sh)"
 

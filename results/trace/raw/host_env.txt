@@ -1,0 +1,8 @@
+date: 2026-12-10T16:41:19+00:00
+wsl_kernel: 6.18.33.2-microsoft-standard-WSL2
+host_cpu: Intel(R) Core(TM) i7-10875H CPU @ 2.30GHz
+qemu_version: QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+commit: qnx/ unchanged from e9d6440, the base of lane/L43; image built by tools/evidence/build_image.sh
+loadavg_before: 2.97 3.30 3.20 2/392 297917
+traceprinter: /home/qnxdev/qnx800/host/linux/x86_64/usr/bin/traceprinter
+loadavg_after: 4.22 3.57 3.30 5/395 298083

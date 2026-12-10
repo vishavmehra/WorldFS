@@ -1,0 +1,4 @@
+src: /world/by-class
+dst: /world/lost+found/
+kind: a REFUSED mv: /world/shelf/gear does not exist here (no plant, no camera), so the mv traced is one wfs-tree refuses
+trace_mv_exit: 0
