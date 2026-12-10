@@ -38,6 +38,7 @@ qnx/eyes/detect.c qnx/eyes/rgbrec.c qnx/eyes/frame_rgb.c qnx/eyes/plane_ray.c
 qnx/eyes/framerec.c qnx/eyes/sanitize.c qnx/eyes/sockline.c qnx/eyes/frame.c
 qnx/eyes/backproject.c qnx/eyes/armmask.c qnx/eyes/plane.c qnx/eyes/cluster.c qnx/eyes/fit.c
 qnx/eyes/color.c qnx/eyes/crop.c qnx/eyes/intake_colour.c qnx/eyes/jpeg.c qnx/eyes/jpeg_huff.c
+qnx/eyes/handpub.c qnx/eyes/hand.c
 qnx/plan/kin.c qnx/common/math3d.c
 qnx/scene/world.c qnx/scene/places.c qnx/scene/tracker.c qnx/scene/scene_model.c
 qnx/scene/relations.c qnx/scene/mass.c qnx/scene/verify.c qnx/scene/names.c
