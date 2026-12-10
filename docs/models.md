@@ -229,6 +229,30 @@ At the end of every session, run Ccusage and add a row to the log in section 4.3
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-07 | Idea search, design doc | Opus | not recorded | WorldFS chosen; design doc written | Yes |
 | 2026-12-08 | Documentation pack, first files | Opus | not recorded | `CLAUDE.md`, design, technical, features, datasets, models, demo | — |
+| 2026-12-09 | L1 NaN and inf fail closed in the payload; config values and PARK_A (2914cfa) | `qnx/referee/payload.c`, `qnx/armdrv/limits.c`, `qnx/common/config.h` (protected, line review) | — | Sonnet | Opus | merged d1e82c6 | BUG-070 |
+| 2026-12-09 | L3 framerec and perception checks (SEC-92 bounds dropped as info) | `qnx/eyes/`, `host/` | — | Sonnet | Opus | merged b134958 (064978b) | Opus resolved one header conflict with L1 |
+| 2026-12-09 | L4 seqlock and mass bounds; final gate and dup header refused (a6f3f42) | `qnx/scene/`, `host/coproc/`, `tests/` | — | Sonnet | Opus | merged f162e72 | 127/0 host, 28 vectors |
+| 2026-12-09 | L5 NaN entry gate, op and upright checks, motor fill 0.72 | `qnx/referee/`, `qnx/safety/` inputs | — | Sonnet | Opus | merged 45c798a (ac040a1, b004f76) | Opus required the 0.72 change |
+| 2026-12-09 | L7 scene fixes, PARK_A, GSO gear and tray as visual meshes | `data/`, `host/plant/`, `tests/moves.yaml` | — | Sonnet | Opus | merged a1cc49b (528f5ef, 5318a3f) | Four scans rejected for branding or fit; the replay re-record was parked |
+| 2026-12-09 | L11 wfs ask: NULL guards, SEC-86 removed (fdcc702) | `qnx/tools/`, `qnx/ask/` | — | Sonnet | Opus | merged 74d2631 | BUG-036 to BUG-038 |
+| 2026-12-09 | L15 dashboard judge items, UI passes 4 and 5 | `host/dashboard/`, `tests/py/` | — | Sonnet | Opus | merged post20 (e96f4f9) | Judge gate passed on pass 4 |
+| 2026-12-09 | L17 hosted coprocessor class-table parity, BOM and label grammar, fragile required | `host/coproc/`, `tests/vectors/` | — | Sonnet | Opus | merged c6e026f (0df7aa7, eb5ba09) | SEC-68 to SEC-77 |
+| 2026-12-09 | L19 live vision eval, 21 calls, recall 91.8 %, precision 100 % (host-rendered frames) | `host/coproc/recordings/detect.json`, `host/camera/` | — | Sonnet | Opus | approved 74bc234 (merge not confirmed in the log) | Not a real camera |
+| 2026-12-09 | L21 `wfs dry`, `undo`, `inventory`, `report`; cookbook H2 and H7 | `qnx/tools/wfs`, `qnx/tools/cookbook/` | — | Sonnet | Opus | merged post20 (873d2d4, 9c86548, 43b7f5e) | Undo reads `.history` (D-133) |
+| 2026-12-09 | L22 contract suite: nine contracts, rt-forbidden scans, TT-5 to TT-8, TR kill | `tests/contracts/`, `tests/run.sh` | — | Sonnet | Opus | merged e2c2c38 (692cdbb, 587ba8d) | Found BUG-058 to BUG-061 |
+| 2026-12-09 | L23 locks, places, links and zones (pure) | `qnx/tree/`, `data/worldfs.places` | — | Sonnet | Opus | merged post19c (1c4d818) | 3634 round-trip checks |
+| 2026-12-09 | L24 props `.history`, `.picklist`, `.status`, `.min`, `.image.jpg`; thumbnails | `qnx/tree/props_*.c`, `qnx/eyes/` | — | Sonnet | Opus | merged 3714aef (4267ad9); 521d8d5 in post20 | Opus added the shm thumbs block and the quality ladder |
+| 2026-12-10 | L2 planner: straight-stage slack, friction, scene 8 rulings | `qnx/plan/`, `tests/moves.yaml` | — | Sonnet | Opus | merged 194e22a (ab8a860) | 21 commits; BUG-071 |
+| 2026-12-10 | L16 dry move harness, tests only | `tests/dry/` | — | Sonnet | Opus | merged ea0dd81 (a43aff0) | 7 commits; env skips only |
+| 2026-12-10 | L31 MuJoCo on QNX (`ports/`), `wfs-plant` prototype | `ports/mujoco-qnx/`, `ports/` | — | Sonnet | Opus | merged 940aa39; round 2 in post26 (5cb4d8d) | D-138 to D-140; BUG-045 |
+| 2026-12-10 | L32 BUG-024: warm-up render, regression test, `make py-test-realtime` | `host/plant/`, `tests/py/`, `Makefile` | — | Sonnet | Opus | merged 3cbf988 (25d8d78) | Load debugging; no test weakened |
+| 2026-12-10 | L25 `/whatif`, `/past`, `wfs commit`, `wfs restore`, imagination (round 2) | `qnx/whatif/`, `qnx/imagine/`, `qnx/tools/wfs-commit`, `host/plant/imagine_link.py` | — | Sonnet | Opus | merged 2c7672c; round 2 7c7b747 | Round 3 running; D-141 proposals pending |
+| 2026-12-10 | L26 audit seal (HMAC, FIPS and RFC 4231 vectors), ACLs, rules lint, `wfs audit verify`, weigh | `qnx/tree/audit*`, `qnx/tools/wfs-lint`, `qnx/tools/wfs_audit_verify.c` | — | Sonnet | Opus | merged f69057a; round 2 9603974 | D-142 open; 34 files |
+| 2026-12-10 | L27 door and power, two-arm handoff, rooms, kitchen worlds; actuator hook | `host/plant/actuate_cmd.py`, `qnx/referee/actuate*`, `qnx/tree/props_actuate.*` | — | Sonnet | Opus | merged 5fdf808; round 2 4156607 | D-143, D-148 |
+| 2026-12-10 | L30 hardware link (`--hw`), timer-pulse bus, emulated board | `qnx/armdrv/hw_*`, `host/hwemu/`, `tests/py/test_hwemu_stream.py` | — | Sonnet | Opus | merged d285f4e; round 2 45aa820 | D-144 proposals; the QNX `--hw` patch is in batch OB1 |
+| 2026-12-10 | L33 scripted walkthrough and visible-wording rename (1d5dc6c) | `make start`, `warehouse_scene.xml`, `site.rules`, `walkthrough.md` | — | Sonnet | Opus (rename pass pending) | not merged | The rename waits for batch OB1 |
+| 2026-12-10 | Ports L34 tree, L35 eyes, scene and ask, L36 ctrl, safety, armdrv and supervisor, L37 plan and referee | `qnx/tree/`, `qnx/eyes/`, `qnx/scene/`, `qnx/ask/`, `qnx/ctrl/`, `qnx/safety/`, `qnx/armdrv/`, `qnx/supervisor/`, `qnx/plan/`, `qnx/referee/` | — | Sonnet | Opus (line review of protected files) | merged to main by ai/port-tree (69f4472); main e9d6440 | All 11 programs build for both arches. Not yet run end to end on QNX. BUG-056 to BUG-058 |
+| 2026-12-10 | L10 records: handover, bugs, decisions, dependencies, env, ui-design, worldfs(7), models (this batch) | `docs/`, `qnx/tools/wfs`, `qnx/tools/man/worldfs.7`, `tests/py/test_wfs_tools.py` | — | Haiku | Opus | this batch, lane/L10b (see git log) | Help text and ui-design 2.6 are now the same text; the test is an exact match |
 
 Template:
 
