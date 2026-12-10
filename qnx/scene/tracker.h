@@ -52,6 +52,10 @@ typedef struct {
                                        pin_until_ns (tracker_detach) */
     uint8_t    height_unknown;      /* size[2] is the bound WFS_OBJ_MAX_M, not a measurement; the
                                        newest detection decides (0 or 1) */
+    uint8_t    cls_user;            /* cls was set by a person (tracker_set_class): camera labels
+                                       no longer change it */
+    uint8_t    fragile_user;        /* 0 the class row decides, 1 a person said no, 2 said yes
+                                       (tracker_set_fragile) */
     wfs_pose_t pose;                /* Kalman state (centre) and orientation */
     double     var[3];              /* Kalman variance per axis, m^2 */
     double     anchor[3];           /* position when the object last moved */
@@ -123,6 +127,14 @@ int tracker_detach(wfs_tracker_t *tr, uint32_t id, const wfs_pose_t *expected_re
 
 /* Records a mass that is not the table prior (MASS_VLM or MASS_MEASURED). 0 or -1 as above. */
 int tracker_set_mass(wfs_tracker_t *tr, uint32_t id, double kg, uint32_t mass_src);
+
+/* C7: a person's class for the object (a sanitised class word). From now on the camera's labels do
+ * not change it, and the confidence is 1 (a person is sure). 0, or -1 as above or for an empty or
+ * too long word. */
+int tracker_set_class(wfs_tracker_t *tr, uint32_t id, const char *cls);
+
+/* C7: a person's fragile flag, in place of the class row's. 0, or -1 as above. */
+int tracker_set_fragile(wfs_tracker_t *tr, uint32_t id, int fragile);
 
 /* The confirmed track with this id (any state, LOST included), or NULL. */
 const wfs_track_t *tracker_find_track(const wfs_tracker_t *tr, uint32_t id);

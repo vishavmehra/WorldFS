@@ -21,7 +21,7 @@ NJ = 7
 MAX_OBJECTS, MAX_PLACES, MAX_SAMPLES, N_STAGES, N_GRASPS = 64, 32, 40000, 6, 8
 
 # shm.h: _Static_assert(sizeof(...) == N). The mirrors must agree.
-SHM_SIZES = {"Pose": 56, "Object": 256, "Place": 184, "Scene": 22296, "Sample": 176,
+SHM_SIZES = {"Pose": 56, "Object": 256, "Place": 184, "Scene": 22312, "Sample": 176,
              "Slot": 7040024}
 
 
@@ -52,7 +52,8 @@ class Place(Structure):
 class Scene(Structure):
     _fields_ = [("version", c_uint32), ("seq", c_uint32), ("t_frame_ns", c_uint64),
                 ("n_objects", c_uint32), ("n_places", c_uint32),
-                ("objects", Object * MAX_OBJECTS), ("places", Place * MAX_PLACES)]
+                ("objects", Object * MAX_OBJECTS), ("places", Place * MAX_PLACES),
+                ("hand_present", c_uint32), ("_pad_hand", c_uint32), ("t_hand_ns", c_uint64)]
 
 
 class Sample(Structure):

@@ -2,11 +2,15 @@
 
   plantcheck.py cmds [N]                         write the command sequence (default 1000 ticks)
   plantcheck.py pick SCENE_XML [OBJECT]          write one full pick: approach, grasp, lift
-  plantcheck.py ref  CMDS SCENE_XML [OBJECT]     run the HOST plant in-process; print states
-  plantcheck.py drive CMDS HOST CMD_PORT STATE_PORT   send CMDS over UDP to a plant; print states
+  plantcheck.py ref  CMDS SCENE_XML [OBJECT ...] run the HOST plant in-process; print states, then
+                                                 the final pose of each OBJECT
+  plantcheck.py drive CMDS HOST CMD_PORT STATE_PORT [OBJECT ...]
+                                                 send CMDS over UDP to a plant; print states, then
+                                                 ask it for the pose of each OBJECT (pose_msg.h)
   plantcheck.py bad HOST CMD_PORT STATE_PORT     five malformed datagrams, then one good command
-  plantcheck.py compare A B [WINDOW]             per-field maximum difference of two state files,
-                                                 and per window of WINDOW ticks if given
+  plantcheck.py compare A B [WINDOW]             per-field maximum difference of two state files
+                                                 (per window of WINDOW ticks if given), and of the
+                                                 object poses both files hold
 
 `cmds`, `pick` and `ref` are the only parts that need `mujoco`: run them with the project's venv
 python (and WFS_ARM_MODEL_DIR if the arm model is not under host/plant/models).
@@ -24,6 +28,7 @@ Read-only: writes only to stdout.
 import math
 import os
 import socket
+import struct
 import sys
 from pathlib import Path
 
@@ -32,6 +37,11 @@ sys.path.insert(0, str(REPO / "host" / "plant"))
 import bridges  # noqa: E402  (stdlib only)
 
 N = bridges.NJOINTS
+# The pose request and reply of ports/mujoco-qnx/plant/pose_msg.h
+MSG_POSE_REQ = 0x0400 + 0x44
+MSG_REPLY_BIT = 0x8000
+POSE_REQ_FMT = "<HHI32s"
+POSE_REPLY_FMT = "<HHIiI3d4d"
 
 
 def fmt(xs):
@@ -127,18 +137,37 @@ def make_pick(scene, obj, open_m=0.08, force_n=20.0):
     seg(above, above, 200, 0.0, force_n)         # hold
 
 
-def run_ref(path, scene, obj=None):
+def pose_line(name, tick, pos, quat):
+    return "pose %s %d %s %s" % (name, tick, fmt(pos), fmt(quat))
+
+
+def pose_request(name, req_id):
+    return struct.pack(POSE_REQ_FMT, MSG_POSE_REQ, bridges.IPC_VERSION, req_id, name.encode())
+
+
+def pose_unpack(raw, req_id):
+    """(err, tick, pos, quat) of a pose reply to request req_id; exits on anything else."""
+    if len(raw) != struct.calcsize(POSE_REPLY_FMT):
+        sys.exit(f"pose: reply is {len(raw)} bytes, want {struct.calcsize(POSE_REPLY_FMT)}")
+    typ, ver, rid, err, tick, *v = struct.unpack(POSE_REPLY_FMT, raw)
+    if typ != MSG_POSE_REQ | MSG_REPLY_BIT or ver != bridges.IPC_VERSION or rid != req_id:
+        sys.exit(f"pose: reply type {typ:#x} version {ver} req_id {rid}")
+    return err, tick, tuple(v[:3]), tuple(v[3:])
+
+
+def run_ref(path, scene, objs=()):
     import plant   # the host plant (host/plant/plant.py): needs mujoco and numpy
     p = plant.Plant(scene)
     for i, (mode, val, gt, gf) in enumerate(read_cmds(path)):
         p.apply_cmd(bridges.ArmCmd(i, mode, val, gt, gf, i + 1))
         p.step()
         print(state_line(p.state(i + 1)))
-    if obj:    # only the host side can see the object: where it ended up
-        print("# object %s at %s" % (obj, fmt(p.object_pose(obj)[0])))
+    for name in objs:    # where each object ended up
+        pos, quat = p.object_pose(name)
+        print(pose_line(name, p.tick, pos, quat))
 
 
-def run_drive(path, host, cmd_port, state_port):
+def run_drive(path, host, cmd_port, state_port, objs=()):
     rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     rx.bind(("0.0.0.0", state_port))
     rx.settimeout(10.0)
@@ -152,6 +181,15 @@ def run_drive(path, host, cmd_port, state_port):
         if s.req_id != i + 1 or s.tick != i + 1:
             sys.exit(f"drive: command {i}: reply has req_id {s.req_id}, tick {s.tick}")
         print(state_line(s))
+    for k, name in enumerate(objs):    # after the last tick: ask where each object is
+        tx.sendto(pose_request(name, 1000 + k), (host, cmd_port))
+        try:
+            err, tick, pos, quat = pose_unpack(rx.recvfrom(2048)[0], 1000 + k)
+        except socket.timeout:
+            sys.exit(f"drive: no pose reply for {name}")
+        if err:
+            sys.exit(f"drive: the plant has no free object {name!r} (err {err})")
+        print(pose_line(name, tick, pos, quat))
 
 
 def parse_states(path):
@@ -161,6 +199,39 @@ def parse_states(path):
         if p and p[0] == "state":
             rows.append((int(p[1]), int(p[2]), int(p[3]), [float(x) for x in p[4:]]))
     return rows
+
+
+def parse_poses(path):
+    """{name: (tick, pos, quat)} of the "pose" lines of a state file."""
+    out = {}
+    for line in Path(path).read_text().splitlines():
+        p = line.split()
+        if p and p[0] == "pose":
+            out[p[1]] = (int(p[2]), tuple(float(x) for x in p[3:6]),
+                         tuple(float(x) for x in p[6:10]))
+    return out
+
+
+def quat_angle(qa, qb):
+    """Rotation, in rad, that takes orientation qb to qa (w, x, y, z). asin of the vector part of
+    qa * conj(qb) keeps its precision for the tiny angles compared here."""
+    w1, x1, y1, z1 = qa
+    w2, x2, y2, z2 = qb[0], -qb[1], -qb[2], -qb[3]
+    v = (w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2, w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+         w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2)
+    return 2 * math.asin(min(1.0, math.sqrt(sum(c * c for c in v))))
+
+
+def compare_poses(a_path, b_path):
+    pa, pb = parse_poses(a_path), parse_poses(b_path)
+    for name in sorted(set(pa) & set(pb)):
+        (ta, xa, qa), (tb, xb, qb) = pa[name], pb[name]
+        d = [u - v for u, v in zip(xa, xb)]
+        print(f"pose {name}: tick {ta} / {tb}; position A ({xa[0]:.6f} {xa[1]:.6f} {xa[2]:.6f}) "
+              f"B ({xb[0]:.6f} {xb[1]:.6f} {xb[2]:.6f}) m; difference "
+              f"({d[0]:.2e} {d[1]:.2e} {d[2]:.2e}) m, "
+              f"|d| {math.sqrt(sum(c * c for c in d)):.3e} m; "
+              f"rotation difference {quat_angle(qa, qb):.3e} rad")
 
 
 def run_compare(a_path, b_path, win=0):
@@ -195,6 +266,7 @@ def run_compare(a_path, b_path, win=0):
               + (f", first tick {on[0]}, last tick {on[-1]}" if on else ""))
     differs = sum((fa ^ fb) & grip != 0 for (_, fa, _, _), (_, fb, _, _) in zip(a, b))
     print(f"GRIP_CONTACT bit differs on {differs} ticks")
+    compare_poses(a_path, b_path)
     if win:
         print(f"worst difference per window of {win} ticks:\n  ticks         "
               + " ".join(f"{g:>10}" for g in groups))
@@ -239,12 +311,12 @@ def main(argv):
         run_bad(argv[2], int(argv[3]), int(argv[4]))
     elif len(argv) >= 2 and argv[1] == "cmds":
         make_cmds(int(argv[2]) if len(argv) > 2 else 1000)
-    elif len(argv) in (4, 5) and argv[1] == "ref":
-        run_ref(argv[2], argv[3], argv[4] if len(argv) == 5 else None)
+    elif len(argv) >= 4 and argv[1] == "ref":
+        run_ref(argv[2], argv[3], argv[4:])
     elif len(argv) in (3, 4) and argv[1] == "pick":
         make_pick(argv[2], argv[3] if len(argv) == 4 else "gear")
-    elif len(argv) == 6 and argv[1] == "drive":
-        run_drive(argv[2], argv[3], int(argv[4]), int(argv[5]))
+    elif len(argv) >= 6 and argv[1] == "drive":
+        run_drive(argv[2], argv[3], int(argv[4]), int(argv[5]), argv[6:])
     elif len(argv) in (4, 5) and argv[1] == "compare":
         run_compare(argv[2], argv[3], int(argv[4]) if len(argv) == 5 else 0)
     else:

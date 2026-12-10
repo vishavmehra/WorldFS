@@ -11,12 +11,13 @@ and no timing in this file is a QNX timing claim.
 | 4. aarch64le | Built, 0 errors, **and run** in a QNX 8.0 aarch64le QEMU guest (full emulation, no KVM) from a RAM-only boot image, because this SDP has no disk driver for that target. 5 step counts (1 to 1000); against the host the differences are the same size as x86_64's, and against the x86_64 guest they are at most 2.0e-14 (`qpos`) and 7.2e-13 (`qvel`) (see Results, "aarch64le") |
 | 5. Plant prototype `wfs-plant` (`plant/plant.c`) | Built for both targets (0 errors, `-Wall -Wextra -Werror`). **Run** in the x86_64 guest and, since round 2, in the aarch64le guest: 1000 lock-step ticks over UDP from the host's own client code, state replies match the host plant to 3.6e-15 (x86_64) and 4.6e-15 (aarch64le) in `q`, 4.3e-14 and 1.5e-13 in `qd`, 1.3e-11 and 5.2e-11 in `tau` (see "The plant prototype"). Lock-step only: no wall-clock mode, no frame link |
 | 6. Networking in the aarch64le RAM image (round 2) | Done. `io-sock` with the SDP's `devs-vtnet_mmio.so`, nothing missing from the SDP (see "Networking in the RAM image"). `wfs-plant` answered 1000 of 1000 and 2800 of 2800 ticks sent from the host through QEMU's user-mode network |
-| 7. Grip comparison over one full pick (round 2) | Done for one flat object (the gear): approach, grasp contact, lift, hold, 2800 ticks, on the host, the x86_64 guest and the aarch64le guest. The contact flag is identical on every tick on all three. Joint state agrees to 6e-15 up to tick 1600 (before contact); afterwards the largest differences are 1.1e-5 rad in `q` and 7.6e-3 rad/s in `qd`, from two torque steps in the lift that fall one tick apart on the three platforms. Cause not found (see "Grip comparison") |
+| 7. Grip comparison over one full pick (round 2) | Done for one flat object (the gear): approach, grasp contact, lift, hold, 2800 ticks, on the host, the x86_64 guest and the aarch64le guest. The contact flag is identical on every tick on all three. Joint state agrees to 6e-15 up to tick 1600 (before contact); afterwards the largest differences are 1.1e-5 rad in `q` and 7.6e-3 rad/s in `qd`, from torque steps in the lift that fall one tick apart on the three platforms. Round 3 found what the steps are (see "What the torque steps are") |
+| 8. Torque steps, pose message, second object (round 3) | The steps are a contact-manifold change between a pad and the gear, whose tick depends on rounding. `wfs-plant` now answers a pose request (`plant/pose_msg.h`). The gear and a vial were each picked twice on every platform: each platform repeats itself bit for bit, and the final object poses of the three platforms agree to 0.8 micrometre (gear) and 0.1 mm (vial, against the host) (see "Object pose" and "Second object") |
+| 9. `wfs-plant` and `wfs-armdrv` together (round 3) | Run once, in the aarch64le QEMU guest only: `ram_image_aarch64le.sh --arm N` boots an image with the plant and the repository's own `wfs-armdrv`, and a probe writes N commands through `/dev/arm0`; 200 of 200 were accepted and answered (see "Plant and driver in one image"). Not the full `wfs-*` set, not run in the x86_64 guest |
 
-What this is **not**: it is not wired to `wfs-armdrv` or `/dev/arm0`, it ran in the stock QNX 8.0 QEMU
-image (x86_64) or a RAM-only image (aarch64le), not in an image holding the `wfs-*` processes, and
-it sends no camera frames. "Plant fully on target" (the second half of P1-18) is a prototype, not
-finished. See "What remains".
+What this is **not**: it ran in the stock QNX 8.0 QEMU image (x86_64) or RAM-only images (aarch64le),
+never in an image holding all nine `wfs-*` processes, and it sends no camera frames. "Plant fully on
+target" (the second half of P1-18) is a prototype, not finished. See "What remains".
 
 The code here is C++ third-party code, kept outside `qnx/`. `qnx/` stays C11 with no external
 library (CLAUDE.md sections 3 and 5.6). The C files here, `test/mjtest.c` and `plant/plant.c`, are
@@ -27,15 +28,18 @@ they link `libmujoco.so`, which is why they live here and not under `qnx/`.
 
 | File | What |
 | --- | --- |
-| `build.sh` | Fetches, patches and builds the core library plus `mjtest` and `wfs-plant`, for `x86_64` or `aarch64le`. Everything lands under `$HOME/ports`, outside the repository |
+| `build.sh` | Fetches, patches and builds the core library plus `mjtest`, `wfs-plant`, `armprobe` and (from `qnx/armdrv`, the root Makefile's flags) `wfs-armdrv`, for `x86_64` or `aarch64le`. Everything lands under `$HOME/ports`, outside the repository |
 | `qnx-toolchain.cmake` | CMake toolchain file for qcc. The SDP has none for CMake, so this is written here (CMake 4.5.1 already knows QNX; the file only names the compilers and variants) |
 | `patches/0001..0003` | The only changes to MuJoCo source. `git apply` format |
 | `test/mjtest.c` | Loads a model with `mj_loadXML`, steps N times, prints every `qpos` and `qvel` with `%.17g` |
 | `mjref.py` | The same run on the host with the Python `mujoco` package, and a row-by-row comparison |
 | `make_bundle.sh` | Packs the arm scene and every file it loads into one tar for the guest |
-| `ram_image_aarch64le.sh` | Builds a RAM-only QNX aarch64le boot image with `mkifs`, boots it in `qemu-system-aarch64` and collects `mjtest` output from the serial console. With `--plant CMDS` it adds the network stack, starts `wfs-plant` in the guest and drives it with a command file from the host. Stops only the QEMU it started |
-| `plant/plant.c` | `wfs-plant`: the simulated world as one QNX process, lock-step UDP, same protocol as `host/plant/plant.py` (C11, about 400 lines) |
-| `plant/plantcheck.py` | Test driver for `wfs-plant`: writes the command sequence or one full pick, runs the host plant on it, drives a plant over UDP, sends malformed datagrams, compares two state files (optionally per window of ticks). Standard library plus `host/plant/bridges.py`; only `cmds`, `pick` and `ref` need `mujoco` |
+| `ram_image_aarch64le.sh` | Builds a RAM-only QNX aarch64le boot image with `mkifs`, boots it in `qemu-system-aarch64` and collects `mjtest` output from the serial console. With `--plant CMDS` it adds the network stack, starts `wfs-plant` in the guest and drives it with a command file from the host (`WFS_RAM_POSE_OBJECTS` names objects whose pose is asked for at the end). With `--arm N` it runs `wfs-plant`, `wfs-armdrv` and `armprobe` together in the guest. Stops only the QEMU it started |
+| `plant/plant.c` | `wfs-plant`: the simulated world as one QNX process, lock-step UDP, same protocol as `host/plant/plant.py`, plus the pose request (C11, about 460 lines) |
+| `plant/pose_msg.h` | The pose request and reply records (message type `WFS_MSG_BASE + 0x44`), documented in the header |
+| `plant/armprobe.c` | A client of `/dev/arm0` for the plant-and-driver image: enables the driver, writes N hold commands, waits for each tick's state, prints round trips and the driver's status |
+| `plant/plantcheck.py` | Test driver for `wfs-plant`: writes the command sequence or one full pick, runs the host plant on it, drives a plant over UDP, asks for object poses, sends malformed datagrams, compares two state files (optionally per window of ticks) and final poses. Standard library plus `host/plant/bridges.py`; only `cmds`, `pick` and `ref` need `mujoco` |
+| `plant/test_plantcheck.py` | pytest checks of the pose message layout and of the pose and comparison helpers (no `mujoco`, no guest) |
 | `LICENSE.mujoco` | MuJoCo's licence (Apache-2.0), copied unchanged from the 4.1.0 tag |
 
 ## Build
@@ -63,19 +67,29 @@ bfeaab56944dfe9dc19f608f068a987708247b4f33a0e39b2339ce43a60506d0  lib/libmujoco.
 ```
 
 (That holds for the same SDP, the same paths and the same day's source; it is not a promise across
-machines.) `wfs-plant`, built by the same script from `plant/plant.c` (x86_64):
+machines.) The programs built from this folder and `qnx/armdrv` by the same script in round 3
+(`wfs-plant` changed in round 3 for the pose message and for IPC version 2, `armprobe` and
+`wfs-armdrv` are new; `wfs-armdrv` is from `main` at 319c755, which added `arm_link.h`), x86_64:
 
 ```
-92c3bb6016e0b378653e8a32c48f13566cfffce16c8ede3a6a5da7f9cef4d763  bin/wfs-plant
+e9a6ae82aee3b21b3d9b8c674de12c9fd6054247ab1c8787e9a058b7f1f3417d  bin/wfs-plant
+df5ffef3f060af60f0b1109832e79625bfbac7cc638da254367731e25f161345  bin/armprobe
+b3a78aef297de8c106010b4a1199bbd72b816a4046fe6a3ff0bc21850a988e8e  bin/wfs-armdrv
 ```
 
 The aarch64le build, from the same script:
 
 ```
 cc3b4d431bd63f719d84737f2389c09fdd8689940fcb6208259bdc3e80a65dc5  bin/mjtest
-31fb550a08f94d0b8f4710d31266e013a369ba63349fe6ea4ce249f3dcf4bb82  bin/wfs-plant
+fe1a86f31c5b8a242a79d3b763a24887e2047a5e5b2e91106a0b26842e822814  bin/wfs-plant
+353eac6193a3f2eb475c437150bd8b62e55e8eb2e3de1156cb4f21152148a0b5  bin/armprobe
+d1f50dcd915d7b520ef131315549da35f9f78599748df368a33fc70adad1e5b0  bin/wfs-armdrv
 355356d5206b97108eae9acb1b7a15b7c85006e5fd1b8222a182a93a21484ff6  lib/libmujoco.so.4.1.0
 ```
+
+`libmujoco` and `mjtest` are unchanged since round 1 (same hashes after a re-run of `build.sh` in
+round 3, both targets). The `wfs-plant` hashes of rounds 1 and 2 (`92c3bb60...`, `31fb550a...`) are
+superseded.
 
 ## Downloads and sizes
 
@@ -480,19 +494,143 @@ Reading it:
 * **The largest differences, in the lift, come from two events that fall one tick apart on the
   three runs.** In all three runs the joint-3 torque steps by about -2.5 N m in a single tick and
   recovers over about 4 ticks. The first step is at tick 2094 on the host, tick 2093 in the x86_64
-  guest and tick 2095 in the aarch64le guest (-0.863 to -3.383 N m, and at the same time the grip
-  width jumps from 0.7 mm to 1.3 mm to 2.8 mm, host values); the second, 157 ticks later, is at
-  tick 2251 / 2250 / 2252 (-2.49 N m). The tick offset alone gives the 2.52 N m and 7.6e-3 rad/s
+  guest and tick 2095 in the aarch64le guest (-0.863 to -3.383 N m); the second, 157 ticks later,
+  is at tick 2251 / 2250 / 2252 (-2.49 N m). (The round-2 text of this file also said the grip
+  width jumped "from 0.7 mm to 1.3 mm to 2.8 mm" there. That came from a mislabelled column and was
+  wrong: the width is about 59.98 mm while the gear is held, and it narrows by about 0.16 mm per
+  tick after the event, host values.) The tick offset alone gives the 2.52 N m and 7.6e-3 rad/s
   maxima: a state that steps and a copy of it one tick later differ by the whole step for one
   tick. Two later steps (+2.40 N m at tick 2476, +2.35 N m at tick 2625) fall on the **same** tick
-  on all three, and from tick 2401 on the three agree to 4.4e-4 N m in `tau`. **I did not find what
-  the events are** (the gear shifting in the pads is a guess, not tested), so I cannot say whether
-  the one-tick offsets have a physical reason or only come from rounding in the contact solver, and
-  this was one sequence, run once per platform.
+  on all three, and from tick 2401 on the three agree to 4.4e-4 N m in `tau`. Round 3 found what
+  the events are: next section.
 * What this does and does not show: the plant's *reported* state (arm, gripper, contact flag)
   follows the host's through approach, grasp and lift on both QNX builds, with the contact flag on
-  the same tick. It does not show where the gear ended: the reply carries no object pose, and the
-  guests were not asked for one. Only the host's gear pose is known.
+  the same tick. Where the gear ended is in "Object pose" below.
+
+### What the torque steps are (round 3)
+
+Found on the host with a script that runs the same 2800 commands and prints the gear's contacts
+(not committed; the numbers below are what it printed). The guests' contact lists were **not**
+observed, only their `tau`.
+
+* Every step is a change in the **contact manifold between one pad and the gear**. MuJoCo
+  describes a box pad pressed on a cylinder by up to four contact points. On the host the number
+  of gear contact points on one pad goes 2 -> 1 at tick 2093 and 1 -> 4 at tick 2094, and the
+  joint-3 torque steps at tick 2094. The second event is the same: 3 -> 1 at ticks 2249 to 2250,
+  1 -> 4 at tick 2251, the step at tick 2251. The two later steps (+2.40 and +2.35 N m, ticks 2476
+  and 2625) are the other pad: 2 -> 4 at 2476 and 1 -> 4 at 2625. All four steps are the tick on
+  which a single-point manifold turns into the full four-point one.
+* Why that is a torque step: for that tick the pad force is not balanced, the arm's position
+  servo (`tau = kp (target - q) - kv qd`, joint 3 has `kv` 350 N m s/rad) answers the resulting
+  velocity change in one tick, and 2.52 N m is a `qd` step of about 7.2e-3 rad/s.
+* Why the tick differs between platforms: the tick of the switch depends on rounding. On the host,
+  adding 1e-15 rad to the first joint target moves the steps by one tick, and 1e-12 rad moves them
+  by two or three. The x86_64 guest has them one tick early and the aarch64le guest one tick late,
+  which is the size of a rounding difference, not of a physical one.
+* Repeatability: each platform repeats itself exactly. Run twice, the host, the x86_64 guest and
+  the aarch64le guest each gave byte-identical state files for the gear pick and for the vial
+  pick (below), so the offsets are fixed by the platform, not by timing or load.
+* What I did not establish: what makes the pad lose three of its four points just before the
+  switch (a slow tilt of the gear in the grip is a guess, not tested), and where in MuJoCo's
+  contact code the platforms' rounding first differs.
+
+### Object pose: the pose message (round 3)
+
+The state reply carries no object pose, so `wfs-plant` answers a second request, defined in
+`plant/pose_msg.h` and not in `ipc.h` (that file is protected; the type code `WFS_MSG_BASE + 0x44`
+is unused in it).
+
+| Part | Content |
+| --- | --- |
+| Request | `wfs_pose_req_t`, 40 bytes: the header (`type` `0x0444`, `version`, `req_id`) and a 32-byte NUL-terminated body name. Sent to the command port |
+| Reply | `wfs_pose_reply_t`, 72 bytes, type `0x8444` (request type with the reply bit): header, `int32 err`, `uint32 tick`, `double pos[3]`, `double quat[4]` (w, x, y, z; the free joint's own order). Sent to the sender's IP at the state port, like the state reply |
+| `err` | 0 found; `ENOENT` no free-joint body of that name; `EINVAL` the name has no NUL in its 32 bytes (checked before the name is looked up) |
+| Effect | None on the model: it does not step. `tick` is the number of steps the plant has taken, as in the state reply. `--exit-after N` counts it as a reply |
+
+`plantcheck.py ref CMDS SCENE OBJECT...` and `drive CMDS HOST CMD_PORT STATE_PORT OBJECT...` print
+one `pose NAME tick x y z qw qx qy qz` line per object (17 significant digits), and `compare`
+prints the position difference and the rotation angle between the two final poses.
+`WFS_RAM_POSE_OBJECTS="gear"` does the same in `ram_image_aarch64le.sh --plant`. The pytest file
+`plant/test_plantcheck.py` checks the layout (9 tests).
+
+The gear's final pose, tick 2800, after the pick of "Grip comparison" (QEMU numbers for the
+guests: x86_64 under KVM, aarch64le under TCG, loaded laptop):
+
+| Pair | Position difference | Rotation difference |
+| --- | ---: | ---: |
+| host vs x86_64 guest | 7.6e-07 m | 3.7e-05 rad |
+| host vs aarch64le guest | 2.3e-07 m | 1.9e-05 rad |
+| x86_64 guest vs aarch64le guest | 5.5e-07 m | 1.8e-05 rad |
+
+The gear ends at (0.73182, -0.14945, 0.21511) m on all three: under a micrometre apart, although
+the steps above are one tick apart.
+
+### Second object: the vial (round 3)
+
+The same pick, commanded for the `vial` body (`plantcheck.py pick SCENE vial`; the scene's other
+free object of a different shape, a tube). Same 2800 ticks and the same command file on all
+platforms, all answered in order, no tick or `req_id` mismatch, contact flag set from tick 1873 on
+all three and different on 0 ticks in every pair. Worst difference over all ticks, then the final
+pose (QEMU numbers for the guests):
+
+| Pair | `q` (rad) | `qd` (rad/s) | `tau` (N m) | grip (m) | Pose position | Pose rotation |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| host vs x86_64 guest | 7.2e-05 | 1.5e-03 | 0.75 | 2.5e-04 | 9.4e-05 m | 1.0e-02 rad |
+| host vs aarch64le guest | 7.8e-05 | 1.6e-03 | 0.79 | 2.5e-04 | 9.9e-05 m | 9.7e-03 rad |
+| x86_64 guest vs aarch64le guest | 7.0e-06 | 3.3e-04 | 0.15 | 5.0e-06 | 6.0e-06 m | 4.0e-04 rad |
+
+The vial is the harder case: against the host the final pose differs by about 0.1 mm and 0.6
+degrees (1e-2 rad), where the gear differed by under a micrometre. The two guests are 6
+micrometres and 4e-4 rad apart, so the host is again the odd one out, as in `mjtest`. The vial
+ends at (0.5918, -0.0995, 0.1866) m on the host. Before contact the three agree to rounding (`q`
+differs by 5.6e-17 at tick 700). Two objects are not a survey: a round object on its side, a
+fragile one or one that slips were not tried.
+
+### Plant and driver in one image (round 3)
+
+`ram_image_aarch64le.sh --arm N <bundle.tar> <result-dir>` builds a RAM image (aarch64le) with the
+network stack, `wfs-plant`, the repository's `wfs-armdrv` (built by `build.sh` from `qnx/armdrv`,
+unchanged) and `armprobe`. It runs everything inside the guest, with nothing from the host: the
+guest brings up `lo0` (127.0.0.1), starts `wfs-plant --bind 127.0.0.1` (its banner goes to a file
+in `/dev/shmem`, which the script waits for), starts `WFS_HOST_ADDR=127.0.0.1 wfs-armdrv`, waits
+for `/dev/arm0`, and `armprobe N` writes N hold-the-park-pose commands through `/dev/arm0`, waiting
+for each tick's state before the next. Each command crosses the driver, the UDP link and one plant
+step. `tools/mkimage.sh` is not touched; this is a recipe next to the other two modes.
+
+Measured, 200 commands, QEMU `virt` aarch64le under TCG on the loaded laptop, three successful
+runs (a fourth attempt, the first, failed on my own mistake, a `$(...)` in the guest script: this
+image has no pipe service, so ksh stopped with "can't create pipe"). The first two ran the
+driver as of `main` at e9d6440, the third the one after the merge of 319c755 (`arm_link.h`, the
+driver's hardware-or-plant link); the printout below is from the second:
+
+```
+armprobe: opened /dev/arm0, enabled 1, braked 0, link_ok 0, fault 1
+armprobe: 200 commands accepted, 0 refused, 0 without a state; last state tick 200, flags 0x1, worst |q - park| 6.379e-03 rad
+armprobe: round trip over 200 commands (this machine's clock): min 20964 us, median 44502 us, max 108564 us; 99 of the states carried FAULT
+armprobe: status at the end: enabled 1, braked 0, link_ok 0, fault 1, rejected 0, link_age_ms 40
+```
+
+The third run, with the merged driver (hashes above), gave the same result: 200 accepted, 0
+refused, 0 without a state, last tick 200, worst `|q - park|` 6.379e-03 rad, round trip min
+21355 us, median 36719 us, max 86754 us, 97 of 200 states with FAULT, `link_age_ms` 38 at the end.
+
+What this shows: `wfs-armdrv` started, attached `/dev/arm0`, answered `devctl` ENABLE and STATUS,
+accepted all 200 `write()` calls and served each tick's state through `read()`, with the plant
+reached over UDP on the loopback interface. Every state had its tick (200 of 200). Under the hold
+the arm sits 6.4e-3 rad from the park pose in the worst joint, the same in both runs (not
+investigated). It is the first time the driver ran on QNX at all; its `VERIFY IN QNX 8.0` markers
+are in `qnx/armdrv` and are not mine to change.
+
+What it does not show, and the honest part: the round trip (median 44.5 ms, QEMU under TCG) is
+longer than the driver's own link timeout (`WFS_ARM_LINK_TIMEOUT_MS`, 10 ms), so the driver flagged
+`FAULT` on 99 of 200 states and `link_ok` was 0 at the end. The first successful run (an earlier
+`armprobe` that did not print these figures) and the third ended with FAULT in the last state
+(`flags 0x5`), the second without (`0x1`): the flag follows the age of the latest state, it is not an error in the
+chain. That the 10 ms limit is only
+exceeded because of TCG's speed is a guess: the x86_64 guest (KVM) was not run with the driver. No
+timing here is a QNX or Cortex-A57 timing. `wfs-ctrl`, `wfs-safety` and the other processes were not
+in this image, and the driver's ping (`WFS_ARM_DCMD_PING`) was never sent, so its brake path was
+not exercised.
 
 ## What remains
 
@@ -501,15 +639,20 @@ Reading it:
   `devb-ahci`, with the matching QEMU device) would let the standard image boot; not tried.
   Networking in the RAM image uses a fixed address and the four prerequisites above, and is not part
   of `tools/mkimage.sh`.
-* Wire `wfs-plant` to `wfs-armdrv` and `/dev/arm0` inside one image that also holds the `wfs-*`
-  processes. The link is the same and `wfs-armdrv` is not changed, but the combination was not run.
+* `wfs-plant` and `wfs-armdrv` ran together only in the aarch64le RAM image, 200 commands, on
+  QEMU's TCG. Not done: the same in the x86_64 guest (KVM, to see whether the driver's 10 ms link
+  limit holds when the emulation is fast), an image that also holds `wfs-ctrl` and `wfs-safety`,
+  and the driver's ping and brake path.
 * Frames (needs a renderer that works without GL, or a software GL, neither tried) and the
   wall-clock `--realtime` mode (so the plant can run at 1 kHz on its own clock, without the
   controller stepping it).
-* Grasp contact: one pick of one flat object (the gear) is compared (see "Grip comparison"). Not
-  tested: round or fragile objects, a pick planned by `qnx/plan/` instead of this joint-space test
-  sequence, the object's pose on the guests (the state reply has none), and the cause of the two
-  one-tick-offset torque steps in the lift.
+* Grasp contact: two picks (the gear and the vial) are compared on three platforms, twice each. Not
+  tested: round objects lying on their side, fragile or slipping ones, and a pick planned by
+  `qnx/plan/` instead of this joint-space test sequence. Not established: why the pad loses three
+  of its four contact points before each torque step (see "What the torque steps are").
+* The pose message is defined here in `plant/pose_msg.h`. If `wfs-ctrl` or the referee will use it,
+  its type code (`WFS_MSG_BASE + 0x44`) and records would have to move into `qnx/common/ipc.h`,
+  which is protected: a decision for its owner.
 * Put the library (7 MB), `mjtest` and `wfs-plant` into the QNX image through `tools/mkimage.sh`, so
   the guest does not need `curl` and a 128 MB `/data` disk. Not done here: that file is outside this
   lane.
@@ -520,6 +663,5 @@ Reading it:
 
 MuJoCo is Apache-2.0; `LICENSE.mujoco` is the licence file of the 4.1.0 tag, unchanged. That tag
 has no `NOTICE` file (checked with `git ls-tree`), so there is nothing further to carry. The patches and `build.sh`, `qnx-toolchain.cmake`,
-`mjtest.c`, `mjref.py`, `make_bundle.sh`, `ram_image_aarch64le.sh`, `plant/plant.c` and
-`plant/plantcheck.py` are WorldFS code under this repository's MIT licence. The
+`mjtest.c`, `mjref.py`, `make_bundle.sh`, `ram_image_aarch64le.sh`, `plant/plant.c`, `plant/pose_msg.h`, `plant/armprobe.c`, `plant/plantcheck.py` and `plant/test_plantcheck.py` are WorldFS code under this repository's MIT licence. The
 dependency licences are in the table above.

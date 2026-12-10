@@ -102,7 +102,7 @@ static void fill_object(wfs_object_t *o, const wfs_track_t *t, const wfs_scene_n
     }
     o->confidence = t->confidence;
     memcpy(o->color_rgb, t->color_rgb, sizeof o->color_rgb);
-    o->fragile = row.fragile;
+    o->fragile = t->fragile_user != 0 ? t->fragile_user == 2 : row.fragile;
     o->container = row.container;
     o->state = t->state;
     o->uid = nm != NULL ? nm->uid : p->default_uid;

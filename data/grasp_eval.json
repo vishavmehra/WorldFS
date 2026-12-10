@@ -1,0 +1,119 @@
+{
+ "model_version": 1,
+ "seed": 7,
+ "features": [
+  "bias",
+  "is_box",
+  "is_cylinder",
+  "width",
+  "margin",
+  "depth_frac",
+  "depth_off_mid2",
+  "pad_overlap",
+  "ln_load",
+  "fill",
+  "hollow_wide",
+  "tall",
+  "skew",
+  "pos_sd",
+  "hollow_pos_sd",
+  "force",
+  "sphere_depth",
+  "hollow_depth"
+ ],
+ "lambda_l2": 0.01,
+ "cv_log_loss": 0.45704317282375795,
+ "n_train": 2287,
+ "n_test": 980,
+ "n_train_objects": 392,
+ "n_test_objects": 168,
+ "held_out": {
+  "held_rate": 0.5438775510204081,
+  "accuracy_model": 0.7938775510204081,
+  "accuracy_all_held": 0.5438775510204081,
+  "accuracy_best_single_rule": 0.6683673469387755,
+  "best_single_rule": {
+   "feature": "hollow_wide",
+   "threshold": 0.22942653877624997,
+   "sign": -1
+  },
+  "auc_model": 0.8570541151978376,
+  "log_loss_model": 0.48295427320557716,
+  "log_loss_constant": 0.6896915867132154,
+  "odd_shapes": {
+   "n": 572,
+   "accuracy_model": 0.7884615384615384,
+   "accuracy_all_held": 0.4527972027972028
+  },
+  "ranking": {
+   "objects": 109,
+   "top1_model": 0.7431192660550459,
+   "top1_current_order": 0.5596330275229358,
+   "top1_first_listed": 0.7064220183486238
+  },
+  "by_family": {
+   "box": {
+    "n": 126,
+    "held_rate": 0.4523809523809524,
+    "model_accuracy": 0.7619047619047619,
+    "all_held_accuracy": 0.4523809523809524
+   },
+   "cylinder": {
+    "n": 102,
+    "held_rate": 0.6470588235294118,
+    "model_accuracy": 0.7549019607843137,
+    "all_held_accuracy": 0.6470588235294118
+   },
+   "egg": {
+    "n": 168,
+    "held_rate": 0.6309523809523809,
+    "model_accuracy": 0.8035714285714286,
+    "all_held_accuracy": 0.6309523809523809
+   },
+   "ell": {
+    "n": 134,
+    "held_rate": 0.19402985074626866,
+    "model_accuracy": 0.8134328358208955,
+    "all_held_accuracy": 0.19402985074626866
+   },
+   "sphere": {
+    "n": 180,
+    "held_rate": 0.8388888888888889,
+    "model_accuracy": 0.8555555555555555,
+    "all_held_accuracy": 0.8388888888888889
+   },
+   "stepped": {
+    "n": 156,
+    "held_rate": 0.5128205128205128,
+    "model_accuracy": 0.7628205128205128,
+    "all_held_accuracy": 0.5128205128205128
+   },
+   "taper": {
+    "n": 114,
+    "held_rate": 0.41228070175438597,
+    "model_accuracy": 0.7719298245614035,
+    "all_held_accuracy": 0.41228070175438597
+   }
+  }
+ },
+ "weights": {
+  "bias": -2.8907872356759343,
+  "is_box": 5.070094839374434,
+  "is_cylinder": 5.208789915771409,
+  "width": -6.330563772031676,
+  "margin": -2.0531811263807054,
+  "depth_frac": -7.244157622305115,
+  "depth_off_mid2": -4.2084030051155406,
+  "pad_overlap": 1.697170612788431,
+  "ln_load": -2.9041128826753786,
+  "fill": 11.987117051287216,
+  "hollow_wide": -7.920366636563983,
+  "tall": -10.880544510806557,
+  "skew": -4.517217777708874,
+  "pos_sd": -2.3035644670697106,
+  "hollow_pos_sd": 5.4857225846637485,
+  "force": -0.6126362017378237,
+  "sphere_depth": 9.142176054460895,
+  "hollow_depth": 19.47422625478226
+ }
+}

@@ -15,6 +15,7 @@
 
 #include "eyes_priv.h"
 #include "frame.h"
+#include "handpub.h"
 #include "rgbrec.h"
 #include "sockio.h"
 #include "thumbpub.h"
@@ -180,6 +181,7 @@ static int find_objects(eyes_ctx_t *c, const eyes_frame_t *f) {
     in.places = NULL;                               /* supports are discovered, not looked up: */
     in.n_places = 0;                                /* eyes does not read the scene block */
     in.seed = hd->seq;
+    eyes_hand_frame(&in, eyes_now_ns());            /* a hand in view: the verdict of this frame */
     if (frame_find_objects(&in, &g_scratch, &g_out) != WFS_FRAME_OK) {
         log_once(&logged_chain, "geometry refused the frame (voxel table full or bad size)");
         return -1;
