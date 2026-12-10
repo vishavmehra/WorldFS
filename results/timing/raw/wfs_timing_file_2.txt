@@ -1,0 +1,14 @@
+--- t+35s
+period_us 1000
+samples 33862
+median_us 3117936
+p99_us 4294967
+p999_us 4294967
+max_us 4294967
+overruns 33862
+--- status
+WorldFS 0.1.0   mode: observe   stop: set
+arm     loop 1000 Hz  worst late 4294967 us  overruns 33871
+scene   0 objects, 475.48 s old
+queue   0 waiting
+last    none

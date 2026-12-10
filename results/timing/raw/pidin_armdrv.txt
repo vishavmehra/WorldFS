@@ -1,0 +1,2 @@
+     pid tid name                         prio STATE          Blocked                     
+  811026   1 system/bin/wfs-armdrv         58f RECEIVE        1                           

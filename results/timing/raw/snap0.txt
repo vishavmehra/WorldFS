@@ -1,0 +1,29 @@
+# wfs_timing_dump 1
+mono_ns 29277941497
+cycles_ns 35353102800
+version 2
+period_us 1000
+head 8640
+overruns 8638
+ring 65536
+hist_max_us 2000
+overrun_limit_us 1000
+late_max_ns 1539922341
+H 933 1
+H 950 1
+H 2000 8638
+S hist_samples 8640
+S hist_over 8638
+S hist_p50_us 2000
+S hist_p99_us 2000
+S hist_p999_us 2000
+S hist_max_us 1539922
+S hist_capped 7
+S ring_window 8640
+S ring_med_us 653976
+S ring_p99_us 1494961
+S ring_p999_us 1516133
+S ring_max_us 1539922
+S work_med_us 136
+S work_max_us 28762
+# end

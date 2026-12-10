@@ -1,0 +1,3 @@
+     pid tid name                         prio STATE          Blocked                     
+  835605   1 system/bin/wfs-ctrl           55r RECEIVE        2                           
+  835605   2 system/bin/wfs-ctrl           58f RECEIVE        1                           
