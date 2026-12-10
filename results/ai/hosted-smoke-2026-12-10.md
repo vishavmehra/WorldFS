@@ -85,23 +85,57 @@ start state, as `wfs-ask` would send it.
   `/world/1042/gear`), without the parents the real tree has (`shelf/`, `orders/`), so no path the
   model chose could match it.
 - So this test shows the Claude path reaches the provider, authenticates from the key file and
-  returns an answer in about 3.2 s. It does NOT show a `CMDS` reply with commands. That needs one
-  more ASK with a listing in the real tree's form. It was not made, because the Claude budget (two
-  calls) was spent.
+  returns an answer in about 3.2 s. It does not show a `CMDS` reply with commands: that needed one
+  more ASK with a listing in the real tree's form, which was made afterwards (next section).
+
+### Follow-up Claude call (approved separately): a CMDS reply
+
+Run on 2026-12-11 (IST), after the lane's budget was spent, with the coordinator's approval for
+exactly one more Claude call and no Gemini call. The server was started with only the Claude
+reference (`WFS_LLM_KEY_FILE`, `WFS_LLM_KEY_VAR`); no `WFS_VLM_*` variable was set, so no Gemini
+call was possible, and its log says `hosted: gemini: key: missing`. Only one request was sent: no
+LABEL, no DETECT, no retry.
+
+The listing was built in the real tree's form, as `wfs-ask` sends it (`qnx/ask/main.c`,
+`ask_listing_add`): a depth-first walk of `/world`, a place with a trailing `/`, an object without,
+with the parents of `data/worldfs.places` (`shelf/lower`, `shelf/upper`, `orders/1042`). It had 29
+lines: the 10 places and the 19 objects perceived at the start state (for example
+`/world/shelf/upper/gear`, `/world/shelf/upper/gear.2`, `/world/orders/1042/`).
+
+| Sentence | Reply | Round trip |
+| --- | --- | --- |
+| `put the gear in order 1042` | `CMDS 1`, then `mv /world/shelf/upper/gear /world/orders/1042/` | 2461 ms |
+
+A CMDS reply came back: one command, the move that the script's first step makes, naming the
+shelf gear by its real path. The server's guard (SEC-71) accepted it, because both paths are in
+the listing. This closes the gap left by the two refused replies above, which were caused by the
+malformed listing and not by the model. The server log for this run:
+
+```
+hosted: gemini: key: missing
+hosted: anthropic: key: loaded from file
+hosted: gemini: key: missing (set WFS_VLM_API_KEY, or WFS_VLM_KEY_FILE and WFS_VLM_KEY_VAR)
+```
+
+(The two Gemini lines are expected: no Gemini reference was given.) The model name is again the
+default of `hosted.py`, `claude-opus-5-5`; the log does not echo it.
 
 ## Call budget
 
-The budget was at most 5 Gemini calls and 2 Claude calls.
+The lane's budget was at most 5 Gemini calls and 2 Claude calls for this smoke test. The run cap
+for the whole task was 25 calls.
 
-| Provider | Calls made | Budget | |
+| Provider | Calls made | Lane budget | |
 | --- | --- | --- | --- |
-| Gemini | 10 | 5 | 5 over |
-| Claude | 2 | 2 | at the limit |
+| Gemini | 10 | 5 | 5 over the lane budget; the run cap of 25 was not reached |
+| Claude | 3 | 2 | the third (the follow-up above) was approved separately |
 
 The Gemini overrun is an error of the person running the test, and is stated here as it happened:
 after run 1 the script was edited to run the Claude call alone with a corrected listing, the edit
 did not apply, and the script was started anyway, so it ran all five Gemini requests again. No
-further call was made after that; no call failed, and no call was retried.
+call failed and none was retried. After that, no Gemini call was made; the follow-up Claude call
+was made from a script that has no Gemini variable and sends one ASK only. Earlier in the lane
+(the replay work) no live call was made.
 
 ## What this does and does not show
 
@@ -111,5 +145,7 @@ further call was made after that; no call failed, and no call was retried.
   recorded film run that depends on them should keep the size-keyed replay answers
   (`host/coproc/recordings/labels.json`) as the fallback, which `HostedAnswers` already does on a
   call failure but not on an `unknown` answer.
-- Not shown: a `CMDS` reply from Claude; any QNX or QEMU timing; the other 14 objects of the
-  scene against the hosted model.
+- The Claude path: the key file is read by reference, the model answers, and `put the gear in
+  order 1042` becomes `mv /world/shelf/upper/gear /world/orders/1042/` in 2461 ms (one call).
+- Not shown: any QNX or QEMU timing; the other 14 objects of the scene against the hosted model;
+  how often Claude's commands are accepted (one accepted reply, one request).
