@@ -1,4 +1,4 @@
-// SOURCES: qnx/tree/audit_chain.c qnx/tree/sha256.c qnx/tree/audit.c
+// SOURCES: qnx/tree/audit_chain.c qnx/tree/sha256.c qnx/tree/audit.c qnx/tree/audit_seal.c
 /* tests/unit/test_tools_audit_verify.c -- the program behind `wfs audit verify` (P1-23).
  *
  * The log under test is written the way the tree writes it: audit_format() makes each P0 line,
@@ -12,6 +12,7 @@
 #define WFS_AUDIT_NO_MAIN
 #include "../../qnx/tools/wfs_audit_verify.c"
 #include "../../qnx/tree/audit.h"
+#include "../../qnx/tree/audit_seal.h"
 #include "ut.h"
 
 #define NLINES 12
@@ -225,6 +226,115 @@ static void test_a_line_without_a_chain_field(void) {
     CHECK(strstr(OUT, "Lines 1 to") == NULL);
 }
 
+/* The tag after the first k lines of LINES, as a record file holding k lines' worth of count. */
+static void write_record(const char *path, int k, int count) {
+    char buf[16 * LINE_MAX_LEN], rec[AUDIT_TAG_REC_LEN + 1];
+    size_t used = 0;
+    audit_verify_t v;
+    for (int i = 0; i < k; i++) {
+        used += (size_t)snprintf(buf + used, sizeof buf - used, "%s\n", LINES[i]);
+    }
+    CHECK_EQ_INT(audit_verify_log(buf, used, NULL, 0, &v), 0);
+    audit_tag_format(v.last, (uint64_t)count, rec);
+    write_file(path, rec, AUDIT_TAG_REC_LEN);
+}
+
+static void test_a_tag_record(void) {
+    const char *rec = "build/host/audit_v.rec";
+    const char *at_rec[] = {"wfs-audit", "verify", "-t", "@build/host/audit_v.rec", LOG};
+    make_log(NULL, 0);
+    /* The record of the whole log: it matches, and the report says so. */
+    write_record(rec, NLINES, NLINES);
+    CHECK_EQ_INT(run(5, at_rec), 0);
+    CHECK(strstr(OUT, "audit log ok: 12 lines, tag record matches line 12\n") != NULL);
+    /* The tree kept writing after the record was read: lines added after it are fine, counted. */
+    write_record(rec, 9, 9);
+    CHECK_EQ_INT(run(5, at_rec), 0);
+    CHECK(strstr(OUT, "tag record matches line 9 (3 lines were added after it)\n") != NULL);
+    /* Lines cut off the end: the chain verifies and only the record shows it. */
+    write_record(rec, NLINES, NLINES);
+    write_log(LINES, 8);
+    CHECK_EQ_INT(run(5, at_rec), 1);
+    CHECK(strstr(OUT, "the log has 8 lines and its tag record says 12. Lines were cut off the end.")
+          != NULL);
+    /* The same count, but not the log the record was kept for. */
+    write_log(LINES, NLINES);
+    write_record(rec, 6, 12);                         /* a record whose line 12 tag is not the log's */
+    CHECK_EQ_INT(run(5, at_rec), 1);
+    CHECK(strstr(OUT, "line 12 does not carry the tag in the tag record") != NULL);
+    /* Without -t, "<log>.tag" is used when it is there, and left alone when it is not. */
+    const char *plain[] = {"wfs-audit", "verify", LOG};
+    write_record("build/host/audit_v.log.tag", NLINES, NLINES);
+    CHECK_EQ_INT(run(3, plain), 0);
+    CHECK(strstr(OUT, "tag record matches line 12") != NULL);
+    write_log(LINES, 8);
+    CHECK_EQ_INT(run(3, plain), 1);
+    CHECK(strstr(OUT, "Lines were cut off the end.") != NULL);
+    remove("build/host/audit_v.log.tag");
+    CHECK_EQ_INT(run(3, plain), 0);                   /* no record: nothing to compare, as before */
+    CHECK(strstr(OUT, "tag record") == NULL);
+    /* A record that is not one, or a named one that is missing, is an error, not a pass. */
+    write_file("build/host/audit_v.log.tag", "not a tag record\n", 17);
+    CHECK_EQ_INT(run(3, plain), 5);
+    CHECK(strstr(ERR, "not a tag record:") != NULL);
+    remove("build/host/audit_v.log.tag");
+    const char *gone[] = {"wfs-audit", "verify", "-t", "@build/host/audit_v.nope", LOG};
+    CHECK_EQ_INT(run(5, gone), 5);
+    CHECK(strstr(ERR, "cannot read build/host/audit_v.nope") != NULL);
+    /* A broken chain is reported as broken before any record is looked at. */
+    write_record(rec, NLINES, NLINES);
+    (void)tamper(T_CHANGE, 5);
+    CHECK_EQ_INT(run(5, at_rec), 1);
+    CHECK(strstr(OUT, "BROKEN at line 5") != NULL);
+    /* A hex tag still works as before, and "-t" with neither hex nor @file is a usage error. */
+    const char *hex[] = {"wfs-audit", "verify", "-t", LAST_HEX, LOG};
+    write_log(LINES, NLINES);
+    CHECK_EQ_INT(run(5, hex), 0);
+    const char *junk[] = {"wfs-audit", "verify", "-t", "zz", LOG};
+    CHECK_EQ_INT(run(5, junk), 3);
+    remove(rec);
+}
+
+/* The log the tree itself writes: audit_seal_write() with its tag record beside it. `wfs audit
+ * verify` with no -t finds "<log>.tag" and compares; lines cut off the end are then seen. */
+static void test_the_trees_own_log(void) {
+    const char *log = "build/host/audit_v.tree";
+    audit_seal_t sl;
+    FILE *fp;
+    char l[200], cutbuf[8192];
+    size_t n, keep = 0;
+    int lines = 0;
+    remove(log);
+    remove("build/host/audit_v.tree.tag");
+    CHECK_EQ_INT(audit_seal_open(&sl, log, "build/host/audit_v.no-key"), AUDIT_SEAL_OK);
+    fp = fopen(log, "ab");
+    CHECK(fp != NULL);
+    for (int i = 0; fp != NULL && i < 6; i++) {
+        snprintf(l, sizeof l, "2026-12-10T10:00:0%d+05:30 vishav ok      mv a b\n", i);
+        CHECK_EQ_INT(audit_seal_write(&sl, fp, l, strlen(l)), 0);
+    }
+    if (fp != NULL) {
+        fclose(fp);
+    }
+    const char *argv[] = {"wfs-audit", "verify", log};
+    CHECK_EQ_INT(run(3, argv), 0);
+    CHECK(strstr(OUT, "audit log ok: 6 lines, tag record matches line 6\n") != NULL);
+    fp = fopen(log, "rb");                              /* an editor drops the last two lines */
+    n = fp != NULL ? fread(cutbuf, 1, sizeof cutbuf, fp) : 0;
+    if (fp != NULL) {
+        fclose(fp);
+    }
+    for (keep = 0; keep < n && lines < 4; keep++) {
+        lines += cutbuf[keep] == '\n';
+    }
+    write_file(log, cutbuf, keep);
+    CHECK_EQ_INT(run(3, argv), 1);
+    CHECK(strstr(OUT, "the log has 4 lines and its tag record says 6") != NULL);
+    audit_seal_close(&sl);
+    remove(log);
+    remove("build/host/audit_v.tree.tag");
+}
+
 static void test_usage_and_unreadable(void) {
     const char *none[] = {"wfs-audit"};
     CHECK_EQ_INT(run(1, none), 3);
@@ -275,6 +385,8 @@ int main(void) {
     test_plain_chain();
     test_keyed_chain();
     test_a_line_without_a_chain_field();
+    test_a_tag_record();
+    test_the_trees_own_log();
     test_usage_and_unreadable();
     test_an_empty_log_and_a_long_one();
     return UT_DONE();

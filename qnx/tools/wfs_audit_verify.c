@@ -4,7 +4,7 @@
  * checks the chain from the first line to the last, with the same code that sealed it. It changes
  * nothing, needs no /world and can run on a copy of the log on any machine.
  *
- *   wfs-audit verify [-k keyfile] [-t last-tag] [logfile]
+ *   wfs-audit verify [-k keyfile] [-t last-tag|@tagfile] [logfile]
  *
  *   logfile  default $WFS_AUDIT, else /var/worldfs/audit.log (env.template.md, audit_file)
  *   -k       the key the tree seals with: the file's bytes, all of them (no newline is dropped).
@@ -12,7 +12,11 @@
  *            evidence against a careless edit, not against someone who can recompute the tags.
  *   -t       the tag of the last line, 64 hex digits, as kept somewhere else when the log was
  *            closed. Lines cut off the END of a log leave a chain that still verifies; only this
- *            comparison shows it.
+ *            comparison shows it. "-t @FILE" reads a tag RECORD instead (the tree writes one
+ *            beside its log, "<log>.tag": the last tag and the line count, audit_chain.h). With no
+ *            -t, "<log>.tag" is used when it is there. A record is read BEFORE the log, so a line
+ *            the tree adds in between never looks like a cut: the log must hold the record's line
+ *            count and that line must carry the recorded tag; lines after it are fine and counted.
  *
  * Where it breaks: the first bad line is named. A line that was changed is that line. A line that
  * was removed or moved is the first line after the gap or the swap, because the tag of every line
@@ -39,10 +43,13 @@
 #define WFS_AUDIT_VERIFY_MAX_BYTES (4u * 1024u * 1024u)
 /* CONFIG-REQUEST: move to config.h. The largest key file, in bytes. */
 #define WFS_AUDIT_KEY_MAX 256u
+/* The longest "<log>.tag" the tool builds for itself; a longer log path needs -t @FILE. */
+#define WFS_AUDIT_TAG_PATH_MAX 200u
 /* The report buffer: a file name, a sentence of at most 200 bytes, two more sentences. */
 #define WFS_AUDIT_OUT_MAX 1024u
 
-static const char USAGE[] = "usage: wfs audit verify [-k keyfile] [-t last-tag] [logfile]\n";
+static const char USAGE[] =
+    "usage: wfs audit verify [-k keyfile] [-t last-tag|@tagfile] [logfile]\n";
 static const char DEFAULT_LOG[] = "/var/worldfs/audit.log";
 
 static char g_log[WFS_AUDIT_VERIFY_MAX_BYTES + 1u];
@@ -67,8 +74,11 @@ static int fail(char *err, size_t errcap, int code, const char *what, const char
 
 /* The whole tool. out and err are caller buffers (out holds up to WFS_AUDIT_OUT_MAX bytes). */
 static int audit_run(int argc, char **argv, char *out, size_t outcap, char *err, size_t errcap) {
-    const char *file = NULL, *key_path = NULL, *tag_hex = NULL;
-    uint8_t want[SHA256_DIGEST_LEN];
+    const char *file = NULL, *key_path = NULL, *tag_hex = NULL, *rec_path = NULL;
+    uint8_t want[SHA256_DIGEST_LEN], rec_tag[SHA256_DIGEST_LEN];
+    char auto_tag[WFS_AUDIT_TAG_PATH_MAX];
+    uint64_t rec_n = 0;
+    int have_rec = 0, rec_optional = 0;
     audit_verify_t v;
     char line[200], got_hex[SHA256_HEX_LEN];
     long n, kn = 0;
@@ -94,8 +104,9 @@ static int audit_run(int argc, char **argv, char *out, size_t outcap, char *err,
             return AUDIT_EXIT_USAGE;
         }
     }
-    if (tag_hex != NULL && sha256_from_hex(tag_hex, strlen(tag_hex), want) != 0) {
-        snprintf(err, errcap, "wfs audit: the last tag must be 64 hex digits\n%s", USAGE);
+    if (tag_hex != NULL && tag_hex[0] != '@' &&
+        sha256_from_hex(tag_hex, strlen(tag_hex), want) != 0) {
+        snprintf(err, errcap, "wfs audit: the last tag must be 64 hex digits, or @file\n%s", USAGE);
         return AUDIT_EXIT_USAGE;
     }
     if (key_path == NULL) {
@@ -106,6 +117,27 @@ static int audit_run(int argc, char **argv, char *out, size_t outcap, char *err,
     }
     if (file == NULL || file[0] == '\0') {
         file = DEFAULT_LOG;
+    }
+    /* A tag record, from -t @FILE or else <log>.tag if it is there. Read before the log. */
+    if (tag_hex != NULL && tag_hex[0] == '@') {
+        rec_path = tag_hex + 1;
+    } else if (tag_hex == NULL && strlen(file) + 5 <= sizeof auto_tag) {
+        snprintf(auto_tag, sizeof auto_tag, "%s.tag", file);
+        rec_path = auto_tag;
+        rec_optional = 1;
+    }
+    if (rec_path != NULL) {
+        char rec[AUDIT_TAG_REC_LEN + 8];
+        long rn = slurp(rec_path, rec, sizeof rec);
+        if (rn < 0 && !rec_optional) {
+            return fail(err, errcap, AUDIT_EXIT_UNREADABLE, "cannot read", rec_path);
+        }
+        if (rn >= 0) {
+            if (audit_tag_parse(rec, (size_t)rn, rec_tag, &rec_n) != 0) {
+                return fail(err, errcap, AUDIT_EXIT_UNREADABLE, "not a tag record:", rec_path);
+            }
+            have_rec = 1;
+        }
     }
     if (key_path != NULL && key_path[0] != '\0') {
         kn = slurp(key_path, g_key, WFS_AUDIT_KEY_MAX + 1u);
@@ -143,13 +175,47 @@ static int audit_run(int argc, char **argv, char *out, size_t outcap, char *err,
         }
         return AUDIT_EXIT_BROKEN;
     }
-    if (tag_hex != NULL && memcmp(want, v.last, SHA256_DIGEST_LEN) != 0) {
+    if (tag_hex != NULL && !have_rec && memcmp(want, v.last, SHA256_DIGEST_LEN) != 0) {
         sha256_to_hex(v.last, got_hex);
         snprintf(out, outcap,
                  "%s: error: the chain verifies, but its last tag is %s, not the one given. Lines "
                  "were cut off the end or added.\n",
                  file, got_hex);
         return AUDIT_EXIT_BROKEN;
+    }
+    if (have_rec && rec_n > 0) {
+        audit_verify_t at;
+        size_t cut = 0;
+        uint64_t seen = 0;
+        while (cut < (size_t)n && seen < rec_n) {          /* the bytes of the first rec_n lines */
+            seen += g_log[cut++] == '\n';
+        }
+        if (v.lines < rec_n) {
+            snprintf(out, outcap,
+                     "%s: error: the chain verifies, but the log has %llu lines and its tag record "
+                     "says %llu. Lines were cut off the end.\n",
+                     file, (unsigned long long)v.lines, (unsigned long long)rec_n);
+            return AUDIT_EXIT_BROKEN;
+        }
+        (void)audit_verify_log(g_log, cut, kn > 0 ? g_key : NULL, (size_t)kn, &at);
+        if (memcmp(rec_tag, at.last, SHA256_DIGEST_LEN) != 0) {
+            snprintf(out, outcap,
+                     "%s: error: the chain verifies, but line %llu does not carry the tag in the "
+                     "tag record. This is not the log the record was kept for, or it was "
+                     "rewritten.\n",
+                     file, (unsigned long long)rec_n);
+            return AUDIT_EXIT_BROKEN;
+        }
+        line[strcspn(line, "\n")] = '\0';                  /* one sentence: the report adds more */
+        snprintf(out, outcap, "%s: %s, tag record matches line %llu", file, line,
+                 (unsigned long long)rec_n);
+        if (v.lines > rec_n) {
+            size_t used = strlen(out);
+            snprintf(out + used, outcap - used, " (%llu lines were added after it)",
+                     (unsigned long long)(v.lines - rec_n));
+        }
+        strncat(out, "\n", outcap - strlen(out) - 1);
+        return AUDIT_EXIT_OK;
     }
     snprintf(out, outcap, "%s: %s", file, line);
     return AUDIT_EXIT_OK;

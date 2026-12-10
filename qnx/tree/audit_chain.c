@@ -150,3 +150,36 @@ int audit_verify_text(const audit_verify_t *v, char *buf, size_t n) {
                     (unsigned long long)v->bad_line,
                     (unsigned)v->code < 4u ? WHY[v->code] : "unknown fault");
 }
+
+void audit_tag_format(const uint8_t tag[SHA256_DIGEST_LEN], uint64_t n,
+                      char out[AUDIT_TAG_REC_LEN + 1]) {
+    char hex[SHA256_HEX_LEN];
+    sha256_to_hex(tag, hex);
+    snprintf(out, AUDIT_TAG_REC_LEN + 1, "%s %020llu\n", hex, (unsigned long long)n);
+}
+
+int audit_tag_parse(const char *rec, size_t len, uint8_t tag[SHA256_DIGEST_LEN], uint64_t *n) {
+    uint64_t v = 0;
+    size_t i;
+    if (rec == NULL || tag == NULL || n == NULL) {
+        return -1;
+    }
+    if (len > 0 && rec[len - 1] == '\n') {
+        len--;
+    }
+    if (len < 2 * SHA256_DIGEST_LEN + 2 || len > 2 * SHA256_DIGEST_LEN + 1 + 20 ||
+        rec[2 * SHA256_DIGEST_LEN] != ' ' ||
+        sha256_from_hex(rec, 2 * SHA256_DIGEST_LEN, tag) != 0) {
+        return -1;
+    }
+    for (i = 2 * SHA256_DIGEST_LEN + 1; i < len; i++) {
+        uint64_t d = (uint64_t)(rec[i] - '0');
+        if (rec[i] < '0' || rec[i] > '9' || v > UINT64_MAX / 10u ||
+            (v == UINT64_MAX / 10u && d > UINT64_MAX % 10u)) {
+            return -1;
+        }
+        v = v * 10u + d;
+    }
+    *n = v;
+    return 0;
+}
