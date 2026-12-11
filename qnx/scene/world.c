@@ -65,7 +65,7 @@ int scene_world_build(scene_world_t *w) {
 
 /* ---- names ------------------------------------------------------------------------------ */
 
-/* 1 when some object in the scene has no name entry, or only the placeholder class a model has
+/* 1 when some object in the scene has no name entry, or only the stand-in class a model has
  * since replaced: the only cases sync_names has work for. Checked on the tracker, which is
  * cheap, before the scene is built for the boot-name order. */
 static int names_work_due(const scene_world_t *w) {

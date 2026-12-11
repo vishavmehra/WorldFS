@@ -15,7 +15,7 @@
  *      area's edge. A thing that stands inside the area and does not reach out of it (a part put
  *      down, a tote moved by hand) is not a hand.
  *
- * What it cannot do, so nobody has to find out in a demo: a hand that is already in view while
+ * What it cannot do, so nobody has to find out in a walkthrough: a hand that is already in view while
  * the background is learned is part of the background until it moves away; a big object left
  * reaching beyond the area's edge counts as a hand until wfs-eyes restarts; a forearm held
  * exactly still in front of the arm's own capsules is the arm's. A pixel that never had a
@@ -34,7 +34,7 @@
 #include "config.h"
 #include "geom.h"
 
-/* CONFIG-REQUESTs: each moves to config.h (CLAUDE.md 4.2). The area is the demo bench's top. */
+/* CONFIG-REQUESTs: each moves to config.h (CLAUDE.md 4.2). The area is the warehouse bench's top. */
 #ifndef WFS_HAND_WARMUP_FRAMES
 #define WFS_HAND_WARMUP_FRAMES 3        /* CONFIG-REQUEST: move to config.h. Frames that learn */
 #endif

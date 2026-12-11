@@ -5,7 +5,7 @@
  * tl_adapter.c answers them from the pure modules resolve, perm_logic, props, views_logic and
  * queue_logic; tl_log.c answers the event ring and the audit line. Names follow glossary 12.
  *
- * It began as scratch/placeholder/tree_api.h of the draft, written before those modules could be
+ * It began as tree_api.h in the draft's scratch folder, written before those modules could be
  * read; the calls were reconciled with them in tl_adapter.c, and this copy now lives with them.
  */
 #ifndef WFS_TREE_API_H

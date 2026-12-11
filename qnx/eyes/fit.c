@@ -7,7 +7,7 @@
  * of its top face. All work is in a plane frame: x, y along the plane, h the height above it.
  *
  * Box yaw: the technical doc suggests a 2-D PCA of the top face. PCA has no answer for a
- * square top (equal eigenvalues), and a cube is a likely demo object, so the yaw here is the
+ * square top (equal eigenvalues), and a cube is a likely warehouse object, so the yaw here is the
  * one that gives the smallest bounding rectangle of the top's outline. For a rectangle that
  * is the same axis PCA finds; for a square it is still well defined. */
 #include "geom.h"

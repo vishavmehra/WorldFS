@@ -3,7 +3,7 @@
  * Two tests, in this order:
  *   1. Flat: the mass as treated (measured x WFS_MASS_MARGIN_MEASURED, else x
  *      WFS_MASS_MARGIN_ESTIMATED) must not exceed WFS_ARM_PAYLOAD_KG. This needs no kinematics
- *      and is the sentence of the demo ("... The arm's limit is 3.0 kg.").
+ *      and is the sentence of the walkthrough ("... The arm's limit is 3.0 kg.").
  *   2. Torque: at the pose that holds the object at a point with the tool pointing down, the
  *      payload's gravity torque on each joint must fit in what the joint has left after holding
  *      the arm itself:   m * |s_i|  <=  TAU_MAX_i - |tau_arm_i|.

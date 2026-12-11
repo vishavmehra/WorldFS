@@ -25,7 +25,7 @@
 #include "cluster_block.h"
 
 /* CONFIG-REQUEST: calibration, the height of the desk plane in the bench frame, metres. 0.0 is a
- * placeholder, not a measurement: the user measures it with the camera set up. A wrong value
+ * stand-in, not a measurement: the user measures it with the camera set up. A wrong value
  * moves every object along the camera rays. */
 #define WFS_EYES_DESK_Z_M  0.0
 
