@@ -1,18 +1,18 @@
 #!/bin/sh
-# tools/demo_host.sh — the host side of the demo, with no QNX needed.
+# tools/start_host.sh — the host side of the walkthrough, with no QNX needed.
 #
-#   sh tools/demo_host.sh start [scripted]  start the replay coprocessor, the dashboard and the plant
-#   sh tools/demo_host.sh stop              stop only the processes this script started
+#   sh tools/start_host.sh start [offline]  start the replay coprocessor, the dashboard and the plant
+#   sh tools/start_host.sh stop             stop only the processes this script started
 #
-# Everything binds 127.0.0.1. PIDs go to build/demo_host.pids; stop and the INT/TERM trap kill
+# Everything binds 127.0.0.1. PIDs go to build/start_host.pids; stop and the INT/TERM trap kill
 # only those PIDs. The replay coprocessor needs no key and no network. Without QNX there is no
 # /world, so the dashboard page says "no connection"; the camera picture of the simulated bench is at
 # http://127.0.0.1:$DASH_PORT/api/frame.jpg.
-# "scripted" makes the dashboard play its scripted scene instead, to show the page
-# working; every number on it is then scripted, not measured, and the page says so.
+# "offline" makes the dashboard play its offline scene instead, to show the page
+# working; every number on it is then generated, not measured, and the page says so.
 cd "$(dirname "$0")/.." || exit 2
 
-PIDFILE="build/demo_host.pids"
+PIDFILE="build/start_host.pids"
 CAMERA_PORT="${WFS_CAMERA_PORT:-47003}"
 DASH_PORT="${WFS_DASH_PORT:-8765}"
 
@@ -33,12 +33,12 @@ ours() {
 }
 
 stop_all() {
-    [ -f "$PIDFILE" ] || { echo "demo-host: nothing to stop"; return 0; }
+    [ -f "$PIDFILE" ] || { echo "start-host: nothing to stop"; return 0; }
     pids=""
     for pid in $(cat "$PIDFILE"); do
         if ours "$pid"; then pids="$pids $pid"
         elif kill -0 "$pid" 2>/dev/null; then
-            echo "demo-host: pid $pid is not a demo process (stale pidfile entry); leaving it alone"
+            echo "start-host: pid $pid is not one of our processes (stale pidfile entry); leaving it alone"
         fi
     done
     for pid in $pids; do
@@ -54,14 +54,14 @@ stop_all() {
     done
     for pid in $alive; do ours "$pid" && kill -9 "$pid" 2>/dev/null; done
     rm -f "$PIDFILE"
-    echo "demo-host: stopped"
+    echo "start-host: stopped"
 }
 
-start_demo() {
+start_all() {
     if [ -f "$PIDFILE" ]; then
         for pid in $(cat "$PIDFILE"); do
             if ours "$pid"; then
-                echo "demo-host: already running (pid $pid); run: sh tools/demo_host.sh stop"
+                echo "start-host: already running (pid $pid); run: sh tools/start_host.sh stop"
                 return 1
             fi
         done
@@ -72,30 +72,30 @@ start_demo() {
     trap 'stop_all; exit 0' INT TERM
     trap 'rm -f "$PIDFILE"' EXIT      # the pidfile never outlives this script
 
-    "$PY" host/coproc/server.py --mode replay > build/demo_coproc.log 2>&1 &
+    "$PY" host/coproc/server.py --mode replay > build/start_coproc.log 2>&1 &
     echo $! >> "$PIDFILE"
-    echo "demo-host: coprocessor on 127.0.0.1 (replay, pid $!)"
+    echo "start-host: coprocessor on 127.0.0.1 (replay, pid $!)"
 
     if [ -f host/dashboard/bridge.py ]; then
         flag=""
-        [ "$1" = "scripted" ] && flag="--fake"   # the dashboard's own flag for its scripted scene
-        "$PY" host/dashboard/bridge.py --frames "127.0.0.1:$CAMERA_PORT" --camera simulated --port "$DASH_PORT" $flag > build/demo_dashboard.log 2>&1 &
+        [ "$1" = "offline" ] && flag="--offline"   # the dashboard's own flag for its offline scene
+        "$PY" host/dashboard/bridge.py --frames "127.0.0.1:$CAMERA_PORT" --camera simulated --port "$DASH_PORT" $flag > build/start_dashboard.log 2>&1 &
         echo $! >> "$PIDFILE"
         if [ -n "$flag" ]; then
-            echo "demo-host: dashboard on 127.0.0.1:$DASH_PORT (pid $!), playing its scripted scene"
+            echo "start-host: dashboard on 127.0.0.1:$DASH_PORT (pid $!), playing its offline scene"
         else
-            echo "demo-host: dashboard on 127.0.0.1:$DASH_PORT (pid $!); no /world here, so the page says no connection; the simulated bench is at /api/frame.jpg"
+            echo "start-host: dashboard on 127.0.0.1:$DASH_PORT (pid $!); no /world here, so the page says no connection; the simulated bench is at /api/frame.jpg"
         fi
     else
-        echo "demo-host: dashboard not on this branch yet"
+        echo "start-host: dashboard not on this branch yet"
     fi
 
     if [ -f host/plant/plant.py ]; then
-        "$PY" host/plant/plant.py --realtime > build/demo_plant.log 2>&1 &
+        "$PY" host/plant/plant.py --realtime > build/start_plant.log 2>&1 &
         echo $! >> "$PIDFILE"
-        echo "demo-host: plant started (pid $!)"
+        echo "start-host: plant started (pid $!)"
     else
-        echo "demo-host: plant not on this branch yet"
+        echo "start-host: plant not on this branch yet"
     fi
 
     if [ -f host/plant/imagine_link.py ]; then
@@ -104,14 +104,14 @@ start_demo() {
         echo "imagine-link: rollouts on 127.0.0.1 (pid $!)"
     fi
 
-    echo "demo-host: open http://127.0.0.1:$DASH_PORT in a browser (the first answer can take up to a minute on a slow machine)"
-    echo "demo-host: Ctrl+C stops everything, or from another terminal: sh tools/demo_host.sh stop"
+    echo "start-host: open http://127.0.0.1:$DASH_PORT in a browser (the first answer can take up to a minute on a slow machine)"
+    echo "start-host: Ctrl+C stops everything, or from another terminal: sh tools/start_host.sh stop"
     # Wait for the children. INT or TERM runs stop_all through the trap.
     wait
 }
 
 case "$1" in
-    start) shift; start_demo "$@" ;;
+    start) shift; start_all "$@" ;;
     stop)  stop_all ;;
-    *)     echo "usage: sh tools/demo_host.sh start [scripted] | stop"; exit 2 ;;
+    *)     echo "usage: sh tools/start_host.sh start [offline] | stop"; exit 2 ;;
 esac

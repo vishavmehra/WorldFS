@@ -35,7 +35,7 @@ serve_pid() {
     echo "$p"
 }
 
-con() { WFS_QEMU_DIR=$DIR sh "$here/run_demo.sh" --arch $ARCH --console "$@"; }
+con() { WFS_QEMU_DIR=$DIR sh "$here/run_all.sh" --arch $ARCH --console "$@"; }
 step() { echo; echo "hw_qemu: ---- $* ----"; }
 
 # The board. A fresh one every time: servos parked, torque off, no error. QEMU's chardev reconnects.
@@ -60,7 +60,7 @@ up() {
     grep -q '^WFS_ARM_LINK=hw$' "$DIR-stage/data/wfs.conf" 2>/dev/null ||
         echo "hw_qemu: note: the staged wfs.conf does not say WFS_ARM_LINK=hw; was the image built with --arm-link hw?"
     serve_up
-    # run_demo.sh looks the QEMU binary up by name on PATH. A shim ahead of it adds the second
+    # run_all.sh looks the QEMU binary up by name on PATH. A shim ahead of it adds the second
     # serial port as one more -serial option, which comes after the console's, so it is COM2.
     # nodelay: do not let Nagle hold a few-byte reply; reconnect: survive a serve.py restart.
     mkdir -p "$DIR/shim"
@@ -70,11 +70,11 @@ up() {
 exec "$real" "\$@" -chardev socket,id=hwser,host=127.0.0.1,port=$PORT,reconnect=1,nodelay=on -serial chardev:hwser
 EOF
     chmod +x "$DIR/shim/qemu-system-x86_64"
-    PATH="$DIR/shim:$PATH" WFS_QEMU_DIR=$DIR sh "$here/run_demo.sh" --arch $ARCH --headless || die "QEMU did not start"
+    PATH="$DIR/shim:$PATH" WFS_QEMU_DIR=$DIR sh "$here/run_all.sh" --arch $ARCH --headless || die "QEMU did not start"
 }
 
 down() {
-    WFS_QEMU_DIR=$DIR sh "$here/run_demo.sh" --arch $ARCH --stop
+    WFS_QEMU_DIR=$DIR sh "$here/run_all.sh" --arch $ARCH --stop
     serve_down
 }
 

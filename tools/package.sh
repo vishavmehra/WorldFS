@@ -18,7 +18,7 @@
 # The tarball wfs-<version>-<arch>.tar.gz holds one directory of the same name:
 #   bin/    wfs-<name> built for <arch> (each is checked to be an ELF file for that machine),
 #           wfs, wfs-commit, wfs-lint, wfs-reconcile (the shell tools, line ends made LF)
-#   data/   class_properties.csv rules.demo orders.csv stock_sheet.csv
+#   data/   class_properties.csv site.rules orders.csv stock_sheet.csv
 #   etc/    wfs.conf          man/ and cookbook/ from qnx/tools     host/ with --with-host
 #   install.sh PREFIX         checks MANIFEST.sha256, then copies the directories into PREFIX
 #   MANIFEST.sha256           the SHA-256 of every other file, for `sha256sum -c`
@@ -36,7 +36,7 @@ STRICT=0
 HOST=0
 PROCS="armdrv safety ctrl scene eyes referee plan tree ask"
 SCRIPTS="wfs wfs-commit wfs-lint wfs-reconcile"
-DATA="class_properties.csv rules.demo orders.csv stock_sheet.csv"
+DATA="class_properties.csv site.rules orders.csv stock_sheet.csv"
 
 die() { echo "package: $*" >&2; exit 1; }
 
