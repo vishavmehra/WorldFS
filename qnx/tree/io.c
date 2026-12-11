@@ -15,6 +15,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "tl_view.h"
 #include "tree.h"
 
 #define WFS_TREE_DIR_BUF_BYTES 4096              /* pure array size: one readdir reply buffer */
@@ -56,13 +57,18 @@ static int render_value(tree_ctx_t *c, wfs_ocb_t *ocb) {
     free(o->val);
     o->val = malloc(WFS_TREE_VAL_MAX);
     if (o->val == NULL) return ENOMEM;
-    if (o->node.kind == TK_CTRL_FILE) {
+    if (o->node.kind == TK_CTRL_FILE && o->view != TV_LIVE) {   /* the plan of /whatif or /past */
+        long n = tv_plan_read(c, o, o->val, WFS_TREE_VAL_MAX);
+        if (n < 0) return (int)-n;
+        o->val_len = (size_t)n;
+    } else if (o->node.kind == TK_CTRL_FILE) {
         o->val_len = tree_control_render(c, &o->node, o->cred.uid, &o->cursor, o->val,
                                          WFS_TREE_VAL_MAX);
     } else {
         wfs_scene_t *snap = malloc(sizeof *snap);
         if (snap == NULL) return ENOMEM;
-        if (tree_snapshot(c, snap) != 0) { free(snap); return EAGAIN; }
+        int serr = tv_snapshot(c, o, snap);                     /* the scene this open shows */
+        if (serr != 0) { free(snap); return serr; }
         int err = tl_refresh(snap, &o->node);
         if (err == 0 && tree_prop_is_ours(&o->node)) {
             err = tree_prop_render(c, snap, &o->node, o->val, WFS_TREE_VAL_MAX, &o->val_len);
@@ -119,7 +125,7 @@ static int read_dir(resmgr_context_t *ctp, io_read_t *msg, wfs_ocb_t *ocb) {
     uint32_t index = (uint32_t)ocb->base.offset;
     char name[WFS_NAME_LEN + 8];
     tl_node_t entry;
-    while (tl_dir_entry(ocb->o.snap, &ocb->o.node, index, name, sizeof name, &entry)) {
+    while (tv_dir_entry(&ocb->o, index, name, sizeof name, &entry)) {
         size_t nlen = strlen(name);
         // QNX 8.0 headers: d_offset dirent.h:59; d_namelen dirent.h:78 (built with qcc, not run). [docs https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/dirent.html] struct dirent has d_ino, d_offset, d_reclen, d_namelen, d_name[]
         size_t reclen = (offsetof(struct dirent, d_name) + nlen + 1 + 7) & ~(size_t)7;
@@ -134,7 +140,7 @@ static int read_dir(resmgr_context_t *ctp, io_read_t *msg, wfs_ocb_t *ocb) {
         used += reclen;
         index++;
     }
-    if (used == 0 && tl_dir_entry(ocb->o.snap, &ocb->o.node, index, name, sizeof name, &entry)) {
+    if (used == 0 && tv_dir_entry(&ocb->o, index, name, sizeof name, &entry)) {
         return EINVAL;                                  /* one entry larger than the request */
     }
     ocb->base.offset = (off64_t)index;
@@ -189,6 +195,7 @@ static int tree_write(resmgr_context_t *ctp, io_write_t *msg, wfs_ocb_t *ocb) {
     // `echo 0 > /world/.wfs/estop` failed with "Is a directory").
     int err = EOK;
     if ((ocb->base.ioflag & _IO_FLAG_WR) == 0) return EBADF;
+    if (o->view != TV_LIVE) return EROFS;          /* /whatif and /past take no write */
     if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE) return ENOSYS;
     if (o->node.is_dir || !o->node.writable) return EACCES;                  /* FS-76 */
     size_t n = msg->i.nbytes;
@@ -223,7 +230,8 @@ static int tree_stat(resmgr_context_t *ctp, io_stat_t *msg, wfs_ocb_t *ocb) {
     tree_ctx_t *c = ocb->base.attr->ctx;
     wfs_scene_t *snap = malloc(sizeof *snap);
     if (snap == NULL) return ENOMEM;
-    if (tree_snapshot(c, snap) != 0) { free(snap); return EAGAIN; }
+    int serr = tv_snapshot(c, &ocb->o, snap);                 /* the scene this open shows */
+    if (serr != 0) { free(snap); return serr; }
     int err = ocb->o.node.kind == TK_CTRL_FILE || ocb->o.node.kind == TK_CTRL_DIR
                   ? 0 : tl_refresh(snap, &ocb->o.node);
     if (err == 0 && tree_prop_is_ours(&ocb->o.node)) {      /* st_size of .history, .image.jpg, ... */
@@ -277,6 +285,7 @@ static int tree_chmod(resmgr_context_t *ctp, io_chmod_t *msg, wfs_ocb_t *ocb) {
     (void)ctp;
     tree_ctx_t *c = ocb->base.attr->ctx;
     const tl_node_t *n = &ocb->o.node;
+    if (ocb->o.view != TV_LIVE) return EROFS;          /* the copy and the past stay as they are */
     if (n->kind != TK_OBJECT && n->kind != TK_PLACE && n->kind != TK_ZONE) return EPERM;   /* FS-37 */
     int err = tl_check_chmod(&ocb->o.cred, n);
     if (err) { tree_audit(c, &ocb->o.cred, "chmod", ocb->o.path, "", err, NULL, 0); return err; }
@@ -287,6 +296,7 @@ static int tree_chown(resmgr_context_t *ctp, io_chown_t *msg, wfs_ocb_t *ocb) {
     (void)ctp;
     tree_ctx_t *c = ocb->base.attr->ctx;
     const tl_node_t *n = &ocb->o.node;
+    if (ocb->o.view != TV_LIVE) return EROFS;
     if (n->kind != TK_OBJECT && n->kind != TK_PLACE && n->kind != TK_ZONE) return EPERM;
     int err = tl_check_chown(&ocb->o.cred, n);                               /* FS-38 */
     if (err) { tree_audit(c, &ocb->o.cred, "chown", ocb->o.path, "", err, NULL, 0); return err; }
@@ -302,6 +312,7 @@ static int tree_chown(resmgr_context_t *ctp, io_chown_t *msg, wfs_ocb_t *ocb) {
 static int tree_utime(resmgr_context_t *ctp, io_utime_t *msg, wfs_ocb_t *ocb) {
     (void)ctp; (void)msg;
     tree_ctx_t *c = ocb->base.attr->ctx;
+    if (ocb->o.view != TV_LIVE) return EROFS;
     if (ocb->o.node.kind != TK_OBJECT) return EPERM;
     wfs_scene_t *snap = malloc(sizeof *snap);
     if (snap == NULL) return ENOMEM;
@@ -384,6 +395,7 @@ static int tree_close_ocb(resmgr_context_t *ctp, void *reserved, wfs_ocb_t *ocb)
  * is answered EAGAIN at once instead of waiting for the unlock; and F_GETLK answers ENOSYS. */
 static int tree_io_lock(resmgr_context_t *ctp, io_lock_t *msg, wfs_ocb_t *ocb) {
     tree_ctx_t *c = ocb->base.attr->ctx;
+    if (ocb->o.view != TV_LIVE) return ENOSYS;          /* a lock is on an object of /world */
     int cmd = (int)msg->i.subtype;
     if (cmd != F_SETLK && cmd != F_SETLKW) return ENOSYS;
     flock_t fl;

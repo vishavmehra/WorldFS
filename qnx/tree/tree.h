@@ -36,6 +36,7 @@ struct wfs_ocb;
 struct tree_mount {
     iofunc_attr_t attr;                  /* must be first */
     tree_ctx_t *ctx;
+    int view;                            /* TV_LIVE for /world; TV_WHATIF, TV_PAST (tl_view.h) */
 };
 
 struct wfs_ocb {

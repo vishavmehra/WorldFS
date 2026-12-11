@@ -67,6 +67,8 @@ typedef struct {
     char    *wbuf;                       /* a property write collects here until close (props_place.h) */
     size_t   wlen;
     int      wdirty;
+    int      view;                       /* TV_LIVE (0) for /world, else the mount (tl_view.h) */
+    int64_t  view_t_s;                   /* /past: wall-clock second of the snapshot this open shows */
 } tree_open_t;
 
 typedef struct {
