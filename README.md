@@ -32,7 +32,7 @@ One line in a shell, and a simulated robot arm goes to work: it picks the gear o
     <td width="50%"><b>The walkthrough</b> (about an hour). The same system, narrated step by step. The written version is <a href="docs/walkthrough.md">docs/walkthrough.md</a>.</td>
   </tr>
   <tr>
-    <td align="center"><b>YouTube:</b> ⟦awaiting: YouTube link⟧</td>
+    <td align="center"><a href="https://youtu.be/rPUcWQlVrpw"><img src="https://img.youtube.com/vi/rPUcWQlVrpw/maxresdefault.jpg" alt="Watch the WorldFS film on YouTube" width="100%"></a><br><a href="https://youtu.be/rPUcWQlVrpw"><b>Watch the film on YouTube</b></a></td>
     <td align="center"><b>YouTube:</b> ⟦awaiting: YouTube link⟧</td>
   </tr>
 </table>
