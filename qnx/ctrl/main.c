@@ -28,6 +28,7 @@
 #include <unistd.h>
 
 #include "../armdrv/arm_dcmd.h"
+#include "fixed_chan.h"
 #include "grip.h"
 #include "loop.h"
 #include "prio.h"
@@ -248,8 +249,8 @@ int main(int argc, char **argv) {
         return EXIT_FAILURE;
     }
 
-    // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/n/name_attach.html): name_attach(NULL, name, 0) creates a channel plus the name entry
-    name_attach_t *att = name_attach(NULL, WFS_NAME_CTRL, 0);
+    // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/n/name_attach.html): name_attach() registers the name on a channel; fixed-priority (fixed_chan.h): this process keeps its own priority instead of taking its senders'
+    name_attach_t *att = wfs_name_attach_fixed(WFS_NAME_CTRL);
     if (att == NULL) {
         startup_fail("cannot register " WFS_NAME_CTRL);
         return EXIT_FAILURE;

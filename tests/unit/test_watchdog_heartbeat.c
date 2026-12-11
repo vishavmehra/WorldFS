@@ -30,7 +30,7 @@ static void test_fresh_beat_clears(void) {
     watchdog_t w;
     watchdog_init(&w);
     watchdog_heartbeat(&w, 1, 0);
-    uint64_t late = 50 * PERIOD_NS;
+    uint64_t late = ((uint64_t)WFS_SAFE_MISSED_HEARTBEATS + 50) * PERIOD_NS;   /* well past the expiry */
     CHECK_EQ_INT(watchdog_expired(&w, late), 1);
     watchdog_heartbeat(&w, 2, late);
     CHECK_EQ_INT(watchdog_expired(&w, late), 0);

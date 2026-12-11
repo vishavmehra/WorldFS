@@ -42,3 +42,11 @@ uint32_t watchdog_missed(const watchdog_t *w, uint64_t now_ns) {
 int watchdog_expired(const watchdog_t *w, uint64_t now_ns) {
     return watchdog_missed(w, now_ns) >= WFS_SAFE_MISSED_HEARTBEATS;
 }
+
+void watchdog_credit(watchdog_t *w, uint64_t stalled_ns, uint64_t now_ns) {
+    if (!w->armed || now_ns <= w->last_ns) {
+        return;
+    }
+    uint64_t room = now_ns - w->last_ns;
+    w->last_ns += stalled_ns < room ? stalled_ns : room;
+}

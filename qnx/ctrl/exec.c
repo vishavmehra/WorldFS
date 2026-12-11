@@ -70,8 +70,24 @@ static void note_contact(exec_t *e, const wfs_arm_state_t *s, exec_event_t *ev) 
                              : (e->object_id & WFS_HOLD_ID_MASK);
 }
 
-const wfs_traj_sample_t *exec_step(exec_t *e, const wfs_arm_state_t *s, exec_event_t *ev) {
+static const wfs_traj_sample_t *step_raw(exec_t *e, const wfs_arm_state_t *s, exec_event_t *ev) {
     memset(ev, 0, sizeof *ev);
+    /* A hold taken while the arm was braked, or while its record was the driver's empty one (no
+     * plant state yet), is not where the arm will be when that ends: the driver compares the first
+     * command after a break in the stream with the measured state (armdrv/limits.c), and a hold
+     * the arm has sagged away from during a brake is refused for ever. So while idle and unfit the
+     * hold follows the state, and the first fit state takes it afresh: that first command is
+     * where the arm is. */
+    if (e->phase == EXEC_IDLE) {
+        int unfit = (s->flags & (WFS_ARM_F_BRAKED | WFS_ARM_F_FAULT | WFS_ARM_F_REJECTED)) != 0;
+        if (unfit) {
+            capture_hold(e, s);
+            e->hold_unfit = 1;
+        } else if (e->hold_unfit) {
+            e->have_hold = 0;
+            e->hold_unfit = 0;
+        }
+    }
     if (!e->have_hold) capture_hold(e, s);       /* first tick after start-up */
     if (e->phase == EXEC_IDLE) return &e->hold;
 
@@ -97,4 +113,31 @@ const wfs_traj_sample_t *exec_step(exec_t *e, const wfs_arm_state_t *s, exec_eve
     if (e->settle_left > 0) e->settle_left--;
     if (e->settle_left == 0) return finish(e, s, ev, WFS_EXEC_OK);
     return want;
+}
+
+/* The driver refuses a position command that is further from the last one than the joint may
+ * move in one tick (armdrv/limits.c). A trajectory starts where the planner thinks the arm is
+ * (the park pose), the hold is where the arm really was: a few milliradians apart, and every
+ * sample was then refused, the arm drifted off and the move ended in a tracking error (QEMU on
+ * the laptop, 2026-12-10). So while running or settling, no joint moves further from what the
+ * last tick commanded than WFS_CTRL_SLEW_MARGIN of the driver's limit; the first samples close
+ * the gap in a few ticks and later ones, which the planner keeps inside the limit, pass as
+ * they are. An idle hold is not slewed: it is the state, and the driver compares the first command
+ * after a refused stretch with the state. */
+const wfs_traj_sample_t *exec_step(exec_t *e, const wfs_arm_state_t *s, exec_event_t *ev) {
+    const wfs_traj_sample_t *want = step_raw(e, s, ev);
+    if (want == NULL || !law_sample_finite(want)) return want;   /* law_compute refuses it */
+    if (e->phase == EXEC_IDLE || want == &e->hold || !e->have_prev) {
+        memcpy(e->prev_q, want->q, sizeof e->prev_q);
+        e->have_prev = 1;
+        return want;
+    }
+    e->out = *want;
+    for (int i = 0; i < WFS_ARM_NJOINTS; i++) {
+        double lim = WFS_CTRL_SLEW_MARGIN * WFS_ARM_QD_MAX[i] * (WFS_CTRL_PERIOD_US * 1e-6);
+        double d = want->q[i] - e->prev_q[i];
+        e->out.q[i] = e->prev_q[i] + (d > lim ? lim : (d < -lim ? -lim : d));
+    }
+    memcpy(e->prev_q, e->out.q, sizeof e->prev_q);
+    return &e->out;
 }

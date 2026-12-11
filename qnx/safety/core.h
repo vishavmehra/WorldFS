@@ -30,6 +30,7 @@ typedef struct {
     int          driver_fault;  /* that record carried WFS_ARM_F_FAULT */
     uint32_t     polls;         /* wraps; a reader only checks that it changes */
     int          lapse;         /* a heartbeat landed on an expired watchdog; the next poll stops */
+    uint64_t     last_poll_ns;  /* when safety_note_poll last ran; 0 = never */
 } safety_core_t;
 
 typedef struct {
@@ -55,6 +56,16 @@ void safety_heartbeat(safety_core_t *c, uint32_t tick, uint64_t now_ns);
  * order: no state or driver fault, joint position and speed, workspace box, heartbeat.
  * Returns 1 when this call set the latch (the caller brakes the driver), else 0. */
 int safety_poll(safety_core_t *c, const wfs_arm_state_t *st, uint64_t now_ns);
+
+/* Called by main.c on every poll, just before safety_poll. When this poll comes WFS_SAFE_STALL_MS
+ * or more after the previous one, the monitor (or the whole machine) was not running, and the
+ * controller's silence in that time is not evidence against it: the heartbeat window moves
+ * forward by the stall (the gap less one poll period) and a pending lapse is dropped if the
+ * window is then live. Returns 1 when it did that. Only the time the monitor ran counts towards
+ * the expiry, so a controller that is really dead is still stopped (one window of running time
+ * later), even when the stalls come every few polls. Not part of safety_poll so that its callers
+ * that jump the clock (the tests of the stop logic) see no change. */
+int safety_note_poll(safety_core_t *c, uint64_t now_ns);
 
 /* Someone wrote 1 to .wfs/estop. Returns 1 when this call set the latch. */
 int safety_user_stop(safety_core_t *c, uint64_t now_ns);

@@ -127,15 +127,21 @@ class ArmLink:
 
     Datagrams that are the wrong size, type, version or mode, or hold NaN or inf, are counted
     in `bad` and dropped: the sender is another machine and is not trusted.
+
+    peer_ip: where states go before any command has arrived. Without it the plant speaks only
+    to a peer it has heard, and a driver that waits for the first state before it sends the
+    first command never hears anything (measured in QEMU on the laptop: no state ever
+    arrived, the stop never cleared). A command that arrives still re-learns the peer.
     """
 
-    def __init__(self, host="127.0.0.1", cmd_port=47001, state_port=47002):
+    def __init__(self, host="127.0.0.1", cmd_port=47001, state_port=47002, peer_ip=None):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind((host, cmd_port))
         self.port = self.sock.getsockname()[1]
         self.state_port = state_port
-        self.peer_ip = None
+        self.peer_ip = peer_ip
         self.bad = 0
+        self.send_errors = 0
 
     def recv_cmd(self, timeout=None):
         """Return the next valid ArmCmd, or None if none arrives within timeout seconds."""
@@ -145,6 +151,8 @@ class ArmLink:
                 buf, (ip, _) = self.sock.recvfrom(2048)
             except (socket.timeout, BlockingIOError):
                 return None
+            except ConnectionResetError:
+                continue    # Windows: ICMP "port unreachable" for a state sent to a closed port
             try:
                 cmd = ArmCmd.unpack(buf)
             except ValueError:
@@ -155,7 +163,10 @@ class ArmLink:
 
     def send_state(self, state):
         if self.peer_ip is not None:
-            self.sock.sendto(state.pack(), (self.peer_ip, self.state_port))
+            try:
+                self.sock.sendto(state.pack(), (self.peer_ip, self.state_port))
+            except OSError:
+                self.send_errors += 1   # the peer's network is down: the next state tries again
 
     def close(self):
         self.sock.close()
