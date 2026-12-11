@@ -2,11 +2,11 @@
 """A small REST service over /world, for scripts and tools that speak JSON (P1-26).
 
     python host/rest/rest_server.py --world /world [--port 8781] [--read-only]
-    python host/rest/rest_server.py --scripted          # a scripted tree, no QNX needed
+    python host/rest/rest_server.py --offline          # an offline tree, no QNX needed
     python host/rest/rest_server.py --world /world --bind 0.0.0.0 --token-file KEYFILE
 
 It reaches the world through the five methods of host/mount/world_backend.World, the same interface
-the WebDAV mount uses, so it serves a real /world, a plain directory or a scripted tree alike.
+the WebDAV mount uses, so it serves a real /world, a plain directory or an offline tree alike.
 
   GET  /v1/                  {"service": "wfs-rest", "api": 1, "read_only": false}
   GET  /v1/world[/<path>]    a place or object: {"path", "kind", "children": [{name, kind, size, mtime}]}
@@ -161,7 +161,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="WorldFS REST service (loopback unless a token is given)")
     src = ap.add_mutually_exclusive_group()
     src.add_argument("--world", metavar="DIR", default="/world", help="the /world tree (default /world)")
-    src.add_argument("--scripted", action="store_true", help="serve a scripted tree, no QNX needed")
+    src.add_argument("--offline", action="store_true", help="serve an offline tree, no QNX needed")
     ap.add_argument("--bind", default="127.0.0.1", help="listen address (default 127.0.0.1)")
     ap.add_argument("--port", type=int, default=8781)
     ap.add_argument("--token-file", metavar="FILE", help="a file whose first line is the token; "
@@ -170,10 +170,10 @@ def main(argv=None):
     a = ap.parse_args(argv)
     token = read_token(a.token_file) if a.token_file else None
     cleanup = None
-    if a.scripted:
+    if a.offline:
         sys.path.insert(0, os.path.join(HERE, "..", "mount"))
-        import scripted
-        world, cleanup = scripted.open_scripted()
+        import offline
+        world, cleanup = offline.open_offline()
     else:
         world = DirWorld(a.world)
     try:
@@ -182,7 +182,7 @@ def main(argv=None):
         print("rest_server:", e, file=sys.stderr)
         return 2
     print("REST on http://%s:%d/v1/%s" % (a.bind, srv.server_port,
-                                           "  (scripted tree, not WorldFS)" if a.scripted else ""))
+                                           "  (offline tree, not WorldFS)" if a.offline else ""))
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

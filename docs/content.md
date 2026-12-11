@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. All strings are proposals until the code that prints them exists |
 | Owner / authority | The user approves voice and any public sentence |
 | Edit policy | Keep in sync. A user-facing string is added here in the same change that adds it to code. `submission.md` sections 2 and 16 must match sections 2 and 3 here word for word |
-| Related | `glossary.md`, `ui-design.md`, `filesystem-spec.md`, `submission.md`, `demo.md`, `constraints.md` (honesty rules), `prompts.md` |
+| Related | `glossary.md`, `ui-design.md`, `filesystem-spec.md`, `submission.md`, `walkthrough.md`, `constraints.md` (honesty rules), `prompts.md` |
 
 ---
 
@@ -485,12 +485,12 @@ echo "mv shelf/gear orders/1042/" > /world/.wfs/plan && cat /world/.wfs/plan
 
 # 11. Video narration rules
 
-The script is in `demo.md`. Rules for its wording:
+The script is in `walkthrough.md`. Rules for its wording:
 
 | Rule | Why |
 | --- | --- |
 | About 140 words per minute; under 400 words in total | Room for the arm to move in silence |
-| Say what is on screen, once, then let it play | The pause is the demo |
+| Say what is on screen, once, then let it play | The pause is the walkthrough |
 | Numbers spoken exactly as in `results/`, with "in QEMU" | Honesty |
 | Say "simulated" in the first 30 seconds | Honesty |
 | No brand names except QNX and WorldFS | Trademark rule |
@@ -595,7 +595,7 @@ From `constraints.md` and `business-case.md` section 16. The short version:
 | `ui-design.md` | Where each string appears and how it looks |
 | `filesystem-spec.md` | The behaviour behind each reason |
 | `submission.md` | Public text built from sections 2 and 3 |
-| `demo.md` | The narration |
+| `walkthrough.md` | The narration |
 | `constraints.md` | Honesty rules |
 | `prompts.md` | Wording given to models, as opposed to people |
 | `user-testing.md` | Whether people understand these strings |

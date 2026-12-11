@@ -40,7 +40,7 @@ case $PHASE_S in ''|*[!0-9]*) die "--phase-s must be whole seconds" ;; esac
 [ -r "$DIR/output/ifs.bin" ] || die "no image in $DIR/output: run tools/evidence/build_image.sh"
 export WFS_QEMU_DIR=$DIR
 export WFS_HOSTFWD=
-if sh "$root/tools/run_demo.sh" --status >/dev/null 2>&1; then die "a QEMU of ours is already running on $DIR; stop it first"; fi
+if sh "$root/tools/run_all.sh" --status >/dev/null 2>&1; then die "a QEMU of ours is already running on $DIR; stop it first"; fi
 mkdir -p "$OUT" || die "cannot make $OUT"
 
 PORT=${EV_PORT:-}
@@ -52,7 +52,7 @@ fi
 RECV_PID=""
 SAMPLER_PID=""
 cleanup() {
-    sh "$root/tools/run_demo.sh" --stop >/dev/null 2>&1
+    sh "$root/tools/run_all.sh" --stop >/dev/null 2>&1
     [ -n "$SAMPLER_PID" ] && kill "$SAMPLER_PID" 2>/dev/null
     [ -n "$RECV_PID" ] && kill "$RECV_PID" 2>/dev/null
 }
@@ -95,7 +95,7 @@ sleep 1
 kill -0 "$RECV_PID" 2>/dev/null || { cat "$OUT/recv.log"; die "recv.py did not start on port $PORT"; }
 
 # ---- boot, run, collect ---------------------------------------------------------------------------
-sh "$root/tools/run_demo.sh" --arch x86_64 --headless || die "QEMU did not start"
+sh "$root/tools/run_all.sh" --arch x86_64 --headless || die "QEMU did not start"
 ps -o args= -p "$(cat "$DIR/qemu.pid")" > "$OUT/qemu_cmdline.txt" 2>&1
 TOTAL=$((PHASE_S * 7 + 400))
 # The script is fetched from this repository's copy (recv.py serves tools/evidence/guest/), so the
@@ -104,7 +104,7 @@ GUEST="curl -s -m 10 -o /tmp/ev_timing.sh http://10.0.2.2:$PORT/guest/ev_timing.
 # The guest's address comes from DHCP a few seconds after the prompt (a curl typed right after boot
 # fails with no route), so wait for it before anything is fetched.
 NETWAIT='n=0; while [ $n -lt 30 ] && ! ifconfig vtnet0 2>/dev/null | grep -q "inet [0-9]"; do sleep 1; n=$((n + 1)); done; echo net_wait_s=$n'
-sh "$root/tools/run_demo.sh" --arch x86_64 --console --cmd-timeout "$TOTAL" \
+sh "$root/tools/run_all.sh" --arch x86_64 --console --cmd-timeout "$TOTAL" \
     --cmd "uname -a" \
     --cmd "$NETWAIT" \
     --cmd "curl -s -m 5 http://10.0.2.2:$PORT/ping" \

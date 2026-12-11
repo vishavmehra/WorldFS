@@ -2,7 +2,7 @@
 """Mount /world in any file manager: a WebDAV server over the world interface (P1-16).
 
     python host/mount/davserver.py --world /world [--port 8780] [--read-only]
-    python host/mount/davserver.py --scripted        # a scripted tree, no QNX needed
+    python host/mount/davserver.py --offline        # an offline tree, no QNX needed
     python host/mount/davserver.py --world /world --bind 0.0.0.0 --token-file KEYFILE
 
 Why WebDAV: Windows (Map network drive), macOS (Connect to Server) and Linux (GVfs dav://, davfs2)
@@ -217,7 +217,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="WorldFS WebDAV mount (loopback unless a token is given)")
     src = ap.add_mutually_exclusive_group()
     src.add_argument("--world", metavar="DIR", default="/world", help="the /world tree (default /world)")
-    src.add_argument("--scripted", action="store_true", help="serve a scripted tree, no QNX needed")
+    src.add_argument("--offline", action="store_true", help="serve an offline tree, no QNX needed")
     ap.add_argument("--bind", default="127.0.0.1", help="listen address (default 127.0.0.1)")
     ap.add_argument("--port", type=int, default=8780)
     ap.add_argument("--token-file", metavar="FILE", help="a file whose first line is the password; "
@@ -226,9 +226,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     token = read_token(a.token_file) if a.token_file else None
     cleanup = None
-    if a.scripted:
-        import scripted
-        world, cleanup = scripted.open_scripted()
+    if a.offline:
+        import offline
+        world, cleanup = offline.open_offline()
     else:
         world = DirWorld(a.world)
     try:
@@ -237,7 +237,7 @@ def main(argv=None):
         print("davserver:", e, file=sys.stderr)
         return 2
     print("WebDAV on http://%s:%d/%s" % (a.bind, srv.server_port,
-                                          "  (scripted tree, not WorldFS)" if a.scripted else ""))
+                                          "  (offline tree, not WorldFS)" if a.offline else ""))
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

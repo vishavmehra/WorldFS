@@ -1,6 +1,6 @@
 #!/bin/sh
 # tests/load_l2.sh — the hostile load L2, ten minutes, run ON QNX (docs/performance.md).
-# Off QNX it prints NOT RUN and exits 2; it never fakes a result.
+# Off QNX it prints NOT RUN and exits 2; it never stubs a result.
 if [ "$(uname -s 2>/dev/null)" != "QNX" ]; then
     echo "NOT RUN: needs QNX"
     exit 2

@@ -14,7 +14,7 @@
  *     tree; a new track is confirmed after WFS_TRACK_CONFIRM_HITS frames with a NEW id (never a
  *     reused one, FS-14) and, the old name being taken at that time, the name "ball-bearing.2". */
 /* Test-side choices (not from a spec): the flat world (shelf and totes left out:
- * test_chain_demo.c shows why), the bracket and motor as their bounding boxes (the renderer
+ * test_chain_warehouse.c shows why), the bracket and motor as their bounding boxes (the renderer
  * draws primitives, not meshes), the stub labeller (the truth object within WFS_VERIFY_TOL_M of a
  * blob names it; no model runs), the arm parked at CH_PARK (not the plant's HOME_Q:
  * chain_common.h says why), the position gate WFS_VERIFY_TOL_M and the size gate

@@ -28,8 +28,8 @@ SAMPLE = ROOT / "data" / "stock_sheet.csv"
 WIN = sys.platform == "win32"
 WSL_DISTRO = "Ubuntu-24.04"
 
-# The demo bench of docs/demo.md 1.1: place -> object names (the class is the name before the dot).
-DEMO_WORLD = {
+# The warehouse bench of docs/walkthrough.md 1.1: place -> object names (the class is the name before the dot).
+WAREHOUSE_WORLD = {
     "shelf/upper": ["gear", "gear.2", "gear.3", "bracket", "sensor-box"],
     "shelf/lower": ["oil-bottle", "vial", "solvent", "motor"],
     "bench": ["apple", "ball-bearing"],
@@ -182,8 +182,8 @@ def reconcile(request, tmp_path):
     return go
 
 
-def test_sample_sheet_against_the_demo_bench_names_the_three_kinds(reconcile):
-    r = reconcile(DEMO_WORLD, SAMPLE.read_bytes())
+def test_sample_sheet_against_the_warehouse_bench_names_the_three_kinds(reconcile):
+    r = reconcile(WAREHOUSE_WORLD, SAMPLE.read_bytes())
     assert r.rc == 1, r.err
     assert r.lines == [
         "extra       bench/apple                    expected 0  found 1",
@@ -198,7 +198,7 @@ def test_a_sheet_that_matches_exits_0(reconcile):
     sheet = "place,class,count\nshelf/upper,gear,3\nshelf/upper,bracket,1\nshelf/upper,sensor-box,1\n" \
             "shelf/lower,oil-bottle,1\nshelf/lower,vial,1\nshelf/lower,solvent,1\nshelf/lower,motor,1\n" \
             "bench,apple,1\nbench,ball-bearing,1\n"
-    r = reconcile(DEMO_WORLD, sheet)
+    r = reconcile(WAREHOUSE_WORLD, sheet)
     assert r.rc == 0, r.out + r.err
     assert r.lines == ["reconcile: the world matches the sheet (9 stock lines)"]
 
@@ -207,9 +207,9 @@ def test_the_output_of_wfs_inventory_is_a_sheet_that_matches(reconcile):
     # no count column: each line counts one. Built from the tree itself with the real wfs.
     inv = {"place,name,class,mass_g,state,x_m,y_m,z_m": 1}
     rows = ["place,name,class,mass_g,state,x_m,y_m,z_m"]
-    for place, names in DEMO_WORLD.items():
+    for place, names in WAREHOUSE_WORLD.items():
         rows += [f"{place},{n},{n.split('.')[0]},310,visible,0.412,-0.180,0.335" for n in names]
-    r = reconcile(DEMO_WORLD, "\n".join(rows) + "\n")
+    r = reconcile(WAREHOUSE_WORLD, "\n".join(rows) + "\n")
     assert inv and r.rc == 0, r.out + r.err
     assert r.lines == ["reconcile: the world matches the sheet (9 stock lines)"]
 
@@ -253,8 +253,8 @@ def test_an_object_in_the_top_level_and_in_lost_and_found_is_found(reconcile):
 
 
 def test_the_same_run_twice_prints_the_same(reconcile):
-    a = reconcile(DEMO_WORLD, SAMPLE.read_bytes())
-    b = reconcile(DEMO_WORLD, SAMPLE.read_bytes())
+    a = reconcile(WAREHOUSE_WORLD, SAMPLE.read_bytes())
+    b = reconcile(WAREHOUSE_WORLD, SAMPLE.read_bytes())
     assert a.out == b.out and a.rc == b.rc == 1
 
 
@@ -270,26 +270,26 @@ def test_the_same_run_twice_prints_the_same(reconcile):
     ("\n\n  \n", "the sheet is empty"),
 ])
 def test_a_sheet_that_is_not_a_sheet_exits_5_and_says_which_line(reconcile, sheet, why):
-    r = reconcile(DEMO_WORLD, sheet)
+    r = reconcile(WAREHOUSE_WORLD, sheet)
     assert r.rc == 5, r.out + r.err
     assert why in r.err and r.err.startswith("wfs reconcile: ")
     assert r.out == ""
 
 
 def test_a_sheet_that_cannot_be_read_exits_5(reconcile):
-    r = reconcile(DEMO_WORLD, None, "no-such-sheet.csv")
+    r = reconcile(WAREHOUSE_WORLD, None, "no-such-sheet.csv")
     assert r.rc == 5
     assert r.err == "wfs reconcile: cannot read the sheet no-such-sheet.csv\n"
 
 
 def test_a_directory_is_not_a_sheet(reconcile):
-    r = reconcile(DEMO_WORLD, None, ".")
+    r = reconcile(WAREHOUSE_WORLD, None, ".")
     assert r.rc == 5
 
 
 @pytest.mark.parametrize("args", [["a.csv", "b.csv"], ["-x"], ["-"], ["--help"]])
 def test_wrong_arguments_exit_3_with_the_usage_line(reconcile, args):
-    r = reconcile(DEMO_WORLD, None, *args)
+    r = reconcile(WAREHOUSE_WORLD, None, *args)
     assert r.rc == 3, r.out + r.err
     assert r.err == "usage: wfs reconcile <sheet.csv>\n"
 
@@ -307,7 +307,7 @@ def test_no_argument_at_all_exits_3(tmp_path):
 
 
 def test_when_world_is_not_mounted_the_status_is_4(reconcile):
-    r = reconcile(DEMO_WORLD, "place,class,count\n", mounted=False)
+    r = reconcile(WAREHOUSE_WORLD, "place,class,count\n", mounted=False)
     assert r.rc == 4, r.out + r.err
     assert "not mounted" in r.err
 

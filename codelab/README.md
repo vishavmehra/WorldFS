@@ -13,7 +13,7 @@ that ends in `&` is a server; give it a moment, then carry on in the same termin
 **What is real here.** WorldFS makes the physical world look like a folder tree at `/world`: a place
 is a folder, an object is a folder that holds a `.class` file, a property is a dot-file, and `mv` is
 a physical move that the tree may refuse with an errno and a sentence. This codelab uses a
-**scripted** tree that has the same shape: the places, objects, masses and the three refusals are
+**offline** tree that has the same shape: the places, objects, masses and the three refusals are
 written by a script. Nothing in it is measured, nothing runs on QNX, and no arm moves. The bridges
 are the same code that serves the real `/world`; they cannot tell the difference.
 
@@ -21,8 +21,8 @@ are the same code that serves the real `/world`; they cannot tell the difference
 
 ```console
 $ rm -rf build/codelab
-$ python host/mount/scripted.py build/codelab/world
-scripted tree (not WorldFS) written to build/codelab/world
+$ python host/mount/offline.py build/codelab/world
+offline tree (not WorldFS) written to build/codelab/world
 $ ls build/codelab/world/shelf
 bearing
 gear
@@ -43,8 +43,8 @@ WebDAV is what a file manager speaks. The server listens on the loopback address
 listen on any other address unless you give it a password file (`--token-file`).
 
 ```console
-$ python host/mount/davserver.py --scripted --port 8780 &
-WebDAV on http://127.0.0.1:8780/  (scripted tree, not WorldFS)
+$ python host/mount/davserver.py --offline --port 8780 &
+WebDAV on http://127.0.0.1:8780/  (offline tree, not WorldFS)
 $ curl -s -X PROPFIND -H 'Depth: 1' http://127.0.0.1:8780/shelf | grep -o '<D:href>[^<]*</D:href>'
 <D:href>/shelf/</D:href>
 <D:href>/shelf/bearing/</D:href>
@@ -66,7 +66,7 @@ $ curl -s -X PROPFIND -H 'Depth: 1' http://127.0.0.1:8780/orders/1042 | grep -o 
 <D:href>/orders/1042/gear/</D:href>
 ```
 
-The scripted motor is too heavy for the arm, so the tree refuses. The errno becomes the HTTP status
+The offline motor is too heavy for the arm, so the tree refuses. The errno becomes the HTTP status
 (`EFBIG` is 413) and the sentence the tree wrote is the body:
 
 ```console
@@ -84,8 +84,8 @@ written; only `curl` was.
 ## 3. Serve it over REST
 
 ```console
-$ python host/rest/rest_server.py --scripted --port 8781 &
-REST on http://127.0.0.1:8781/v1/  (scripted tree, not WorldFS)
+$ python host/rest/rest_server.py --offline --port 8781 &
+REST on http://127.0.0.1:8781/v1/  (offline tree, not WorldFS)
 $ curl -s http://127.0.0.1:8781/v1/world/shelf | grep -o '"name":"[a-z]*"'
 "name":"bearing"
 "name":"gear"
@@ -184,7 +184,7 @@ written. Everything it decides is in `host/ros2/translate.py`, which takes text 
 the messages can be tried without ROS:
 
 ```console
-$ python -c "import sys; sys.path[:0] = ['host/mount', 'host/ros2']; import scripted, translate; w, done = scripted.open_scripted(); print(translate.move_result(w, '{\"from\":\"shelf/vial\",\"to\":\"orders/1042/vial\"}')); print(translate.move_result(w, '{\"from\":\"bench/motor\",\"to\":\"shelf/motor\"}')); print(translate.inventory(w)[:62]); done()"
+$ python -c "import sys; sys.path[:0] = ['host/mount', 'host/ros2']; import offline, translate; w, done = offline.open_offline(); print(translate.move_result(w, '{\"from\":\"shelf/vial\",\"to\":\"orders/1042/vial\"}')); print(translate.move_result(w, '{\"from\":\"bench/motor\",\"to\":\"shelf/motor\"}')); print(translate.inventory(w)[:62]); done()"
 {"ok":true,"from":"shelf/vial","to":"orders/1042/vial"}
 {"ok":false,"from":"bench/motor","to":"shelf/motor","errno":"EFBIG","why":"motor is about ..."}
 {"v":1,"objects":[{"path":"bench/apple","class":"apple"},{"pat

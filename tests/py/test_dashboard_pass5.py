@@ -1,6 +1,6 @@
 """Dashboard pass 5 (polish for the 1080p video): one test per item of the fixes list. No browser here: the
 rendering itself is measured by the lane's headless-Chrome runs (see the lane report); these pin the code and the
-fake stream so a later edit cannot quietly undo an item. Display only, no network."""
+offline stream so a later edit cannot quietly undo an item. Display only, no network."""
 import json
 import os
 import re
@@ -10,7 +10,7 @@ DASH = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
                                     "host", "dashboard"))
 sys.path.insert(0, DASH)
 import bridge                                     # noqa: E402
-import dash_fake                                  # noqa: E402
+import dash_offline                                  # noqa: E402
 
 
 def read(name):
@@ -59,7 +59,7 @@ def test_item4_only_the_stale_word_is_amber_the_process_text_keeps_its_colour():
 
 
 def test_item5_the_camera_is_only_there_when_asked_for_and_its_boxes_come_from_the_renders():
-    d = bridge.Dashboard(fake=True)
+    d = bridge.Dashboard(offline=True)
     off, on = d.state(8), d.state(8, cam=True)
     assert off["frame"]["available"] is False and on["frame"]["available"] is True
     assert on["frame"]["source"] == "simulated"                       # the chip says "simulated camera"
@@ -69,13 +69,13 @@ def test_item5_the_camera_is_only_there_when_asked_for_and_its_boxes_come_from_t
     for r in boxed:
         x, y, w, h = r["box"]
         assert 0 <= x and 0 <= y and w > 0 and h > 0 and x + w <= 1 and y + h <= 1, r
-    # the picture is as old as the scene is: fresh, then 2.4 s old while the scripted scene is stale
+    # the picture is as old as the scene is: fresh, then 2.4 s old while the offline scene is stale
     assert d.state(2, cam=True)["frame"]["age_s"] == 0.1
-    assert d.state(27, cam=True)["frame"]["age_s"] == dash_fake.frame_age_s(27) == 2.4
-    # the two frames are real files and of a sensible size, not a placeholder
-    files = dash_fake.frame_files()
+    assert d.state(27, cam=True)["frame"]["age_s"] == dash_offline.frame_age_s(27) == 2.4
+    # the two frames are real files and of a sensible size, not a stand-in
+    files = dash_offline.frame_files()
     assert len(files) == 2 and all(os.path.getsize(f) > 10000 for f in files)
-    assert not os.path.exists(os.path.join(DASH, "fake", "make_placeholder.py"))
+    assert not os.path.exists(os.path.join(DASH, "offline", "make_standin.py"))
 
 
 def test_item5_boxes_are_labelled_and_the_labels_never_overlap():
@@ -101,12 +101,12 @@ def test_item7_a_long_name_is_never_cut_with_an_ellipsis():
 
 def test_item8_the_last_move_agrees_with_the_tree_in_every_early_frame():
     for t in (0, 1, 3.5, 6, 11.9, 12, 14.9):
-        m = re.search(r"mv (\S+) -> (\S+)", dash_fake._last(t))
+        m = re.search(r"mv (\S+) -> (\S+)", dash_offline._last(t))
         src, dst = m.groups()
         path = dst + "/" + src.rsplit("/", 1)[-1]
-        objects = [r["path"] for r in dash_fake._tree(t) if r["kind"] == "object"]
+        objects = [r["path"] for r in dash_offline._tree(t) if r["kind"] == "object"]
         assert path in objects, (t, path, objects)       # the object LAST MOVE names sits in the lane it went to
-    assert "unsorted/vial" in dash_fake._last(0) and "shelf/vial" in [r["path"] for r in dash_fake._tree(0)]
+    assert "unsorted/vial" in dash_offline._last(0) and "shelf/vial" in [r["path"] for r in dash_offline._tree(0)]
 
 
 def test_item9_the_strip_gives_way_at_1280_instead_of_running_the_heading_into_the_readouts():
@@ -148,7 +148,7 @@ def test_item12_a_dead_link_counts_the_seconds_even_on_a_page_opened_on_it():
     assert app.count('"no link for "') == 2
     assert "link lost" not in app
     # a bridge that has never heard from /world reports no count; the page counts for it
-    d = bridge.Dashboard(fake=False)
+    d = bridge.Dashboard(offline=False)
     s = d.state()
     assert s["connected"] is False and s["lost_s"] is None
     assert json.loads(json.dumps(s))["lost_s"] is None

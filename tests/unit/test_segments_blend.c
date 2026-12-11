@@ -20,7 +20,7 @@
 static wfs_seg_scratch_t g_scratch;
 static wfs_traj_sample_t g_out[WFS_TRAJ_MAX_SAMPLES], g_ref[WFS_TRAJ_MAX_SAMPLES];
 
-static double fake_ms(void *ctx) {
+static double stub_ms(void *ctx) {
     double *t = ctx;
     *t += 0.05;
     return *t;
@@ -69,7 +69,7 @@ static void build_scene(scene_t *sc, int column, double speed_frac) {
     rq->pick_support = 0;
     rq->place_support = 1;
     rq->speed_frac = speed_frac;
-    rq->now_ms = fake_ms;
+    rq->now_ms = stub_ms;
     rq->clock_ctx = &sc->clock;
     static const double HOME[7] = {0, 0, 0, -1.57079, 0, 1.57079, -0.7853};
     const double ex[3] = {1, 0, 0};

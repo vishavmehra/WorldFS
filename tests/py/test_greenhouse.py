@@ -1,9 +1,9 @@
-"""codelab/greenhouse.py (a five-method world over a dict) and the scripted.py command line.
+"""codelab/greenhouse.py (a five-method world over a dict) and the offline.py command line.
 
 The greenhouse is the codelab's example of "mount anything", so it is held to the same World
 contract the bridges rely on: names and kinds, refusals as WorldError with an errno name and a
-sentence, and no change to the tree for a refused move. scripted.py DIR is the codelab's way of
-writing the scripted tree to disk.
+sentence, and no change to the tree for a refused move. offline.py DIR is the codelab's way of
+writing the offline tree to disk.
 """
 import subprocess
 import sys
@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "codelab"))
 sys.path.insert(0, str(ROOT / "host" / "mount"))
 
 import greenhouse                                          # noqa: E402
-import scripted                                            # noqa: E402
+import offline                                            # noqa: E402
 from world_backend import WorldError                       # noqa: E402
 
 
@@ -95,9 +95,9 @@ def test_each_end_can_be_served_by_its_own_bridge(gh):
         srv.server_close()
 
 
-def test_scripted_py_writes_the_tree_into_a_new_or_empty_directory_and_refuses_a_full_one(tmp_path):
+def test_offline_py_writes_the_tree_into_a_new_or_empty_directory_and_refuses_a_full_one(tmp_path):
     target = tmp_path / "w"
-    run = lambda *a: subprocess.run([sys.executable, str(ROOT / "host" / "mount" / "scripted.py"), *a],
+    run = lambda *a: subprocess.run([sys.executable, str(ROOT / "host" / "mount" / "offline.py"), *a],
                                     capture_output=True, text=True)
     r = run(str(target))
     assert r.returncode == 0 and "not WorldFS" in r.stdout

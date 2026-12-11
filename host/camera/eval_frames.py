@@ -2,10 +2,10 @@
 
 Twenty frames from the plant's own renderer (host/plant/camera.py), all synthetic:
 
-  2  the demo scene (tests/scenes/demo.yaml, look: realistic, so visual meshes): the plant's
+  2  the warehouse scene (tests/scenes/warehouse.yaml, look: realistic, so visual meshes): the plant's
      overhead camera, and one from the front
   6  scenes of the 50-scene set (tests/scenes/scene_NN.xml, plain shapes), overhead camera
- 12  desk layouts: 3 to 6 loose objects on the demo bench top with the same realistic look, one
+ 12  desk layouts: 3 to 6 loose objects on the warehouse bench top with the same realistic look, one
      FIXED oblique camera with the arm hidden, like a webcam on a desk. Because the camera never moves, one calibration file
      (desk_cal.json, the format of calibrate.py) is true for all twelve, so realcam.py can replay
      them as a folder source and the recorded detections answer them offline.
@@ -54,7 +54,7 @@ DESK_CLEARANCE_M = 0.02
 MIN_VISIBLE_PX = 60
 MIN_SIDE_PX = 8
 MIN_VISIBLE_FRACTION = 0.5
-# The demo bench (tests/scenes/demo.yaml), so the desk frames get the same meshes and light.
+# The warehouse bench (tests/scenes/warehouse.yaml), so the desk frames get the same meshes and light.
 BENCH = {"name": "bench", "kind": "surface", "origin": [0.31, 0.0, 0.0], "size": [1.02, 1.4],
          "visual": "bench"}
 
@@ -271,16 +271,16 @@ def _scene_classes(yaml_path):
 
 def frame_plan(classes):
     """[(tag, group, view, build)] where build() returns a World. Nothing is rendered here."""
-    demo = REPO / "tests" / "scenes" / "demo.yaml"
+    warehouse = REPO / "tests" / "scenes" / "warehouse.yaml"
     plan = []
 
-    def demo_world(cam=None):
-        cls, at = _scene_classes(demo)
-        return World(demo, cls, at, cam)
+    def warehouse_world(cam=None):
+        cls, at = _scene_classes(warehouse)
+        return World(warehouse, cls, at, cam)
 
-    plan.append(("demo-top", "overhead", "demo scene, overhead camera", lambda: demo_world()))
-    plan.append(("demo-front", "oblique", "demo scene, from the front",
-                 lambda: demo_world(FRONT_CAM)))
+    plan.append(("warehouse-top", "overhead", "warehouse scene, overhead camera", lambda: warehouse_world()))
+    plan.append(("warehouse-front", "oblique", "warehouse scene, from the front",
+                 lambda: warehouse_world(FRONT_CAM)))
     for n in SCENE_PICKS:
         def build(n=n):
             xml = REPO / "tests" / "scenes" / f"scene_{n:02d}.xml"

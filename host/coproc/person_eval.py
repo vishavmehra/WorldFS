@@ -78,7 +78,7 @@ def raised_places():
     and the totes. The bench itself and the zone are not in it."""
     if not _RECTS:
         _, _, _, scene = modules()
-        for pl in scene.load_yaml(SCENES / "demo.yaml")["places"]:
+        for pl in scene.load_yaml(SCENES / "warehouse.yaml")["places"]:
             if pl["kind"] == "zone" or pl["name"] == "bench":
                 continue
             x, y, z = pl["origin"]
@@ -202,10 +202,10 @@ def scene_ids():
 
 
 def place_lines():
-    """The site's place table as the shim reads it, from the demo layout every scene uses."""
+    """The site's place table as the shim reads it, from the warehouse layout every scene uses."""
     _, _, _, scene = modules()
     lines = []
-    for pl in scene.load_yaml(SCENES / "demo.yaml")["places"]:
+    for pl in scene.load_yaml(SCENES / "warehouse.yaml")["places"]:
         x, y, z = pl["origin"]
         size = pl["size"]
         cont = pl["kind"] == "container"

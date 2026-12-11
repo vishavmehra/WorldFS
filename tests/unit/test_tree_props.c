@@ -9,7 +9,7 @@
 
 #define PI 3.14159265358979323846
 
-/* The gear of the demo: a grey cylinder, 60 mm across and 20 mm tall. */
+/* The gear of the walkthrough: a grey cylinder, 60 mm across and 20 mm tall. */
 static wfs_object_t gear(void) {
     wfs_object_t o;
     memset(&o, 0, sizeof o);
@@ -167,7 +167,7 @@ static void test_height_unknown(void) {
     double yaw = 37.0 * PI / 180.0;
 
     o.height_unknown = 1;
-    o.size[2] = 0.80;                                         /* the placeholder bound */
+    o.size[2] = 0.80;                                         /* the stand-in bound */
     o.pose.p[2] = 0.40;                                       /* bottom plus half of it */
     expect(PROP_SIZE, &o, 0, "0.060 0.060 unknown\n");         /* a cylinder: diameters */
     expect(PROP_POS, &o, 0, "0.412 -0.180 unknown\n");
@@ -181,7 +181,7 @@ static void test_height_unknown(void) {
     expect(PROP_SIZE, &o, 0, "0.060 0.040 unknown\n");
     o.height_unknown = 7;                                     /* a damaged flag is not a 0 */
     expect(PROP_SIZE, &o, 0, "0.060 0.040 unknown\n");
-    /* nothing else changes, and no file shows the placeholder */
+    /* nothing else changes, and no file shows the stand-in */
     o.height_unknown = 1;
     expect(PROP_MASS, &o, 0, "0.310 kg (estimated)\n");
     expect(PROP_CLASS, &o, 0, "gear\n");

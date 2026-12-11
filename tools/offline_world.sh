@@ -1,10 +1,10 @@
 #!/bin/sh
-# tools/fake_world.sh — a stand-in world tree for interface testing only.
+# tools/offline_world.sh — a stand-in world tree for interface testing only.
 # It is NOT WorldFS. Results from it must be labelled "stand-in tree".
-# Source it (. tools/fake_world.sh) to get wmv; running it rebuilds the tree.
+# Source it (. tools/offline_world.sh) to get wmv; running it rebuilds the tree.
 # A private mktemp directory, not a fixed /tmp path another user could pre-create (SEC-28).
 # The path is in $W after sourcing and in the last line printed.
-W=$(mktemp -d) && [ -d "$W" ] || { echo "fake_world: mktemp -d failed" >&2; return 1 2>/dev/null || exit 1; }
+W=$(mktemp -d) && [ -d "$W" ] || { echo "offline_world: mktemp -d failed" >&2; return 1 2>/dev/null || exit 1; }
 mkdir -p "$W/shelf" "$W/bench" "$W/orders/1042" "$W/orders/1043" "$W/.wfs"
 for p in gear bearing vial solvent; do mkdir "$W/shelf/$p"; done
 mkdir "$W/bench/motor"

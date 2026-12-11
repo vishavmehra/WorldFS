@@ -1,6 +1,6 @@
 #!/bin/sh
 # tools/clean_clone_check.sh -- `make check-clone`. Does what a judge does on a fresh machine, as
-# far as is honest here: clone, `make models`, `make test-host`, `make py-test`, `make demo-host`
+# far as is honest here: clone, `make models`, `make test-host`, `make py-test`, `make start-host`
 # smoke. One PASS/FAIL/SKIP line per step with wall time and the last decisive output line.
 # The clone goes to a NEW folder under $WFS_CLONE_PARENT (default $TMPDIR or /tmp), never inside
 # a worktree of this repository, and is deleted at the end. Report: results/host/clean_clone.txt.
@@ -10,12 +10,12 @@
 #   WFS_MAIN_PYTHON       python with the host dependencies (default: .venv of the source repo);
 #                         it stands in for "create a venv and pip install", which is never run here
 #   WFS_MODEL_LIMIT_MB    skip the model download above this size and reuse the source repo's copy
-#   WFS_CHECK_STEPS       steps to run, default "clone models test-host py-test demo-host"
+#   WFS_CHECK_STEPS       steps to run, default "clone models test-host py-test start-host"
 #   WFS_CHECK_OUT         report file (default results/host/clean_clone.txt)
 unset MAKELEVEL MAKEFLAGS MFLAGS     # a sub-make would print "Entering directory" lines
 ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 2
 OUT="${WFS_CHECK_OUT:-$ROOT/results/host/clean_clone.txt}"
-STEPS="${WFS_CHECK_STEPS:-clone models test-host py-test demo-host}"
+STEPS="${WFS_CHECK_STEPS:-clone models test-host py-test start-host}"
 LIMIT_MB="${WFS_MODEL_LIMIT_MB:-200}"
 
 common=$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
@@ -150,7 +150,7 @@ if want py-test; then
     else report FAIL py-test "$MS" "make py-test failed" "$LOGS/py-test.log"; fi
 fi
 
-# ---- demo-host smoke ----
+# ---- start-host smoke ----
 win_tree() {   # $1 = Windows pids; prints "pid:start" for them and every descendant (Windows only)
     WFS_ROOTS="$1" powershell.exe -NoProfile -Command '
 $set = @{}; foreach ($r in ($env:WFS_ROOTS -split " ")) { if ($r) { $set[[int]$r] = 1 } }
@@ -171,17 +171,17 @@ foreach ($e in ($env:WFS_PIDS -split " ")) {
   $id, $t = $e -split ":"; $p = $cur[[int]$id]
   if ($p -and $p.CreationDate.Ticks -eq [int64]$t) { "{0} {1}" -f $id, $p.Name } }' 2>/dev/null | tr -d '\r'
 }
-smoke_demo() {
+smoke_start() {
     set -- $("$PY" -c "import socket
 s = [socket.socket() for _ in range(5)]
 [x.bind(('127.0.0.1', 0)) for x in s]
 print(*[x.getsockname()[1] for x in s])")
-    [ $# -eq 5 ] || { report FAIL demo-host 0 "could not pick free ports (is PYTHON usable?)"; return; }
+    [ $# -eq 5 ] || { report FAIL start-host 0 "could not pick free ports (is PYTHON usable?)"; return; }
     DP=$1
     t0=$(now_ms)
     ( cd "$CLONE" && export WFS_DASH_PORT=$1 WFS_CAMERA_PORT=$2 WFS_COPROC_PORT=$3 \
-          WFS_PLANT_CMD_PORT=$4 WFS_PLANT_STATE_PORT=$5 && exec "$MAKE" demo-host PYTHON="$PY" ) \
-        > "$LOGS/demo-host.log" 2>&1 &
+          WFS_PLANT_CMD_PORT=$4 WFS_PLANT_STATE_PORT=$5 && exec "$MAKE" start-host PYTHON="$PY" ) \
+        > "$LOGS/start-host.log" 2>&1 &
     launcher=$!
     end=$(( $(date +%s) + 60 )); code=000
     while [ "$(date +%s)" -lt $end ]; do
@@ -195,16 +195,16 @@ print(*[x.getsockname()[1] for x in s])")
     if [ "$code" = 200 ]; then
         curl -s -m 5 "http://127.0.0.1:$DP/api/state" > "$LOGS/state.json"
         keys=$("$PY" -c "import json,sys; d = json.load(open(sys.argv[1])); print('keys: ' + ','.join(sorted(d))[:70])" "$LOGS/state.json" 2>&1 | tail -n 1)
-        report PASS demo-host "$MS" "GET /api/state 200 on port $DP after $(secs "$MS"); $keys"
+        report PASS start-host "$MS" "GET /api/state 200 on port $DP after $(secs "$MS"); $keys"
     else
-        cat "$CLONE"/build/demo_*.log >> "$LOGS/demo-host.log" 2>/dev/null
-        report FAIL demo-host "$MS" "/api/state gave HTTP $code within 60 s" "$LOGS/demo-host.log"
+        cat "$CLONE"/build/walkthrough_*.log >> "$LOGS/start-host.log" 2>/dev/null
+        report FAIL start-host "$MS" "/api/state gave HTTP $code within 60 s" "$LOGS/start-host.log"
     fi
     # Stop only what this run started: the official stop, then prove nothing is left.
     wp=$(cat "/proc/$launcher/winpid" 2>/dev/null)
     tree=""; [ -n "$wp" ] && command -v powershell.exe >/dev/null 2>&1 && tree=$(win_tree "$wp" | tr '\n' ' ')
     t0=$(now_ms)
-    ( cd "$CLONE" && sh tools/demo_host.sh stop ) > "$LOGS/demo-stop.log" 2>&1
+    ( cd "$CLONE" && sh tools/start_host.sh stop ) > "$LOGS/stop-host.log" 2>&1
     n=0; while kill -0 "$launcher" 2>/dev/null && [ $n -lt 10 ]; do sleep 1; n=$((n+1)); done
     kill -0 "$launcher" 2>/dev/null && kill -9 "$launcher" 2>/dev/null
     sleep 1
@@ -212,17 +212,17 @@ print(*[x.getsockname()[1] for x in s])")
     gone=$(curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$DP/api/state" 2>/dev/null)
     MS=$(( $(now_ms) - t0 ))
     if [ -n "$left" ]; then
-        report FAIL demo-stop "$MS" "$(echo "$left" | wc -l | tr -d ' ') process(es) outlived demo_host.sh stop: $(echo "$left" | tr '\n' ';')"
+        report FAIL stop-host "$MS" "$(echo "$left" | wc -l | tr -d ' ') process(es) outlived start_host.sh stop: $(echo "$left" | tr '\n' ';')"
         for pid in $(echo "$left" | cut -d' ' -f1); do
             WFS_PIDS="$pid" powershell.exe -NoProfile -Command 'Stop-Process -Id ([int]$env:WFS_PIDS) -Force' 2>/dev/null
         done
     elif [ "$gone" = 200 ]; then
-        report FAIL demo-stop "$MS" "the dashboard still answers on port $DP after stop"
+        report FAIL stop-host "$MS" "the dashboard still answers on port $DP after stop"
     else
-        report PASS demo-stop "$MS" "stopped; port $DP closed; $(echo "$tree" | wc -w | tr -d ' ') processes checked gone"
+        report PASS stop-host "$MS" "stopped; port $DP closed; $(echo "$tree" | wc -w | tr -d ' ') processes checked gone"
     fi
 }
-want demo-host && smoke_demo
+want start-host && smoke_start
 
 # ---- summary ----
 say "------------------------------------------------------------------------"

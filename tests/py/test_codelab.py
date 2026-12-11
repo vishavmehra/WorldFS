@@ -6,7 +6,7 @@ that ends in " &" is a server (its first lines of output are compared, then it i
 the end). The four ports in the text are swapped for free ones, in the commands and the output alike.
 
 What this proves: the commands in the codelab do what the codelab says on this machine, against the
-scripted tree. What it does not: anything on QNX, a file manager's own mount, ROS 2 itself.
+offline tree. What it does not: anything on QNX, a file manager's own mount, ROS 2 itself.
 """
 import os
 import queue
@@ -126,15 +126,15 @@ def test_every_command_in_the_codelab_gives_the_output_the_codelab_shows():
 
 def test_the_codelab_states_what_it_did_not_run():
     text = README.read_text(encoding="utf-8")
-    assert "scripted" in text and "None of those were tried" in text
+    assert "offline" in text and "None of those were tried" in text
     assert "has not been run" in text and "none of it has run" in text
     assert "wfs reconcile" in text
 
 
-def test_the_stock_sheet_of_the_codelab_is_the_scripted_tree():
+def test_the_stock_sheet_of_the_codelab_is_the_offline_tree():
     sys.path.insert(0, str(ROOT / "host" / "mount"))
-    import scripted
-    world, done = scripted.open_scripted()
+    import offline
+    world, done = offline.open_offline()
     try:
         have = set()
         for place in ("shelf", "bench"):

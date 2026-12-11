@@ -1,8 +1,8 @@
 // SOURCES: qnx/plan/segments.c qnx/plan/grasp.c qnx/plan/kin.c qnx/plan/ik.c qnx/plan/collide.c qnx/plan/path.c qnx/plan/rrt.c qnx/plan/traj.c qnx/common/matn.c qnx/common/math3d.c
 /* Planner benchmark, host only; NOT part of host-test (run it with `mingw32-make bench-plan`).
  *
- * Runs segments_plan_move on BENCH_REQUESTS seeded pick-and-place requests in the demo scene
- * layout. The layout is not written here: bench_scene.gen.h is made from tests/scenes/demo.yaml
+ * Runs segments_plan_move on BENCH_REQUESTS seeded pick-and-place requests in the warehouse scene
+ * layout. The layout is not written here: bench_scene.gen.h is made from tests/scenes/warehouse.yaml
  * by gen_bench_scene.py, so run that again when the scene changes. An object from a shelf goes
  * into one of the order totes (orders/1042 and so on), a third of them at the fragile speed. A
  * tote that already holds objects takes the new one in its middle if that is free (tote 1042
@@ -40,7 +40,7 @@
  * capsule reaches 0.123 m from the tool point along the closing axis) and a tote opens 0.32 m,
  * so a hand that fits inside the walls, with the collision margin, puts the object within a few
  * centimetres of the middle; a destination nearer a wall cannot be reached by any plan. The
- * demo's destinations are in the middle. -DBENCH_PLACE_RANGE_M=0.12 spreads them over the whole
+ * warehouse scene's destinations are in the middle. -DBENCH_PLACE_RANGE_M=0.12 spreads them over the whole
  * floor to see that. */
 #ifndef BENCH_PLACE_RANGE_M
 #define BENCH_PLACE_RANGE_M 0.03
@@ -62,7 +62,7 @@ static wfs_seg_scratch_t g_scratch;
 #define BENCH_BUFFER (4 * WFS_TRAJ_MAX_SAMPLES)
 static wfs_traj_sample_t g_out[BENCH_BUFFER];
 
-static double fake_ms(void *ctx) {
+static double stub_ms(void *ctx) {
     double *t = ctx;
     *t += 0.05;
     return *t;
@@ -142,7 +142,7 @@ static void make_request(request_t *r, int k) {
     rq->pick_support = g_support[b->place];
     rq->place_support = g_support[r->tote];             /* the tote's floor */
     rq->speed_frac = r->fragile ? WFS_FRAGILE_SPEED_FRAC : 1.0;
-    rq->now_ms = fake_ms;
+    rq->now_ms = stub_ms;
     rq->clock_ctx = &r->clock;
 
     /* the arm: at PARK (six in ten: that is where it rests between moves), else over the
@@ -305,8 +305,8 @@ int main(void) {
     int lim_bad = 0, col_bad = 0, shown = 0, n_planned = 0;
     int n_long = 0, long_fragile = 0, n_recovered = 0;
     read_scene();
-    printf("WorldFS planner benchmark: %d requests, seed %llu, demo scene layout "
-           "(tests/scenes/demo.yaml)\n", BENCH_REQUESTS, (unsigned long long)BENCH_SEED);
+    printf("WorldFS planner benchmark: %d requests, seed %llu, warehouse scene layout "
+           "(tests/scenes/warehouse.yaml)\n", BENCH_REQUESTS, (unsigned long long)BENCH_SEED);
     printf("Planning times are measured on host, not QNX.\n");
     printf("Moved: %d shelf objects (the others over the %.1f kg payload are left out), "
            "into %d order totes.\n\n", g_n_src, WFS_ARM_PAYLOAD_KG, g_n_tote);

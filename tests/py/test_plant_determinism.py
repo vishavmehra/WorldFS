@@ -11,8 +11,8 @@ import cfg
 import plant
 import scene
 
-XML = cfg.REPO / "data" / "demo_scene.xml"
-YAML = cfg.REPO / "tests" / "scenes" / "demo.yaml"
+XML = cfg.REPO / "data" / "warehouse_scene.xml"
+YAML = cfg.REPO / "tests" / "scenes" / "warehouse.yaml"
 TICKS = 1000
 
 

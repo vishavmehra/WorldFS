@@ -15,9 +15,9 @@
 # Environment (the same hooks as tests/fs/lib.sh; a hook a contract needs but cannot find is a FAIL):
 #   WFS_ROOT      the mount point (default /world)
 #   FSPROBE       the probe built from tests/fs/fsprobe.c (default: fsprobe on PATH)
-#   WFS_RESET     command: reload the demo scene
+#   WFS_RESET     command: reload the warehouse scene
 #   WFS_PLANT     command prefix of the plant helper: joints, drop, freeze_frames, truth
-#   WFS_AS_USER   command: run as <user> "<command>". Users: alex, sam, ops (docs/demo.md 1.3)
+#   WFS_AS_USER   command: run as <user> "<command>". Users: alex, sam, ops (docs/walkthrough.md 1.3)
 #   WFS_PROC      command: <stop|start|restart> <process>
 #   WFS_SMOKE     any value: sleeps do nothing (a host trial of the script; results mean nothing)
 
@@ -31,7 +31,7 @@ NFAIL=0
 R=
 TMPD=${TMPDIR:-/tmp}/wfs_ct.$$
 
-# Demo scene names (docs/demo.md 1.2, tests/scenes/demo.yaml).
+# Warehouse scene names (docs/walkthrough.md 1.2, tests/scenes/warehouse.yaml).
 G=$W/shelf/upper/gear
 M=$W/shelf/lower/motor
 S=$W/shelf/lower/solvent
@@ -40,8 +40,8 @@ T1043=$W/orders/1043
 # Limits from qnx/common/config.h (the same values tests/fs/lib.sh uses).
 STALE_LIMIT_S=2           # WFS_STALE_LIMIT_NS
 MOVE_THRESH_DEG=0.01      # docs/testing.md 3: c_refuse_no_motion, "under 0.01 degrees"
-MOVE_TIMEOUT_S=60         # bound of this harness: one move is about 8 s (demo.md scene 3)
-DROP_AFTER_S=4            # the gripper holds the part by then (demo.md scene 3)
+MOVE_TIMEOUT_S=60         # bound of this harness: one move is about 8 s (walkthrough.md scene 3)
+DROP_AFTER_S=4            # the gripper holds the part by then (walkthrough.md scene 3)
 
 tc_cleanup() { rm -rf "$TMPD"; }
 trap tc_cleanup EXIT
@@ -104,7 +104,7 @@ want_ok() {
 # ---- hooks a contract may need -------------------------------------------------------------
 plant() { $WFS_PLANT "$@"; }
 reset_scene() {
-    tc_need_var WFS_RESET "reload the demo scene"
+    tc_need_var WFS_RESET "reload the warehouse scene"
     $WFS_RESET >/dev/null 2>&1 || tc_die "WFS_RESET failed: $WFS_RESET"
     nap 2
 }

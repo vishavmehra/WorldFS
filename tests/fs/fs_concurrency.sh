@@ -1,7 +1,7 @@
 #!/bin/sh
 # fs_concurrency.sh -- FS-113 to FS-123 of docs/filesystem-spec.md: reads during moves, the queue,
 # staleness, restarts, a dying client, and the audit log.
-# Scene: the demo scene (docs/demo.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
+# Scene: the warehouse scene (docs/walkthrough.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
 # Audit lines are those of content.md 7.2 ("<time> <user> <result> <op> <src> -> <dst> ... <ERRNO>"),
 # which is what qnx/tree/audit.c writes; the spec's FS-121 line (uid= pid= op= verdict=) differs
 # and the report lists that. Moves take about 8 s each; every check puts its objects back.
@@ -95,7 +95,7 @@ else
 fi
 
 # FS-116: a move that was planned while another was ahead is looked at again before it runs. Tote
-# 1042 has room for one more gear and not two (demo.md 1.4). Both gears are asked for together; the
+# 1042 has room for one more gear and not two (walkthrough.md 1.4). Both gears are asked for together; the
 # first fits, and the second must be refused ENOSPC on the re-check, not put into a full tote.
 if need_act 116; then
     mv_start "$G" "$T1042/gear"; oa=$BGOUT; nap 1

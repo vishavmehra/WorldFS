@@ -1,12 +1,14 @@
 # QNX 8.0 in QEMU: bring-up record
 
+Note: script, target and file names in this record are the names after the 2026-12-11 wording pass; the measured results are as captured.
+
 | Field | Value |
 | --- | --- |
 | Document | `results/qnx/qemu_bringup.md` |
 | Lane | L20 (QEMU bring-up), branch `lane/L20` |
 | Written | 2026-12-09 |
-| Tooling | `tools/mkimage.sh`, `tools/run_demo.sh`, `tools/wfs-start.sh`, `tools/wfs.conf`, `tools/qemu_console.py`, `tools/qnx_smoke.c` |
-| Make targets | `make image`, `make run`, `make demo` (`ARCH=x86_64` default, `ARCH=aarch64le`) |
+| Tooling | `tools/mkimage.sh`, `tools/run_all.sh`, `tools/wfs-start.sh`, `tools/wfs.conf`, `tools/qemu_console.py`, `tools/qnx_smoke.c` |
+| Make targets | `make image`, `make run`, `make start` (`ARCH=x86_64` default, `ARCH=aarch64le`) |
 
 **Read this first.** Every time and every number below is *measured in QEMU on this laptop*, with
 other build lanes running on the same machine. None of it is a QNX guarantee, a real-time figure
@@ -36,15 +38,15 @@ except `build/`.
 ```sh
 sh tools/mkimage.sh --arch x86_64 --no-build   # stage files, build the image (about 90 s)
 sh tools/mkimage.sh --arch x86_64              # same, but run `make -k all` for QNX first (see 8)
-sh tools/run_demo.sh --arch x86_64             # boot on this terminal; leave with ctrl-a x
-sh tools/run_demo.sh --arch x86_64 --headless  # boot in the background
-sh tools/run_demo.sh --arch x86_64 --console --cmd 'uname -a'   # type into it, print the reply
-sh tools/run_demo.sh --arch x86_64 --stop      # stop only the QEMU this script started
+sh tools/run_all.sh --arch x86_64             # boot on this terminal; leave with ctrl-a x
+sh tools/run_all.sh --arch x86_64 --headless  # boot in the background
+sh tools/run_all.sh --arch x86_64 --console --cmd 'uname -a'   # type into it, print the reply
+sh tools/run_all.sh --arch x86_64 --stop      # stop only the QEMU this script started
 make image run ARCH=x86_64                     # the same through make
 ```
 
 Images are built in `$HOME/qemu-wfs/wfs-<arch>/` (about 173 MB each), never in the repository.
-`run_demo.sh --stop` signals a process only when its pid file names it *and* its command line
+`run_all.sh --stop` signals a process only when its pid file names it *and* its command line
 contains this image's `ifs.bin` path, so no other QEMU on the machine is ever touched.
 
 How the SDP was driven (no flag was guessed; each is from `mkqnximage --help`):
@@ -133,9 +135,9 @@ boot time".
 | Address | `dhcpcd -bq`. It runs in the background, so the address arrives **a few seconds after the prompt** |
 | Remote access | `sshd` and `qconn` are started by the stock image (no key is installed) |
 
-QEMU side (`tools/run_demo.sh`): `-netdev user,id=net0 -device virtio-net-pci,...` (user-mode
+QEMU side (`tools/run_all.sh`): `-netdev user,id=net0 -device virtio-net-pci,...` (user-mode
 networking; no root and no bridge). The SDP's own `runimage` uses a bridge netdev, which needs
-root set-up on the host, so `run_demo.sh` starts QEMU itself and copies the device lines from
+root set-up on the host, so `run_all.sh` starts QEMU itself and copies the device lines from
 `runimage`. The guest gets `10.0.2.15/24` from QEMU's DHCP. The machine QEMU runs on is `10.0.2.2`.
 
 ```
@@ -188,7 +190,7 @@ connection really reached it.
    was **not tried**. Not verified here.
 4. **UDP replies need a forward.** The plant answers to the sender's address at the fixed port
    47002, which the NAT does not map back. Measured (section 12.2): 0 of 20 replies without the
-   forward, all with `WFS_HOSTFWD=udp::47002-:47002`, which `run_demo.sh` now sets by default.
+   forward, all with `WFS_HOSTFWD=udp::47002-:47002`, which `run_all.sh` now sets by default.
    Windows to guest in general (a Windows program that starts a conversation) is still not tested.
 5. **DHCP lag.** Right after the prompt the guest has no route: the first test run printed
    `Network is unreachable`. `wfs-start` now waits up to `WFS_NET_WAIT_S` (20 s) for an IPv4
@@ -206,7 +208,7 @@ space-free staging directory (`$HOME/qemu-wfs/wfs-<arch>-stage`; the repository 
 | Snippet | Content |
 | --- | --- |
 | `system_files.custom` | `/system/bin/wfs-<name>` (the nine processes, when built), `wfs`, `pack.sh`, `wfs-start`, `qnx_smoke`, `plant_probe` |
-| `data_files.custom` | `/data/wfs/class_properties.csv`, `rules.demo`, `orders.csv`, `wfs.conf`, `tests/*`, `data/class_properties.csv` |
+| `data_files.custom` | `/data/wfs/class_properties.csv`, `site.rules`, `orders.csv`, `wfs.conf`, `tests/*`, `data/class_properties.csv` |
 | `post_start.custom` | the single line `wfs-start` (run at the end of `post_startup.sh`) |
 
 `/system` and `/data` are writable partitions of the image. `PATH` is `/proc/boot:/system/bin`.
@@ -269,7 +271,7 @@ skipped with a message; a process that dies is reported as failed.
 | 3 | `wfs-ctrl` | `/dev/name/local/wfs/ctrl` | none |
 | 4 | `wfs-scene` | `/dev/name/local/wfs/scene` | `--classes /data/wfs/class_properties.csv` |
 | 5 | `wfs-eyes` | (none) | `--host $WFS_HOST_IP` (the Windows gateway under WSL2, set by `mkimage.sh`) |
-| 6 | `wfs-referee` | `/dev/name/local/wfs/referee` | `--rules /data/wfs/rules.demo` |
+| 6 | `wfs-referee` | `/dev/name/local/wfs/referee` | `--rules /data/wfs/site.rules` |
 | 7 | `wfs-plan` | `/dev/name/local/wfs/plan` | none |
 | 8 | `wfs-tree` | `/world` | none |
 | optional | `wfs-ask` | only when `WFS_START_ASK=yes` | none |
@@ -366,8 +368,8 @@ Then:
 ```sh
 WFS_QEMU_AARCH64=$HOME/qemu-wfs/qemu-arm-root/usr/bin/qemu-system-aarch64 \
   sh tools/mkimage.sh --arch aarch64le --no-build
-WFS_QEMU_AARCH64=... sh tools/run_demo.sh --arch aarch64le --headless
-WFS_QEMU_AARCH64=... sh tools/run_demo.sh --arch aarch64le --console --cmd 'uname -a' --cmd 'qnx_smoke'
+WFS_QEMU_AARCH64=... sh tools/run_all.sh --arch aarch64le --headless
+WFS_QEMU_AARCH64=... sh tools/run_all.sh --arch aarch64le --console --cmd 'uname -a' --cmd 'qnx_smoke'
 ```
 
 (The command-line client also has `-myqnx.user` and `-myqnx.password`; typing a password on a
@@ -375,12 +377,12 @@ command line is a poor idea, so use the GUI.) After it boots, add the result und
 Until then **there is no aarch64le boot transcript, no aarch64le boot time and no aarch64le hello
 output in this document, because none exists.**
 
-What is prepared and untested for the boot: `run_demo.sh --arch aarch64le` builds the QEMU command
+What is prepared and untested for the boot: `run_all.sh --arch aarch64le` builds the QEMU command
 line from `OPT_AARCH64_VERSION` in `local/options` (`8` gives `virt-4.2` with `cortex-a57`, `8.2`
 gives `virt-7.2` with `cortex-a76`, `9` gives `virt-8.2` with `cortex-a710`; the presets are from
 the `--aarch64-version` text of `mkqnximage --help`), virtio-mmio devices (`virtio-blk-device`,
 `virtio-net-device`, `virtio-rng-device`) and **no KVM**, because the host CPU is x86. It will
-therefore be slower than the x86_64 image. `// VERIFY IN QNX 8.0:` marker in `run_demo.sh`: the
+therefore be slower than the x86_64 image. `// VERIFY IN QNX 8.0:` marker in `run_all.sh`: the
 device lines were copied from `runimage` and the generated `startup.sh` is expected to start
 `io-sock ... -m fdt -d vtnet_mmio`; neither could be checked without the image.
 
@@ -413,7 +415,7 @@ produced and no board was touched. Whether the whole system runs on the board is
 ## 11. Cleanup performed
 
 Every process this lane started was stopped: the QEMU instances (by pid file via
-`run_demo.sh --stop`), the WSL `http.server` listeners (by pid) and the Windows `http.server`
+`run_all.sh --stop`), the WSL `http.server` listeners (by pid) and the Windows `http.server`
 listeners on 8895 and 8899 (by pid, after checking their command lines). The two plants on Windows
 (lock-step and real-time, with the render process) and the scratch echo listener of section 12 were
 stopped by pid after reading their command lines; another lane's plant on other ports was left alone.
@@ -431,13 +433,13 @@ the shape of the numbers matters more than any one of them.
 
 | Part | How |
 | --- | --- |
-| Plant | `python host/plant/plant.py --scene data/demo_scene.xml --lockstep --bind 192.168.208.1` (and the same with `--realtime`), the repository's venv Python, started from the lane worktree. `WFS_ARM_MODEL_DIR` pointed at the arm model of the main checkout, because a worktree has no `models/` folder (`make models` is the normal way). No `-I` flag: isolated mode drops the script folder from the import path and `import bridges` fails |
+| Plant | `python host/plant/plant.py --scene data/warehouse_scene.xml --lockstep --bind 192.168.208.1` (and the same with `--realtime`), the repository's venv Python, started from the lane worktree. `WFS_ARM_MODEL_DIR` pointed at the arm model of the main checkout, because a worktree has no `models/` folder (`make models` is the normal way). No `-I` flag: isolated mode drops the script folder from the import path and `import bridges` fails |
 | Bind address | The plant listens on the Windows address of the WSL virtual adapter (`192.168.208.1`, the guest's gateway), not on `0.0.0.0`, so only machines on the WSL network can reach it. Both the UDP port 47001 and the TCP port 47003 bound there and worked. The firewall was not changed |
-| Mode used for the demo | `--realtime` is the demo mode (`WFS_PLANT_REALTIME` defaults to `1` in `docs/env.template.md`); `--lockstep` is what the tests use. Both were measured |
+| Mode used for the walkthrough | `--realtime` is the mode the walkthrough uses (`WFS_PLANT_REALTIME` defaults to `1` in `docs/env.template.md`); `--lockstep` is what the tests use. Both were measured |
 | Wire format | Not retyped: the client includes `qnx/common/ipc.h` and `config.h`. `wfs_arm_cmd_t` is 88 bytes (`'<HHIII9d'`), `wfs_arm_state_t` 192 bytes (`'<HHIII22d'`), `wfs_frame_hdr_t` 104 bytes (`'<IHHHHIQII4f7d'`), pinned by `_Static_assert` in `ipc.h` and by `host/plant/bridges.py`. The draft back end sends and receives the structs as they are (`git show draft/qnx-unverified:qnx/armdrv/sim_backend.c`), and so does the client |
 | Command | `ArmCmd` "hold at HOME": position mode, `val` = `WFS_ARM_PARK_Q` (the plant's HOME_Q), gripper `WFS_ARM_GRIP_MAX_M` and `WFS_ARM_GRIP_FORCE_N`, `req_id` = 1, 2, 3 ... The plant echoes `req_id` in the state of the tick that took the command |
 | Round trip | From `sendto()` of command *k* to the arrival of the first state carrying `req_id` *k*, read from `CLOCK_MONOTONIC` in the guest. `clock_getres()` says 1 ms but the smallest step between two readings was 34 to 39 ns, so microsecond figures are usable |
-| Host address | The guest addresses the plant at the Windows gateway. `mkimage.sh` now writes it into `/data/wfs/wfs.conf` as `WFS_HOST_IP` and `local/host_ip`, `wfs-start` also exports it as `WFS_HOST_ADDR` (the variable the draft `wfs-armdrv` reads), and `run_demo.sh` warns when WSL has since changed address. The draft's default `10.0.2.2` would send commands to the WSL machine, not to Windows |
+| Host address | The guest addresses the plant at the Windows gateway. `mkimage.sh` now writes it into `/data/wfs/wfs.conf` as `WFS_HOST_IP` and `local/host_ip`, `wfs-start` also exports it as `WFS_HOST_ADDR` (the variable the draft `wfs-armdrv` reads), and `run_all.sh` warns when WSL has since changed address. The draft's default `10.0.2.2` would send commands to the WSL machine, not to Windows |
 
 ### 12.2 Do replies come back through QEMU's NAT without a forward? No
 
@@ -451,11 +453,11 @@ from a socket of the WSL machine with an ephemeral port, and nothing there liste
 | Did the plant get those 20? | Yes. The next run, with the forward, started at plant tick **21** (lock-step: one tick per command), so the 20 commands arrived and only the replies were lost |
 | Default forward `hostfwd=udp::47002-:47002` (confirmed in the QEMU command line) | every reply arrives, section 12.3 |
 
-So `run_demo.sh` now sets `WFS_HOSTFWD` to `udp::47002-:47002` unless the environment sets it (an
+So `run_all.sh` now sets `WFS_HOSTFWD` to `udp::47002-:47002` unless the environment sets it (an
 empty value means none; the port follows `WFS_PLANT_STATE_PORT`). Note that QEMU then listens on
 that UDP port on every address of the WSL machine; the only thing that can reach it is a host on
 the WSL virtual network, but state datagrams are not authenticated (the plant protocol has no
-signature), so this is a demo setting. Both explanations above (source address, ephemeral port)
+signature), so this is a walkthrough setting. Both explanations above (source address, ephemeral port)
 are read from the plant code; the measured facts are the 0 of 20 and the tick number.
 
 ### 12.3 Round trip and loss
@@ -484,7 +486,7 @@ So of the 2.9 ms median in lock-step, about 1.2 ms is the path (guest, NAT, Wind
 and about 1.7 ms is the plant's own step. The p99 is 8 to 11 ms with and without the physics, so those
 stalls are mostly in the path and not in the plant. Both are *host-load* figures.
 
-**Real-time plant** (`--realtime`, the demo mode), forward on:
+**Real-time plant** (`--realtime`, the walkthrough mode), forward on:
 
 | Client | Runs | Answered | median | p99 | Stream of plant ticks |
 | --- | --- | --- | --- | --- | --- |
@@ -502,7 +504,7 @@ What this shows, and what it does not:
 * The real-time plant did **not** hold 1 kHz here: the guest saw **621 to 740 ticks per second**
   (the seven runs that printed a rate: 621, 650, 668, 673, 692, 697 and 740; 1 kHz is the design
   rate). The plant's loop is Python on a Windows laptop under load. If the 1 kHz figure matters
-  for the demo, that is a plant-lane item.
+  for the walkthrough, that is a plant-lane item.
 * Commands that were not echoed in the paced realtime runs (4 percent at 100 Hz, 6 at 200 Hz, 24 to 31
   at 500 Hz, 65 at 1000 Hz) are
   **not shown to be network loss**. The real-time plant drains the socket and applies only the newest
@@ -528,14 +530,14 @@ Only the header was read; the JPEG and depth bytes after it were not checked. In
 plant renders a frame only when a command advances the clock, so a client that connects while no
 commands flow gets no frame; that case was not run.
 
-### 12.5 What `make demo` needs from this
+### 12.5 What `make start` needs from this
 
 1. Start the plant on Windows with `--bind <the WSL gateway address>` and the arm model reachable
    (`make models`). The plant lane's own start script should pick the address the way
    `mkimage.sh` does (`ip route` inside WSL gives it; on Windows it is the address of the
    "vEthernet (WSL ...)" adapter).
 2. Build the image with `mkimage.sh` **after** every WSL restart, or edit `WFS_HOST_IP` in
-   `/data/wfs/wfs.conf`; `run_demo.sh` prints a warning when they differ.
+   `/data/wfs/wfs.conf`; `run_all.sh` prints a warning when they differ.
 3. Leave `WFS_HOSTFWD` at its default so the plant's state reaches the guest.
 4. `wfs-armdrv` must take the plant address from `WFS_HOST_ADDR` and the ports from
    `WFS_PLANT_CMD_PORT` / `WFS_PLANT_STATE_PORT` (as the draft does), and must bind the state port

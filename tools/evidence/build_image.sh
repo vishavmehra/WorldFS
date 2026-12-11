@@ -111,4 +111,4 @@ grep -q "ev_timing.sh" output/build/system.build || die "ev_timing.sh is not in 
 grep -q "wfs_timing_dump" output/build/system.build || die "wfs_timing_dump is not in the system partition"
 grep -q "tick_probe" output/build/system.build || die "tick_probe is not in the system partition"
 echo "evidence-image: ready in $DIR/output (x86_64, instrumented kernel, wfs-start NOT run at boot)"
-echo "evidence-image: boot it with: WFS_QEMU_DIR=$DIR WFS_HOSTFWD= sh tools/run_demo.sh --arch $ARCH --headless"
+echo "evidence-image: boot it with: WFS_QEMU_DIR=$DIR WFS_HOSTFWD= sh tools/run_all.sh --arch $ARCH --headless"

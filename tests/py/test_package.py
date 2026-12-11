@@ -68,7 +68,7 @@ def test_a_full_set_makes_one_tarball_with_every_part(tmp_path, bins):
     for p in PROCS:
         assert top + "bin/wfs-" + p in names
     for f in ("bin/wfs", "bin/wfs-reconcile", "bin/wfs-lint", "bin/wfs-commit", "data/stock_sheet.csv",
-              "data/class_properties.csv", "data/rules.demo", "data/orders.csv", "etc/wfs.conf",
+              "data/class_properties.csv", "data/site.rules", "data/orders.csv", "etc/wfs.conf",
               "install.sh", "MANIFEST.sha256", "man/wfs.1"):
         assert top + f in names, f
     assert not any("host/" in n for n in names)
@@ -182,6 +182,6 @@ def test_the_pi_image_command_says_what_is_missing_and_builds_nothing(tmp_path):
     assert r.returncode == 3 and "rpi5" in r.stderr and "unchecked" in r.stderr   # found is not built
 
 
-def test_the_script_carries_the_placeholder_and_verify_markers():
+def test_the_script_carries_the_stand_in_and_verify_markers():
     text = SCRIPT.read_text()
     assert "PLACEHOLDER" in text and "VERIFY IN QNX 8.0" in text

@@ -3,7 +3,7 @@
 
     python tests/gen_scenes.py --seed 20261208
 
-Every scene uses the places of the demo layout (tests/scenes/demo.yaml) and holds 4 to 12
+Every scene uses the places of the warehouse layout (tests/scenes/warehouse.yaml) and holds 4 to 12
 objects of random classes, each on a random place at a random yaw. Objects are placed so that
 their footprints do not overlap at spawn (up to TRIES tries each; an object with no slot is
 skipped and counted in the truth file). The scene is then loaded in the plant and settled with
@@ -38,7 +38,7 @@ CLEARANCE_M = 0.001     # footprints must be at least this far apart at spawn
 ARM_KEEPOUT_M = 0.14    # bench radius around the arm base where nothing is placed
 BENCH_EDGE_M = 0.01     # bench objects keep this far from other places
 FLOOR_Z = -1.0          # the plane geom in scene.py
-DEMO = REPO / "tests" / "scenes" / "demo.yaml"
+WAREHOUSE = REPO / "tests" / "scenes" / "warehouse.yaml"
 DECIMALS = 6            # truth is rounded to a micrometre, so files do not churn on last-bit noise
 
 
@@ -196,7 +196,7 @@ def build_parser():
 
 def main(argv=None):
     a = build_parser().parse_args(argv)
-    places = scene.load_yaml(DEMO)["places"]
+    places = scene.load_yaml(WAREHOUSE)["places"]
     a.out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(a.seed)
     total = fell = skipped = 0

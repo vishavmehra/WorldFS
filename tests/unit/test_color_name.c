@@ -1,5 +1,5 @@
 // SOURCES: qnx/eyes/color.c
-/* tests/unit/test_color_name.c -- the 11 colour words (D-72). Canonical swatches, the demo
+/* tests/unit/test_color_name.c -- the 11 colour words (D-72). Canonical swatches, the warehouse
  * scene's materials, boundaries on the grey axis, and every one of the 2^24 RGB values. */
 #include <stdint.h>
 #include <string.h>
@@ -71,10 +71,10 @@ static void test_grey_axis(void) {
     CHECK_STR_EQ(name3(250, 248, 250), "white");
 }
 
-/* The base colours (rgba) of the demo plant objects and places, lane L7's host/plant/scene.py
+/* The base colours (rgba) of the warehouse plant objects and places, lane L7's host/plant/scene.py
  * at lane/L7. These are the materials, not rendered pixels: lighting shifts what the camera
  * sees, so a coprocessor stub keyed on these words is only a guide. */
-static void test_demo_materials(void) {
+static void test_warehouse_materials(void) {
     static const struct { const char *what; double rgb[3]; const char *want; } T[] = {
         { "gear",             { 0.55, 0.57, 0.60 }, "grey"   },
         { "bracket",          { 0.75, 0.77, 0.80 }, "grey"   },
@@ -96,7 +96,7 @@ static void test_demo_materials(void) {
                                  (uint8_t)(T[i].rgb[1] * 255.0 + 0.5),
                                  (uint8_t)(T[i].rgb[2] * 255.0 + 0.5) };
         if (strcmp(color_name_rgb(rgb), T[i].want) != 0) {
-            fprintf(stderr, "demo material %s: got %s, want %s\n", T[i].what,
+            fprintf(stderr, "warehouse material %s: got %s, want %s\n", T[i].what,
                     color_name_rgb(rgb), T[i].want);
         }
         CHECK_STR_EQ(color_name_rgb(rgb), T[i].want);
@@ -142,7 +142,7 @@ static void test_exhaustive(void) {
 int main(void) {
     test_swatches();
     test_grey_axis();
-    test_demo_materials();
+    test_warehouse_materials();
     test_exhaustive();
     return UT_DONE();
 }

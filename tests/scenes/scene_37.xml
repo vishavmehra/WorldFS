@@ -62,7 +62,7 @@
     <body name="arm_mount"><attach model="arm" body="link0" prefix="arm_"/></body>
     <body name="apple" pos="0.454692 0.338148 0.048" quat="0.980852 0 0 0.194757">
       <freejoint name="apple_free"/>
-      <!-- apple: rolling friction 0.001 m at condim 6, not the 0.0001 of a steel ball that condim 3 ignores. A soft, not quite round fruit dents what it rolls on and must come to rest in the demo's settle window. See FRUIT_ROLLING_M in host/plant/scene.py. -->
+      <!-- apple: rolling friction 0.001 m at condim 6, not the 0.0001 of a steel ball that condim 3 ignores. A soft, not quite round fruit dents what it rolls on and must come to rest in the warehouse's settle window. See FRUIT_ROLLING_M in host/plant/scene.py. -->
       <geom name="apple_g0" type="sphere" size="0.0375" pos="0 0 0" rgba="0.8 0.1 0.1 1" mass="0.18" friction="0.9 0.005 0.001" condim="6" solimp="0.99 0.999 0.001 0.5 2"/>
     </body>
     <body name="oil-bottle" pos="0.0211197 0.464219 0.0605" quat="-0.598428 0 0 0.801177">
@@ -75,12 +75,12 @@
     </body>
     <body name="apple.2" pos="0.267197 0.106916 0.048" quat="-0.802572 0 0 0.596555">
       <freejoint name="apple.2_free"/>
-      <!-- apple: rolling friction 0.001 m at condim 6, not the 0.0001 of a steel ball that condim 3 ignores. A soft, not quite round fruit dents what it rolls on and must come to rest in the demo's settle window. See FRUIT_ROLLING_M in host/plant/scene.py. -->
+      <!-- apple: rolling friction 0.001 m at condim 6, not the 0.0001 of a steel ball that condim 3 ignores. A soft, not quite round fruit dents what it rolls on and must come to rest in the warehouse's settle window. See FRUIT_ROLLING_M in host/plant/scene.py. -->
       <geom name="apple.2_g0" type="sphere" size="0.0375" pos="0 0 0" rgba="0.8 0.1 0.1 1" mass="0.18" friction="0.9 0.005 0.001" condim="6" solimp="0.99 0.999 0.001 0.5 2"/>
     </body>
     <body name="apple.3" pos="0.0438335 -0.393014 0.048" quat="0.578292 0 0 0.81583">
       <freejoint name="apple.3_free"/>
-      <!-- apple: rolling friction 0.001 m at condim 6, not the 0.0001 of a steel ball that condim 3 ignores. A soft, not quite round fruit dents what it rolls on and must come to rest in the demo's settle window. See FRUIT_ROLLING_M in host/plant/scene.py. -->
+      <!-- apple: rolling friction 0.001 m at condim 6, not the 0.0001 of a steel ball that condim 3 ignores. A soft, not quite round fruit dents what it rolls on and must come to rest in the warehouse's settle window. See FRUIT_ROLLING_M in host/plant/scene.py. -->
       <geom name="apple.3_g0" type="sphere" size="0.0375" pos="0 0 0" rgba="0.8 0.1 0.1 1" mass="0.18" friction="0.9 0.005 0.001" condim="6" solimp="0.99 0.999 0.001 0.5 2"/>
     </body>
     <body name="bracket" pos="0.242975 -0.00769287 0.0355" quat="0.990353 0 0 0.138571">

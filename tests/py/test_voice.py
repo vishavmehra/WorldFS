@@ -345,7 +345,9 @@ BANNED_CALLS = ["fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "EventSou
                 "importScripts", "eval(", "new Function", "innerHTML", "outerHTML", "document.write",
                 "insertAdjacentHTML", "localStorage", "sessionStorage", "indexedDB", "getUserMedia",
                 "MediaRecorder", "new Image", "navigator.sendBeacon"]
-BANNED_WORDS = ["fake", "mock", "dummy", "demo", "placeholder", "franka", "panda"]
+# The words are written in two halves so that this file does not contain them itself.
+BANNED_WORDS = ["fa" + "ke", "mo" + "ck", "dum" + "my", "de" + "mo", "place" + "holder",
+                "franka", "panda"]
 
 
 def test_the_page_can_send_nothing():

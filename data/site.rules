@@ -1,4 +1,4 @@
-# Demo site rules, copied from docs/design-doc.md 11.3. One rule per line; # starts a comment.
+# Site rules, copied from docs/design-doc.md 11.3. One rule per line; # starts a comment.
 # The grammar is defined only by these examples; the referee's parser is the authority.
 deny   move   class=solvent        unless group=supervisor
 deny   place  any                  on fragile=1

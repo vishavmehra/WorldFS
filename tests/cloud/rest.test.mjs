@@ -5,12 +5,12 @@ import { createRedactor } from '../../host/cloud/redact.mjs';
 import { res } from './_helpers.mjs';
 
 test('every URL names the WorldFS database, never another; there is no Storage target at all', () => {
-  const urls = [docUrl('worlds/demo/state/latest'), docUrl('viewers/abc'), commitUrl(), docPath('x')];
+  const urls = [docUrl('worlds/warehouse/state/latest'), docUrl('viewers/abc'), commitUrl(), docPath('x')];
   for (const u of urls) {
     assert.ok(/databases\/worldfs\//.test(u), u);
     assert.ok(!/kalam|\(default\)|omnicult-app-assets|storage/.test(u), u);
   }
-  assert.deepEqual({ ...TARGETS }, { project: 'omnicult-app', database: 'worldfs', site: 'worldfs-qnx', world: 'demo' });
+  assert.deepEqual({ ...TARGETS }, { project: 'omnicult-app', database: 'worldfs', site: 'worldfs-qnx', world: 'warehouse' });
   assert.throws(() => { TARGETS.database = 'kalam'; }, TypeError);
 });
 
@@ -61,7 +61,7 @@ test('the emulator switch accepts loopback only', () => {
 
 test('SEC-34: errorSummary redacts the whole text before cutting it', () => {
   const secret = 'S3cretValue-0123456789-abcdefghij-KLMNOPQRST-uvwxyz-ABCDEFGHIJ-0123456789-zzzzzzzzzz';
-  const redact = createRedactor({ WFS_FAKE_API_KEY: secret }, () => {}).redact;
+  const redact = createRedactor({ WFS_STUB_API_KEY: secret }, () => {}).redact;
   const body = JSON.stringify({ error: { message: `${'pad '.repeat(36)}${secret} tail` } });          // the secret straddles character 160
   const plain = errorSummary({ status: 500, text: body });
   assert.ok(plain.includes('S3cretValue') || plain.includes('pad'), 'sanity: without the redactor the text is just cut');

@@ -1,8 +1,8 @@
 #!/bin/sh
 # fs_rename.sh -- FS-47 to FS-58 of docs/filesystem-spec.md: a rename across parents is a
 # physical move; a rename inside one parent is only a relabel.
-# Scene: the demo scene (docs/demo.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
-# Moves take about 8 s each (demo.md scene 3). Every check puts the gear back where it started.
+# Scene: the warehouse scene (docs/walkthrough.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
+# Moves take about 8 s each (walkthrough.md scene 3). Every check puts the gear back where it started.
 D=${0%/*}; [ "$D" = "$0" ] && D=.
 . "$D/lib.sh"
 t_begin 47 58
@@ -41,7 +41,7 @@ fi
 # FS-48, FS-49: one move, measured. It blocks until the outcome is known (the caller is back only
 # when the object is already at the destination, and not sooner than MOVE_MIN_S), and it returns 0
 # only once the camera has the object inside the tote, within the verify tolerance. VERIFY_TOL_M is
-# config.h WFS_VERIFY_TOL_M (0.02 m). The tote is TOTE_X_MIN.. TOTE_Y_MAX (tests/scenes/demo.yaml).
+# config.h WFS_VERIFY_TOL_M (0.02 m). The tote is TOTE_X_MIN.. TOTE_Y_MAX (tests/scenes/warehouse.yaml).
 if need_act 48; then
     mv_wait "$G" "$T1043/gear"; r=$R; d=$(fld dur_ms)
     at_dst=0; [ -d "$T1043/gear" ] && [ ! -d "$G" ] && at_dst=1
@@ -82,7 +82,7 @@ if need_act 50 && need 50 WFS_PLANT "read the joints (lib/plant.py joints)"; the
 fi
 
 # FS-51: the gripper lets go mid-move. The caller gets EIO, the object is at rest in exactly one
-# place, and the tree shows that place. DROP_AFTER_S: the part is held by then (demo.md scene 3).
+# place, and the tree shows that place. DROP_AFTER_S: the part is held by then (walkthrough.md scene 3).
 # NEEDS: WFS_PLANT drop.
 if need_act 51 && need 51 WFS_PLANT "make the gripper let go (lib/plant.py drop)"; then
     mv_start "$G" "$T1043/gear"
@@ -129,7 +129,7 @@ acc_err ENOTDIR "bracket is not a place" rename "$G" "$W/shelf/upper/bracket/gea
 acc_err ENOTDIR "a property file is not a place" rename "$G" "$W/shelf/upper/bracket/.mass/gear"
 verdict 54
 
-# FS-55: an object cannot go into itself. (Its own contents: the demo scene has no object that
+# FS-55: an object cannot go into itself. (Its own contents: the warehouse scene has no object that
 # carries others, so only the first half can be tried. Spec 4.1 says EINVAL here, where FS-54 on
 # its own would say ENOTDIR for a non-container; see the report.)
 acc_err EINVAL "into itself" rename "$G" "$G/gear"

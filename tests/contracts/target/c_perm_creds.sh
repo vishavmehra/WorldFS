@@ -18,7 +18,7 @@ set_act
 
 DIR=$W/bench
 KID=$DIR/apple
-[ -d "$KID" ] || tc_die "the demo scene is not loaded: $KID is not a directory"
+[ -d "$KID" ] || tc_die "the warehouse scene is not loaded: $KID is not a directory"
 
 PU alex ids; ALEX=$(fld uid)
 PU sam ids; SAM=$(fld uid)

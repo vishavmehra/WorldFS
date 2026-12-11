@@ -17,8 +17,8 @@ help:
 	@echo "  make host-test     C unit and contract tests; the last line says how many passed and failed"
 	@echo "                     NPROC=2 compiles two at a time (default 4)"
 	@echo "  make py-test       Python tests (needs the .venv of README.md)"
-	@echo "  make demo-host     simulated arm, camera frames, coprocessor in replay mode, dashboard"
-	@echo "                     at http://127.0.0.1:8765; stop with Ctrl+C or: sh tools/demo_host.sh stop"
+	@echo "  make start-host    simulated arm, camera frames, coprocessor in replay mode, dashboard"
+	@echo "                     at http://127.0.0.1:8765; stop with Ctrl+C or: sh tools/start_host.sh stop"
 	@echo "  make check-clone   repeat README.md's host steps from a fresh clone (needs the network)"
 	@echo ""
 	@echo "QNX (needs QNX SDP 8.0 and QEMU; Linux or WSL2 Ubuntu):"
@@ -26,7 +26,7 @@ help:
 	@echo "  make               build the QNX programs and helpers (ARCH is x86_64 by default)"
 	@echo "  make image         build them and the bootable QEMU image"
 	@echo "  make run           boot the image on this terminal; leave QEMU with ctrl-a x"
-	@echo "  make demo          make image, then make run (start make demo-host first, in another terminal)"
+	@echo "  make start         make image, then make run (start make start-host first, in another terminal)"
 	@echo "  make test          the full test plan on the target"
 	@echo ""
 	@echo "Steps in order: README.md, sections 'Run on a laptop' and 'Run it on QNX'."
@@ -93,7 +93,7 @@ host-test:
 test-host: host-test
 
 # Planner benchmark (lane L2; host only, NOT part of host-test): 600 seeded pick-and-place
-# requests in the demo layout. The report is also written to results/host/bench_plan.txt.
+# requests in the warehouse layout. The report is also written to results/host/bench_plan.txt.
 $(BUILD_HOST)/bench_plan$(EXE): tests/bench/bench_plan.c tests/bench/bench_scene.gen.h \
         tests/bench/bench_world.h \
         $(call sources_of,tests/bench/bench_plan.c) tests/unit/ut.h $(HEADERS)
@@ -190,7 +190,7 @@ check-sdp:
 	@command -v $(QCC) >/dev/null 2>&1 || { \
 	    echo "make: '$(QCC)', the compiler of QNX SDP 8.0, is not on PATH, so the QNX programs cannot be built here."; \
 	    echo "make: install the SDP (free non-commercial licence), then run: source ~/qnx800/qnxsdp-env.sh"; \
-	    echo "make: this machine can still run the host side without it: make host-test, make demo-host."; \
+	    echo "make: this machine can still run the host side without it: make host-test, make start-host."; \
 	    echo "make: every target is listed by: make help"; \
 	    exit 1; }
 
@@ -244,13 +244,13 @@ image:
 	sh tools/mkimage.sh --arch $(ARCH) $(if $(STRICT),--require-all)
 
 # Boot the image on this terminal; leave QEMU with ctrl-a x. The guest talks to the simulated arm,
-# which runs on the host: start it first in another terminal with `make demo-host`.
+# which runs on the host: start it first in another terminal with `make start-host`.
 run:
-	@echo "make run: the guest needs the simulated arm; if it is not running, start it in another terminal: make demo-host"
-	sh tools/run_demo.sh --arch $(ARCH)
+	@echo "make run: the guest needs the simulated arm; if it is not running, start it in another terminal: make start-host"
+	sh tools/run_all.sh --arch $(ARCH)
 
-# Build the image, then boot it. The simulated arm is a separate program: make demo-host.
-demo: image run
+# Build the image, then boot it. The simulated arm is a separate program: make start-host.
+start: image run
 
 .PHONY: run check-sdp help
 
@@ -271,7 +271,7 @@ scenes:
 	@if [ ! -f tests/gen_scenes.py ]; then echo "scenes: NOT RUN: tests/gen_scenes.py missing"; exit 1; fi
 	"$(PYTHON)" tests/gen_scenes.py --seed 20261208
 
-.PHONY: all image demo test versions host-build host-test test-host py-test py-test-realtime clean
+.PHONY: all image start test versions host-build host-test test-host py-test py-test-realtime clean
 .PHONY: models scenes bench-referee
 
 # Host-mode results: unit.txt, py.txt and summary.md in results/host (see tools/run_tests.sh --host).
@@ -280,11 +280,11 @@ results-host:
 
 .PHONY: results-host
 
-# Host-side demo (coprocessor, dashboard, plant on loopback). Stop with: sh tools/demo_host.sh stop
-demo-host:
-	PYTHON="$(PYTHON)" sh tools/demo_host.sh start
+# Host-side walkthrough (coprocessor, dashboard, plant on loopback). Stop with: sh tools/start_host.sh stop
+start-host:
+	PYTHON="$(PYTHON)" sh tools/start_host.sh start
 
-.PHONY: demo-host
+.PHONY: start-host
 
 # Lists CONFIG-REQUEST defines and flags conflicts. DIRS="dir1 dir2" scans several trees; paths
 # with a space do not work through DIRS: run sh tools/config_requests.sh "dir with space" directly.
@@ -306,7 +306,7 @@ wsl-check:
 
 .PHONY: wsl-check
 
-# What a judge does on a fresh machine: clone main, make models, test-host, py-test, demo-host
+# What a judge does on a fresh machine: clone main, make models, test-host, py-test, start-host
 # smoke. Writes results/host/clean_clone.txt and deletes the clone. Needs the network.
 check-clone:
 	sh tools/clean_clone_check.sh

@@ -1,6 +1,6 @@
 """host/mount/davserver.py: the WebDAV mount (P1-16), driven over a real loopback socket.
 
-The server runs on 127.0.0.1 in a thread over the scripted tree (host/mount/scripted.py) and the tests
+The server runs on 127.0.0.1 in a thread over the offline tree (host/mount/offline.py) and the tests
 talk to it with http.client and raw sockets. Nothing here is Explorer, Finder or davfs2: whether a real
 file manager mounts it is not tested (and is said so in davserver.py). Every refusal the brief names
 (path traversal, absolute paths, links out of the tree) is tested, and so is every errno-to-status row.
@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "host" / "mount"))
 
 import davserver                                              # noqa: E402
 import httpbase                                               # noqa: E402
-import scripted                                               # noqa: E402
+import offline                                               # noqa: E402
 import world_backend as wb                                    # noqa: E402
 
 NS = {"D": "DAV:"}
@@ -59,7 +59,7 @@ class Client:
 
 @pytest.fixture
 def dav():
-    world, cleanup = scripted.open_scripted()
+    world, cleanup = offline.open_offline()
     srv, t = serve(world)
     cli = Client(srv.server_port)
     cli.world, cli.server = world, srv
@@ -135,7 +135,7 @@ def test_names_that_need_quoting_in_a_url_are_quoted_in_the_href(dav):
     assert davserver.href_of("lost+found/unknown.1", True) == "/lost%2Bfound/unknown.1/"
     assert quote("lost+found", safe="") == "lost%2Bfound"
     s, _, _ = dav("PROPFIND", "/lost%2Bfound", {"Depth": "0"})
-    assert s == 404                                                  # no such place in the scripted tree
+    assert s == 404                                                  # no such place in the offline tree
 
 
 # ---- GET and HEAD ------------------------------------------------------------------------------
@@ -218,7 +218,7 @@ def test_the_last_refusal_stays_readable_in_why_until_a_move_works(dav):
 
 
 def test_a_read_only_mount_moves_nothing(tmp_path):
-    world, cleanup = scripted.open_scripted()
+    world, cleanup = offline.open_offline()
     srv, _ = serve(world, read_only=True)
     try:
         before = tree(world)
@@ -307,7 +307,7 @@ def linked(tmp_path):
     out = tmp_path / "outside"
     out.mkdir()
     (out / "secret.txt").write_bytes(b"not for the bridge\n")
-    world, cleanup = scripted.open_scripted()
+    world, cleanup = offline.open_offline()
     root = Path(world.root)
     for link in (root / "escape", root / "shelf" / "gear" / "via"):
         try:
@@ -373,7 +373,7 @@ def test_a_token_file_is_read_and_a_short_one_is_refused(tmp_path):
 
 @pytest.fixture
 def locked():
-    world, cleanup = scripted.open_scripted()
+    world, cleanup = offline.open_offline()
     srv, _ = serve(world, token=TOKEN)
     yield Client(srv.server_port), world
     srv.shutdown()

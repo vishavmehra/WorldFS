@@ -23,7 +23,7 @@
 #   WFS_ROOT        the mount point (default /world)
 #   LATPROBE, FSPROBE   the probes for the target (default: on PATH)
 #   WFS_RESULTS     where timing.csv, timing_detail.csv, timing_env.txt and raw/ go (default results)
-#   WFS_AS_USER     command: run as <user> "<command>". Users: alex, sam, ops (docs/demo.md 1.3)
+#   WFS_AS_USER     command: run as <user> "<command>". Users: alex, sam, ops (docs/walkthrough.md 1.3)
 #   WFS_RESET, WFS_PLANT   as in tests/fs/lib.sh (TT-5 moving phase, TT-7 scene)
 #   TT_LOAD         L0, L1, L2 or L3 (performance.md 3): what runs beside the test. You start the
 #                   load; the script only records what you say. Required.
@@ -59,12 +59,12 @@ P4_LIMIT_US=1000
 # The loop's ring, qnx/common/config.h WFS_CTRL_TIMING_RING; tests/py/test_target_scripts.py checks it.
 RING_TICKS=65536
 
-# Demo scene names (docs/demo.md 1.2).
+# Warehouse scene names (docs/walkthrough.md 1.2).
 G=$W/shelf/upper/gear
 S=$W/shelf/lower/solvent
 T1043=$W/orders/1043
 MOVE_THRESH_DEG=0.01      # docs/testing.md 3: joint motion is "more than 0.01 degrees"
-MOVE_TIMEOUT_S=60         # bound of this harness: one move is about 8 s (demo.md scene 3)
+MOVE_TIMEOUT_S=60         # bound of this harness: one move is about 8 s (walkthrough.md scene 3)
 
 tt_cleanup() { rm -rf "$TMPD"; }
 trap tt_cleanup EXIT
@@ -131,7 +131,7 @@ set_act() {
     [ "$(get_mode)" = act ] || tt_die "could not set mode act (wfs mode act); mode reads '$(get_mode)'"
 }
 reset_scene() {
-    tt_need_var WFS_RESET "reload the demo scene"
+    tt_need_var WFS_RESET "reload the warehouse scene"
     $WFS_RESET >/dev/null 2>&1 || tt_die "WFS_RESET failed: $WFS_RESET"
     sleep 2
 }

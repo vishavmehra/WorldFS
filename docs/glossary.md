@@ -310,13 +310,13 @@ For readers who know operating systems better than robots.
 
 ---
 
-# 8. Business and demo terms
+# 8. Business and walkthrough terms
 
 | Term | Meaning |
 | --- | --- |
 | **kitting** | Collecting the parts for one order or assembly into one container |
 | **pick list** | The list of parts and quantities for an order |
-| **stock** | Parts on the shelf; also the name of the demo group that owns them |
+| **stock** | Parts on the shelf; also the name of the warehouse group that owns them |
 | **changeover** | Switching a cell from one product or job to another |
 | **integration** | The work of making a robot do a specific job in a specific place |
 | **integrator** | A company that does that work |
@@ -325,10 +325,10 @@ For readers who know operating systems better than robots.
 | **audit log** | The append-only record of every request and its result |
 | **shift report** | A summary derived from the audit log |
 | **controlled item** | An object only certain people may move (the solvent) |
-| **supervisor** | The demo group allowed to move controlled items |
-| **operator** | The person typing commands in the demo |
+| **supervisor** | The warehouse group allowed to move controlled items |
+| **operator** | The person typing commands in the walkthrough |
 | **cookbook** | The collection of short example scripts |
-| **scene** (video) | One numbered part of the demo script. Not the same as the perception scene; say "demo scene" or "video scene" when unclear |
+| **scene** (video) | One numbered part of the walkthrough script. Not the same as the perception scene; say "warehouse scene" or "video scene" when unclear |
 
 ---
 
@@ -337,7 +337,7 @@ For readers who know operating systems better than robots.
 | Term | Meaning |
 | --- | --- |
 | **P0**, **P1** | Must be in the submission; nice to have |
-| **core slice** | The 15 P0 features that make the central demo work |
+| **core slice** | The 15 P0 features that make the central walkthrough work |
 | **milestone (MS-n)** | A dated checkpoint with an exit test |
 | **acceptance test (AT-x)** | The test that says a feature is done |
 | **contract test (`c_*`)** | A test of a property that must never break |
@@ -400,7 +400,7 @@ For readers who know operating systems better than robots.
 | **rule** | **security policy** | A site rule in a text file; a QNX mechanism restricting processes |
 | **mode** (run) | **mode** (file) | `observe`/`simulate`/`act`; permission bits. Say "run mode" or "file mode" when unclear |
 | **path** (file) | **path** (motion) | A name; a sequence of arm configurations |
-| **scene** (perception) | **scene** (video) | The current set of objects; a numbered part of the demo |
+| **scene** (perception) | **scene** (video) | The current set of objects; a numbered part of the walkthrough |
 | **scene** | **world** | What perception currently believes; the physical workspace |
 | **plant** | **planner** | The simulated arm and bench; the process that makes trajectories |
 | **controller** | **driver** | Runs the loop; talks to the hardware |

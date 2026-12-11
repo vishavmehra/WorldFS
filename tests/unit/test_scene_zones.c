@@ -82,8 +82,8 @@ static wfs_msg_zone_create_req_t zreq(uint32_t parent, const char *name, double 
 }
 
 static int mk(const wfs_msg_zone_create_req_t *r, uint32_t *id) {
-    uint32_t dummy;
-    return scene_world_zone_create(&g_w, r, id != NULL ? id : &dummy);
+    uint32_t id_unused;
+    return scene_world_zone_create(&g_w, r, id != NULL ? id : &id_unused);
 }
 
 static int rm(uint32_t id) {

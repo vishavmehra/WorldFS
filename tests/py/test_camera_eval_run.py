@@ -83,11 +83,11 @@ def test_aim_camera_replaces_the_one_camera_and_refuses_a_scene_without():
         ef.aim_camera("<mujoco/>", ef.DESK_CAM)
 
 
-def test_mesh_truth_boxes_agree_with_the_segmentation_in_the_demo_scene():
-    """The demo scene draws visual meshes over hidden collision shapes: the truth box must follow
+def test_mesh_truth_boxes_agree_with_the_segmentation_in_the_warehouse_scene():
+    """The warehouse scene draws visual meshes over hidden collision shapes: the truth box must follow
     the meshes (their vertices through K and the pose), not the hidden primitives."""
     ef.ensure_arm_model()
-    _, _, _, build = next(p for p in ef.frame_plan(scene.CLASSES) if p[0] == "demo-top")
+    _, _, _, build = next(p for p in ef.frame_plan(scene.CLASSES) if p[0] == "warehouse-top")
     world = build()
     try:
         _, truth = world.render()
@@ -139,13 +139,13 @@ def test_truth_boxes_agree_with_the_renderers_own_segmentation():
 
 # ---- eval_detect: counting and capping --------------------------------------------------------
 
-class FakeModelError(Exception):
+class StubModelError(Exception):
     def __init__(self, provider, kind, status=None):
         super().__init__(f"{provider} {kind}" + (f" {status}" if status else ""))
         self.kind, self.status = kind, status
 
 
-def fake_hosted(script):
+def stub_hosted(script):
     """A stand-in for hosted.py: post_json follows the script, one entry per HTTP attempt: a dict
     answers, an exception is raised."""
     calls = iter(script)
@@ -156,10 +156,10 @@ def fake_hosted(script):
             raise step
         return step
 
-    return types.SimpleNamespace(post_json=post_json, ModelError=FakeModelError)
+    return types.SimpleNamespace(post_json=post_json, ModelError=StubModelError)
 
 
-class ScriptedModel:
+class StubModel:
     """What hosted.Hosted.detect is to post_json: one HTTP attempt per call."""
 
     def __init__(self, hosted):
@@ -175,15 +175,15 @@ def doc_of(*names):
 
 
 def test_counter_counts_every_attempt_times_it_and_stops_at_the_cap():
-    h = fake_hosted([{"ok": 1}, FakeModelError("gemini", "http", 500), {"ok": 2}, {"ok": 3}])
+    h = stub_hosted([{"ok": 1}, StubModelError("gemini", "http", 500), {"ok": 2}, {"ok": 3}])
     real = h.post_json
     c = ed.CallCounter(h, 3)
     assert h.post_json is c
     assert c("gemini", "u", {}, {}, 1) == {"ok": 1}
-    with pytest.raises(FakeModelError):
+    with pytest.raises(StubModelError):
         c("gemini", "u", {}, {}, 1)                       # a failed attempt still counts
     assert c("gemini", "u", {}, {}, 1) == {"ok": 2}
-    with pytest.raises(FakeModelError, match="call cap"):
+    with pytest.raises(StubModelError, match="call cap"):
         c("gemini", "u", {}, {}, 1)                       # the fourth is never sent
     assert c.n == 3 and len(c.times) == 3 and all(t >= 0 for t in c.times)
     c.restore()
@@ -192,12 +192,12 @@ def test_counter_counts_every_attempt_times_it_and_stops_at_the_cap():
 
 def test_counter_logs_the_status_of_every_call_and_never_a_body():
     secret = "text from the key's account"
-    h = fake_hosted([{"candidates": [secret]}, FakeModelError("gemini", "http", 429),
-                     FakeModelError("gemini", "timeout"), {"ok": 1}])
+    h = stub_hosted([{"candidates": [secret]}, StubModelError("gemini", "http", 429),
+                     StubModelError("gemini", "timeout"), {"ok": 1}])
     c = ed.CallCounter(h, 9)
     c("gemini", "u", {}, {}, 1)
     for _ in range(2):
-        with pytest.raises(FakeModelError):
+        with pytest.raises(StubModelError):
             c("gemini", "u", {}, {}, 1)
     c("gemini", "u", {}, {}, 1)
     assert [(e["status"], e.get("kind")) for e in c.log] == [
@@ -208,7 +208,7 @@ def test_counter_logs_the_status_of_every_call_and_never_a_body():
 
 def test_counter_spaces_calls_and_counts_a_retry_wait_towards_the_spacing():
     now, slept = [100.0], []
-    h = fake_hosted([{"ok": i} for i in range(4)])
+    h = stub_hosted([{"ok": i} for i in range(4)])
     c = ed.CallCounter(h, 9, spacing_s=6.0, sleep=lambda s: (slept.append(s), now.append(now[-1] + s)),
                        clock=lambda: now[-1])
     c("g", "u", {}, {}, 1)
@@ -223,15 +223,15 @@ def test_counter_spaces_calls_and_counts_a_retry_wait_towards_the_spacing():
     assert slept == [pytest.approx(4.5), pytest.approx(6.0)]
 
 
-def test_run_frames_retries_within_the_cap_and_sleeps_as_scripted():
+def test_run_frames_retries_within_the_cap_and_sleeps_as_stub():
     script = [{"a": 1},                                              # f1 answers
-              FakeModelError("gemini", "http", 429), {"a": 2},       # f2: quota, then answers
-              FakeModelError("gemini", "network"), {"never": 1}]     # f3: fails, cap reached
-    h = fake_hosted(script)
+              StubModelError("gemini", "http", 429), {"a": 2},       # f2: quota, then answers
+              StubModelError("gemini", "network"), {"never": 1}]     # f3: fails, cap reached
+    h = stub_hosted(script)
     c = ed.CallCounter(h, 4)
     sleeps, logs = [], []
-    dets, lat, failed = ed.run_frames(ScriptedModel(h), doc_of("f1", "f2", "f3"), {"f1": b"", "f2": b"",
-                                      "f3": b""}, c, (FakeModelError,), sleeps.append, logs.append)
+    dets, lat, failed = ed.run_frames(StubModel(h), doc_of("f1", "f2", "f3"), {"f1": b"", "f2": b"",
+                                      "f3": b""}, c, (StubModelError,), sleeps.append, logs.append)
     assert sorted(dets) == ["f1", "f2"] and sorted(lat) == ["f1", "f2"]
     assert failed == {"f3": "call cap reached"}
     assert c.n == 4 and sleeps == [20.0, 5.0]
@@ -239,24 +239,24 @@ def test_run_frames_retries_within_the_cap_and_sleeps_as_scripted():
 
 
 def test_a_429_on_the_probe_call_stops_the_run_at_once():
-    h = fake_hosted([FakeModelError("gemini", "http", 429), {"never": 1}, {"never": 2}])
+    h = stub_hosted([StubModelError("gemini", "http", 429), {"never": 1}, {"never": 2}])
     c = ed.CallCounter(h, 25)
     sleeps = []
-    dets, lat, failed = ed.run_frames(ScriptedModel(h), doc_of("f1", "f2"), {"f1": b"", "f2": b""}, c,
-                                      (FakeModelError,), sleeps.append, lambda m: None)
+    dets, lat, failed = ed.run_frames(StubModel(h), doc_of("f1", "f2"), {"f1": b"", "f2": b""}, c,
+                                      (StubModelError,), sleeps.append, lambda m: None)
     assert c.n == 1 and dets == {} and failed == {"f1": "gemini http 429"} and sleeps == []
 
 
 def test_two_429s_in_a_row_stop_the_run_but_one_that_clears_does_not():
-    script = [{"a": 1}, FakeModelError("gemini", "http", 429), {"a": 2},          # f1, f2 (retried)
-              FakeModelError("gemini", "http", 429), FakeModelError("gemini", "http", 429),
+    script = [{"a": 1}, StubModelError("gemini", "http", 429), {"a": 2},          # f1, f2 (retried)
+              StubModelError("gemini", "http", 429), StubModelError("gemini", "http", 429),
               {"never": 1}]                                                    # f3 refused twice
-    h = fake_hosted(script)
+    h = stub_hosted(script)
     c = ed.CallCounter(h, 25)
     sleeps = []
-    dets, lat, failed = ed.run_frames(ScriptedModel(h), doc_of("f1", "f2", "f3", "f4"),
+    dets, lat, failed = ed.run_frames(StubModel(h), doc_of("f1", "f2", "f3", "f4"),
                                       dict.fromkeys(("f1", "f2", "f3", "f4"), b""), c,
-                                      (FakeModelError,), sleeps.append, lambda m: None)
+                                      (StubModelError,), sleeps.append, lambda m: None)
     assert sorted(dets) == ["f1", "f2"] and failed == {"f3": "gemini http 429"}
     assert c.n == 5 and sleeps == [20.0, 20.0]          # no wait after the refusal that ended it
 
@@ -266,13 +266,13 @@ def test_counter_keeps_a_retry_after_hint_only_when_it_looks_like_one():
 
     def post_json(provider, url, headers, body, timeout, clock=None):
         hint.retry_after = values.pop(0)               # what the opener spy would have seen
-        raise FakeModelError("gemini", "http", 429)
+        raise StubModelError("gemini", "http", 429)
 
     values = ["120", "Wed, 09 Dec 2026 05:30:00 GMT", "x" * 100, "<script>", None]
-    h = types.SimpleNamespace(post_json=post_json, ModelError=FakeModelError)
+    h = types.SimpleNamespace(post_json=post_json, ModelError=StubModelError)
     c = ed.CallCounter(h, 9, hint=hint)
     for _ in values[:]:
-        with pytest.raises(FakeModelError):
+        with pytest.raises(StubModelError):
             c("gemini", "u", {}, {}, 1)
     assert [e.get("retry_after") for e in c.log] == ["120", "Wed, 09 Dec 2026 05:30:00 GMT",
                                                       None, None, None]
@@ -306,10 +306,10 @@ def test_retry_after_spy_reads_that_header_and_passes_the_reply_through():
 
 
 def test_run_frames_never_exceeds_the_cap_even_when_everything_fails():
-    h = fake_hosted([FakeModelError("gemini", "http", 503)] * 10)
+    h = stub_hosted([StubModelError("gemini", "http", 503)] * 10)
     c = ed.CallCounter(h, 5)
-    dets, lat, failed = ed.run_frames(ScriptedModel(h), doc_of(*"abcdefgh"), dict.fromkeys(
-        "abcdefgh", b""), c, (FakeModelError,), lambda s: None, lambda m: None)
+    dets, lat, failed = ed.run_frames(StubModel(h), doc_of(*"abcdefgh"), dict.fromkeys(
+        "abcdefgh", b""), c, (StubModelError,), lambda s: None, lambda m: None)
     assert dets == {} and c.n == 5 and len(failed) == 8
 
 
@@ -418,13 +418,13 @@ def test_nothing_is_sent_unless_the_frames_are_the_synthetic_ones(tmp_path, caps
     assert text in capsys.readouterr().err
 
 
-class FakeDetect:
+class StubDetect:
     DETECT_VERSION = 1
     loaded = []
 
     class DetectCache:
         def __init__(self, folder):
-            FakeDetect.loaded.append(json.loads((Path(folder) / "detect.json").read_text()))
+            StubDetect.loaded.append(json.loads((Path(folder) / "detect.json").read_text()))
 
 
 def test_the_recording_is_in_l17s_format_and_checked_by_its_reader(tmp_path):
@@ -432,7 +432,7 @@ def test_the_recording_is_in_l17s_format_and_checked_by_its_reader(tmp_path):
     doc = ed.load_truth(tmp_path)
     dets = {"frame_00_x.jpg": [{"label": "gear", "conf": 0.9, "box": [1, 2, 3, 4]}]}
     out = tmp_path / "rec.json"
-    n = ed.write_recording({"detect": FakeDetect}, out, {}, doc, dets, "gemini-x",
+    n = ed.write_recording({"detect": StubDetect}, out, {}, doc, dets, "gemini-x",
                            "host/camera/eval_detect.py --live")
     assert n == 1
     rec = json.loads(out.read_text())
@@ -441,7 +441,7 @@ def test_the_recording_is_in_l17s_format_and_checked_by_its_reader(tmp_path):
     meta = rec["_meta"]
     assert meta["kind"] == "detect-cache" and meta["prompt_version"] == 1
     assert meta["model"] == "gemini: gemini-x" and "--key" not in meta["command"]
-    assert FakeDetect.loaded[-1] == rec                        # the reader saw exactly this text
+    assert StubDetect.loaded[-1] == rec                        # the reader saw exactly this text
 
 
 def test_a_recording_the_reader_refuses_does_not_replace_the_old_one(tmp_path):
@@ -462,7 +462,7 @@ def test_a_recording_the_reader_refuses_does_not_replace_the_old_one(tmp_path):
     assert out.read_text() == "old"
 
 
-# ---- a whole live run with the model scripted: what it may and may not write ----------------
+# ---- a whole live run with the model stub: what it may and may not write ----------------
 
 def two_frame_folder(tmp):
     """make_folder plus a second frame, so that one can be answered and the other not."""
@@ -475,17 +475,17 @@ def two_frame_folder(tmp):
     (tmp / "truth.json").write_text(json.dumps(doc))
 
 
-def scripted_live(monkeypatch, script):
+def stub_live(monkeypatch, script):
     """ed.import_hosted answers with a stand-in for L17's modules; every HTTP attempt follows the
     script. Waits are not slept."""
-    h = fake_hosted(script)
+    h = stub_hosted(script)
     h.ConfigError = type("ConfigError", (Exception,), {})
     h.Config = types.SimpleNamespace(from_env=lambda env: types.SimpleNamespace(
         key_lines=lambda: ["gemini: key: loaded from file"], vlm_key="k", vlm_model="gemini-test"))
     h.load_classes = lambda path: {}
     h.mass_max_kg = lambda path=None: 1.0
-    h.Hosted = lambda cfg, classes, wait_on_rate: ScriptedModel(h)
-    monkeypatch.setattr(ed, "import_hosted", lambda d: {"hosted": h, "detect": FakeDetect})
+    h.Hosted = lambda cfg, classes, wait_on_rate: StubModel(h)
+    monkeypatch.setattr(ed, "import_hosted", lambda d: {"hosted": h, "detect": StubDetect})
     real = ed.run_frames
     monkeypatch.setattr(ed, "run_frames", lambda *a, **k: real(*a, sleep=lambda s: None, **k))
     return h
@@ -499,7 +499,7 @@ def test_a_rate_limited_live_run_leaves_the_repo_files_alone_and_exits_3(tmp_pat
     two_frame_folder(tmp_path)
     (tmp_path / "results.json").write_text("the committed results")
     committed = (tmp_path / "detect.json").read_text()
-    scripted_live(monkeypatch, [{"ok": 1}] + [FakeModelError("gemini", "http", 429)] * 2)
+    stub_live(monkeypatch, [{"ok": 1}] + [StubModelError("gemini", "http", 429)] * 2)
     out = tmp_path / "partial"
     assert ed.main(["--folder", str(tmp_path), *LIVE, "--partial-out", str(out)]) == 3
     # the repo files: byte for byte what they were
@@ -520,7 +520,7 @@ def test_a_rate_limited_live_run_leaves_the_repo_files_alone_and_exits_3(tmp_pat
 
 def test_a_complete_live_run_writes_both_repo_files_with_the_call_statuses(tmp_path, monkeypatch):
     two_frame_folder(tmp_path)
-    scripted_live(monkeypatch, [{"ok": 1}, FakeModelError("gemini", "http", 429), {"ok": 2}])
+    stub_live(monkeypatch, [{"ok": 1}, StubModelError("gemini", "http", 429), {"ok": 2}])
     assert ed.main(["--folder", str(tmp_path), *LIVE, "--partial-out", str(tmp_path / "p")]) == 0
     assert not (tmp_path / "p").exists()
     res = json.loads((tmp_path / "results.json").read_text())
@@ -534,7 +534,7 @@ def test_recording_option_names_where_the_recording_is_read_and_written(tmp_path
     two_frame_folder(tmp_path)
     beside = (tmp_path / "detect.json").read_text()
     where = tmp_path / "recs" / "detect.json"                    # a folder that does not exist yet
-    scripted_live(monkeypatch, [{"ok": 1}, {"ok": 2}])
+    stub_live(monkeypatch, [{"ok": 1}, {"ok": 2}])
     assert ed.main(["--folder", str(tmp_path), *LIVE, "--recording", str(where)]) == 0
     assert len(json.loads(where.read_text())["entries"]) == 2   # written where it was told to
     assert (tmp_path / "detect.json").read_text() == beside     # the one beside truth.json: alone

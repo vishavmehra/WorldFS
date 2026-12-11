@@ -1,8 +1,8 @@
 #!/bin/sh
 # fs_control.sh -- FS-81 to FS-89 of docs/filesystem-spec.md: the control files in /world/.wfs and
 # the views by-class and by-color.
-# Scene: the demo scene (docs/demo.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
-# Users: alex (mover), ops (operator), docs/demo.md 1.3. D-96 (docs/decisions.md on lane L10):
+# Scene: the warehouse scene (docs/walkthrough.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
+# Users: alex (mover), ops (operator), docs/walkthrough.md 1.3. D-96 (docs/decisions.md on lane L10):
 # every change inside a view is EROFS; the spec text of FS-25 and FS-54 still says EPERM and
 # ENOTDIR. The view checks here follow D-96. D-99: a malformed control write is EINVAL.
 D=${0%/*}; [ "$D" = "$0" ] && D=.
@@ -77,7 +77,7 @@ if need_act 83 && need 83 WFS_AS_USER "alex and ops as callers"; then
 fi
 
 # FS-84: a rules write that fails leaves the old rules in force and names the failing line in
-# why. The first line is a good rule (the demo's), the second is not a rule. The failing write is
+# why. The first line is a good rule (the walkthrough's), the second is not a rule. The failing write is
 # EINVAL (D-99). The old text is read first and written back at the end.
 rdo "$W/.wfs/rules"; orig=$(rst data); n0=$R
 case $orig in *"'"*|"") t_skip 84 "the active rules cannot be quoted back safely or are not readable: $n0" ;; *)

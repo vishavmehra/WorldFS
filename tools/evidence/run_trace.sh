@@ -42,7 +42,7 @@ done
 [ -r "$DIR/output/ifs.bin" ] || die "no image in $DIR/output: run tools/evidence/build_image.sh"
 export WFS_QEMU_DIR=$DIR
 export WFS_HOSTFWD=
-if sh "$root/tools/run_demo.sh" --status >/dev/null 2>&1; then die "a QEMU of ours is already running on $DIR; stop it first"; fi
+if sh "$root/tools/run_all.sh" --status >/dev/null 2>&1; then die "a QEMU of ours is already running on $DIR; stop it first"; fi
 mkdir -p "$OUT" || die "cannot make $OUT"
 if ! command -v traceprinter >/dev/null 2>&1; then
     # qnxsdp-env.sh is a bash script: a POSIX sh that sources it can stop silently, so let bash read
@@ -61,7 +61,7 @@ if [ -z "$PORT" ]; then
 fi
 RECV_PID=""
 cleanup() {
-    sh "$root/tools/run_demo.sh" --stop >/dev/null 2>&1
+    sh "$root/tools/run_all.sh" --stop >/dev/null 2>&1
     [ -n "$RECV_PID" ] && kill "$RECV_PID" 2>/dev/null
 }
 trap cleanup EXIT INT TERM
@@ -82,13 +82,13 @@ RECV_PID=$!
 sleep 1
 kill -0 "$RECV_PID" 2>/dev/null || { cat "$OUT/recv.log"; die "recv.py did not start on port $PORT"; }
 
-sh "$root/tools/run_demo.sh" --arch x86_64 --headless || die "QEMU did not start"
+sh "$root/tools/run_all.sh" --arch x86_64 --headless || die "QEMU did not start"
 ps -o args= -p "$(cat "$DIR/qemu.pid")" > "$OUT/qemu_cmdline.txt" 2>&1
 GUEST="curl -s -m 10 -o /tmp/ev_trace.sh http://10.0.2.2:$PORT/guest/ev_trace.sh && EV_HOST=10.0.2.2 EV_PORT=$PORT${SRC:+ EV_SRC=$SRC EV_DST=$DST} sh /tmp/ev_trace.sh"
 # The guest's address comes from DHCP a few seconds after the prompt (a curl typed right after boot
 # fails with no route), so wait for it before anything is fetched.
 NETWAIT='n=0; while [ $n -lt 30 ] && ! ifconfig vtnet0 2>/dev/null | grep -q "inet [0-9]"; do sleep 1; n=$((n + 1)); done; echo net_wait_s=$n'
-sh "$root/tools/run_demo.sh" --arch x86_64 --console --cmd-timeout 400 \
+sh "$root/tools/run_all.sh" --arch x86_64 --console --cmd-timeout 400 \
     --cmd "uname -a" \
     --cmd "$NETWAIT" \
     --cmd "curl -s -m 5 http://10.0.2.2:$PORT/ping" \
@@ -96,7 +96,7 @@ sh "$root/tools/run_demo.sh" --arch x86_64 --console --cmd-timeout 400 \
 RC=$?
 cp "$DIR/serial.log" "$OUT/serial.log" 2>/dev/null
 echo "loadavg_after: $(cat /proc/loadavg)" >> "$OUT/host_env.txt"
-sh "$root/tools/run_demo.sh" --stop >/dev/null 2>&1
+sh "$root/tools/run_all.sh" --stop >/dev/null 2>&1
 echo "run_trace: console exit $RC; raw files in $OUT:"; ls "$OUT" | tr '\n' ' '; echo
 [ "$RC" -eq 0 ] || die "the guest script did not finish (console exit $RC); read $OUT/console.txt"
 grep -q "ev_trace: done" "$OUT/console.txt" || die "no 'ev_trace: done' in $OUT/console.txt"

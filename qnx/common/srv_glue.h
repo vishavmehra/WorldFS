@@ -1,4 +1,4 @@
-/* scratch/placeholder/srv_glue.h -- PLACEHOLDER small helpers shared by the message servers
+/* qnx/common/srv_glue.h -- PLACEHOLDER small helpers shared by the message servers
  * (wfs-scene, wfs-referee, wfs-plan, wfs-eyes, wfs-ask, the supervisor).
  *
  * technical-doc 2 has no qnx/common glue file for this. Each helper is a thin wrapper that

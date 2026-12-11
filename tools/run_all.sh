@@ -1,15 +1,15 @@
 #!/bin/sh
-# tools/run_demo.sh -- boot the WorldFS QNX 8.0 image (built by tools/mkimage.sh) in QEMU.
+# tools/run_all.sh -- boot the WorldFS QNX 8.0 image (built by tools/mkimage.sh) in QEMU.
 #
 # Runs on Linux or inside WSL2 (Ubuntu-24.04), not on Windows. QEMU only; nothing is certified.
 #
-#   tools/run_demo.sh              boot on this terminal; the guest console is this terminal.
+#   tools/run_all.sh              boot on this terminal; the guest console is this terminal.
 #                                  Leave QEMU with: ctrl-a x    (the image's own banner says so)
-#   tools/run_demo.sh --headless   boot in the background; console on <dir>/ser0.sock,
+#   tools/run_all.sh --headless   boot in the background; console on <dir>/ser0.sock,
 #                                  copy of everything it prints in <dir>/serial.log
-#   tools/run_demo.sh --stop       stop the QEMU this script started (by its pid file only)
-#   tools/run_demo.sh --status     is it running; the pid
-#   tools/run_demo.sh --console [qemu_console.py args]   type into / read the headless console
+#   tools/run_all.sh --stop       stop the QEMU this script started (by its pid file only)
+#   tools/run_all.sh --status     is it running; the pid
+#   tools/run_all.sh --console [qemu_console.py args]   type into / read the headless console
 #   add  --arch x86_64|aarch64le   to pick the image (ARCH in the environment does the same)
 #
 # Environment: ARCH           x86_64 (default) or aarch64le
@@ -31,7 +31,7 @@ while [ $# -gt 0 ]; do
     --stop) ACTION=stop; shift ;;
     --status) ACTION=status; shift ;;
     --console) ACTION=console; shift; break ;;
-    *) echo "run_demo: usage: run_demo.sh [--arch A] [--headless | --stop | --status | --console ARGS]" >&2
+    *) echo "run_all: usage: run_all.sh [--arch A] [--headless | --stop | --status | --console ARGS]" >&2
        exit 1 ;;
     esac
 done
@@ -39,7 +39,7 @@ DIR=${WFS_QEMU_DIR:-$HOME/qemu-wfs/wfs-$ARCH}
 PIDFILE=$DIR/qemu.pid
 SOCK=$DIR/ser0.sock
 
-die() { echo "run_demo: $*" >&2; exit 1; }
+die() { echo "run_all: $*" >&2; exit 1; }
 
 # Only ever signal the process this script started: the pid file must name a live process whose
 # command line carries this image's kernel path. Other QEMUs on the machine are never touched.
@@ -53,13 +53,13 @@ our_pid() {
 
 case $ACTION in
 stop)
-    pid=$(our_pid) || { echo "run_demo: no QEMU of ours is running (pid file $PIDFILE)"; exit 0; }
+    pid=$(our_pid) || { echo "run_all: no QEMU of ours is running (pid file $PIDFILE)"; exit 0; }
     kill "$pid" 2>/dev/null
     i=0
     while [ $i -lt 50 ] && [ -d "/proc/$pid" ]; do sleep 0.1; i=$((i + 1)); done
     [ -d "/proc/$pid" ] && die "pid $pid did not exit after SIGTERM; not escalating"
     rm -f "$PIDFILE" "$SOCK"
-    echo "run_demo: stopped pid $pid"
+    echo "run_all: stopped pid $pid"
     exit 0 ;;
 status)
     if pid=$(our_pid); then echo "running pid=$pid dir=$DIR"; exit 0; fi
@@ -85,9 +85,9 @@ if [ -r "$DIR/local/host_ip" ] && [ -n "${WSL_DISTRO_NAME:-}" ]; then
     now_gw=$(ip route 2>/dev/null | awk '/^default/ {print $3; exit}')
     img_gw=$(cat "$DIR/local/host_ip")
     [ -z "$now_gw" ] || [ "$now_gw" = "$img_gw" ] || {
-        echo "run_demo: WARNING the image addresses the plant at $img_gw but Windows is now $now_gw."
-        echo "run_demo:   rebuild:  sh tools/mkimage.sh --arch $ARCH --no-build   (about 90 s)"
-        echo "run_demo:   or edit WFS_HOST_IP in /data/wfs/wfs.conf on the target."
+        echo "run_all: WARNING the image addresses the plant at $img_gw but Windows is now $now_gw."
+        echo "run_all:   rebuild:  sh tools/mkimage.sh --arch $ARCH --no-build   (about 90 s)"
+        echo "run_all:   or edit WFS_HOST_IP in /data/wfs/wfs.conf on the target."
     } >&2
 fi
 
@@ -145,7 +145,7 @@ set -- "$@" -kernel "$DIR/output/ifs.bin" -pidfile "$PIDFILE"
 
 cd "$DIR" || die "cannot enter $DIR"
 if [ $HEADLESS -eq 0 ]; then
-    echo "run_demo: booting $DIR; leave QEMU with ctrl-a x"
+    echo "run_all: booting $DIR; leave QEMU with ctrl-a x"
     exec "$QEMU" "$@" -nographic -serial mon:stdio
 fi
 
@@ -156,5 +156,5 @@ date +%s.%N > "$DIR/t0"
 "$QEMU" "$@" -daemonize -display none -monitor none \
     -chardev "socket,id=ser0,path=$SOCK,server=on,wait=off,logfile=$DIR/serial.log" \
     -serial chardev:ser0 > "$DIR/qemu.stdout" 2>&1 || { cat "$DIR/qemu.stdout" >&2; die "QEMU did not start"; }
-echo "run_demo: started pid $(cat "$PIDFILE"), $ARCH, RAM $RAM, console socket $SOCK"
-echo "run_demo: watch it boot with: sh tools/run_demo.sh --arch $ARCH --console --cmd 'pidin'"
+echo "run_all: started pid $(cat "$PIDFILE"), $ARCH, RAM $RAM, console socket $SOCK"
+echo "run_all: watch it boot with: sh tools/run_all.sh --arch $ARCH --console --cmd 'pidin'"

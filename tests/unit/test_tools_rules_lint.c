@@ -2,7 +2,7 @@
 /* tests/unit/test_tools_rules_lint.c -- the program behind `wfs lint rules` (P1-22).
  *
  * The tool's logic is lint_run(), which fills caller buffers; this test includes the tool's source
- * (without its main) and calls it the way main does. It reads the real data/rules.demo and
+ * (without its main) and calls it the way main does. It reads the real data/site.rules and
  * data/class_properties.csv, and writes small files under build/host/ for the cases it needs. */
 #include <stdio.h>
 #include <string.h>
@@ -53,18 +53,18 @@ static void test_unreadable(void) {
     CHECK_EQ_INT(run(2, nofile), 5);
     CHECK_STR_EQ(ERR, "wfs lint: cannot read build/host/no_such_rules_file\n");
     CHECK_STR_EQ(OUT, "");
-    const char *nocsv[] = {"x", "-c", "build/host/no_such.csv", "data/rules.demo"};
+    const char *nocsv[] = {"x", "-c", "build/host/no_such.csv", "data/site.rules"};
     CHECK_EQ_INT(run(4, nocsv), 5);
     CHECK(strstr(ERR, "cannot read build/host/no_such.csv") != NULL);
 }
 
-static void test_the_demo_rules_are_clean(void) {
-    const char *demo[] = {"x", "data/rules.demo"};
-    CHECK_EQ_INT(run(2, demo), 0);
-    CHECK_STR_EQ(OUT, "data/rules.demo: no findings\n");
-    const char *with[] = {"x", "-c", "data/class_properties.csv", "data/rules.demo"};
+static void test_the_site_rules_are_clean(void) {
+    const char *site[] = {"x", "data/site.rules"};
+    CHECK_EQ_INT(run(2, site), 0);
+    CHECK_STR_EQ(OUT, "data/site.rules: no findings\n");
+    const char *with[] = {"x", "-c", "data/class_properties.csv", "data/site.rules"};
     CHECK_EQ_INT(run(4, with), 0);
-    CHECK_STR_EQ(OUT, "data/rules.demo: no findings\n");
+    CHECK_STR_EQ(OUT, "data/site.rules: no findings\n");
 }
 
 static void test_findings_and_exit_status(void) {
@@ -156,7 +156,7 @@ static void test_class_table(void) {
 int main(void) {
     test_usage();
     test_unreadable();
-    test_the_demo_rules_are_clean();
+    test_the_site_rules_are_clean();
     test_findings_and_exit_status();
     test_a_file_that_would_not_load();
     test_class_table();

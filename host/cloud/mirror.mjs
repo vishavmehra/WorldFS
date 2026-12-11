@@ -38,7 +38,7 @@ const WORLD = `worlds/${TARGETS.world}`;
 const STATE_DOC = `${WORLD}/state/latest`;
 const FRAME_DOC = `${WORLD}/frame/latest`;
 // The fields the bridge sends today (bridge.py Dashboard.state). Anything else is dropped.
-const ALLOWED = ['fake', 'connected', 'clock', 'mode', 'stop', 'scene_age_s', 'stale', 'stale_limit_s',
+const ALLOWED = ['offline', 'connected', 'clock', 'mode', 'stop', 'scene_age_s', 'stale', 'stale_limit_s',
   'scene_objects', 'arm', 'loop', 'queue', 'tree', 'last_event', 'event', 'banner', 'processes', 'frame'];
 // These change every poll without the world changing, so they do not count as a change.
 const VOLATILE = [['clock'], ['scene_age_s'], ['frame', 'age_s'], ['banner', 'age_s']];

@@ -3,8 +3,8 @@
  * Parses its own output with an independent reader (table CRC-32, Adler-32 with one final
  * reduction, a stored-block inflater): signature, chunk order IHDR / IDAT / IEND, lengths, every
  * CRC, the zlib header and Adler-32, then compares every decoded pixel with the source.
- * Run with a file name to also write one demo crop there, for a decoder outside this repo:
- *   test_crop_png.exe demo.png */
+ * Run with a file name to also write one warehouse crop there, for a decoder outside this repo:
+ *   test_crop_png.exe crop.png */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -242,7 +242,7 @@ static void test_reader_rejects_damage(void) {
 }
 
 /* A known 5 x 4 crop of an 8 x 6 frame: pixel (x, y) = (10 + 20 x, 20 + 30 y, 30 + x + y). */
-static void write_demo(const char *path) {
+static void write_sample(const char *path) {
     uint8_t frame[8 * 6 * 3];
     for (int y = 0; y < 6; y++) {
         for (int x = 0; x < 8; x++) {
@@ -267,7 +267,7 @@ int main(int argc, char **argv) {
     test_refusals();
     test_reader_rejects_damage();
     if (argc > 1) {
-        write_demo(argv[1]);
+        write_sample(argv[1]);
     }
     return UT_DONE();
 }

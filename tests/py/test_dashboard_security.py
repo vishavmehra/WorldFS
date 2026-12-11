@@ -138,7 +138,7 @@ def test_sec08_a_parser_fault_is_connected_false_with_a_note_and_the_poll_goes_o
 
 
 def test_sec08_an_unexpected_error_in_a_handler_is_a_500_and_not_a_dead_server(monkeypatch):
-    srv = serve(fake=True)
+    srv = serve(offline=True)
     try:
         def boom(self, t=None):
             raise MemoryError("x")
@@ -178,10 +178,10 @@ def test_sec09_the_page_keeps_its_tables_prototype_free():
 # ---- SEC-10: on Windows a second process must not be able to share the port ---------------------
 
 def test_sec10_a_second_server_cannot_bind_the_same_port():
-    first = serve(fake=True)
+    first = serve(offline=True)
     try:
         with pytest.raises(OSError):
-            bridge.make_server(fake=True, port=first.server_port)
+            bridge.make_server(offline=True, port=first.server_port)
         assert get(first, "/api/state?t=6")[0] == 200            # the first one is untouched
     finally:
         first.shutdown()
@@ -191,7 +191,7 @@ def test_sec10_a_second_server_cannot_bind_the_same_port():
 def test_sec10_the_bind_is_exclusive_on_windows_and_plain_elsewhere():
     assert bridge.Server.allow_reuse_address is (os.name != "nt")
     assert "SO_EXCLUSIVEADDRUSE" in read("bridge.py")
-    srv = bridge.make_server(fake=True)
+    srv = bridge.make_server(offline=True)
     try:
         assert srv.server_address[0] == "127.0.0.1"              # loopback only, never 0.0.0.0
     finally:
@@ -199,7 +199,7 @@ def test_sec10_the_bind_is_exclusive_on_windows_and_plain_elsewhere():
 
 
 def test_sec10_a_port_can_be_taken_again_after_the_server_stops():
-    srv = serve(fake=True)
+    srv = serve(offline=True)
     port = srv.server_port
     srv.shutdown()
     srv.server_close()
@@ -213,7 +213,7 @@ def test_sec10_a_port_can_be_taken_again_after_the_server_stops():
 # ---- SEC-18: headers, ?t and hidden characters ------------------------------------------------
 
 def test_sec18_cross_origin_resource_policy_is_on_every_answer():
-    srv = serve(fake=True)
+    srv = serve(offline=True)
     try:
         for path in ("/", "/app.js", "/style.css", "/fonts/archivo-var.woff2", "/api/state?t=6",
                      "/api/frame.jpg?t=6", "/nope", "/favicon.ico"):
@@ -227,7 +227,7 @@ def test_sec18_cross_origin_resource_policy_is_on_every_answer():
 
 
 def test_sec18_a_non_finite_t_is_ignored_and_never_a_500():
-    srv = serve(fake=True)
+    srv = serve(offline=True)
     try:
         for bad in ("nan", "inf", "-inf", "NaN", "Infinity", "1e999", "abc", ""):
             code, _, body = get(srv, "/api/state?t=" + bad)
@@ -235,7 +235,7 @@ def test_sec18_a_non_finite_t_is_ignored_and_never_a_500():
             assert "clock" in json.loads(body), bad
             assert get(srv, "/api/frame.jpg?t=" + bad)[0] in (200, 404), bad
         frozen = json.loads(get(srv, "/api/state?t=6")[2])
-        assert frozen["clock"] == "10:40:06"                      # a finite t still freezes the fake
+        assert frozen["clock"] == "10:40:06"                      # a finite t still freezes the offline
     finally:
         srv.shutdown()
         srv.server_close()
@@ -245,7 +245,7 @@ def test_sec18_t_means_nothing_to_a_real_source(tmp_path):
     srv = serve(world=world(tmp_path, GOOD))
     try:
         a = json.loads(get(srv, "/api/state?t=6")[2])
-        assert a["fake"] is False and a["clock"] != "10:40:06"    # the real clock, not a scripted one
+        assert a["offline"] is False and a["clock"] != "10:40:06"    # the real clock, not an offline one
         assert a["measured"] is None                           # the timing file does not say: no label, no guess
     finally:
         srv.shutdown()
@@ -267,14 +267,14 @@ def test_where_and_camera_reach_the_state(tmp_path):
     assert s["measured"] == "host" and s["frame"]["source"] == "simulated"      # the file says it, the flag does not
     s = bridge.Dashboard(world=w, camera="anything").state()
     assert s["frame"]["source"] == "camera"                                      # unknown fails closed
-    assert bridge.Dashboard(fake=True).state(6)["measured"] is None
+    assert bridge.Dashboard(offline=True).state(6)["measured"] is None
 
 
 def test_frame_source_is_simulated_or_camera_and_nothing_else(tmp_path):
     """The cloud mirror sends a frame only when frame.source == "simulated" and refuses all else."""
     w = world(tmp_path, GOOD)
     seen = set()
-    for kw in ({"fake": True}, {"fake": True, "camera": "camera"},              # the scripted stream
+    for kw in ({"offline": True}, {"offline": True, "camera": "camera"},              # the offline stream
                {"world": w, "frames": Frames()},                                 # the plant's render
                {"world": w, "frames": Frames(), "camera": "simulated"},
                {"world": w, "frames": Frames(), "camera": "camera"},             # a real camera
@@ -283,7 +283,7 @@ def test_frame_source_is_simulated_or_camera_and_nothing_else(tmp_path):
         assert src in ("simulated", "camera"), kw
         seen.add(src)
     assert seen == {"simulated", "camera"}
-    assert bridge.Dashboard(fake=True, camera="camera").state(6)["frame"]["source"] == "simulated"
+    assert bridge.Dashboard(offline=True, camera="camera").state(6)["frame"]["source"] == "simulated"
     assert bridge.Dashboard(world=w, camera="desk").state()["frame"]["source"] == "camera"
     assert bridge.Dashboard(world=w, camera="camera").state()["frame"]["source"] == "camera"
     assert bridge.Dashboard(world=w).state()["frame"]["source"] == "simulated"
@@ -358,7 +358,7 @@ def test_sec43_an_oversize_header_is_refused_before_any_allocation():
 # ---- the bridge findings of the third UI pass (SEC-48, 50, 51, 52, 53, 54, 56) ---------------
 
 def test_sec48_the_whole_host_header_is_checked_not_the_front_of_it():
-    srv = serve(fake=True)
+    srv = serve(offline=True)
     try:
         for ok in ("127.0.0.1", "127.0.0.1:8765", "localhost", "localhost:80", "[::1]", "[::1]:9"):
             assert get(srv, "/api/state?t=6", ok)[0] == 200, ok
@@ -431,12 +431,12 @@ def test_sec52_frames_without_a_camera_word_refuses_to_start(tmp_path, monkeypat
         def start(self):
             started.append("start")
 
-    def fake_server(*a, **k):
+    def offline_server(*a, **k):
         started.append(a)
         raise KeyboardInterrupt
 
     monkeypatch.setattr(bridge, "FrameLink", Link)
-    monkeypatch.setattr(bridge, "make_server", fake_server)
+    monkeypatch.setattr(bridge, "make_server", offline_server)
     w = world(tmp_path, GOOD)
     with pytest.raises(SystemExit) as e:
         bridge.main(["--world", w, "--frames", "127.0.0.1:9"])
@@ -452,26 +452,26 @@ def test_sec52_frames_without_a_camera_word_refuses_to_start(tmp_path, monkeypat
     assert started[-1][-1] == "simulated"
 
 
-def test_sec53_a_scripted_stream_never_wears_a_measured_caption():
+def test_sec53_a_offline_stream_never_wears_a_measured_caption():
     import shutil
     import subprocess
     js = read("common.js")
     body = re.search(r"function captionFor\(s\) \{(.*?)\n  \}", js, re.S).group(1)
-    assert body.index("s.fake") < body.index('"QEMU"') < body.index('"host"')       # FAKE is asked first
+    assert body.index("s.offline") < body.index('"QEMU"') < body.index('"host"')       # OFFLINE is asked first
     node = shutil.which("node")
     if not node:
         return
     consts = "\n".join(re.findall(r"var CAPTION_\w+ = .*?;", js))
     prog = consts + "\nfunction captionFor(s) {" + body + "\n}\n" + \
-        "console.log(JSON.stringify([captionFor({fake:true,measured:'QEMU'}),captionFor({fake:true,measured:'host'})," \
-        "captionFor({fake:false,measured:'QEMU'}),captionFor({fake:false,measured:null})]));"
+        "console.log(JSON.stringify([captionFor({offline:true,measured:'QEMU'}),captionFor({offline:true,measured:'host'})," \
+        "captionFor({offline:false,measured:'QEMU'}),captionFor({offline:false,measured:null})]));"
     out = json.loads(subprocess.run([node, "-e", prog], capture_output=True, text=True, timeout=20).stdout)
-    assert out[0] == out[1] == "Not QNX.\nA scripted demo stream."
+    assert out[0] == out[1] == "Not QNX.\nAn offline stream."
     assert out[2].startswith("QNX 8.0 in QEMU") and out[3] == "Simulated arm and scene."
 
 
 def test_sec54_an_error_answer_carries_the_same_headers_as_any_other(tmp_path):
-    srv = serve(fake=True)
+    srv = serve(offline=True)
     try:
         for method, path in (("FOO", "/"), ("TRACE", "/api/state"), ("GET", "/" + "a" * 70000)):
             c = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=5)

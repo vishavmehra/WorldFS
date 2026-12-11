@@ -30,7 +30,7 @@ of SIMULATED time, so frame timing is deterministic too. Lock-step renders inlin
 Realtime hands a (seq, t_ns, qpos) snapshot to a separate render process (render_proc.RenderPump)
 that owns its own model and the TCP server, so a slow render never delays a state reply.
 
-Usage: python host/plant/plant.py --scene data/demo_scene.xml --lockstep
+Usage: python host/plant/plant.py --scene data/warehouse_scene.xml --lockstep
 """
 import argparse
 import hashlib
@@ -278,7 +278,7 @@ def main(argv=None):
     import actuate_cmd
 
     ap = argparse.ArgumentParser(description=__doc__.split("Usage:")[0].strip().split("\n")[0])
-    ap.add_argument("--scene", default=os.environ.get("WFS_SCENE", "data/demo_scene.xml"))
+    ap.add_argument("--scene", default=os.environ.get("WFS_SCENE", "data/warehouse_scene.xml"))
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--lockstep", action="store_true", help="one tick per command, no clock")
     mode.add_argument("--realtime", action="store_true", help="step on the wall clock")

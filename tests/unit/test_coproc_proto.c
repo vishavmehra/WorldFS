@@ -1,7 +1,7 @@
 // SOURCES: qnx/eyes/coproc_common.c qnx/eyes/coproc_label.c qnx/eyes/coproc_detect.c
 /* tests/unit/test_coproc_proto.c -- the coprocessor line protocol, QNX side (docs/prompts.md 7).
  *
- * The GOLDEN_* lines are the exact bytes host/coproc/server.py accepts and answers for the demo
+ * The GOLDEN_* lines are the exact bytes host/coproc/server.py accepts and answers for the walkthrough
  * stubs in data/cache/labels.json. tests/py/test_coproc_replay.py reads this file, sends every
  * GOLDEN_REQ_x to the real server and compares the reply with GOLDEN_REPLY_x, so both sides of
  * the wire are pinned to the same strings. Keep one #define per line, "\n" as the only escape.

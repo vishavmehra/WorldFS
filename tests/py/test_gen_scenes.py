@@ -26,7 +26,7 @@ def _load_gen():
 
 
 gen = _load_gen()
-PLACES = {p["name"]: p for p in scene.load_yaml(gen.DEMO)["places"]}
+PLACES = {p["name"]: p for p in scene.load_yaml(gen.WAREHOUSE)["places"]}
 
 
 def _truths():
@@ -46,7 +46,7 @@ def test_defaults_are_the_frozen_ones():
 
 def test_committed_set_is_fifty_scenes_and_nothing_else():
     names = sorted(p.name for p in SCENES.iterdir())
-    want = sorted(["demo.yaml"] + [f"scene_{i:02d}.{ext}" for i in range(1, 51)
+    want = sorted(["warehouse.yaml"] + [f"scene_{i:02d}.{ext}" for i in range(1, 51)
                                    for ext in ("xml", "truth.json")])
     assert names == want
 

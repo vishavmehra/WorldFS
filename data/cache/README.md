@@ -4,13 +4,13 @@ These files are the answers the coprocessor gives in `replay` mode.
 
 **They are hand-written stubs, not model output.** No model produced them. Each file says so with
 `"stub": true`, and `_meta.model` reads "none: hand-written stub". The confidence values in
-`labels.json` are invented placeholders. Masses come from `docs/assets.md` where it gives one,
+`labels.json` are invented stand-ins. Masses come from `docs/assets.md` where it gives one,
 otherwise they are `null`.
 
 **The colour words in `labels.json` are PLACEHOLDERS.** They are the 11-word vocabulary of decision
 D-72 (black white grey red orange yellow green blue purple pink brown). Each key's word is what
 `color_name_rgb` (`qnx/eyes/color.c`, lane L3) gives the object's *nominal* `rgba` in
-`host/plant/scene.py`; `tests/unit/test_color_demo_materials.c` runs every material through it.
+`host/plant/scene.py`; `tests/unit/test_color_warehouse_materials.c` runs every material through it.
 Nobody has yet checked which word the camera side gives each *rendered* object, and light and
 shading move a colour. Until an integration run confirms the word for each object, a stub key can
 miss and the reply is `NONE` (the object keeps its generic name). The run must record the words it

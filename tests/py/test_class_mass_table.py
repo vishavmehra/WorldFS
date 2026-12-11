@@ -1,13 +1,13 @@
 """The class table must not drift from the plant.
 
-For every object in data/demo_scene.xml (the MJCF the plant runs) this parses the mass the plant
+For every object in data/warehouse_scene.xml (the MJCF the plant runs) this parses the mass the plant
 gives it (the sum of its geoms' masses) and the box the plant gives it (the bounding box of its
 geoms), computes the mass the class table would estimate from that box, exactly as
 qnx/scene/mass.c does (volume of the class's fitted shape * density * fill), and asserts the
 estimate is within 10% of the plant mass. The shape comes from scene.CLASSES, the one place the
 plant says whether a class is fitted as a box, a cylinder or a sphere.
 
-Why 10%: the referee treats an estimated mass with a 1.5 margin (config.h), and the demo prints
+Why 10%: the referee treats an estimated mass with a 1.5 margin (config.h), and the walkthrough prints
 the motor as an estimate with that margin on top. A table that is 15% off would print a
 different number than the plant weighs.
 """
@@ -23,7 +23,7 @@ import cfg
 import scene
 
 ROOT = cfg.REPO
-XML = ROOT / "data" / "demo_scene.xml"
+XML = ROOT / "data" / "warehouse_scene.xml"
 CSV = ROOT / "data" / "class_properties.csv"
 TOL = 0.10
 
@@ -53,7 +53,7 @@ def _half_extents(geom):
 
 
 def _bodies():
-    """name -> (mass_kg, bbox_size[3]) for every object body of the demo scene."""
+    """name -> (mass_kg, bbox_size[3]) for every object body of the warehouse scene."""
     root = ET.parse(XML).getroot()
     out = {}
     for body in root.find("worldbody").findall("body"):
@@ -87,10 +87,10 @@ def _estimate(shape, box, row):
     return vol * float(row["density_kg_m3"]) * float(row["fill_factor"])
 
 
-def test_every_demo_object_is_estimated_within_10_percent_of_the_plant_mass():
+def test_every_warehouse_object_is_estimated_within_10_percent_of_the_plant_mass():
     rows = {r["class"]: r for r in csv.DictReader(CSV.open())}
     bodies = _bodies()
-    assert len(bodies) >= 10, "the demo scene lost its objects"
+    assert len(bodies) >= 10, "the warehouse scene lost its objects"
     seen = set()
     for name, (mass, box) in bodies.items():
         cls = name.split(".")[0]
@@ -101,12 +101,12 @@ def test_every_demo_object_is_estimated_within_10_percent_of_the_plant_mass():
             f"{name}: the class table says {est:.3f} kg, the plant weighs {mass:.3f} kg "
             f"({(est / mass - 1) * 100:+.1f}%); change fill_factor or density_kg_m3 of {cls!r}")
         seen.add(cls)
-    for cls in ("gear", "motor", "solvent", "vial"):    # the classes the demo names
-        assert cls in seen, f"the demo scene has no {cls}"
+    for cls in ("gear", "motor", "solvent", "vial"):    # the classes the warehouse names
+        assert cls in seen, f"the warehouse scene has no {cls}"
 
 
 def test_the_motor_is_still_over_the_payload_limit_with_its_margin():
-    """The demo needs the motor refused as too heavy: estimated and treated mass above the limit."""
+    """The walkthrough needs the motor refused as too heavy: estimated and treated mass above the limit."""
     rows = {r["class"]: r for r in csv.DictReader(CSV.open())}
     mass, box = _bodies()["motor"]
     est = _estimate(scene.CLASSES["motor"]["shape"], box, rows["motor"])

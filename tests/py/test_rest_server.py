@@ -1,6 +1,6 @@
 """host/rest/rest_server.py: the REST service (P1-26), driven over a real loopback socket.
 
-The server runs on 127.0.0.1 in a thread over the scripted tree (host/mount/scripted.py), which is
+The server runs on 127.0.0.1 in a thread over the offline tree (host/mount/offline.py), which is
 the same backend interface the WebDAV mount uses. Every refusal is tested: traversal, absolute paths,
 links out of the tree, a wrong content type, a bad body, a browser's cross-site request.
 """
@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "host" / "mount"))
 sys.path.insert(0, str(ROOT / "host" / "rest"))
 
 import rest_server                                            # noqa: E402
-import scripted                                               # noqa: E402
+import offline                                               # noqa: E402
 import world_backend as wb                                    # noqa: E402
 
 TOKEN = b"correct-horse-battery-staple"
@@ -68,7 +68,7 @@ class Client:
 
 @pytest.fixture
 def rest():
-    world, cleanup = scripted.open_scripted()
+    world, cleanup = offline.open_offline()
     srv = serve(world)
     cli = Client(srv.server_port)
     cli.world, cli.server = world, srv
@@ -198,7 +198,7 @@ def test_why_holds_the_last_refusal_until_a_move_works(rest):
 
 
 def test_a_read_only_service_moves_nothing():
-    world, cleanup = scripted.open_scripted()
+    world, cleanup = offline.open_offline()
     srv = serve(world, read_only=True)
     try:
         cli = Client(srv.server_port)
@@ -298,7 +298,7 @@ def linked(tmp_path):
     out = tmp_path / "outside"
     out.mkdir()
     (out / "secret.txt").write_bytes(b"not for the bridge\n")
-    world, cleanup = scripted.open_scripted()
+    world, cleanup = offline.open_offline()
     root = Path(world.root)
     for link in (root / "escape", root / "shelf" / "gear" / "via"):
         try:
@@ -366,7 +366,7 @@ def test_a_listener_outside_the_loopback_needs_a_token():
 
 @pytest.fixture
 def locked():
-    world, cleanup = scripted.open_scripted()
+    world, cleanup = offline.open_offline()
     srv = serve(world, token=TOKEN)
     cli = Client(srv.server_port)
     cli.world = world

@@ -484,7 +484,7 @@ static void test_class_name_length(void) {
 
 /* data/class_properties.csv is what the scene process loads. It must load cleanly: the tests run
  * from the repository root. */
-static void test_the_demo_table_loads(void) {
+static void test_the_warehouse_table_loads(void) {
     static char text[16384];
     FILE *f = fopen("data/class_properties.csv", "rb");
     CHECK(f != NULL);
@@ -499,11 +499,11 @@ static void test_the_demo_table_loads(void) {
     CHECK_EQ_INT(g_t.n_bad, 0);
     CHECK_EQ_INT(g_t.first_bad_line, 0);
     wfs_class_row_t r;
-    static const char *const demo[] = {
+    static const char *const warehouse[] = {
         "gear", "vial", "solvent", "tote", "oil-bottle", "unknown",
     };
-    for (size_t i = 0; i < sizeof demo / sizeof demo[0]; i++) {
-        CHECK_EQ_INT(mass_lookup_class(&g_t, demo[i], &r), 1);
+    for (size_t i = 0; i < sizeof warehouse / sizeof warehouse[0]; i++) {
+        CHECK_EQ_INT(mass_lookup_class(&g_t, warehouse[i], &r), 1);
     }
 }
 
@@ -522,6 +522,6 @@ int main(void) {
     test_table_full();
     test_density_and_fill_range();
     test_class_name_length();
-    test_the_demo_table_loads();
+    test_the_warehouse_table_loads();
     return UT_DONE();
 }

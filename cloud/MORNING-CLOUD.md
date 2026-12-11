@@ -23,7 +23,7 @@ Run from the repo root. Each step lists what it creates and how to undo it.
 8. Open https://worldfs-qnx.web.app, sign in with Google, copy the uid it shows, then
    `node host/cloud/viewers.mjs add <uid>`. Reload. Undo: `node host/cloud/viewers.mjs remove <uid>`.
 9. `node host/cloud/mirror.mjs --dry-run` to see what would be sent, then `node host/cloud/mirror.mjs`. Stop it with Ctrl+C.
-   It writes `worlds/demo/state/latest`, `worlds/demo/frame/latest` and a ring of 500 `worlds/demo/events/NNN` in `worldfs`.
+   It writes `worlds/warehouse/state/latest`, `worlds/warehouse/frame/latest` and a ring of 500 `worlds/warehouse/events/NNN` in `worldfs`.
    Camera frames go only while the bridge state says `frame.source` is `simulated`; otherwise none leave the machine.
    Undo: stop the mirror; step 3 undo removes all of the data.
 

@@ -1,4 +1,4 @@
-/* tests/bench/bench_world.h -- the demo scene as the planner bench sees it (bench only).
+/* tests/bench/bench_world.h -- the warehouse scene as the planner bench sees it (bench only).
  * The places and objects are the generated tables of bench_scene.gen.h; this file turns them
  * into obstacle boxes, picks the objects to move and the totes to move them into, and finds the
  * spot of a tote where a moved object goes. Included by bench_plan.c, after its includes. */
@@ -113,7 +113,7 @@ static void inner_range(const bs_place_t *c, double reach, double *mx, double *m
 }
 
 /* Where an object of this reach goes in a tote that holds objects: the middle if that is free
- * (tote 1042 holds eight gears around a gap there: the middle is where the demo drops, and the
+ * (tote 1042 holds eight gears around a gap there: the middle is where the warehouse drops, and the
  * hand fits it only by turning between the ring, which an off-centre spot makes impossible),
  * else the spot of the floor farthest from the objects already in it, on a 1 cm grid. */
 static void freest_spot(int tote, double reach, double *fx, double *fy) {

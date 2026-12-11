@@ -113,7 +113,7 @@ DETECT_VERSION = 2
 
 # One line per class of data/class_properties.csv (not unknown): what the class looks like to a
 # camera, so that the model does not have to guess it from the name. The table in docs/prompts.md
-# 1.4.1 repeats these lines and a test compares the two. They describe the demo scene as rendered
+# 1.4.1 repeats these lines and a test compares the two. They describe the warehouse scene as rendered
 # (colours, sizes); change them with the objects on the real desk. A class without a line is
 # listed by name only.
 DETECT_LOOKS = {

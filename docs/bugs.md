@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/bugs.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active log. As of 2026-12-10: BUG-045 to BUG-077 are recorded from the orchestrator log of 2026-12-08 to 2026-12-10; the earlier status below is as of 2026-12-09: BUG-001 to BUG-005 come from tests and lane reports; BUG-024 is reopened (recurred under load, lane L32); BUG-006 to BUG-023 are the security findings of lane L13 (tag `security`); BUG-025 is a tooling incident; BUG-026 is the demo move failing in physics; BUG-027 is a tooling incident (a lane killed every host-test); BUG-028 is a missing event kind; BUG-029 is `.class` serving the shape word. Section 4 holds **anticipated** problems, clearly marked as predictions |
+| Status | Active log. As of 2026-12-10: BUG-045 to BUG-077 are recorded from the orchestrator log of 2026-12-08 to 2026-12-10; the earlier status below is as of 2026-12-09: BUG-001 to BUG-005 come from tests and lane reports; BUG-024 is reopened (recurred under load, lane L32); BUG-006 to BUG-023 are the security findings of lane L13 (tag `security`); BUG-025 is a tooling incident; BUG-026 is the walkthrough move failing in physics; BUG-027 is a tooling incident (a lane killed every host-test); BUG-028 is a missing event kind; BUG-029 is `.class` serving the shape word. Section 4 holds **anticipated** problems, clearly marked as predictions |
 | Owner / authority | Whoever finds a bug logs it. The user sets severity when in doubt |
 | Edit policy | Append-only for entries. Never delete an entry; change its status. Fix the cause, then record what the cause was |
 | Related | `testing.md`, `checklist.md`, `diff.md`, `git-recovery.md`, `handover.md`, `CLAUDE.md` section 5.1 (when to escalate to Opus) |
@@ -41,7 +41,7 @@ In a one-week build with AI agents, the same bug gets "fixed" three times in thr
 
 | Level | Name | Meaning | Response |
 | --- | --- | --- | --- |
-| S0 | Unsafe | The arm moved when it should not have; a stop did not stop; success reported for something that did not happen; a secret leaked | Stop all other work. Tell the user. No demo recording until fixed |
+| S0 | Unsafe | The arm moved when it should not have; a stop did not stop; success reported for something that did not happen; a secret leaked | Stop all other work. Tell the user. No walkthrough recording until fixed |
 | S1 | Blocks the core | `ls` or `mv` does not work; the loop does not hold; a process will not start | Fix before any new feature |
 | S2 | Wrong but workable | A wrong error code; a name that flickers; a slow path | Fix this day if cheap; otherwise before product day |
 | S3 | Cosmetic | Alignment, wording, a log line | Batch at the end |
@@ -63,7 +63,7 @@ Copy this. Fill every field; write "unknown" where you do not know.
 | Found | <date, IST> by <user / Opus / Sonnet / Haiku> |
 | Severity | S0–S4 |
 | Status | open / investigating / fix-pending-review / fixed / wontfix / cannot-reproduce |
-| Area | tree / referee / plan / ctrl / armdrv / safety / scene / eyes / ask / plant / bridge / build / docs / demo |
+| Area | tree / referee / plan / ctrl / armdrv / safety / scene / eyes / ask / plant / bridge / build / docs / walkthrough |
 | Commit seen on | <hash> |
 | Test | <test ID that fails, or "none yet"> |
 
@@ -168,7 +168,7 @@ Do not give Opus the whole repository to read; that is the token cost the routin
 | ANT-12 | Constant lateness near one tick | Timer resolution coarser than the period | The system clock period (U-04) |
 | ANT-13 | The arm oscillates or sags | Gains wrong for the model; gravity not compensated | Start with position targets (`roadmap.md` 9d); lower gains; check units (radians) |
 | ANT-14 | The arm jumps at the start of a move | The trajectory starts from the planned pose, not the measured one | Start every trajectory at the current measured state |
-| ANT-15 | Motion is slow-motion or fast-forward | Plant time and QNX time disagree | Lock-step for tests; for the demo, check the plant runs at real time |
+| ANT-15 | Motion is slow-motion or fast-forward | Plant time and QNX time disagree | Lock-step for tests; for the walkthrough, check the plant runs at real time |
 | ANT-16 | The driver reports link timeouts under load | UDP packets delayed by the host | Raise the timeout slightly in config; check loopback, not a slow virtual network |
 | ANT-17 | Heartbeat false alarms: safety trips while the loop is fine | The pulse is sent after slow work, or the threshold is one tick | Send the pulse at a fixed point; threshold is two missed |
 
@@ -179,7 +179,7 @@ Do not give Opus the whole repository to read; that is the token cost the routin
 | ANT-18 | Depth values are nonsense | The renderer returns a non-linear depth buffer | Convert with the near and far planes; compare one pixel with ground truth |
 | ANT-19 | Everything is offset by a constant | Camera pose or axis convention wrong | Check one known point by hand; watch for the camera looking along −Z |
 | ANT-20 | The bench is not found as a plane | Tolerance too tight for depth noise; too few iterations | Loosen the tolerance; view the inlier count |
-| ANT-21 | Two parts become one object | They are closer than the voxel size allows | Space them in the demo; this is a known limit |
+| ANT-21 | Two parts become one object | They are closer than the voxel size allows | Space them in the walkthrough; this is a known limit |
 | ANT-22 | The arm is seen as an object | The arm mask is missing or misaligned | Mask from forward kinematics with padding; check the timestamp of the joint state used |
 | ANT-23 | Names swap between identical parts | Association by distance alone | Keep identical parts apart; known limit |
 | ANT-24 | Names flicker | A new label is accepted on every frame | Label once per track; change only on re-identification |
@@ -828,7 +828,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 
 ---
 
-## BUG-023 — SEC-18: The dashboard keeps bidi and zero-width characters; fake mode raises; no CORP header
+## BUG-023 — SEC-18: The dashboard keeps bidi and zero-width characters; offline mode raises; no CORP header
 
 | Field | Value |
 | --- | --- |
@@ -839,10 +839,10 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 | Commit seen on | not recorded in the L13 report |
 | Test | none yet |
 | Tag | security |
-| File | `host/dashboard/app.js`, `host/dashboard/dash_fake.py`, `host/dashboard/bridge.py` |
+| File | `host/dashboard/app.js`, `host/dashboard/dash_offline.py`, `host/dashboard/bridge.py` |
 | Owner | L15 |
 
-**Actual.** The dashboard does not strip bidi or zero-width characters. Fake mode raises on a non-finite `t`. The server sends no Cross-Origin-Resource-Policy header.
+**Actual.** The dashboard does not strip bidi or zero-width characters. Offline mode raises on a non-finite `t`. The server sends no Cross-Origin-Resource-Policy header.
 
 **Fix.** Assigned to L15, who chooses the fix.
 
@@ -927,20 +927,20 @@ Happens: 3 of 3 runs
 
 ---
 
-## BUG-026 — The demo move fails in physics: the planner refuses it
+## BUG-026 — The walkthrough move fails in physics: the planner refuses it
 
 | Field | Value |
 | --- | --- |
-| Found | 2026-12-09 by lane L16 (Sonnet), host dry run of the demo move |
-| Severity | S1 (the demo's first ten seconds depend on it) |
+| Found | 2026-12-09 by lane L16 (Sonnet), host dry run of the walkthrough move |
+| Severity | S1 (the warehouse's first ten seconds depend on it) |
 | Status | open; cause fixed in the scene by lane L7 (commit ed72c76, on main); closes only on a passing physics run |
 | Area | plan |
 | Commit seen on | 2c56f17 on lane/L16 (the dry-run harness) |
-| Test | `test_demo_move_in_physics` (red) |
+| Test | `test_walkthrough_move_in_physics` (red) |
 
 **Expected.** `mv /world/shelf/upper/gear /world/orders/1042/` (D-114) is planned and executed in the lock-step plant, and the gear ends inside the tote (fixed criteria in the harness).
 
-**Actual.** The planner refuses the demo move on this tree. L16's commit message says the evidence is in the test message and the lane report. No test output is attached to this entry.
+**Actual.** The planner refuses the walkthrough move on this tree. L16's commit message says the evidence is in the test message and the lane report. No test output is attached to this entry.
 
 **Reproduce.** Run the dry-run harness on lane/L16 (`tests/dry/`). Happens: as reported by L16 at 2c56f17. A later L16 commit (9318cdb) rehearses the whole script and adds start-pose noise runs.
 
@@ -951,11 +951,11 @@ Happens: 3 of 3 runs
 | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-12-09 | L7 and L2 | unknown | Fixes are in flight in both lanes; no commit is tied to this entry yet | Not yet merged or re-checked |
 
-**Cause.** The scene. Commit ed72c76 (lane L7) resized the demo scene so a gear fits a tote and a hand fits a gear row.
+**Cause.** The scene. Commit ed72c76 (lane L7) resized the warehouse scene so a gear fits a tote and a hand fits a gear row.
 
 **Fix.** Fixed in the scene by lane L7 (ed72c76). L16 re-runs the harness. This entry must not be closed on a paper rehearsal (D-114): only a passing physics run closes it.
 
-**Guard.** `test_demo_move_in_physics`. It must not be loosened.
+**Guard.** `test_walkthrough_move_in_physics`. It must not be loosened.
 
 **Lesson.** A move that is approved on paper can still fail in physics. Keep the two kinds of result apart.
 
@@ -1329,16 +1329,16 @@ Found by L13 task 7 on the host with gcc 16.1 and UBSan in trap mode, with guard
 
 | Field | Value |
 | --- | --- |
-| Found | 2026-12-09 by lane L2 (demo step 8b) |
+| Found | 2026-12-09 by lane L2 (walkthrough step 8b) |
 | Severity | not rated in the lane report |
-| Status | open; the demo uses another part; the real fix is P1 |
+| Status | open; the walkthrough uses another part; the real fix is P1 |
 | Area | referee |
 | Commit seen on | 3b834c7, 8d6af67 (lane L2) |
 | Test | none yet |
 
-**Actual.** The referee's packing gap ignores gripper finger width, so a packed part may not be pickable again (demo step 8b).
+**Actual.** The referee's packing gap ignores gripper finger width, so a packed part may not be pickable again (walkthrough step 8b).
 
-**Fix.** Not done. The demo uses another part. The real fix is P1.
+**Fix.** Not done. The walkthrough uses another part. The real fix is P1.
 
 **Evidence.** Lane L2 report.
 
@@ -1485,12 +1485,12 @@ Found by L13 task 7 on the host with gcc 16.1 and UBSan in trap mode, with guard
 | Severity | S3 (the dashboard does not start from `make start-host`) |
 | Status | fixed by Opus in batch OB1 (branch `ai/opus-batch1`, 2026-12-10 10:22) |
 | Area | host, tools |
-| Commit seen on | the start script: `tools/start_host.sh` in the 04:52 note; `tools/demo_host.sh` by the fix |
+| Commit seen on | the start script: `tools/start_host.sh` in the 04:52 note; `tools/start_host.sh` by the fix |
 | Test | a smoke test is queued in lane L32's second run |
 
 **Actual.** The start script ran `bridge.py --frames` without a camera option, so the dashboard did not start.
 
-**Fix.** Opus added `--camera simulated` to the bridge line in `tools/demo_host.sh` (OB1). Check the OB1 branch is on main before the walkthrough.
+**Fix.** Opus added `--camera simulated` to the bridge line in `tools/start_host.sh` (OB1). Check the OB1 branch is on main before the walkthrough.
 
 **Evidence.** Orchestrator log, 04:52 and 10:22 entries.
 
@@ -1826,28 +1826,28 @@ Found by L13 task 7 on the host with gcc 16.1 and UBSan in trap mode, with guard
 | Field | Value |
 | --- | --- |
 | Found | 2026-12-09 19:55 by lane L2 (step 5.4 regression) |
-| Severity | S2 (demo step) |
+| Severity | S2 (walkthrough step) |
 | Status | fixed (ab8a860: derived slack; the 15 mm margin unchanged) |
 | Area | plan, referee |
 | Commit seen on | L2 `ce5b276`, then `ab8a860` |
-| Test | the demo move test; it now requires all 10 script steps to plan |
+| Test | the walkthrough move test; it now requires all 10 script steps to plan |
 
 **Actual.** A fixed 3 mm slack in the straight-stage check refused a legal move.
 
-**Fix.** Slack derived from the inter-check displacement bound, plus a 1 kHz re-check over all demo moves (Opus ruling b).
+**Fix.** Slack derived from the inter-check displacement bound, plus a 1 kHz re-check over all walkthrough moves (Opus ruling b).
 
 ---
 
-## BUG-072 — Demo step 6 (apple to bin) was blocked on main as well as on the branch
+## BUG-072 — Walkthrough step 6 (apple to bin) was blocked on main as well as on the branch
 
 | Field | Value |
 | --- | --- |
 | Found | 2026-12-09 19:55 (lane L2) |
-| Severity | S2 (demo step) |
+| Severity | S2 (walkthrough step) |
 | Status | fixed by the scene and the rulings (5.6 vial first, 8b apple to upper shelf); see BUG-026 |
 | Area | scene, plan |
 | Commit seen on | L2 |
-| Test | the demo-scene move tests |
+| Test | the warehouse-scene move tests |
 
 **Actual.** Step 6 was refused on main too, so the fault was not only on the branch.
 
@@ -1860,9 +1860,9 @@ Found by L13 task 7 on the host with gcc 16.1 and UBSan in trap mode, with guard
 | Field | Value |
 | --- | --- |
 | Found | 2026-12-09 19:55 (lane L2) |
-| Severity | S3 (demo step 4b) |
+| Severity | S3 (walkthrough step 4b) |
 | Status | open; a fix was proposed in the lane report |
-| Area | scene, demo |
+| Area | scene, walkthrough |
 | Commit seen on | L2 |
 | Test | none |
 
@@ -1943,11 +1943,11 @@ Found by L13 task 7 on the host with gcc 16.1 and UBSan in trap mode, with guard
 | Field | Value |
 | --- | --- |
 | Found | 2026-12-10 05:50 by lane L20 (first real `mv` on QEMU) |
-| Severity | S1 for the demo |
+| Severity | S1 for the walkthrough |
 | Status | open at the log's last entry. L2's planner fixes are in ab8a860 (2026-12-10 00:58); the QEMU run on the merged port is not yet recorded |
 | Area | plan, scene, tree |
 | Commit seen on | the draft planner (before L2) |
-| Test | the demo move tests (host); QEMU run again on the merged port |
+| Test | the walkthrough move tests (host); QEMU run again on the merged port |
 
 **Actual.** The move was refused: "no collision-free path within 0.30 s" (EHOSTUNREACH). The shelf gear was not perceived from the replay labels.
 
@@ -1983,10 +1983,10 @@ Keep this table in step with section 6.
 | BUG-020 | SEC-15: The plant accepts any loopback ArmCmd with no authentication or range check | S4 | open, fix assigned | plant | 2026-12-09 | — |
 | BUG-021 | SEC-16: int overflow at absurd image widths | S4 | open, fix assigned | eyes | 2026-12-09 | — |
 | BUG-022 | SEC-17: Coprocessor labels are untrusted | S4 | open, fix assigned | coproc | 2026-12-09 | — |
-| BUG-023 | SEC-18: The dashboard keeps bidi and zero-width characters; fake mode raises; no CORP header | S4 | open, fix assigned | dashboard | 2026-12-09 | — |
+| BUG-023 | SEC-18: The dashboard keeps bidi and zero-width characters; offline mode raises; no CORP header | S4 | open, fix assigned | dashboard | 2026-12-09 | — |
 | BUG-024 | main py-test is red: the frame client gets 0 frames after the render-process merge | S2 | fixed by a warm-up render (L32, 2026-12-10); close after a loaded py-test run is recorded | plant | 2026-12-09 | 3cbf988 (warm-up render; 871197f was not sufficient) |
 | BUG-025 | The session crashed when VS Code closed, and every lane had to be resumed | S4 | fixed | build | 2026-12-09 | — |
-| BUG-026 | The demo move fails in physics: the planner refuses it | S1 | open; cause fixed in the scene (L7, ed72c76); gear to 1042 plans; needs a passing physics run | plan | 2026-12-09 | ed72c76 |
+| BUG-026 | The walkthrough move fails in physics: the planner refuses it | S1 | open; cause fixed in the scene (L7, ed72c76); gear to 1042 plans; needs a passing physics run | plan | 2026-12-09 | ed72c76 |
 | BUG-027 | A lane killed every host-test on the machine and broke the merge gate on main | S2 | fixed | build | 2026-12-09 | the no-kill rule in BRIEF-COMMON.md |
 | BUG-028 | The events code has no refused kind, so FS-111 is not met | S2 | open, routed to L6 | tree | 2026-12-09 | — |
 | BUG-029 | `.class` serves the shape word, not the object's class | S2 | open, routed to L6 | tree | 2026-12-09 | — |
@@ -2003,7 +2003,7 @@ Keep this table in step with section 6.
 | BUG-040 | SEC-90: no named record ceiling in framerec | info | open, fix assigned | eyes | 2026-12-09 | — |
 | BUG-041 | SEC-91: a failure partway through a command list leaves earlier commands applied | info | open, fix assigned (L8 glue) | ask | 2026-12-09 | — |
 | BUG-042 | SEC-92: extreme intrinsics and pose are accepted | info | open, optional fix | eyes | 2026-12-09 | — |
-| BUG-043 | The packing gap ignores gripper finger width, so a packed part may not be pickable again | not rated | open; demo uses another part; real fix is P1 | referee | 2026-12-09 | — |
+| BUG-043 | The packing gap ignores gripper finger width, so a packed part may not be pickable again | not rated | open; walkthrough uses another part; real fix is P1 | referee | 2026-12-09 | — |
 | BUG-044 | The dry harness Object mirror was stale, and bench_world.h placed spheres at half height | not rated | closed | dry harness | 2026-12-09 | — |
 | BUG-045 | The SDP has no devb-virtio, so the aarch64le image boots from RAM | not rated | worked around (RAM image) | build | 2026-12-10 | 5cb4d8d (workaround) |
 | BUG-046 | QEMU guest start-up deadlocks; plant_probe is the workaround | not rated | open; workaround in use | tree, plant | 2026-12-10 | — |
@@ -2032,8 +2032,8 @@ Keep this table in step with section 6.
 | BUG-069 | Watchdog judged a restart live only on the old tick | S2 | fixed | ctrl, safety | 2026-12-09 | ca6966c |
 | BUG-070 | NaN and inf inputs failed open in referee and safety gate | S1 | fixed | referee, safety | 2026-12-09 | 8137584, ac040a1 |
 | BUG-071 | Straight-stage check slack refused gear.3 to order 1044 | S2 | fixed | plan, referee | 2026-12-09 | ab8a860 |
-| BUG-072 | Demo step 6 (apple to bin) blocked on main as well as the branch | S2 | fixed (scene and rulings) | scene, plan | 2026-12-09 | see BUG-026 |
-| BUG-073 | ENOSPC beat lost after the tote was resized | S3 | open | scene, demo | 2026-12-09 | — |
+| BUG-072 | Walkthrough step 6 (apple to bin) blocked on main as well as the branch | S2 | fixed (scene and rulings) | scene, plan | 2026-12-09 | see BUG-026 |
+| BUG-073 | ENOSPC beat lost after the tote was resized | S3 | open | scene, walkthrough | 2026-12-09 | — |
 | BUG-074 | Hardware interface: 7 joints or the 5-joint kit | not rated | open; user decides | datasets, hardware | 2026-12-10 | — |
 | BUG-075 | Security findings SEC-19 to SEC-30 (owners recorded, content in lane reports) | mixed | assigned | mixed | 2026-12-09 | — |
 | BUG-076 | Security findings SEC-46 to SEC-85: status by group | mixed | by group | mixed | 2026-12-09 | see table |

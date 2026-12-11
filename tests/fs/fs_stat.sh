@@ -1,9 +1,9 @@
 #!/bin/sh
 # fs_stat.sh -- FS-30 to FS-46 of docs/filesystem-spec.md: stat fields, chmod, chown, utime, and
-# the permission rules of a move. Scene: the demo scene (docs/demo.md 1.2).
+# the permission rules of a move. Scene: the warehouse scene (docs/walkthrough.md 1.2).
 # NOT RUN on QNX yet. See lib.sh for the hooks. Users: alex (mover), sam (mover, supervisor),
-# ops (operator), docs/demo.md 1.3. Modes are set by ops (chm in lib.sh), so the checks do not
-# depend on what the demo's name table seeds.
+# ops (operator), docs/walkthrough.md 1.3. Modes are set by ops (chm in lib.sh), so the checks do not
+# depend on what the warehouse's name table seeds.
 D=${0%/*}; [ "$D" = "$0" ] && D=.
 . "$D/lib.sh"
 t_begin 30 46

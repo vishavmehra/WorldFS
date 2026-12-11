@@ -1,7 +1,7 @@
 """The rest of the wfs helper (dry, undo, inventory, report) and the cookbook recipes for H2 and H7.
 
 What is checked, and where it ran:
-  1. The four commands run against a fake /world made of plain directories, with a sample audit log
+  1. The four commands run against a stub /world made of plain directories, with a sample audit log
      (and, for undo, the objects' .history files).
      The same cases run under each shell found: the sh on PATH (MinGW or Git), bash --posix and dash
      inside WSL Ubuntu-24.04 (the harness of test_wfs_tools.py). A shell that is not there is skipped.

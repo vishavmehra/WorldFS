@@ -54,9 +54,9 @@ import cfg  # noqa: E402
 import plant as plant_mod  # noqa: E402
 import scene  # noqa: E402
 
-SCENE_XML = ROOT / "data" / "demo_scene.xml"
-SCENE_YAML = ROOT / "tests" / "scenes" / "demo.yaml"
-DEMO_MOVE = ("gear", "orders/1042")
+SCENE_XML = ROOT / "data" / "warehouse_scene.xml"
+SCENE_YAML = ROOT / "tests" / "scenes" / "warehouse.yaml"
+WALKTHROUGH_MOVE = ("gear", "orders/1042")
 SHAPE = {"box": 0, "cylinder": 1, "sphere": 2}
 NOW_NS = 100 * 10**9
 
@@ -102,7 +102,7 @@ def tilt_deg(q):
 
 
 class World:
-    """The scene block for the demo scene, with the plant's settled poses in it.
+    """The scene block for the warehouse scene, with the plant's settled poses in it.
 
     Places come from the scene YAML, objects from MuJoCo. A container's place pose is its rim
     (the top of the opening) and `opening` is the inside, as the referee reads them; a surface's
@@ -469,7 +469,7 @@ def judge_physics(world, obj, dst, ph, referee):
             "tilt_deg": tilt, "final_xyz": [x, y, z], "rest_z": rest_z}
 
 
-# docs/demo.md 1.3. The gids must equal DRY_GID_* in dry_shim.c, which is the stand-in for
+# docs/walkthrough.md 1.3. The gids must equal DRY_GID_* in dry_shim.c, which is the stand-in for
 # /etc/group that lets the rules file's `unless group=supervisor` find its group.
 GID = {"mover": 1000, "supervisor": 2000, "operator": 3000}
 USERS = {"alex": (1001, ["mover"]), "sam": (1002, ["mover", "supervisor"]),
@@ -478,7 +478,7 @@ USERS = {"alex": (1001, ["mover"]), "sam": (1002, ["mover", "supervisor"]),
 
 def referee_verdict(world, obj, dst, user="alex", age_s=0.05):
     """The referee's answer. age_s is how long ago the camera last confirmed the object (it
-    is 0.05 s in a healthy scene; scene 8 of the demo is the vision process dead for a while)."""
+    is 0.05 s in a healthy scene; scene 8 of the walkthrough is the vision process dead for a while)."""
     lib = native()
     uid, groups = USERS[user]
     gids = (c_uint32 * len(groups))(*[GID[g] for g in groups])

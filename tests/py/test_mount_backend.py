@@ -1,6 +1,6 @@
 """host/mount/world_backend.py: the interface every host bridge uses to reach /world.
 
-Run against the scripted tree (host/mount/scripted.py: the dashboard's own scripted world written out
+Run against the offline tree (host/mount/offline.py: the dashboard's own offline world written out
 as directories) and against plain directories. Nothing here touches QNX or a real /world.
 """
 import errno
@@ -14,14 +14,14 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "host" / "mount"))
 
-import scripted                                               # noqa: E402
+import offline                                               # noqa: E402
 import world_backend as wb                                    # noqa: E402
 from world_backend import DirWorld, WorldError                # noqa: E402
 
 
 @pytest.fixture
 def world():
-    w, cleanup = scripted.open_scripted()
+    w, cleanup = offline.open_offline()
     yield w
     cleanup()
 
@@ -142,7 +142,7 @@ def test_a_move_is_one_rename_and_the_name_follows_it(world):
     assert world.read("orders/1042/cog/.class") == b"gear\n"
 
 
-def test_the_three_scripted_refusals_carry_the_errno_and_the_sentence(world):
+def test_the_three_offline_refusals_carry_the_errno_and_the_sentence(world):
     before = tree(world)
     for src, dst, name, words in [
         ("bench/motor", "shelf/motor", "EFBIG", "motor is about 3.1 kg"),

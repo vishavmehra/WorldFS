@@ -181,10 +181,10 @@ def native():
     lib.dry_clearances.argtypes = [POINTER(c_double), c_void_p, POINTER(Pose), c_void_p, c_int,
                                    c_int, POINTER(c_double), POINTER(c_int), POINTER(c_double)]
     lib.now_ms_addr = ctypes.cast(lib.dry_now_ms, c_void_p).value
-    rules = (ROOT / "data" / "rules.demo").read_bytes()    # the demo's site rules, always on
+    rules = (ROOT / "data" / "site.rules").read_bytes()    # the warehouse's site rules, always on
     bad = lib.dry_rules_load(rules, len(rules))
     if bad:
-        raise RuntimeError(f"data/rules.demo: the referee's parser refuses line {bad}")
+        raise RuntimeError(f"data/site.rules: the referee's parser refuses line {bad}")
     return lib
 
 

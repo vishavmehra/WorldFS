@@ -17,14 +17,14 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "host" / "mount"))
 sys.path.insert(0, str(ROOT / "host" / "ros2"))
 
-import scripted                                               # noqa: E402
+import offline                                               # noqa: E402
 import translate                                              # noqa: E402
 import world_backend as wb                                    # noqa: E402
 
 
 @pytest.fixture
 def world():
-    w, cleanup = scripted.open_scripted()
+    w, cleanup = offline.open_offline()
     yield w
     cleanup()
 

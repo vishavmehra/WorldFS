@@ -25,7 +25,7 @@ import bridges
 import cfg
 import plant
 
-XML = cfg.REPO / "data" / "demo_scene.xml"
+XML = cfg.REPO / "data" / "warehouse_scene.xml"
 OBJECT = "gear"            # the body that is reshaped and weighed for the test
 RADIUS_M = 0.030           # cylinder radius: 60 mm across, inside the 80 mm opening
 HALF_HEIGHT_M = 0.020

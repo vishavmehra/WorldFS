@@ -1,9 +1,9 @@
 // SOURCES: qnx/plan/segments.c qnx/plan/grasp.c qnx/plan/kin.c qnx/plan/ik.c qnx/plan/collide.c qnx/plan/path.c qnx/plan/rrt.c qnx/plan/traj.c qnx/common/matn.c qnx/common/math3d.c
 /* The rest pose between moves (WFS_ARM_PARK_Q): it is inside the joint limits, the arm is clear
- * of itself and of the demo layout there, the tool is where the camera wants it (near
+ * of itself and of the warehouse layout there, the tool is where the camera wants it (near
  * (0, -0.30, 0.30), pointing down), and every plan starts and ends on it, at rest. A PARK that
  * something stands in fails the move at the way home, with that stage named. The layout is
- * the demo's (tests/scenes/demo.yaml): two shelf levels, three order totes, the
+ * the walkthrough's (tests/scenes/warehouse.yaml): two shelf levels, three order totes, the
  * inbox and the bin, all in the arm base frame; the same numbers as tests/bench, which leaves
  * the bench slab out too (the arm's base stands on it, the objects' supports lie on it). */
 #include <stdint.h>
@@ -23,7 +23,7 @@
 static wfs_seg_scratch_t g_scratch;
 static wfs_traj_sample_t g_out[WFS_TRAJ_MAX_SAMPLES];
 
-static double fake_ms(void *ctx) {              /* 0.05 ms per read, as in the move test */
+static double stub_ms(void *ctx) {              /* 0.05 ms per read, as in the move test */
     double *t = ctx;
     *t += 0.05;
     return *t;
@@ -56,7 +56,7 @@ static int add_tote(scene_t *sc, double cx, double cy, double dx, double dy, dou
     return floor_i;
 }
 
-static void build_demo(scene_t *sc) {
+static void build_warehouse(scene_t *sc) {
     memset(sc, 0, sizeof *sc);
     add_box(sc, 0.61, 0.0, 0.025, 0.06, 0.38, 0.025);                 /* shelf/lower, top 0.05 */
     sc->shelf = add_box(sc, 0.73, 0.0, 0.05, 0.06, 0.38, 0.05);       /* shelf/upper, top 0.10 */
@@ -69,7 +69,7 @@ static void build_demo(scene_t *sc) {
     wfs_object_t *g = &sc->gear;
     g->id = 7;
     g->shape = SHAPE_CYLINDER;
-    math3d_set_v3(g->size, 0.03, 0.03, 0.02);              /* the demo gear: 60 across, 20 high */
+    math3d_set_v3(g->size, 0.03, 0.03, 0.02);              /* the warehouse gear: 60 across, 20 high */
     math3d_set_v3(g->pose.p, 0.73, -0.15, 0.1105);                   /* on shelf/upper */
     g->pose.q[0] = 1.0;
 
@@ -84,7 +84,7 @@ static void build_demo(scene_t *sc) {
     rq->pick_support = sc->shelf;
     rq->place_support = sc->tote_floor;
     rq->speed_frac = 1.0;
-    rq->now_ms = fake_ms;
+    rq->now_ms = stub_ms;
     rq->clock_ctx = &sc->clock;
     memcpy(rq->q_start, WFS_ARM_PARK_Q, sizeof WFS_ARM_PARK_Q);
 }
@@ -99,7 +99,7 @@ static void test_park_is_inside_the_joint_limits(void) {
 
 static void test_park_is_a_clear_start(void) {
     scene_t sc;
-    build_demo(&sc);
+    build_warehouse(&sc);
     wfs_pose_t f[WFS_KIN_NFRAMES];
     kin_compute_frames(WFS_ARM_PARK_Q, f);
     double self_min = 0.0, obs_min = 0.0;
@@ -129,7 +129,7 @@ static void test_park_tool_is_where_the_camera_wants_it(void) {
 
 static void test_plan_starts_and_ends_at_park(void) {
     scene_t sc;
-    build_demo(&sc);
+    build_warehouse(&sc);
     wfs_move_plan_t pl;
     int n = segments_plan_move(&sc.rq, &g_scratch, g_out, WFS_TRAJ_MAX_SAMPLES, &pl);
     CHECK(n > 1000);
@@ -181,7 +181,7 @@ static void test_plan_starts_and_ends_at_park(void) {
  * elsewhere (hovering over the gear) so the start is not what fails. */
 static void test_blocked_park_fails_at_the_way_home(void) {
     scene_t sc;
-    build_demo(&sc);
+    build_warehouse(&sc);
     add_box(&sc, 0.0, -0.30, 0.30, 0.04, 0.04, 0.04);                 /* in the hand at PARK */
     sc.rq.n_obstacles = sc.n;
     static const double HOME[7] = {0, 0, 0, -1.57079, 0, 1.57079, -0.7853};

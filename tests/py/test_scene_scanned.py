@@ -15,13 +15,13 @@ import cfg
 import scene
 
 ASSETS = cfg.REPO / "host" / "plant" / "assets"
-YAML = cfg.REPO / "tests" / "scenes" / "demo.yaml"
+YAML = cfg.REPO / "tests" / "scenes" / "warehouse.yaml"
 sys.path.insert(0, str(ASSETS))
 import make_gso  # noqa: E402
 
 
 def scanned_scene():
-    """The demo YAML with the gear and the inbox tray taken from the scans."""
+    """The warehouse YAML with the gear and the inbox tray taken from the scans."""
     spec = scene.load_yaml(YAML)
     spec["scanned"] = ["gear"]
     for p in spec["places"]:

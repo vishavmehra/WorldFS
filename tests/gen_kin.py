@@ -32,7 +32,7 @@ NGRAV = 1000
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_MODEL = ROOT / "host/plant/models/menagerie/franka_emika_panda/panda.xml"
 
-# Not in the model: kept from the earlier hand-written header. Each says why it is a placeholder.
+# Not in the model: kept from the earlier hand-written header. Each says why it is a stand-in.
 QD_MAX = [2.175, 2.175, 2.175, 2.175, 2.61, 2.61, 2.61]
 QDD_MAX = [10.0] * NJ
 QDDD_MAX = [100.0] * NJ

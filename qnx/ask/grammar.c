@@ -77,8 +77,8 @@ static void put(char *dst, const char *tok, size_t len) {
 int ask_parse_line(const char *line, ask_cmd_t *out, const char **why) {
     const char *tok[4];
     size_t len[4];
-    const char *dummy;
-    if (why == NULL) why = &dummy;
+    const char *why_unused;
+    if (why == NULL) why = &why_unused;
     *why = "not a whitelisted command";                 /* replaced by a path_ok() reason */
     if (out != NULL) memset(out, 0, sizeof *out);
     if (line == NULL || out == NULL) return -1;
@@ -136,8 +136,8 @@ static int listed(const char *listing, size_t llen, const char *path, int want) 
 
 int ask_cmd_in_listing(const ask_cmd_t *c, const char *listing, size_t listing_len,
                        const char **why) {
-    const char *dummy;
-    if (why == NULL) why = &dummy;
+    const char *why_unused;
+    if (why == NULL) why = &why_unused;
     if (listing == NULL) listing_len = 0;                 /* no listing: nothing is listed */
     switch (c->kind) {
         case ASK_MV:
@@ -219,9 +219,9 @@ static int fail(ask_reply_t *out, const char **why, const char *msg) {
 
 int ask_parse_reply(const char *reply, size_t len, const char *listing, size_t listing_len,
                     ask_reply_t *out, const char **why) {
-    const char *dummy;
+    const char *why_unused;
     if (out == NULL) return -1;
-    if (why == NULL) why = &dummy;
+    if (why == NULL) why = &why_unused;
     memset(out, 0, sizeof *out);
     *why = "bad reply";
     if (reply == NULL || !shape_ok(reply, len, why)) return fail(out, why, *why);

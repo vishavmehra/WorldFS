@@ -1,8 +1,8 @@
 // SOURCES: qnx/scene/names.c qnx/eyes/sanitize.c
 /* tests/unit/test_names_assign.c -- deterministic names at boot. Every track confirmed inside
- * the settle window is named as one batch when the window closes, in the order of the demo
+ * the settle window is named as one batch when the window closes, in the order of the warehouse
  * layout (place index, row, x, id); later tracks are named at once, in confirmation order. The
- * demo objects below are the 15 of docs/demo.md with their places' list order and positions. */
+ * warehouse objects below are the 15 of docs/walkthrough.md with their places' list order and positions. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -23,9 +23,9 @@ typedef struct {
     uint32_t    place;
     double      x, y;
     const char *want;               /* the name the batch must give it */
-} demo_t;
+} warehouse_t;
 
-static const demo_t DEMO[] = {
+static const warehouse_t WAREHOUSE[] = {
     { "gear",         UPPER, 0.64, -0.15, "gear" },
     { "gear",         UPPER, 0.64, -0.05, "gear.2" },
     { "bracket",      UPPER, 0.64,  0.05, "bracket" },
@@ -42,7 +42,7 @@ static const demo_t DEMO[] = {
     { "gear",         T1042, 0.36,  0.33, "gear.6" },
     { "gear",         T1042, 0.28,  0.41, "gear.7" },
 };
-#define ND ((int)(sizeof DEMO / sizeof DEMO[0]))
+#define ND ((int)(sizeof WAREHOUSE / sizeof WAREHOUSE[0]))
 
 static uint64_t rng = 12345;
 
@@ -56,8 +56,8 @@ static const char *name_of(const wfs_name_table_t *t, uint32_t id) {
     return e == NULL ? "(none)" : e->name;
 }
 
-/* The demo objects in a random order, with random ids and confirmation times inside the window,
- * and a position error of +-jitter on x and y. id[i] is the id of DEMO[i]. */
+/* The warehouse objects in a random order, with random ids and confirmation times inside the window,
+ * and a position error of +-jitter on x and y. id[i] is the id of WAREHOUSE[i]. */
 static void shuffled(names_cand_t *c, uint32_t *id, double jitter) {
     int order[ND];
 
@@ -74,15 +74,15 @@ static void shuffled(names_cand_t *c, uint32_t *id, double jitter) {
     }
     for (int i = 0; i < ND; i++) {
         int d = order[i];
-        c[i] = (names_cand_t){ id[d], DEMO[d].cls, DEMO[d].place,
-                               DEMO[d].x + jitter * ((double)(rnd() % 2001) / 1000.0 - 1.0),
-                               DEMO[d].y + jitter * ((double)(rnd() % 2001) / 1000.0 - 1.0),
+        c[i] = (names_cand_t){ id[d], WAREHOUSE[d].cls, WAREHOUSE[d].place,
+                               WAREHOUSE[d].x + jitter * ((double)(rnd() % 2001) / 1000.0 - 1.0),
+                               WAREHOUSE[d].y + jitter * ((double)(rnd() % 2001) / 1000.0 - 1.0),
                                START + 1 + rnd() % (WINDOW - 2) };
     }
 }
 
 /* The same names on every boot, however the tracks were confirmed and however the ids fell. */
-static void test_demo_names_do_not_depend_on_order(void) {
+static void test_warehouse_names_do_not_depend_on_order(void) {
     for (int run = 0; run < 300; run++) {
         wfs_name_table_t t;
         names_cand_t c[ND];
@@ -93,7 +93,7 @@ static void test_demo_names_do_not_depend_on_order(void) {
         CHECK_EQ_INT(names_assign(&t, c, ND, NULL, 0, START, END, 1001, 100, 0664), ND);
         CHECK_EQ_INT((int)t.n, ND);
         for (int i = 0; i < ND; i++) {
-            CHECK_STR_EQ(name_of(&t, id[i]), DEMO[i].want);
+            CHECK_STR_EQ(name_of(&t, id[i]), WAREHOUSE[i].want);
         }
     }
 }
@@ -401,7 +401,7 @@ static void test_full_table_spares_live_names(void) {
 }
 
 int main(void) {
-    test_demo_names_do_not_depend_on_order();
+    test_warehouse_names_do_not_depend_on_order();
     test_window_closes_exactly();
     test_late_tracks_in_confirmation_order();
     test_row_bands_and_x();

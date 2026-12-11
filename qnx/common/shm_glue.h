@@ -1,4 +1,4 @@
-/* scratch/placeholder/shm_glue.h -- PLACEHOLDER shared-memory mapping helper for the QNX glue.
+/* qnx/common/shm_glue.h -- PLACEHOLDER shared-memory mapping helper for the QNX glue.
  *
  * technical-doc 2 lists qnx/common/shm.c ("map, read with sequence lock") but it does not exist.
  * The sequence lock itself is lane L4's qnx/common/seqlock.h (header-only, host-tested); this

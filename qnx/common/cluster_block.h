@@ -1,4 +1,4 @@
-/* scratch/placeholder/cluster_block.h -- PLACEHOLDER for the eyes -> scene transport.
+/* qnx/common/cluster_block.h -- PLACEHOLDER for the eyes -> scene transport.
  *
  * Why this file exists: ipc.h has no detection message and flow.md only says "cluster lists to
  * wfs-scene". A sequence-locked block written by wfs-eyes and read by wfs-scene follows the same

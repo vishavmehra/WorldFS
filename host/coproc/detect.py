@@ -21,7 +21,7 @@ the reply is written (fit). Hosted.detect then maps each label to a class of
 data/class_properties.csv or "unknown", as LABEL does; NON_OBJECTS are dropped before either.
 "conf" is asked for so that the 16 most confident can be kept; a
 detection that omits it gets DEFAULT_CONF. Replay mode answers from data/cache/detect.json, keyed by
-the sha256 of the JPEG, so the demo runs offline (record.py writes it).
+the sha256 of the JPEG, so the walkthrough runs offline (record.py writes it).
 """
 import hashlib
 import json

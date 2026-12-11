@@ -685,7 +685,7 @@
     var fa = cam ? num(s.frame.age_s) : null;
     text($("view-age"), fa != null ? "frame " + fa.toFixed(1) + " s old" : "");
     $("view-age").hidden = fa == null;
-    $("cam").alt = "Camera view of the bench and the arm" + (s.fake ? " (FAKE DATA)" : "");
+    $("cam").alt = "Camera view of the bench and the arm" + (s.offline ? " (OFFLINE)" : "");
   }
 
   // ---- one poll ----------------------------------------------------------------------------

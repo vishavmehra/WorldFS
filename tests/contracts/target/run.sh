@@ -12,7 +12,7 @@
 D=${0%/*}; [ "$D" = "$0" ] && D=.
 if [ $# -eq 0 ]; then
     set -- c_driver_limits c_estop_latch c_no_create c_perm_creds c_refuse_no_motion \
-           c_stale_refuses c_verify_before_ok c_demo_offline
+           c_stale_refuses c_verify_before_ok c_walkthrough_offline
 fi
 p=0; f=0
 for t in "$@"; do

@@ -1,4 +1,4 @@
-# AS-013. The demo scene: a parts-kitting bench (demo.md section 1). Metres.
+# AS-013. The warehouse scene: a parts-kitting bench (walkthrough.md section 1). Metres.
 # Frame: origin on the bench top under the arm base; +x away from the arm toward the shelf,
 # +y to the left, +z up. A place's origin is the centre of its footprint at its top height
 # (container: at its base). size is [dx, dy] for a surface, [dx, dy, height] for a container.
@@ -6,7 +6,7 @@
 # 0.32 m opening, and objects a hand must reach are 0.15 m or more apart (0.20 m where a tall
 # neighbour stands in the hand's way). This differs from the sketch in assets.md 13b (bench 1.2
 # along x): here the bench is wide along y, which fits the safety workspace in config.h.
-# host/plant/scene.py turns this file into data/demo_scene.xml; owner, group, mode and fragile
+# host/plant/scene.py turns this file into data/warehouse_scene.xml; owner, group, mode and fragile
 # are not physical, they seed the name table and are ignored by the plant.
 version: 1
 seed: 0
@@ -27,7 +27,7 @@ places:
   - {name: bin,          kind: container, origin: [0.0, -0.45, 0.00], size: [0.34, 0.34, 0.12], rgba: [0.22, 0.22, 0.25, 1], visual: tote}
   - {name: bench/left,   kind: zone,      origin: [0.55,  0.60, 0.00], size: [0.20, 0.12]}
 objects:
-  # shelf/upper, far row: stock. Three gears: the demo moves one to tote 1042, tries a second there
+  # shelf/upper, far row: stock. Three gears: the walkthrough moves one to tote 1042, tries a second there
   # (full), and packs the others.
   - {model: gear,        name: gear,      at: shelf/upper, pos: [0.73, -0.15], owner: stock, group: stock}
   - {model: gear,        name: gear.2,    at: shelf/upper, pos: [0.73, 0.0], owner: stock, group: stock}
@@ -44,7 +44,7 @@ objects:
   - {model: apple,        name: apple,      at: bench, pos: [0.3, -0.63], owner: root, group: stock}
   # tote 1042 starts full except for one place in the middle: eight gears on a 3 x 3 pattern whose
   # centre is empty. The hand reaches the empty place, and the referee's placement grid has room
-  # for one more gear and not for a second (tests/py/test_scene_demo_fit.py).
+  # for one more gear and not for a second (tests/py/test_scene_warehouse_fit.py).
   # gear.4 and gear.5 sit where a hand can lift them out; the other six are corner and side stops.
   - {model: gear,         name: gear.4,    at: orders/1042, pos: [0.36, 0.27], owner: stock, group: stock}
   - {model: gear,         name: gear.5,    at: orders/1042, pos: [0.36, 0.45], owner: stock, group: stock}

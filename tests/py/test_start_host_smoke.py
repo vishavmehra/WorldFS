@@ -1,16 +1,16 @@
-"""Smoke test for tools/demo_host.sh: the host side of the demo starts, answers and stops clean.
+"""Smoke test for tools/start_host.sh: the host side of the walkthrough starts, answers and stops clean.
 
 The script starts the replay coprocessor, the dashboard bridge, the plant and the rollout service.
-This runs `sh tools/demo_host.sh start` on free ports (the script reads them from WFS_COPROC_PORT,
+This runs `sh tools/start_host.sh start` on free ports (the script reads them from WFS_COPROC_PORT,
 WFS_PLANT_CMD_PORT, WFS_PLANT_STATE_PORT, WFS_CAMERA_PORT, WFS_IMAGINE_PORT and WFS_DASH_PORT),
 waits for the dashboard's HTTP port to answer, checks that every process the script started is
-alive, stops them with `sh tools/demo_host.sh stop` and checks that nothing is left: no pid alive,
+alive, stops them with `sh tools/start_host.sh stop` and checks that nothing is left: no pid alive,
 the pidfile gone, every port free. What it guards against: the bridge was started without
 `--camera simulated`, said "--frames needs --camera ..." and exited at once, so the dashboard never
 came up.
 
-It only ever stops what it started: if this checkout already has a demo running (a live pid in
-build/demo_host.pids) it does not run. Host only; not run on QNX.
+It only ever stops what it started: if this checkout already has a walkthrough running (a live pid in
+build/start_host.pids) it does not run. Host only; not run on QNX.
 """
 import os
 import shutil
@@ -24,9 +24,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = (ROOT / "tools" / "demo_host.sh").as_posix()
-PIDFILE = ROOT / "build" / "demo_host.pids"
-LOGS = [ROOT / "build" / n for n in ("demo_coproc.log", "demo_dashboard.log", "demo_plant.log",
+SCRIPT = (ROOT / "tools" / "start_host.sh").as_posix()
+PIDFILE = ROOT / "build" / "start_host.pids"
+LOGS = [ROOT / "build" / n for n in ("start_coproc.log", "start_dashboard.log", "start_plant.log",
                                      "imagine_link.log")]
 SH = shutil.which("sh")
 ORCHESTRATOR_PORT = 8790                    # in use by the build orchestrator: never touch it
@@ -110,7 +110,7 @@ def wait_for(cond, seconds, proc, script_log, what):
         if cond():
             return
         if proc.poll() is not None:
-            pytest.fail(f"demo_host.sh exited with {proc.returncode} before {what}\n"
+            pytest.fail(f"start_host.sh exited with {proc.returncode} before {what}\n"
                         + tails(script_log))
         dead = [p for p in pids_in_pidfile() if not pid_alive(p)]
         if dead:
@@ -119,9 +119,9 @@ def wait_for(cond, seconds, proc, script_log, what):
     pytest.fail(f"{what} did not happen in {seconds} s\n" + tails(script_log))
 
 
-def test_demo_host_starts_answers_and_stops_clean(tmp_path):
+def test_walkthrough_host_starts_answers_and_stops_clean(tmp_path):
     if any(pid_alive(p) for p in pids_in_pidfile()):
-        pytest.skip("a demo is already running from this checkout (build/demo_host.pids); "
+        pytest.skip("a walkthrough is already running from this checkout (build/start_host.pids); "
                     "this test will not stop it")
     coproc, plant_cmd, plant_state, camera, dash, imagine = free_ports(
         ["tcp", "udp", "udp", "tcp", "tcp", "udp"])
@@ -164,7 +164,7 @@ def test_demo_host_starts_answers_and_stops_clean(tmp_path):
             time.sleep(0.5)
         assert not left, f"still alive after stop: {left}"
         assert not busy, f"ports still taken after stop: {busy}"
-        assert not PIDFILE.exists(), "the pidfile outlived the demo"
+        assert not PIDFILE.exists(), "the pidfile outlived the walkthrough"
     finally:
         if started:                           # a failed run: stop only what this test started
             subprocess.run([SH, SCRIPT, "stop"], cwd=ROOT, env=env, capture_output=True, timeout=60)

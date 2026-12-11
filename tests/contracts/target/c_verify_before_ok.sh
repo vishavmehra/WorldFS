@@ -16,9 +16,9 @@ tc_need_var WFS_RESET "reload the scene between the two moves"
 tc_need_var WFS_PLANT "make the gripper let go (the plant helper's drop)"
 tc_need_cmd wfs "the helper qnx/tools/wfs: it sets the mode"
 set_act
-[ -d "$G" ] || tc_die "the demo scene is not loaded: $G is not a directory"
+[ -d "$G" ] || tc_die "the warehouse scene is not loaded: $G is not a directory"
 
-# 1. The drop. The gripper holds the gear by DROP_AFTER_S seconds into the move (demo.md scene 3).
+# 1. The drop. The gripper holds the gear by DROP_AFTER_S seconds into the move (walkthrough.md scene 3).
 bg_rename "$G" "$T1043/gear"
 nap "$DROP_AFTER_S"
 plant drop >/dev/null 2>&1

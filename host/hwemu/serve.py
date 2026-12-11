@@ -140,7 +140,7 @@ def main(argv=None):
         from plant_sink import PlantSink      # puts host/plant on sys.path
         import cfg
         import plant as plant_mod
-        pl = plant_mod.Plant(cfg.REPO / "data" / "demo_scene.xml")
+        pl = plant_mod.Plant(cfg.REPO / "data" / "warehouse_scene.xml")
         q0, grip = list(pl.state().q), pl.state().grip_m
         sink = PlantSink(pl, truth)
     board = se.build_board(truth, q0, grip, sink=sink, baud=a.baud,

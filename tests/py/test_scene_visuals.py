@@ -1,6 +1,6 @@
 """The realistic look is only a look: same physics, same shapes, no marks, small assets.
 
-The demo scene (data/demo_scene.xml, from tests/scenes/demo.yaml with `look: realistic`) draws
+The warehouse scene (data/warehouse_scene.xml, from tests/scenes/warehouse.yaml with `look: realistic`) draws
 meshes, materials, lights and shadows on top of the plant's collision primitives. These tests hold
 the meshes to those primitives, because the depth camera sees the meshes and the physics only the
 primitives.
@@ -18,8 +18,8 @@ import cfg
 import plant
 import scene
 
-XML = cfg.REPO / "data" / "demo_scene.xml"
-YAML = cfg.REPO / "tests" / "scenes" / "demo.yaml"
+XML = cfg.REPO / "data" / "warehouse_scene.xml"
+YAML = cfg.REPO / "tests" / "scenes" / "warehouse.yaml"
 ASSETS = cfg.REPO / "host" / "plant" / "assets"
 TOL_M = 0.0012          # a mesh may differ from its collision envelope by this much
 DEPTH_TOL_M = 0.003     # and the depth camera must not see more than this

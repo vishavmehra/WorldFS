@@ -11,7 +11,7 @@
   var frameUrl = null, frameBlob = null, unsubs = [], ui = {};
 
   // ---- what app.js sees -------------------------------------------------------------------------
-  var OFFLINE = { fake: false, connected: false, clock: "", mode: null, stop: null, scene_age_s: null,
+  var OFFLINE = { offline: false, connected: false, clock: "", mode: null, stop: null, scene_age_s: null,
                   stale: false, stale_limit_s: 2, scene_objects: null, arm: null, loop: null, queue: null,
                   tree: [], last_event: null, event: null, banner: null, processes: [],
                   frame: { available: false, age_s: null } };

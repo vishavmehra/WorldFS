@@ -51,7 +51,7 @@ WorldFS is nine processes on QNX plus three programs on a laptop. Code is writte
 
 | Layer | Technology | Runs where | Ships to a customer? |
 | --- | --- | --- | --- |
-| Operating system | QNX SDP 8.0 | QEMU x86_64 (demo); aarch64 possible | Yes (commercial licence needed) |
+| Operating system | QNX SDP 8.0 | QEMU x86_64 (walkthrough); aarch64 possible | Yes (commercial licence needed) |
 | WorldFS processes | C11, `qcc`, QNX libraries only | QNX | Yes |
 | Filesystem interface | QNX resource manager framework | QNX | Yes |
 | Inter-process calls | QNX messages, pulses, shared memory | QNX | Yes |
@@ -272,7 +272,7 @@ The order of a move is fixed (also in `constraints.md` 3.1).
 | `scene` | 1 | One writer |
 | `eyes` | 1 geometry thread, 1 network thread for the coprocessor | A model call must not delay geometry |
 
-## 8.3 Deployment (demo)
+## 8.3 Deployment (walkthrough)
 
 ```mermaid
 flowchart TB

@@ -1,7 +1,7 @@
 #!/bin/sh
 # fs_create.sh -- FS-59 to FS-66 of docs/filesystem-spec.md: discard is a move to the bin, and
 # matter cannot be created or copied.
-# Scene: the demo scene (docs/demo.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
+# Scene: the warehouse scene (docs/walkthrough.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
 # D-96 (docs/decisions.md on lane L10): inside a view every change is EROFS; the spec text of
 # FS-62 and FS-63 still says EPERM there. These checks follow D-96 for the view cases.
 D=${0%/*}; [ "$D" = "$0" ] && D=.
@@ -34,7 +34,7 @@ if need_act 59; then
     verdict 59
 fi
 
-# FS-60: with no bin place, unlink is EROFS. The demo scene has a bin, so this needs a scene
+# FS-60: with no bin place, unlink is EROFS. The warehouse scene has a bin, so this needs a scene
 # without one. NEEDS: WFS_NOBIN_RESET (a command that loads such a scene); the object tried is the
 # first one on the bench.
 if need 60 WFS_NOBIN_RESET "load a scene that has no bin"; then
@@ -82,7 +82,7 @@ verdict 62
 
 # FS-63: open with O_CREAT on a name that does not exist is EPERM, in a place, in a container, in
 # an object and at the top; in a view it is EROFS (D-96). cp makes the same refusal, and a
-# whole object cannot be copied into a tote (demo.md scene 5).
+# whole object cannot be copied into a tote (walkthrough.md scene 5).
 n0=$(log_lines)
 acc_err EPERM "in a place" open "$W/bench/newfile" wronly creat
 acc_err EPERM "in a container" open "$T1043/newfile" wronly creat

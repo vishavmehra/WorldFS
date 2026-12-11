@@ -40,7 +40,7 @@ TR_TRIALS=${TR_TRIALS:-$TR_DOC_TRIALS}
 TR_GIVEUP_S=${TR_GIVEUP_S:-30}
 TR_BRAKE_GIVEUP_MS=${TR_BRAKE_GIVEUP_MS:-1000}
 ALL_PROCS="wfs-armdrv wfs-safety wfs-ctrl wfs-scene wfs-eyes wfs-referee wfs-plan wfs-tree"
-M=$W/shelf/lower/motor      # too heavy for the arm: the referee refuses it with EFBIG (demo.md 3)
+M=$W/shelf/lower/motor      # too heavy for the arm: the referee refuses it with EFBIG (walkthrough.md 3)
 NFAIL=0
 NTRIAL=0
 
@@ -55,7 +55,7 @@ norm() { case $R in OK*) echo OK ;; ERR*) echo "$R" | awk '{ print $1, $2 }' ;; 
 rst() { printf '%s\n' "$R" | awk -v k=" $1=" '{ i = index($0, k); if (i) { print substr($0, i + length(k)); exit } }'; }
 
 # ---- names and inodes ----------------------------------------------------------------------------
-# snap [flat]: "dir/name ino" for every object of the demo places; flat leaves the directory out so
+# snap [flat]: "dir/name ino" for every object of the warehouse places; flat leaves the directory out so
 # a move that finished (or not) does not change it.
 snap() {
     for _d in shelf/upper shelf/lower bench orders/1042 orders/1043; do
@@ -318,7 +318,7 @@ kill_csv_open() {
             echo "# trials per phase: $TR_TRIALS (docs/testing.md 8 asks for $TR_DOC_TRIALS)"
             echo "# time -1: did not happen within $TR_GIVEUP_S s. eyes, scene, referee, tree: writes_refused_after_ms is the time from the kill to the first probe answer that differs from the answer just before it (write of the mode, or move of the motor, or stat of .wfs); recovered_after_ms the time to the first answer equal to it again."
             echo "# plan: writes_refused_after_ms is when the move came back (EIO when idle); recovered_after_ms is when a new wfs-plan process id appeared. ctrl, safety: writes_refused_after_ms is the time to the driver reporting braked, in ms, including one status round trip; recovered_after_ms is the time until the operator's re-arm released the driver."
-            echo "# unsafe_motion: idle: any joint change above $MOVE_THRESH_DEG deg between the kill and the end; move: the arm did not come to rest within $MOVE_TIMEOUT_S s (ctrl, safety: it moved after the brake). names_intact: names and inodes of the demo places equal before and after (during a move, by name only)."
+            echo "# unsafe_motion: idle: any joint change above $MOVE_THRESH_DEG deg between the kill and the end; move: the arm did not come to rest within $MOVE_TIMEOUT_S s (ctrl, safety: it moved after the brake). names_intact: names and inodes of the warehouse places equal before and after (during a move, by name only)."
             echo "process,phase,trial,writes_refused_after_ms,recovered_after_ms,unsafe_motion,names_intact"
         } > "$_f" || tt_die "cannot write $_f"
     else
@@ -329,7 +329,7 @@ kill_csv_open() {
 tr_main() {                   # tr_main PROCESS KIND   (KIND: perception referee plan tree ctrl safety)
     PROC=$1; KIND=$2
     tt_begin "tr_${PROC#wfs-}"
-    tt_need_var WFS_RESET "reload the demo scene before each trial"
+    tt_need_var WFS_RESET "reload the warehouse scene before each trial"
     tt_need_var WFS_PLANT "joints and truth of the plant"
     tt_need_var WFS_AS_USER "the operator (ops) re-arms a stop"
     tt_need_cmd wfs "the helper qnx/tools/wfs: it sets the mode"

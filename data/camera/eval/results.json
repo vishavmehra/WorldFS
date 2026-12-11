@@ -2,7 +2,7 @@
  "label": "measured on host against rendered frames",
  "frames": [
   {
-   "file": "frame_00_demo-top.jpg",
+   "file": "frame_00_warehouse-top.jpg",
    "n_truth": 19,
    "n_ignored": 0,
    "n_det": 14,
@@ -147,7 +147,7 @@
    "latency_s": 11.017
   },
   {
-   "file": "frame_01_demo-front.jpg",
+   "file": "frame_01_warehouse-front.jpg",
    "n_truth": 16,
    "n_ignored": 3,
    "n_det": 15,

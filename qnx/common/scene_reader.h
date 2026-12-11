@@ -1,4 +1,4 @@
-/* scratch/placeholder/scene_reader.h -- PLACEHOLDER read side of the scene block for processes
+/* qnx/common/scene_reader.h -- PLACEHOLDER read side of the scene block for processes
  * that only read it (wfs-referee, wfs-plan). wfs-tree has its own copy in tree/main.c because it
  * also reports the gate in .wfs/status.
  *

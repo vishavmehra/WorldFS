@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. No code exists yet; every number is a target unless marked measured |
 | Owner / authority | The user. This is the single source of truth for WHAT we build and WHY |
 | Edit policy | Keep in sync. If a feature changes, change it here first, then in `technical-doc.md` |
-| Related | `technical-doc.md` (how), `features.md` (full list), `filesystem-spec.md` (exact contract), `demo.md`, `business-case.md`, `competition-rules.md` |
+| Related | `technical-doc.md` (how), `features.md` (full list), `filesystem-spec.md` (exact contract), `walkthrough.md`, `business-case.md`, `competition-rules.md` |
 
 ---
 
@@ -17,8 +17,8 @@
 
 WorldFS has many moving parts: a filesystem, a vision pipeline, a physics referee, a motion planner, a real-time controller and a safety monitor. Without one document that says what each part is *for*, three things go wrong:
 
-- **Scope drifts.** Someone adds a clever feature that does not serve the demo, the judges or the buyer, and a core feature slips.
-- **Parts disagree.** The filesystem returns one error code, the docs promise another, and the demo narration says a third.
+- **Scope drifts.** Someone adds a clever feature that does not serve the walkthrough, the judges or the buyer, and a core feature slips.
+- **Parts disagree.** The filesystem returns one error code, the docs promise another, and the walkthrough narration says a third.
 - **The "why" is lost.** A later session "fixes" a deliberate choice (for example, that `cp` is refused) because nobody wrote down the reason.
 
 ## 0.2 How to read it
@@ -133,9 +133,9 @@ Four criteria, equal weight. Stage one is pass or fail on fitting the theme and 
 | Criterion | What the rules ask | Our answer | Evidence a judge can check |
 | --- | --- | --- | --- |
 | Technological implementation | Quality of the build; effective, non-trivial QNX use | Nine cooperating QNX processes; a full filesystem resource manager; a 1 kHz loop with measured jitter; security policy; supervised restarts; a kernel trace | `qnx-evidence.md`; `results/`; the code |
-| Design | A complete product, not a proof of concept | One mount point, a manual page, clear errors, a helper, a dashboard, three modes, dry runs, an audit log, order workflows | The demo; the README; `features.md` |
+| Design | A complete product, not a proof of concept | One mount point, a manual page, clear errors, a helper, a dashboard, three modes, dry runs, an audit log, order workflows | The walkthrough; the README; `features.md` |
 | Potential impact | A credible case for a real problem in a market QNX serves, and why QNX fits | Robot integration cost and skill shortage; file operations as the interface; three first markets | `business-case.md`; the order-packing scene |
-| Innovation and AI creativity | A creative, non-obvious QNX use | QNX's own driver mechanism mounting physical reality; AI used to populate the tree, to estimate physical properties, and as an agent that needs no robot API | The whole demo |
+| Innovation and AI creativity | A creative, non-obvious QNX use | QNX's own driver mechanism mounting physical reality; AI used to populate the tree, to estimate physical properties, and as an agent that needs no robot API | The whole walkthrough |
 
 ## 4.1 Bonus prizes
 
@@ -188,7 +188,7 @@ If physical objects *are* files, then all of that existing software and skill ap
 | Laboratory handling | Move samples and consumables between racks and storage | Permissions say who may handle what; the audit log is the chain of custody |
 | Machine tending and sorting | Feed a machine and sort what comes out | Arrivals are events on a stream; sorting is a loop over a directory |
 
-The demo uses the first, because it is the easiest to understand and uses rigid, separate objects.
+The walkthrough uses the first, because it is the easiest to understand and uses rigid, separate objects.
 
 ---
 
@@ -221,7 +221,7 @@ Every use of WorldFS is the same four steps.
 | Shape | Example | Who |
 | --- | --- | --- |
 | Interactive | An operator moves a few items by typing or dragging | Anyone |
-| Scripted | A shell loop sorts the bench | A technician |
+| Automated | A shell loop sorts the bench | A technician |
 | Data-driven | A script reads an order CSV and packs totes | An IT administrator |
 | Event-driven | A watcher reacts to arrivals in the inbox tray | A technician |
 | Scheduled | A nightly job tidies the bench | An IT administrator |
@@ -272,7 +272,7 @@ Recorded as a decision in `decisions.md`.
 - A name follows the object's identity through moves and brief occlusion.
 - A user rename wins over the model from then on.
 
-**Why stable names matter:** scripts refer to objects by path. If names flickered, nothing could be scripted.
+**Why stable names matter:** scripts refer to objects by path. If names flickered, nothing could be automated.
 
 ## 7.5 Edge cases
 
@@ -339,7 +339,7 @@ Recorded as a decision in `decisions.md`.
 | `ln x b/x` (hard link) | Too many links | One object, one location |
 | Writing to `.pose` | Permission denied | Position is measured, not declared. Use `mv` |
 
-These refusals are features. They are the proof that the filesystem follows physics, and they are memorable in the demo.
+These refusals are features. They are the proof that the filesystem follows physics, and they are memorable in the walkthrough.
 
 ## 9.3 Atomic moves
 
@@ -512,7 +512,7 @@ The user never sees motion planning. They see: the command blocks, the arm moves
 
 | Choice | Why |
 | --- | --- |
-| Top-down grasps first | Simple, reliable for the demo objects |
+| Top-down grasps first | Simple, reliable for the warehouse objects |
 | Transit at a safe height | Avoids most collisions without search |
 | A 1 kHz control loop | The standard rate for arm control; it is the timing claim we measure |
 | Slower for fragile or loaded objects | A visible sign the rules are real |
@@ -579,7 +579,7 @@ while IFS=, read order item; do
 done < orders.csv
 ```
 
-**Why this scene matters:** it is the moment the demo stops being a clever trick and becomes a product. No robot programmer wrote anything.
+**Why this scene matters:** it is the moment the walkthrough stops being a clever trick and becomes a product. No robot programmer wrote anything.
 
 ## 16.3 Supporting features
 
@@ -644,7 +644,7 @@ What a new user (or a judge following the README) meets, in order.
 
 | Time | Moment | Teaches |
 | --- | --- | --- |
-| 0:00 | `make demo` boots QNX; the dashboard opens | It is one command |
+| 0:00 | `make start` boots QNX; the dashboard opens | It is one command |
 | 0:30 | `ls /world` | The world is a directory |
 | 0:45 | `ls -l /world/shelf` | Size is weight; names came from vision |
 | 1:15 | `cat /world/shelf/gear/.pose` | Properties are text |
@@ -733,7 +733,7 @@ A single web page for the video and for monitoring. Four panes: 3D view of the s
 | Not doing | Why |
 | --- | --- |
 | Cloth, liquids, transparent objects, dense clutter | Open research problems; promising them would undermine the rest |
-| Learned movement policies | Geometry planning is enough for the demo and easier to explain |
+| Learned movement policies | Geometry planning is enough for the walkthrough and easier to explain |
 | A mobile robot | One arm, one bench |
 | Multiple arms (P0) | P1 |
 | A real arm (P0) | P1; the driver is designed for it |
@@ -777,7 +777,7 @@ When choosing between two designs, pick the one that lets more existing programs
 | `features.md` | Every feature with ID, priority and acceptance test |
 | `filesystem-spec.md` | The exact contract of `/world` |
 | `business-case.md` | Evidence, markets, pricing options |
-| `demo.md` | The video script and scene |
+| `walkthrough.md` | The video script and scene |
 | `mental-model.md` | The same ideas with no jargon |
 | `decisions.md` | Why each deliberate choice was made |
 | `competition-rules.md` | The rules these choices answer to |

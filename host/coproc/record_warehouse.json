@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "listing_file": "record_demo_listing.txt",
+  "listing_file": "record_warehouse_listing.txt",
   "objects": [],
   "asks": [
     {"sentence": "pack order 1043"},

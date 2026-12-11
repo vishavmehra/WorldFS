@@ -19,7 +19,7 @@ WorldFS needs four kinds of outside material: 3D objects for the simulated scene
 
 - **A branded object ends up in the video.** The hackathon rules forbid third-party trademarks in the video.
 - **A licence is broken.** A model that is free for research is used in something presented as commercial.
-- **The demo depends on a key that expires.** A free tier changes the night before the deadline.
+- **The walkthrough depends on a key that expires.** A free tier changes the night before the deadline.
 - **A judge cannot run it.** The repo needs a GPU or a paid API to start.
 - **An agent "remembers" a dataset that does not exist** and wastes an hour looking for it.
 
@@ -39,9 +39,9 @@ WorldFS needs four kinds of outside material: 3D objects for the simulated scene
 | --- | --- | --- | --- | --- | --- |
 | Robot arm model | MuJoCo Menagerie | Free | None | `host/plant/` | P0-core |
 | Physics simulator | MuJoCo | Free | None | `host/plant/` | P0-core |
-| Household and workshop 3D objects | Google Scanned Objects (MuJoCo-ready conversion) | Free | None | Demo scene | P0-core |
+| Household and workshop 3D objects | Google Scanned Objects (MuJoCo-ready conversion) | Free | None | Warehouse scene | P0-core |
 | Extra tool and kitchen objects | YCB Object and Model Set | Free | None | Test scenes | P0 |
-| Simple parts (gears, brackets, totes, shelf) | Made by us as MuJoCo primitives or in Blender | Free | None | Demo scene | P0-core |
+| Simple parts (gears, brackets, totes, shelf) | Made by us as MuJoCo primitives or in Blender | Free | None | Warehouse scene | P0-core |
 | Object naming with boxes (hosted) | A hosted spatial-reasoning vision model through the Gemini API | Free tier to be confirmed | Google account | Coprocessor `hosted` | P0 |
 | Object naming (local) | An open-vocabulary detector with open weights | Free | None | Coprocessor `local` | P0 |
 | Physical common sense (container? fragile? mass?) | A hosted vision-language model | Gemini API (NVIDIA not used, D-98) | Google AI Studio key | Coprocessor `hosted` | P0 |
@@ -156,7 +156,7 @@ Only unbranded items may appear in the video. Go through candidates by eye.
 
 ## 4.4 Parts we make ourselves
 
-The demo is a kitting bench. The stock items are best made by us, because they are simple and then carry no licence question at all.
+The walkthrough is a kitting bench. The stock items are best made by us, because they are simple and then carry no licence question at all.
 
 | Item | How to make | Size | Mass |
 | --- | --- | --- | --- |
@@ -207,7 +207,7 @@ Use the Blender MCP for any mesh that needs more than primitives. Keep every mes
 | Documentation | `ai.google.dev/gemini-api/docs/generate-content/robotics-spatial` |
 | How to get a key | Sign in to Google AI Studio and create an API key |
 | Cost | A free tier exists for the Gemini API. **Whether this particular preview model is on it for your account is unknown (U-09).** A 200 response (below) shows the model is usable with the key we have, not that the call was free. Check in AI Studio before depending on it |
-| Measured 2026-12-09, direct call | The model ID `gemini-robotics-er-2-preview` was accepted by the Gemini API called directly. One call on the demo frame returned HTTP 200 with correct labelled boxes. Wall time on the host was about 10 s for one 640x480 frame. That is one measurement, not a latency figure |
+| Measured 2026-12-09, direct call | The model ID `gemini-robotics-er-2-preview` was accepted by the Gemini API called directly. One call on the warehouse frame returned HTTP 200 with correct labelled boxes. Wall time on the host was about 10 s for one 640x480 frame. That is one measurement, not a latency figure |
 | Measured 2026-12-09, through Firebase AI Logic | A live call returned HTTP 401 "Firebase App Check token is invalid". The project enforces App Check, and Firebase AI Logic is a client SDK. Not used (D-102) |
 | Key | Read by reference from a local file at run time, never copied (D-103) |
 | Fallback | The local detector below |
@@ -318,7 +318,7 @@ unknown,1000,0.50,1,0,1,0,conservative default
 
 **Why `unknown` is fragile:** an unnamed object is treated carefully and nothing is stacked on it.
 
-**How to fill it:** densities are textbook material values. Fill factors are tuned so that `volume × density × fill` lands within 20% of each demo object's plant mass. Record how each was set.
+**How to fill it:** densities are textbook material values. Fill factors are tuned so that `volume × density × fill` lands within 20% of each warehouse object's plant mass. Record how each was set.
 
 ## 7.2 Scene test set
 
@@ -355,11 +355,11 @@ unknown,1000,0.50,1,0,1,0,conservative default
 
 `host/coproc/recordings/`. One JSON file per request, keyed by a hash of the image crop.
 
-- Made by `host/coproc/record.py` while running in `hosted` mode on the demo scene and the 50 test scenes.
+- Made by `host/coproc/record.py` while running in `hosted` mode on the warehouse scene and the 50 test scenes.
 - Committed to the repo, so judges can run everything with no key.
 - Re-record only when the scene files change. Note the model and date in the file header.
 
-## 7.5 The demo order export
+## 7.5 The warehouse order export
 
 `data/orders.csv`. One order (1043), plain text, as an ordinary order system would export. Order 1044 is not in the file: scene 7 packs it from its `.picklist` (D-121).
 
@@ -383,7 +383,7 @@ order,part
 
 # 8. Real-world footage (optional)
 
-The core demo needs none. A short observe-only segment on real footage would strengthen the story.
+The core walkthrough needs none. A short observe-only segment on real footage would strengthen the story.
 
 | Route | How | Check first |
 | --- | --- | --- |
@@ -415,12 +415,12 @@ Either way, the segment is labelled on screen "observe-only, recorded footage".
 | 2 | Clone MuJoCo Menagerie; copy the arm folder and its licence | The arm loads in a viewer | Haiku |
 | 3 | Clone the scanned-objects MuJoCo repository | Folders visible | Haiku |
 | 4 | Pick and vet unbranded objects | Ledger rows in `assets.md` | The user |
-| 5 | Model the stock parts and totes | `demo_scene.xml` loads | Sonnet |
+| 5 | Model the stock parts and totes | `warehouse_scene.xml` loads | Sonnet |
 | 6 | Create a Google AI Studio key | Key in the local `.env`, never in git | The user |
 | 7 | Check whether the spatial model is on the free tier | U-09 answered in `handover.md`. Partly: the model answers (2026-12-09); free or paid is still unknown | The user |
 | 8 | ~~Create an NVIDIA developer key~~ | Not used (D-98) | — |
 | 9 | Download the local detector weights | A test image returns boxes | Sonnet |
-| 10 | Write `class_properties.csv` | Mass check within 20% on demo objects | Sonnet |
+| 10 | Write `class_properties.csv` | Mass check within 20% on warehouse objects | Sonnet |
 | 11 | Generate the scene set | 50 scenes and truth files | Sonnet |
 | 12 | Write `moves.yaml` | 200 entries validated | Sonnet |
 | 13 | Record model answers | `recordings/` committed | Sonnet |
@@ -446,7 +446,7 @@ Append a row whenever something is fetched, a key is created or terms are re-che
 | Date | What | From | Version or revision | Licence seen | By | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-07 | Research only: availability of hosted models and datasets | Provider pages and third-party write-ups | — | — | Opus | Nothing downloaded yet. NVIDIA limits from third-party sources, unconfirmed |
-| 2026-12-09 | Live calls: Gemini API (direct), Firebase AI Logic, Claude Messages API | The providers' own endpoints | `gemini-robotics-er-2-preview`; `claude-opus-5-5` | Not read | Opus | Gemini direct: HTTP 200, correct labelled boxes on the demo frame, about 10 s for one 640x480 frame, measured once. Firebase AI Logic: HTTP 401, App Check token invalid. Claude: model confirmed. No key value recorded here (D-103) |
+| 2026-12-09 | Live calls: Gemini API (direct), Firebase AI Logic, Claude Messages API | The providers' own endpoints | `gemini-robotics-er-2-preview`; `claude-opus-5-5` | Not read | Opus | Gemini direct: HTTP 200, correct labelled boxes on the warehouse frame, about 10 s for one 640x480 frame, measured once. Firebase AI Logic: HTTP 401, App Check token invalid. Claude: model confirmed. No key value recorded here (D-103) |
 
 Template:
 
@@ -485,7 +485,7 @@ Nothing large goes into git. This table says where each thing lives.
 | Synthetic detector set (P1) | Several GB | Outside the repo | No |
 | QNX image | Hundreds of MB | `build/` | No |
 
-**Why the recordings are in git and the weights are not:** judges need the recordings to run the demo with no key; they do not need the weights at all.
+**Why the recordings are in git and the weights are not:** judges need the recordings to run the walkthrough with no key; they do not need the weights at all.
 
 ---
 

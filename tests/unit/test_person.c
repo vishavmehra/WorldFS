@@ -3,7 +3,7 @@
  *
  * The classifier first, as a table of shapes (every branch and its boundary). Then whole frames
  * from the analytic renderer, with the camera where the real one is (1.1 m over the bench, looking
- * straight down, fovy 55 degrees): the demo bench with objects on it, then a forearm and a hand
+ * straight down, fovy 55 degrees): the warehouse bench with objects on it, then a forearm and a hand
  * that come in from the picture's edge, a chest that leans in, both at once, a long thin thing
  * that lies in the middle (not a hand), the arm in view (masked), depth noise, and bad input.
  * Tested against the real MuJoCo renders in tests/py/test_person_detect.py. */

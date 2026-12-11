@@ -1,4 +1,4 @@
-"""The demo scene leaves the arm room to work, and tote 1042 takes exactly one more gear.
+"""The warehouse scene leaves the arm room to work, and tote 1042 takes exactly one more gear.
 
 The numbers come from the planner's hand model (a 0.245 m wide hand plus margin must fit between
 neighbours and inside a tote) and from the referee's placement rule (qnx/referee/placement.c).
@@ -8,7 +8,7 @@ import math
 import cfg
 import scene
 
-YAML = cfg.REPO / "tests" / "scenes" / "demo.yaml"
+YAML = cfg.REPO / "tests" / "scenes" / "warehouse.yaml"
 SPEC = scene.load_yaml(YAML)
 PLACES = {p["name"]: p for p in SPEC["places"]}
 WALL_M = 0.01                  # tote wall: the inner opening is the size minus two walls
@@ -77,14 +77,14 @@ def _free_spots(place, foot):
 def test_tote_1042_takes_one_more_gear_and_not_a_second():
     foot = _foot("gear")
     spots = _free_spots("orders/1042", foot)
-    assert spots, "a gear must fit: the demo moves one in"
+    assert spots, "a gear must fit: the walkthrough moves one in"
     # put the first gear where the referee would (the free spot nearest the middle) and look again
     x, y = min(spots, key=lambda s: s[0] ** 2 + s[1] ** 2)
     o = PLACES["orders/1042"]["origin"]
     SPEC["objects"].append({"model": "gear", "name": "gear.new", "at": "orders/1042",
                             "pos": [o[0] + x, o[1] + y]})
     try:
-        assert _free_spots("orders/1042", foot) == [], "the demo's scene 4b needs 1042 to be full"
+        assert _free_spots("orders/1042", foot) == [], "the warehouse's scene 4b needs 1042 to be full"
     finally:
         SPEC["objects"].pop()
 

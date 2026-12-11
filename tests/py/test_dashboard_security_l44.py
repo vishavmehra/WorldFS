@@ -2,7 +2,7 @@
 
 Before: a ThreadingHTTPServer with no cap on connections, and a per-read socket timeout that every
 byte restarts, so a client that sends a byte every few seconds held a thread for as long as it liked.
-Loopback only, so the clients here are local processes, as on the machine that runs the demo.
+Loopback only, so the clients here are local processes, as on the machine that runs the walkthrough.
 """
 import os
 import socket
@@ -22,7 +22,7 @@ import bridge  # noqa: E402
 def small(monkeypatch):
     monkeypatch.setattr(bridge, "MAX_CONNS", 3)
     monkeypatch.setattr(bridge, "REQUEST_S", 1.0)
-    srv = bridge.make_server(fake=True)
+    srv = bridge.make_server(offline=True)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield srv
     srv.shutdown()
