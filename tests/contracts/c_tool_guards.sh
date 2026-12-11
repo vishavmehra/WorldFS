@@ -3,13 +3,13 @@
 # never skip or loosen. Probes the safety behaviour of the build tools, each in a throwaway
 # directory:
 #   SEC-25  check_includes.sh sees "# include <x>" with space after the hash
-#   SEC-26  demo_host.sh stop leaves a process that is not ours alone, and start removes its pidfile
+#   SEC-26  start_host.sh stop leaves a process that is not ours alone, and start removes its pidfile
 #   SEC-27  fetch_models.sh checks out exactly the pinned commit, warns when unpinned, and fails
 #           and cleans up when the checkout is not the pin
-#   SEC-28  fake_world.sh builds in its own mktemp directory, not in /tmp/world
+#   SEC-28  offline_world.sh builds in its own mktemp directory, not in /tmp/world
 #   eol     the extensionless scripts are marked eol=lf in .gitattributes
 #   results run_tests.sh --host writes unit.txt, py.txt and summary.md with the counts, the commit,
-#           the date and the "measured on host, not QNX" line (fake commands stand in for the
+#           the date and the "measured on host, not QNX" line (stub commands stand in for the
 #           real runs, which take minutes)
 # The groups run in parallel; each writes its complaints to $T/<group>.res.
 cd "$(dirname "$0")/../.." || exit 2
@@ -34,20 +34,20 @@ g25() {
 
 g26() {
     d="$T/g26"; mkdir -p "$d/tools" "$d/build" "$d/host/coproc"; cd "$d" || return
-    cp "$ROOT/tools/demo_host.sh" tools/
+    cp "$ROOT/tools/start_host.sh" tools/
     sleep 30 & other=$!                              # not ours: what a recycled pid looks like
-    sh -c 'sleep 8; :' host/plant/plant.py & mine=$! # ours: its command line names a demo script
-    printf '%s\n%s\n' "$other" "$mine" > build/demo_host.pids
-    out=$(sh tools/demo_host.sh stop 2>&1); sleep 1
-    kill -0 "$other" 2>/dev/null || echo "g26: stop killed a process that is not a demo process"
-    kill -0 "$mine" 2>/dev/null && echo "g26: stop left a demo process running"
-    echo "$out" | grep -q 'not a demo process' || echo "g26: no stale-pid message: $out"
-    [ -e build/demo_host.pids ] && echo "g26: stop left the pidfile"
+    sh -c 'sleep 8; :' host/plant/plant.py & mine=$! # ours: its command line names the plant script
+    printf '%s\n%s\n' "$other" "$mine" > build/start_host.pids
+    out=$(sh tools/start_host.sh stop 2>&1); sleep 1
+    kill -0 "$other" 2>/dev/null || echo "g26: stop killed a process that is not one of our processes"
+    kill -0 "$mine" 2>/dev/null && echo "g26: stop left one of our processes running"
+    echo "$out" | grep -q 'not one of our processes' || echo "g26: no stale-pid message: $out"
+    [ -e build/start_host.pids ] && echo "g26: stop left the pidfile"
     kill "$other" "$mine" 2>/dev/null
     # start: the child exits at once, so start returns; the pidfile must not outlive it.
     printf 'exit 0\n' > host/coproc/server.py
-    PYTHON=sh sh tools/demo_host.sh start >/dev/null 2>&1
-    [ -e build/demo_host.pids ] && echo "g26: start left the pidfile after it exited"
+    PYTHON=sh sh tools/start_host.sh start >/dev/null 2>&1
+    [ -e build/start_host.pids ] && echo "g26: start left the pidfile after it exited"
 }
 
 g27() {
@@ -69,9 +69,9 @@ g27() {
 
 g28() {
     d="$T/g28"; mkdir "$d"; cd "$ROOT" || return
-    grep -q '^W=/tmp' tools/fake_world.sh && echo "g28: fake_world.sh still builds in a fixed /tmp path"
-    w1=$(sh -c '. tools/fake_world.sh >/dev/null; type wmv >/dev/null && echo "$W"')
-    w2=$(sh -c '. tools/fake_world.sh >/dev/null; echo "$W"')
+    grep -q '^W=/tmp' tools/offline_world.sh && echo "g28: offline_world.sh still builds in a fixed /tmp path"
+    w1=$(sh -c '. tools/offline_world.sh >/dev/null; type wmv >/dev/null && echo "$W"')
+    w2=$(sh -c '. tools/offline_world.sh >/dev/null; echo "$W"')
     { [ -n "$w1" ] && [ "$w1" != /tmp/world ] && [ -d "$w1/shelf/gear" ] && [ -d "$w1/.wfs" ]; } ||
         echo "g28: the tree was not built in its own directory with wmv defined (W='$w1')"
     [ "$w1" != "$w2" ] || echo "g28: two runs shared one directory"
@@ -81,7 +81,7 @@ g28() {
 # Extensionless scripts (the hooks, the qnx/tools helpers) must check out with LF on every system.
 g29() {
     cd "$ROOT" || return
-    for f in tools/pre-commit tools/hooks-lane/pre-commit qnx/tools/wfs tools/demo_host.sh; do
+    for f in tools/pre-commit tools/hooks-lane/pre-commit qnx/tools/wfs tools/start_host.sh; do
         [ "$(git check-attr eol -- "$f" | sed 's/.*: //')" = lf ] || echo "g29: $f is not marked eol=lf"
     done
 }
@@ -94,7 +94,7 @@ g30() {
     grep -q "$pin" docs/assets.md || echo "g30: docs/assets.md does not record the pin $pin"
 }
 
-# run_tests.sh --host with fake test commands: the files and the numbers in them.
+# run_tests.sh --host with stub test commands: the files and the numbers in them.
 g31() {
     cd "$ROOT" || return
     o="$T/g31"; mkdir -p "$o"

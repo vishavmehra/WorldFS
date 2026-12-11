@@ -1,9 +1,9 @@
-"""Host half of the contract c_demo_offline (I-16: the product runs with no model reachable).
+"""Host half of the contract c_walkthrough_offline (I-16: the product runs with no model reachable).
 
-Started by tests/contracts/c_demo_offline.sh. Standard library only; it needs no key, no network
+Started by tests/contracts/c_walkthrough_offline.sh. Standard library only; it needs no key, no network
 and no QNX. It does three things.
 
-  check     the driver. Starts the coprocessor the way `make demo` starts it (default mode, which
+  check     the driver. Starts the coprocessor the way `make start` starts it (default mode, which
             must be replay), with every key and URL variable removed from the environment and
             with an offline guard installed in that process, then asks it for every answer the
             replay cache holds and compares each reply with the cache. Fails if the guard logged
@@ -208,8 +208,8 @@ def label_req(ident, shape, color):
 def drive(port):
     labels = json.loads((CACHE / "labels.json").read_text(encoding="utf-8"))["entries"]
     agent = json.loads((CACHE / "agent.json").read_text(encoding="utf-8"))["entries"]
-    check(len(labels) >= 5, f"labels.json holds {len(labels)} entries (expected the demo set)")
-    check(len(agent) >= 5, f"agent.json holds {len(agent)} sentences (expected the demo set)")
+    check(len(labels) >= 5, f"labels.json holds {len(labels)} entries (expected the walkthrough set)")
+    check(len(agent) >= 5, f"agent.json holds {len(agent)} sentences (expected the walkthrough set)")
     cmds_all = [c for e in agent.values() for c in e.get("cmds", [])]
     listing = listing_for(cmds_all)
 
@@ -279,7 +279,7 @@ def main_check():
         refused = Path(slog).read_text(encoding="ascii").count("\n") if os.path.exists(slog) else 0
         check(refused >= 4, f"the guard logged {refused} refused attempts (expected 4 or more)")
 
-        # 2. The coprocessor, as `make demo` starts it, with no key and no outside.
+        # 2. The coprocessor, as `make start` starts it, with no key and no outside.
         log = os.path.join(tmp, "server.log")
         proc, port = start_server(scrubbed_env(), log)
         try:
@@ -295,20 +295,20 @@ def main_check():
         attempts = Path(log).read_text(encoding="ascii").splitlines() if os.path.exists(log) else []
         check(not attempts, f"the coprocessor tried to reach beyond this machine: {attempts[:5]}")
 
-    # 3. The host side of `make demo`: the coprocessor is started in replay mode, and no part of
-    #    the demo script reaches for a key or a hosted mode.
-    script = (ROOT / "tools" / "demo_host.sh").read_text(encoding="utf-8")
+    # 3. The host side of `make start`: the coprocessor is started in replay mode, and no part of
+    #    the walkthrough script reaches for a key or a hosted mode.
+    script = (ROOT / "tools" / "start_host.sh").read_text(encoding="utf-8")
     check("host/coproc/server.py --mode replay" in script,
-          "tools/demo_host.sh starts the coprocessor with --mode replay")
+          "tools/start_host.sh starts the coprocessor with --mode replay")
     check("--mode hosted" not in script and "GEMINI" not in script and ".env" not in script,
-          "tools/demo_host.sh names no hosted mode, key or .env file")
-    run_demo = ROOT / "tools" / "run_demo.sh"
-    if run_demo.exists():
-        text = run_demo.read_text(encoding="utf-8")
+          "tools/start_host.sh names no hosted mode, key or .env file")
+    run_all = ROOT / "tools" / "run_all.sh"
+    if run_all.exists():
+        text = run_all.read_text(encoding="utf-8")
         check("--mode hosted" not in text and "curl " not in text and "wget " not in text,
-              "tools/run_demo.sh starts no hosted mode and fetches nothing")
+              "tools/run_all.sh starts no hosted mode and fetches nothing")
 
-    print(f"c_demo_offline host half: {checks} checks, {len(failures)} failed")
+    print(f"c_walkthrough_offline host half: {checks} checks, {len(failures)} failed")
     return 1 if failures else 0
 
 

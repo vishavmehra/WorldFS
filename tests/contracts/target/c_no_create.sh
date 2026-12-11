@@ -11,7 +11,7 @@ D=${0%/*}; [ "$D" = "$0" ] && D=.
 . "$D/lib.sh"
 tc_begin c_no_create
 
-# How many entries the world holds, counted over every place of the demo scene.
+# How many entries the world holds, counted over every place of the warehouse scene.
 census() {
     _n=0
     for _p in shelf/upper shelf/lower bench orders/1042 orders/1043 orders/1044 bin inbox; do
@@ -20,9 +20,9 @@ census() {
     done
     echo "$_n"
 }
-[ -d "$G" ] || tc_die "the demo scene is not loaded: $G is not a directory (set WFS_RESET and reload it)"
+[ -d "$G" ] || tc_die "the warehouse scene is not loaded: $G is not a directory (set WFS_RESET and reload it)"
 n0=$(census)
-[ "$n0" -gt 0 ] || tc_die "the census counted no object in the demo scene places"
+[ "$n0" -gt 0 ] || tc_die "the census counted no object in the warehouse scene places"
 cls=$(cat "$G/.class" 2>/dev/null)
 [ -n "$cls" ] || tc_die "$G/.class is empty, so its view directory is unknown"
 

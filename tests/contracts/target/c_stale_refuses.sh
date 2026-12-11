@@ -17,7 +17,7 @@ tc_need_var WFS_RESET "start the frames again afterwards"
 tc_need_var WFS_AS_USER "the operator makes the write that goes stale"
 tc_need_cmd wfs "the helper qnx/tools/wfs: it sets the mode"
 set_act
-[ -d "$G" ] || tc_die "the demo scene is not loaded: $G is not a directory"
+[ -d "$G" ] || tc_die "the warehouse scene is not loaded: $G is not a directory"
 SLACK_S=1                        # docs/testing.md 3: "the limit plus 0.5 s"; whole seconds are what a shell can wait
 
 # Control: with fresh frames a write is not stale. (A harmless write, a chmod by the operator,
