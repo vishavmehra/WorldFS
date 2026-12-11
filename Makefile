@@ -149,6 +149,11 @@ QTARGET  ?= gcc_ntox86_64
 # _QNX_SOURCE: -std=c11 alone hides the POSIX and QNX declarations the glue needs (open, clock_gettime,
 # CLOCK_MONOTONIC, SIGEV_PULSE_INIT, ...); sys/platform.h lines 176-293 show which macros enable what.
 CFLAGS   := -V$(QTARGET) -std=c11 -D_QNX_SOURCE -Wall -Wextra -Werror -O2 -g -Iqnx/common
+# The x86_64 build is the QEMU image on the laptop: it gets config.h's QEMU-only limits. The
+# aarch64le build is the hardware path and keeps the design values.
+ifeq ($(QTARGET),gcc_ntox86_64)
+CFLAGS   += -DWFS_QEMU_LIMITS
+endif
 # VERIFY IN QNX 8.0: the resource-manager and message libraries to add beyond libm
 LDLIBS   := -lm
 

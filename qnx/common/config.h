@@ -8,7 +8,14 @@
 /* ---- 1. Control loop ------------------------------------------------- */
 #define WFS_CTRL_PERIOD_US          1000
 #define WFS_CTRL_OVERRUN_US         1000
-#define WFS_CTRL_TRACK_ERR_RAD      0.087    /* QEMU on the laptop; hardware design value 0.035 */
+/* WFS_QEMU_LIMITS: set by the Makefile for x86_64 builds, the QEMU image on the laptop, where the
+ * 1 kHz loop ran at about 0.33 (moving) to 0.7 (idle) of real time. Without it (host tests, the
+ * aarch64le hardware path) the hardware design values apply. Both sit in config-thresholds ranges. */
+#ifdef WFS_QEMU_LIMITS
+#define WFS_CTRL_TRACK_ERR_RAD      0.087    /* QEMU on the laptop */
+#else
+#define WFS_CTRL_TRACK_ERR_RAD      0.035    /* hardware design value */
+#endif
 #define WFS_CTRL_SETTLE_MS          150
 #define WFS_CTRL_HEARTBEAT_TICKS    1
 #define WFS_CTRL_TIMING_RING        65536
@@ -426,7 +433,11 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_RRT_BUDGET_MS           300
 #define WFS_RRT_STEP_RAD            0.15
 #define WFS_RRT_SMOOTH_ITERS        50
-#define WFS_TRAJ_SPEED_FRAC         0.2      /* QEMU on the laptop; the plant servo lags 0.1 s, see TRACK_ERR */
+#ifdef WFS_QEMU_LIMITS                   /* see WFS_CTRL_TRACK_ERR_RAD */
+#define WFS_TRAJ_SPEED_FRAC         0.2      /* QEMU on the laptop; the plant servo lags 0.1 s */
+#else
+#define WFS_TRAJ_SPEED_FRAC         0.6      /* hardware design value */
+#endif
 #define WFS_TRAJ_ACC_FRAC           0.5
 #define WFS_PLAN_BUDGET_MS          2000
 #define WFS_GRASP_CANDIDATES        8
@@ -581,8 +592,11 @@ static const double WFS_ARM_PARK_Q[WFS_ARM_NJOINTS] = {
 /* moves waiting before the queue-full sentence (see the decision table: WFS_QUEUE_MAX) */
 #define WFS_TREE_QUEUE_MAX_WAITING       8
 /* time allowed beyond the planned duration before an execution is given up */
-#define WFS_TREE_EXEC_SLACK_S            30.0    /* QEMU on the laptop: the 1 kHz loop ran at about
-                                                  * 0.67 of real time there; hardware design value 10.0 */
+#ifdef WFS_QEMU_LIMITS                        /* see WFS_CTRL_TRACK_ERR_RAD */
+#define WFS_TREE_EXEC_SLACK_S            90.0    /* QEMU on the laptop: a 23 s plan ran about 71 s */
+#else
+#define WFS_TREE_EXEC_SLACK_S            10.0    /* hardware design value */
+#endif
 /* stream ticks between looks for wfs-eyes's thumbnail block */
 #define WFS_TREE_THUMB_RETRY             20
 /* entries in the whole access table: 96 nodes at one grant each, room for more */

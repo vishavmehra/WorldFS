@@ -29,7 +29,7 @@ A simulated robot arm picks the gear off the shelf and puts it in that order's t
 <table>
   <tr>
     <td width="50%"><b>The film</b> (under 3:00). The first ten seconds are the point: a command is typed, the arm moves, the object lands in the tote. Then a refusal and its reason, the emergency stop, the dashboard, the QNX evidence and the order-packing case.</td>
-    <td width="50%"><b>The walkthrough</b> (about 11 minutes). The same system, narrated step by step, including the parts that are not finished yet. The written version is <a href="docs/walkthrough.md">docs/walkthrough.md</a>.</td>
+    <td width="50%"><b>The walkthrough</b> (about an hour). The same system, narrated step by step, including the parts that are not finished yet. The written version is <a href="docs/walkthrough.md">docs/walkthrough.md</a>.</td>
   </tr>
   <tr>
     <td align="center"><b>YouTube:</b> ⟦awaiting: YouTube link⟧</td>
