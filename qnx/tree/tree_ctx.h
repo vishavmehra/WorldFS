@@ -21,6 +21,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "audit_seal.h"
 #include "ipc.h"
 #include "logring.h"
 #include "seqlock.h"
@@ -67,6 +68,8 @@ typedef struct {
     char    *wbuf;                       /* a property write collects here until close (props_place.h) */
     size_t   wlen;
     int      wdirty;
+    int      view;                       /* TV_LIVE (0) for /world, else the mount (tl_view.h) */
+    int64_t  view_t_s;                   /* /past: wall-clock second of the snapshot this open shows */
 } tree_open_t;
 
 typedef struct {
@@ -114,6 +117,7 @@ typedef struct tree_ctx {
     int      exec_result;                /* WFS_EXEC_* of the latest */
     uint32_t exec_job;                   /* the ticket whose trajectory runs now, 0 if none (FS-114) */
     FILE    *audit_fp;
+    audit_seal_t seal;                   /* chains each audit line and keeps the last tag (P1-23) */
     char     audit_path[WFS_TREE_AUDIT_PATH_MAX];
     int      audit_degraded;             /* FS-123 */
     char    *rules_text;                 /* the rules text the referee runs, for .wfs/rules */
@@ -127,6 +131,7 @@ typedef struct tree_ctx {
     logring_t hist[WFS_MAX_OBJECTS];
     char     hist_store[WFS_MAX_OBJECTS][PROPS_HISTORY_STORE_BYTES];
     tree_place_state_t pstate[WFS_MAX_PLACES];
+    struct tree_actuate *actuate;        /* the link to the plant's doors and switches (actuate_net.c) */
 } tree_ctx_t;
 
 /* ---- defined in main.c (the OS) ---------------------------------------------------------- */

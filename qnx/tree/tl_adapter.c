@@ -112,10 +112,32 @@ static void fill_place(const wfs_scene_t *s, int i, tl_node_t *n) {
     n->mtime_ns = n->atime_ns = n->ctime_ns = p->t_changed_ns;   /* places keep one stamp */
 }
 
+/* .door and .power (RES_SEL_*): a property of a place whose text is the plant's state, so there is
+ * no size here (the glue renders it) and the node is writable for whoever has the w bit. */
+static void fill_act_prop(const wfs_scene_t *s, int sel, uint32_t owner_id, tl_node_t *n) {
+    int i = find_place(s, owner_id);
+    tl_node_t own;
+    memset(n, 0, sizeof *n);
+    if (i < 0 || (sel == RES_SEL_DOOR && !s->places[i].is_container)) return;
+    fill_place(s, i, &own);
+    n->kind = TK_PROPERTY;
+    n->id = n->parent_id = owner_id;
+    n->sel = (uint32_t)sel;
+    set_owner(n, own.uid, own.gid, 0664u);
+    n->writable = 1;
+    n->mtime_ns = own.mtime_ns;
+    n->atime_ns = own.atime_ns;
+    n->ctime_ns = own.ctime_ns;
+}
+
 /* The property dot-file prop of the object or place that owns it. */
 static void fill_prop(const wfs_scene_t *s, prop_id_e prop, uint32_t owner_id, tl_node_t *n) {
     const prop_info_t *pi = props_info(prop);
     tl_node_t own;
+    if ((int)prop == RES_SEL_DOOR || (int)prop == RES_SEL_POWER) {
+        fill_act_prop(s, (int)prop, owner_id, n);
+        return;
+    }
     int i = pi != NULL && pi->scope == PROP_ON_PLACE ? find_place(s, owner_id)
                                                      : find_object(s, owner_id);
     memset(n, 0, sizeof *n);

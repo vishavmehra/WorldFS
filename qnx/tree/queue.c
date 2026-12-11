@@ -11,12 +11,17 @@
  * Nothing before the arm is told to move may leave motion behind (FS-50): every path up to the
  * execute request ends the job as refused.
  */
+#include <arpa/inet.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/poll.h>
+#include <sys/socket.h>
 #include <time.h>
+#include <unistd.h>
 
+#include "../imagine/imagine.h"          /* P1-5: a physics rollout of an approved placement */
 #include "tl_log.h"
 #include "tree.h"
 #include "move_gate.h"
@@ -154,6 +159,72 @@ static void fill_judge(wfs_msg_judge_req_t *j, const run_t *r, int dry_run) {
     memcpy(j->groups, r->cr->groups, sizeof j->groups);
 }
 
+/* ---- imagination (P1-5) ---------------------------------------------------------------- */
+
+/* One request to the host's imagination service and its one reply, on a UDP socket of this call's
+ * own, so handler threads share nothing. 0 with *rp filled, else -1: no host address, no socket,
+ * no reply inside WFS_IMAGINE_WAIT_MS. The caller keeps the geometric verdict then. */
+static int imagine_ask(const wfs_msg_imagine_req_t *rq, wfs_msg_imagine_reply_t *rp) {
+    const char *host = getenv("WFS_HOST_ADDR");       /* the plant's address, as wfs-armdrv reads it */
+    const char *port_env = getenv("WFS_IMAGINE_PORT");
+    long port = port_env != NULL ? strtol(port_env, NULL, 10) : WFS_IMAGINE_PORT;
+    struct sockaddr_in to;
+    memset(&to, 0, sizeof to);
+    to.sin_family = AF_INET;
+    to.sin_port = htons((uint16_t)port);
+    if (host == NULL || port <= 0 || port > 65535 || inet_pton(AF_INET, host, &to.sin_addr) != 1)
+        return -1;
+    // VERIFY IN QNX 8.0: wfs-tree may open a UDP socket under worldfs.secpol (no network rule today)
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) return -1;
+    int got = -1;
+    // VERIFY IN QNX 8.0: connect() on a UDP socket fixes the peer, so recv() drops anyone else's
+    if (connect(fd, (const struct sockaddr *)&to, sizeof to) == 0 &&
+        send(fd, rq, sizeof *rq, 0) == (ssize_t)sizeof *rq) {
+        uint64_t end_ns = tree_mono_ns() + (uint64_t)WFS_IMAGINE_WAIT_MS * 1000000u;
+        for (;;) {
+            uint64_t now_ns = tree_mono_ns();
+            if (now_ns >= end_ns) break;
+            struct pollfd pf = { .fd = fd, .events = POLLIN };
+            // VERIFY IN QNX 8.0: poll() on a UDP socket returns on a datagram or after the timeout
+            int n = poll(&pf, 1, (int)((end_ns - now_ns + 999999u) / 1000000u));
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) break;
+            ssize_t len = recv(fd, rp, sizeof *rp, 0);
+            if (len == (ssize_t)sizeof *rp) { got = 0; break; }    /* any other size: not ours */
+        }
+    }
+    close(fd);
+    return got;
+}
+
+/* After the referee's yes: is the placement risky (imagine_risk), and if so, does a physics rollout
+ * on the host keep the object where it was put? The rollout only turns a yes into a refusal
+ * (ENOSPC, check "stability", one sentence); no answer, or a placement not worth a rollout, keeps
+ * the referee's yes. */
+static int imagine_gate(run_t *r) {
+    tree_ctx_t *c = r->c;
+    wfs_scene_t *snap = malloc(sizeof *snap);
+    if (snap == NULL) return 0;
+    int err = 0;
+    if (tree_snapshot(c, snap) == 0 &&
+        imagine_risk(snap, r->rq->obj_id, r->rq->dst_id, &r->placement) != 0) {
+        wfs_msg_imagine_req_t rq;
+        wfs_msg_imagine_reply_t rp;
+        wfs_imagine_verdict_t v;
+        uint32_t req_id = (uint32_t)(tree_mono_ns() / 1000u);
+        if (imagine_build(snap, r->rq->obj_id, r->rq->dst_id, &r->placement, req_id, &rq) == 0 &&
+            imagine_ask(&rq, &rp) == 0 &&
+            imagine_judge(snap, &rq, &rp, &v) == IMAGINE_REFUSED) {
+            snprintf(r->rule, sizeof r->rule, "%s", v.check);
+            tree_why_set(c, r->cr->uid, v.why);
+            err = v.err;
+        }
+    }
+    free(snap);
+    return err;
+}
+
 /* The referee: does any rule or limit forbid it? Read-only, so it can run before the queue. */
 static int judge(run_t *r, int dry_run) {
     tree_ctx_t *c = r->c;
@@ -172,7 +243,7 @@ static int judge(run_t *r, int dry_run) {
     }
     r->placement = jp.placement;
     r->speed_frac = jp.speed_frac;
-    return 0;
+    return imagine_gate(r);                              /* P1-5: the geometric yes, then a rollout */
 }
 
 /* The planner: a path for the arm. A real plan fills a trajectory slot, so it runs only when the

@@ -91,6 +91,8 @@ allow wfs_super_t self:ability {
 # After a policy is installed a path without a rule cannot be attached (secpol_language.html).
 # /world and the arm device each have exactly one owner; the others own only their own names.
 allow_attach wfs_tree_t /world;
+allow_attach wfs_tree_t /whatif;                # P1-1: the copy of the world
+allow_attach wfs_tree_t /past;                  # P1-3: the world as it was
 allow_attach wfs_armdrv_t /dev/arm0;
 
 # name_attach("wfs/<role>") registers /dev/name/local/wfs/<role> (name_attach.html).

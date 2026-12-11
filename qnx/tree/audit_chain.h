@@ -79,4 +79,19 @@ int audit_chain_resume(audit_chain_t *c, const char *text, size_t len, audit_ver
  * "audit log BROKEN at line 7: the tag does not match". Returns the length. */
 int audit_verify_text(const audit_verify_t *v, char *buf, size_t n);
 
+/* The tag record the tree keeps beside the log (audit_seal.h, `<log>.tag`): the tag of the last
+ * line that reached the disk and how many lines that is, "<64 hex> <20 digits>" and a newline.
+ * It is always AUDIT_TAG_REC_LEN bytes, so the tree rewrites it in place and a reader never sees
+ * a short one. `wfs audit verify` compares the log with it, which is what shows lines cut off
+ * the end. */
+#define AUDIT_TAG_REC_LEN  (2 * SHA256_DIGEST_LEN + 1 + 20 + 1)
+
+/* Writes the record and a NUL (AUDIT_TAG_REC_LEN + 1 bytes). */
+void audit_tag_format(const uint8_t tag[SHA256_DIGEST_LEN], uint64_t n,
+                      char out[AUDIT_TAG_REC_LEN + 1]);
+
+/* Reads a record: 64 hex digits, one space, a decimal count, then optionally a newline (and
+ * nothing else). 0, or -1 for any other text. */
+int audit_tag_parse(const char *rec, size_t len, uint8_t tag[SHA256_DIGEST_LEN], uint64_t *n);
+
 #endif /* WFS_AUDIT_CHAIN_H */

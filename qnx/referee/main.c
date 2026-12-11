@@ -1,10 +1,15 @@
 /* qnx/referee/main.c -- wfs-referee: receive loop. Built with qcc, not run on QNX yet.
  *
- * Start-up order step 5 (technical-doc 7.3). Answers JUDGE_REQ and RULES_RELOAD from wfs-tree.
+ * Start-up order step 5 (technical-doc 7.3). Answers JUDGE_REQ and RULES_RELOAD from wfs-tree, and
+ * keeps the table of doors and switches that wfs-tree forwards from the plant (ACTUATE_STATE).
  * It is a pure function of (scene snapshot, request, rules): it moves nothing and writes nothing
  * outside its own memory (architecture 6.1). Single-threaded; each reply is sent exactly once.
  *
- * Usage: wfs-referee [--rules <file>]
+ * Usage: wfs-referee [--rules <file>] [--quota <kg per hour>] [--quota-user <uid>=<kg per hour>]
+ *
+ * The quota (P1-12, check 16) is off unless --quota or --quota-user is given. The ledger is the
+ * one piece of state this process keeps; it is charged here, after a real (not dry-run) move is
+ * approved, and a restart of the referee starts a new hour.
  */
 #include <errno.h>
 #include <stdio.h>
@@ -12,8 +17,10 @@
 #include <string.h>
 
 #include "prio.h"
+#include "actuate_msg.h"
 #include "checks.h"
 #include "placement.h"
+#include "quota.h"
 #include "rules.h"
 #include "why.h"
 #include "scene_reader.h"
@@ -25,6 +32,7 @@
 typedef union {
     wfs_srv_head_t head;
     wfs_msg_judge_req_t judge;
+    wfs_msg_actuate_state_t actuate;
     struct {
         wfs_msg_rules_reload_req_t hdr;
         char text[WFS_RULES_MAX_BYTES];
@@ -37,6 +45,8 @@ static wfs_scene_reader_t reader;
 static wfs_rules_t rules;                       /* the table every judgement uses */
 static wfs_rules_t fresh;                       /* a reload is parsed here, then copied */
 static placement_grid_t grid;                   /* work space of the placement search */
+static quota_ledger_t ledger;                   /* kilograms moved per hour per user (P1-12) */
+static wfs_actuators_t acts;                    /* the plant's doors and switches; all zero = none */
 
 /* ---- JUDGE_REQ --------------------------------------------------------------------------- */
 
@@ -65,7 +75,21 @@ static void on_judge(int rcvid, const wfs_msg_judge_req_t *req) {
         rq.world.estop_time[sizeof rq.world.estop_time - 1] = '\0';
         referee_verdict_t v;
         memset(&v, 0, sizeof v);
-        referee_judge(&snap, &rq, wfs_mono_ns(), &rules, &grid, &v);
+        uint64_t now_ns = wfs_mono_ns();
+        rq.quota = &ledger;
+        rq.quota_look = quota_check;
+        actuate_judge_move(&snap, &rq, now_ns, &rules, &grid, &acts, &v);
+        /* Charge the hour when a real move is approved; a dry run and a what-if never do. The
+         * ledger is only asked to remember a new user here, so a full ledger refuses here. */
+        if (v.err == 0 && !(req->flags & WFS_REQ_F_DRY_RUN)) {
+            quota_verdict_t qv;
+            if (quota_charge(&ledger, req->uid, v.carried_kg, now_ns / 1000000000ull, &qv) != 0) {
+                v.err = wfs_check_errno(WFS_CHECK_QUOTA);
+                v.check_id = WFS_CHECK_QUOTA;
+                snprintf(v.check, sizeof v.check, "%s", wfs_check_name(WFS_CHECK_QUOTA));
+                quota_format_why(v.why, sizeof v.why, "this user", "the object", &qv);
+            }
+        }
         rep.err = v.err;
         rep.rule_line = v.rule_line;
         memcpy(rep.check, v.check, sizeof rep.check);
@@ -75,6 +99,23 @@ static void on_judge(int rcvid, const wfs_msg_judge_req_t *req) {
     }
     // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgreply.html): MsgReply(rcvid, status, msg, size) replies exactly once (I-10)
     MsgReply(rcvid, EOK, &rep, sizeof rep);
+}
+
+/* ---- ACTUATE_STATE ----------------------------------------------------------------------- */
+
+/* The plant's last word on its doors and switches, forwarded by wfs-tree (props_actuate.h). A
+ * table that fails actuate_table_check is refused and the old one stands. */
+static void on_actuate_state(int rcvid, const struct _msg_info *info) {
+    int err = 0;
+    if ((size_t)info->msglen != sizeof msg.actuate) {
+        err = EMSGSIZE;
+    } else {
+        err = actuate_table_check(&msg.actuate.acts);
+        if (err == 0) {
+            acts = msg.actuate.acts;
+        }
+    }
+    wfs_srv_reply_status(rcvid, WFS_MSG_ACTUATE_STATE, msg.actuate.hdr.req_id, err);
 }
 
 /* ---- RULES_RELOAD ------------------------------------------------------------------------ */
@@ -141,6 +182,8 @@ static void serve(name_attach_t *att) {
             wfs_srv_reply_status(rcvid, type, msg.head.hdr.req_id, EPROTO);
         } else if (type == WFS_MSG_JUDGE_REQ && (size_t)info.msglen >= sizeof msg.judge) {
             on_judge(rcvid, &msg.judge);
+        } else if (type == WFS_MSG_ACTUATE_STATE) {
+            on_actuate_state(rcvid, &info);
         } else if (type == WFS_MSG_RULES_RELOAD &&
                    (size_t)info.msglen >= sizeof msg.reload.hdr) {
             on_reload(rcvid, &info);
@@ -151,11 +194,45 @@ static void serve(name_attach_t *att) {
     }
 }
 
+/* "<uid>=<kg per hour>" for --quota-user; false on anything else. */
+static int parse_user_quota(const char *s, uint32_t *uid, double *kg) {
+    char *end = NULL;
+    unsigned long u = strtoul(s, &end, 10);
+    if (end == s || *end != '=' || u > UINT32_MAX) return 0;
+    const char *num = end + 1;
+    *kg = strtod(num, &end);
+    *uid = (uint32_t)u;
+    return end != num && *end == '\0';
+}
+
 int main(int argc, char **argv) {
     const char *rules_path = WFS_REFEREE_RULES_FILE_DEFAULT;
+    static const char usage[] = "usage: wfs-referee [--rules <file>] [--quota <kg per hour>] "
+                                "[--quota-user <uid>=<kg per hour>]\n";
+    quota_init(&ledger, 0.0);
     for (int i = 1; i + 1 < argc; i += 2) {
-        if (strcmp(argv[i], "--rules") == 0) rules_path = argv[i + 1];
-        else { fprintf(stderr, "usage: wfs-referee [--rules <file>]\n"); return EXIT_FAILURE; }
+        if (strcmp(argv[i], "--rules") == 0) {
+            rules_path = argv[i + 1];
+        } else if (strcmp(argv[i], "--quota") == 0) {
+            char *end = NULL;
+            double kg = strtod(argv[i + 1], &end);
+            if (end == argv[i + 1] || *end != '\0' || !(kg >= 0.0)) {
+                fputs(usage, stderr);
+                return EXIT_FAILURE;
+            }
+            ledger.default_kg = kg;               /* quota_init here would erase --quota-user */
+        } else if (strcmp(argv[i], "--quota-user") == 0) {
+            uint32_t uid;
+            double kg;
+            if (!parse_user_quota(argv[i + 1], &uid, &kg) ||
+                quota_set_limit(&ledger, uid, kg) != 0) {
+                fputs(usage, stderr);
+                return EXIT_FAILURE;
+            }
+        } else {
+            fputs(usage, stderr);
+            return EXIT_FAILURE;
+        }
     }
     load_rules_file(rules_path);
     if (wfs_scene_reader_open(&reader, "wfs-referee", WFS_SRV_CONNECT_TRIES) != 0) {

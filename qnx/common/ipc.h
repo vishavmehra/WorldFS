@@ -42,6 +42,13 @@ typedef struct {
 #define WFS_MSG_ZONE_REMOVE   (WFS_MSG_BASE + 0x0Bu)   /* tree -> scene; rmdir, FS-27         */
 #define WFS_MSG_ARM_STATE     (WFS_MSG_BASE + 0x40u)   /* /dev/arm0 read, plant UDP datagram */
 #define WFS_MSG_ARM_CMD       (WFS_MSG_BASE + 0x41u)   /* /dev/arm0 write, plant UDP datagram */
+/* 0x42 to 0x45 were proposed in qnx/referee/actuate_msg.h and qnx/imagine/imagine.h (L42). The
+ * imagination pair moved up from 0x42/0x43, which actuate had also taken. 0x09 is the property
+ * write (L40). Both pairs travel as UDP datagrams to the plant, like 0x40 and 0x41. */
+#define WFS_MSG_ACTUATE_CMD   (WFS_MSG_BASE + 0x42u)   /* tree <-> plant, a datagram          */
+#define WFS_MSG_ACTUATE_STATE (WFS_MSG_BASE + 0x43u)   /* plant -> tree, a datagram           */
+#define WFS_MSG_IMAGINE_REQ   (WFS_MSG_BASE + 0x44u)   /* referee/tree -> plant, a datagram   */
+#define WFS_MSG_IMAGINE_REPLY (WFS_MSG_BASE + 0x45u)   /* plant -> referee/tree, a datagram   */
 
 /* ---- Pulse codes ---------------------------------------------------------------------- */
 
@@ -53,6 +60,10 @@ typedef struct {
 /* technical-doc 4.2 lists HOLD_NOTIFY as a message with an ack. It is a pulse here because
  * 4.3 forbids wfs-ctrl from blocking on a slower process. value = WFS_HOLD_*. */
 #define WFS_PULSE_HOLD       5   /* ctrl -> scene                                     */
+/* ctrl -> safety: "no safe command to send this tick" (law_compute found bad input and no earlier
+ * command to repeat). wfs-ctrl sends nothing to the arm that tick; wfs-safety owns the stop.
+ * value = the tick. Moved here from qnx/ctrl/ctrl_pulse.h, which keeps its copy: same tokens. */
+#define WFS_PULSE_CTRL_FAULT 6   /* ctrl -> safety                                    */
 
 /* EXEC_DONE pulse values */
 #define WFS_EXEC_OK          0
@@ -334,6 +345,114 @@ typedef struct {
     wfs_pose_t cam_pose;       /* camera-to-base, base frame */
 } wfs_frame_hdr_t;
 
+/* ---- Doors and switches (P1-6, P1-7; qnx/referee/actuate.h and actuate_msg.h) ---------------
+ * The tree sends WFS_MSG_ACTUATE_CMD to the plant after a .door or .power write passed the
+ * referee; the plant answers (type | WFS_MSG_REPLY_BIT) and sends WFS_MSG_ACTUATE_STATE, the
+ * whole table, to the same sender. The tree hands a copy of the table to the referee, which
+ * refuses to move a door that is moving (EBUSY). The rules for err are in actuate_msg.h; the plant
+ * mirrors the layouts in host/plant/actuate_cmd.py. The two macros after the structs tell
+ * actuate.h and actuate_msg.h that these types now come from here, so their copies drop out. */
+
+#ifndef ACTUATE_MAX
+#define ACTUATE_MAX        WFS_ACTUATE_MAX   /* entries of one actuator table (config.h) */
+#endif
+
+typedef struct {
+    uint32_t target_id;        /* id of the place or object that has the door or the switch */
+    uint32_t kind;             /* actuate_kind_e                                             */
+    uint32_t state;            /* actuate_door_e or actuate_power_e, by kind                 */
+    uint32_t _pad0;
+} wfs_actuator_t;
+
+typedef struct {
+    uint32_t       n;          /* entries in use, at most ACTUATE_MAX                        */
+    uint32_t       _pad0;
+    wfs_actuator_t a[ACTUATE_MAX];
+} wfs_actuators_t;
+
+#define WFS_IPC_ACTUATORS_DEFINED
+
+typedef struct {
+    wfs_msg_hdr_t hdr;         /* type WFS_MSG_ACTUATE_CMD                                    */
+    uint32_t      target_id;   /* id of the place or object that has the door or the switch   */
+    uint32_t      kind;        /* actuate_kind_e                                              */
+    uint32_t      state;       /* wanted: ACTUATE_DOOR_CLOSED or _OPEN; ACTUATE_POWER_OFF or _ON */
+    uint32_t      _pad0;
+} wfs_msg_actuate_cmd_t;
+
+typedef struct {
+    wfs_msg_hdr_t hdr;         /* type WFS_MSG_ACTUATE_CMD | WFS_MSG_REPLY_BIT, req_id echoed */
+    int32_t       err;         /* 0, EINVAL, ENOENT or EBUSY                                  */
+    uint32_t      target_id;   /* as in the command                                           */
+    uint32_t      kind;        /* as in the command                                           */
+    uint32_t      state;       /* the state the plant measures now (0 for EINVAL, ENOENT)     */
+} wfs_msg_actuate_reply_t;
+
+typedef struct {
+    wfs_msg_hdr_t   hdr;       /* type WFS_MSG_ACTUATE_STATE; req_id of the command behind it  */
+    wfs_actuators_t acts;
+} wfs_msg_actuate_state_t;
+
+#define WFS_IPC_ACTUATE_DEFINED
+
+/* ---- Imagination: a forward physics rollout on the host (qnx/imagine/imagine.h, L42) ---------
+ * referee or tree -> plant, one UDP datagram each way, WFS_MSG_IMAGINE_REQ and _REPLY. The host
+ * answers with measurements; the thresholds that turn them into a verdict are WFS_IMAGINE_* in
+ * config.h. Python struct formats are in host/plant/imagine.py. */
+
+/* A fixed box: the support. Python '<10d'. */
+typedef struct {
+    double p[3];          /* centre, base frame */
+    double q[4];          /* attitude (w, x, y, z) */
+    double half[3];       /* half extents along the box's own axes */
+} wfs_imagine_box_t;
+
+/* A body that moves: the object being placed, then its neighbours. Python '<II11d'. */
+typedef struct {
+    uint32_t shape;       /* wfs_shape_e */
+    uint32_t id;          /* the object's id, echoed so a reply can be named */
+    double   size[3];     /* box w, d, h; cylinder r, r, h; sphere r, r, r */
+    double   p[3];        /* centre of mass at rest, base frame */
+    double   q[4];
+    double   mass_kg;
+} wfs_imagine_body_t;
+
+/* body[0] is the object, at the pose the referee chose for it. Bodies at rest are simulated
+ * first for a settling time, so a neighbour measured a little into its support does not count as
+ * moved by the placement. Python struct format:
+ * '<HHIIIIIdd60dII11dII11dII11dII11dII11dII11dII11dII11dII11d' */
+typedef struct {
+    wfs_msg_hdr_t      hdr;
+    uint32_t           n_static;
+    uint32_t           n_bodies;
+    uint32_t           dst_id;       /* the place or object it goes onto, for the sentence */
+    uint32_t           _pad0;
+    double             friction;
+    double             sim_s;
+    wfs_imagine_box_t  box[WFS_IMAGINE_MAX_STATIC];
+    wfs_imagine_body_t body[WFS_IMAGINE_MAX_BODIES];
+} wfs_msg_imagine_req_t;
+
+/* What happened to one body, measured against its own start. Python '<4d'. */
+typedef struct {
+    double moved_m;       /* horizontal distance the centre travelled */
+    double tilt_rad;      /* angle between the body's up axis at the start and at the end */
+    double drop_m;        /* how far lower the centre ended than it began; negative: higher */
+    double speed_mps;     /* speed of the centre when the run ended */
+} wfs_imagine_result_t;
+
+/* Python '<HHIiId36d' */
+typedef struct {
+    wfs_msg_hdr_t        hdr;
+    int32_t              err;        /* 0, or EINVAL (request unreadable) or EIO (run not done) */
+    uint32_t             n_bodies;   /* results below, equal to the request's when err == 0 */
+    double               t_sim_s;    /* simulated seconds */
+    wfs_imagine_result_t res[WFS_IMAGINE_MAX_BODIES];
+} wfs_msg_imagine_reply_t;
+
+/* qnx/imagine/imagine.h drops its own copy of the five structs when it sees this. */
+#define WFS_IPC_IMAGINE_DEFINED
+
 /* ---- Size pins ------------------------------------------------------------------------ */
 
 _Static_assert(sizeof(wfs_msg_hdr_t) == 8, "wfs_msg_hdr_t size");
@@ -359,6 +478,21 @@ _Static_assert(sizeof(wfs_msg_estop_reply_t) == 16, "wfs_msg_estop_reply_t size"
 _Static_assert(sizeof(wfs_arm_state_t) == 192, "wfs_arm_state_t size");
 _Static_assert(sizeof(wfs_arm_cmd_t) == 88, "wfs_arm_cmd_t size");
 _Static_assert(sizeof(wfs_frame_hdr_t) == 104, "wfs_frame_hdr_t size");
+_Static_assert(sizeof(wfs_actuator_t) == 16, "wfs_actuator_t size");
+_Static_assert(sizeof(wfs_actuators_t) == 8 + 16 * ACTUATE_MAX, "wfs_actuators_t size");
+_Static_assert(sizeof(wfs_msg_actuate_cmd_t) == 24, "wfs_msg_actuate_cmd_t size");
+_Static_assert(sizeof(wfs_msg_actuate_reply_t) == 24, "wfs_msg_actuate_reply_t size");
+_Static_assert(sizeof(wfs_msg_actuate_state_t) == 8 + sizeof(wfs_actuators_t),
+               "wfs_msg_actuate_state_t size");
+_Static_assert(sizeof(wfs_imagine_box_t) == 80, "wfs_imagine_box_t size");
+_Static_assert(sizeof(wfs_imagine_body_t) == 96, "wfs_imagine_body_t size");
+_Static_assert(sizeof(wfs_msg_imagine_req_t) == 1384, "wfs_msg_imagine_req_t size");
+_Static_assert(sizeof(wfs_imagine_result_t) == 32, "wfs_imagine_result_t size");
+_Static_assert(sizeof(wfs_msg_imagine_reply_t) == 312, "wfs_msg_imagine_reply_t size");
+_Static_assert((WFS_MSG_ACTUATE_CMD & WFS_MSG_REPLY_BIT) == 0, "actuate cmd type clashes");
+_Static_assert((WFS_MSG_ACTUATE_STATE & WFS_MSG_REPLY_BIT) == 0, "actuate state type clashes");
+_Static_assert((WFS_MSG_IMAGINE_REQ & WFS_MSG_REPLY_BIT) == 0, "imagine req type clashes");
+_Static_assert((WFS_MSG_IMAGINE_REPLY & WFS_MSG_REPLY_BIT) == 0, "imagine reply type clashes");
 
 /* ---- Header helpers ------------------------------------------------------------------- */
 

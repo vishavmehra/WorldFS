@@ -171,7 +171,20 @@ LIBS_safety   := -lslog2
 # folder and qnx/common). sanitize.c and color.c are the label and colour tables, jpeg.c and
 # jpeg_huff.c the picture reader of .image.jpg, timing.c the lateness ring reader of .wfs/timing,
 # why.c the sentences of content.md 4.2.
-EXTRA_tree    := qnx/eyes/sanitize.c qnx/eyes/color.c qnx/eyes/jpeg.c qnx/eyes/jpeg_huff.c qnx/ctrl/timing.c qnx/referee/why.c
+EXTRA_tree    := qnx/eyes/sanitize.c qnx/eyes/color.c qnx/eyes/jpeg.c qnx/eyes/jpeg_huff.c qnx/ctrl/timing.c qnx/referee/why.c \
+                 qnx/whatif/whatif.c qnx/whatif/whatif_move.c qnx/whatif/past.c qnx/whatif/commit.c \
+                 qnx/whatif/commit_plan.c qnx/whatif/commit_text.c qnx/imagine/imagine.c \
+                 qnx/referee/checks.c qnx/referee/placement.c qnx/referee/stability.c qnx/referee/rules.c \
+                 qnx/referee/rules_match.c qnx/referee/payload.c qnx/referee/rules_form.c \
+                 qnx/referee/upright.c qnx/referee/inputs.c \
+                 qnx/plan/kin.c qnx/plan/ik.c qnx/plan/segments.c qnx/plan/grasp.c qnx/plan/collide.c \
+                 qnx/plan/path.c qnx/plan/rrt.c qnx/plan/traj.c
+# P1-6, P1-7: the door and switch link (qnx/tree/actuate_link.c) reads and checks the actuator
+# table with qnx/referee/actuate_table.c.
+EXTRA_tree    += qnx/referee/actuate_table.c
+# /whatif and /past (commit_plan runs the planner), the imagination request in queue.c (UDP), and
+# the door and switch socket (qnx/tree/actuate_sock.c) need libsocket.
+LIBS_tree     := -lsocket
 
 # Pure files of another process's folder that a process links (the rule below takes only its own
 # folder and qnx/common). kin.c is the arm model, sanitize.c the label and name rules; io.c,

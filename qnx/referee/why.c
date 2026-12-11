@@ -381,3 +381,14 @@ int why_format_lost(char *buf, size_t len, const char *obj) {
 int why_format_driver_fault(char *buf, size_t len, const char *time_hms) {
     return OUT("The arm stopped responding at %s. The arm is holding position.\n", time_hms);
 }
+
+int why_format_quota(char *buf, size_t len, const char *user, const char *obj, double used_kg,
+                     double limit_kg, double mass_kg) {
+    return OUT("%s has moved %s kg in the last hour. The limit is %s kg an hour and %s adds "
+               "%s kg.\n", user, num(used_kg).s, num(limit_kg).s, obj, num(mass_kg).s);
+}
+
+int why_format_quota_full(char *buf, size_t len, unsigned users) {
+    return OUT("The quota ledger holds %u users who have all moved parts in the last hour. "
+               "Try again later.\n", users);
+}

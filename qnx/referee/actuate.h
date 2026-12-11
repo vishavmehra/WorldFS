@@ -27,10 +27,10 @@
 #include <stdint.h>
 
 #include "checks.h"
+#include "ipc.h"
 #include "shm.h"
 
-/* Entries of one actuator table, and how far up the chain of parents the check looks. */
-#define ACTUATE_MAX        32   /* CONFIG-REQUEST: move to config.h */
+/* How far up the chain of parents the check looks. */
 #define ACTUATE_DEPTH_MAX  8    /* CONFIG-REQUEST: move to config.h */
 
 typedef enum {
@@ -50,9 +50,17 @@ typedef enum {
     ACTUATE_POWER_ON  = 1
 } actuate_power_e;
 
-/* One state of one place or object. IPC-REQUEST: the plant (through wfs-scene or wfs-tree)
- * sends the table to the referee; see the lane report for the message. Fixed width, no
- * pointers, padding written out. */
+/* One state of one place or object, and the table of them. IPC-REQUEST: the plant sends the table
+ * to wfs-tree, which sends it on to the referee (actuate_msg.h). Fixed width, no pointers,
+ * padding written out. The block is guarded the way actuate_msg.h's is: when ipc.h takes the
+ * table over it defines WFS_IPC_ACTUATORS_DEFINED after its own copy (and ACTUATE_MAX, which
+ * then comes from config.h), and this copy drops out. */
+#ifndef WFS_IPC_ACTUATORS_DEFINED
+#define WFS_IPC_ACTUATORS_DEFINED
+
+/* Entries of one actuator table. */
+#define ACTUATE_MAX        32   /* CONFIG-REQUEST: move to config.h */
+
 typedef struct {
     uint32_t target_id;        /* id of the place or object that has the door or the switch */
     uint32_t kind;             /* actuate_kind_e                                             */
@@ -66,12 +74,19 @@ typedef struct {
     wfs_actuator_t a[ACTUATE_MAX];
 } wfs_actuators_t;
 
+#endif /* WFS_IPC_ACTUATORS_DEFINED */
+
 _Static_assert(sizeof(wfs_actuator_t) == 16, "wfs_actuator_t size");
 _Static_assert(sizeof(wfs_actuators_t) == 8 + 16 * ACTUATE_MAX, "wfs_actuators_t size");
 
 /* The state of kind on target_id, or -1 when the table has no such entry (or acts is NULL).
  * A count above ACTUATE_MAX is a damaged table: it is read as ACTUATE_MAX entries. */
 int actuate_find_state(const wfs_actuators_t *acts, uint32_t target_id, uint32_t kind);
+
+/* Is a table that came from another process fit to use? 0, or EBADMSG: a count above ACTUATE_MAX,
+ * or a row with no target, an unknown kind, or a state its kind does not have. Rows from n up are
+ * not looked at. (A zeroed table is fine: it says nothing has a door or a switch.) */
+int actuate_table_check(const wfs_actuators_t *acts);
 
 /* Sets the state, adding the entry when it is new. 0, EINVAL (NULL, unknown kind, a state the
  * kind does not have, target 0) or ENOSPC (the table is full). */
