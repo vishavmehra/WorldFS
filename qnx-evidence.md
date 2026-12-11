@@ -221,7 +221,7 @@ Solid arrows are blocking messages; dotted are pulses; double lines are shared m
 
 | Part | Where it runs | Why | Does QNX depend on it? |
 | --- | --- | --- | --- |
-| Physics of the arm and bench | Host, a physics simulator | We have no robot | No. The driver talks to it as it would to motor electronics; a hardware back end would replace only `qnx/armdrv/backend_sim.c` |
+| Physics of the arm and bench | Host, a physics simulator | We have no robot | No. The driver talks to it as it would to motor electronics; a hardware back end would replace only `qnx/armdrv/sim_backend.c` |
 | Camera images | Rendered by the simulator, sent over a socket | Same | Perception on QNX does the geometry itself |
 | Naming objects | A vision-language model outside QNX, or a cached answer file | Large models do not run on the target | No. Without it objects are named `object-<n>`; everything else works |
 | The AI agent's language model | Outside QNX, or cached | Same | No. The agent is one optional client |

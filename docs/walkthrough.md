@@ -464,7 +464,7 @@ The places are defined in `data/worldfs.places`; the exact contract of every pat
 
 | Question | Answer |
 | --- | --- |
-| Is the robot real? | No. A simulated arm in a physics engine. The QNX side talks to a driver at `/dev/arm0`; a hardware back end would replace only `qnx/armdrv/backend_sim.c`. Real hardware is the next step |
+| Is the robot real? | No. A simulated arm in a physics engine. The QNX side talks to a driver at `/dev/arm0`; a hardware back end would replace only `qnx/armdrv/sim_backend.c`. Real hardware is the next step |
 | Do the vision models run on QNX? | The large models run off-target as a coprocessor, or from recorded answers (replay mode, used throughout this page). Geometry, tracking and everything the control depends on run on QNX |
 | Are the deadlines guaranteed? | No. We report what we measured in QEMU on a laptop, and the loop did not hold 1 kHz there (B10). Hardware is not measured |
 | What stops a script from doing something dangerous? | Permissions, rules and physics, collision-free planning, driver limits and an independent monitor. It is not certified, and the security policy has not been loaded into a running kernel |
