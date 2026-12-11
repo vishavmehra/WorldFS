@@ -120,7 +120,7 @@ curl -o bench.jpg http://127.0.0.1:8765/api/frame.jpg
 
 ```sh
 sh tools/start_host.sh stop
-sh tools/start_host.sh start offline      ⟦awaiting: argument names of tools/start_host.sh after the rename pass⟧
+sh tools/start_host.sh start offline
 ```
 
 **You should see.** The same page running its offline scene. Every number on it is generated, not measured, and the page says so.
@@ -224,7 +224,7 @@ make start
 
 **What it shows.** Both architectures build from the same C11 source with `qcc`.
 
-**Checked.** The builds ran clean for x86_64 and aarch64le on 2026-12-10. The image booted in QEMU on the laptop seven times (`results/qnx/qemu_bringup.md`). `make start` as one command from a fresh clone has **not** been run; the file names after the renaming pass ⟦awaiting: argument names of tools/start_host.sh after the rename pass⟧.
+**Checked.** The builds ran clean for x86_64 and aarch64le on 2026-12-10. The image booted in QEMU on the laptop seven times (`results/qnx/qemu_bringup.md`). `make start` as one command from a fresh clone has **not** been run; the file names after the renaming pass (`tools/start_host.sh` takes `start [offline]` and `stop`) are as the scripts have them.
 
 ### B4. The boot
 
@@ -477,4 +477,4 @@ The places are defined in `data/worldfs.places`; the exact contract of every pat
 
 # 7. Markers in this file
 
-An `awaiting` marker marks a fact that depends on a run or a link that does not exist yet: start_host.sh argument names; host-test line on the tagged commit; all nine processes up; pidin priorities (BUG-050); QEMU mv run (lane L38); full-tote (BUG-073); measured timing (BUG-048); non-root user; wfs-eyes restart; orders.csv and pack.sh on the image; dashboard connected to the QEMU /world.
+An `awaiting` marker marks a fact that depends on a run or a link that does not exist yet: host-test line on the tagged commit; all nine processes up; pidin priorities (BUG-050); QEMU mv run (lane L38); full-tote (BUG-073); measured timing (BUG-048); non-root user; wfs-eyes restart; orders.csv and pack.sh on the image; dashboard connected to the QEMU /world.

@@ -195,7 +195,7 @@ Paste this table into the video description as chapter marks.
 | B13 | 1:22.3 | 1:27.8 | (same) | It also starts the vision server in replay mode, and the dashboard. | - | P |
 | B14 | 1:28.4 | 1:34.0 | Browser at http://127.0.0.1:8765: the no connection page. | Without QNX there is no /world, so the dashboard says no connection. | - | P |
 | B15 | 1:34.6 | 1:40.9 | Browser at http://127.0.0.1:8765/api/frame.jpg: the bench and the arm at rest. | The camera picture of the simulated bench is still available at its own address. | - | P |
-| B16 | 1:42.7 | 1:49.1 | ⟦awaiting: argument names of tools/start_host.sh after the rename pass⟧ | In offline mode the same page plays recorded data, and says so on screen. | `sh tools/start_host.sh start offline` | Offline data, labelled on the page |
+| B16 | 1:42.7 | 1:49.1 | The dashboard in its offline scene; the page is labelled Offline. | In offline mode the same page plays recorded data, and says so on screen. | `sh tools/start_host.sh start offline` | Offline data, labelled on the page |
 | B17 | 1:49.7 | 1:56.6 | codelab/README.md in an editor. | The codelab is a fifteen-minute tour of the same idea, with no QNX at all. | - | P |
 | B18 | 1:57.2 | 2:03.5 | (same) | What needs QNX is the real /world, the control loop and the safety monitor. | - | P |
 | B19 | 2:05.0 | 2:11.9 | A second terminal. | Now the QNX side. It needs QNX SDP 8.0 on Linux or WSL2, and QEMU. | - | P |
@@ -302,7 +302,6 @@ Paste this table into the video description as chapter marks.
 | ⟦awaiting: orders.csv and pack.sh placed on the QEMU image⟧ | 2 | 2 |
 | ⟦awaiting: all nine processes up on the merged build⟧ | 0 | 1 |
 | ⟦awaiting: host-test line from the tagged commit⟧ | 0 | 1 |
-| ⟦awaiting: argument names of tools/start_host.sh after the rename pass⟧ | 0 | 1 |
 | ⟦awaiting: rehearsal count for the first move⟧ | 0 | 1 |
 
 A cue with no marker can be recorded now, from the host or from the files in the repository.

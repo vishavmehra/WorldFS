@@ -47,7 +47,7 @@ Both films have English subtitles, and the files with their subtitle tracks are 
 | --- | --- | --- |
 | The logic | `make host-test` | The referee's checks, the planner, the kinematics, the tree and the message formats as C tests. The last line is `host-test: N passed, 0 failed` |
 | The simulated world | `make start-host` | A physics simulation of the bench and the arm, the camera image from it, the coprocessor in replay mode, and the dashboard at <http://127.0.0.1:8765>. There is no `/world` without QNX, so the dashboard page says "no connection". The camera picture of the bench and arm is at <http://127.0.0.1:8765/api/frame.jpg> (reload for a new frame) |
-| The dashboard at work | `sh tools/start_host.sh start offline` ⟦awaiting: argument names of tools/start_host.sh after the rename pass⟧ | The same page running its offline scene. Every number on it is generated, not measured, and the page says so |
+| The dashboard at work | `sh tools/start_host.sh start offline` | The same page running its offline scene. Every number on it is generated, not measured, and the page says so |
 
 ## At a glance
 
@@ -285,7 +285,7 @@ wfs why                              # empty when the move worked
 
 Without the SDP, `make` says so in four lines and `make host-test` and `make start-host` still work. If QEMU is missing, `tools/run_all.sh` says so. Windows with WSL2: run `make start-host` in Windows and `make start` in WSL; the guest then reaches the plant at the WSL gateway address and the plant must listen there ([`results/qnx/qemu_bringup.md`](results/qnx/qemu_bringup.md) sections 5.2 and 12). `make start ARCH=aarch64le` builds and boots the 64-bit ARM image in QEMU (it needs one more SDP package; `tools/mkimage.sh` names it).
 
-What has been checked: the commands, tool names and paths above match the Makefile, `tools/mkimage.sh`, `tools/run_all.sh` and `tools/wfs-start.sh`, read through on 2026-12-10, and the names after the renaming pass ⟦awaiting: argument names of tools/start_host.sh after the rename pass⟧. What has not: this block has not been run from a fresh clone, and the first `mv` that moves an object on the merged build is not yet recorded ⟦awaiting: QEMU mv run (lane L38)⟧.
+What has been checked: the commands, tool names and paths above match the Makefile, `tools/mkimage.sh`, `tools/run_all.sh` and `tools/wfs-start.sh`, read through on 2026-12-10, and the names after the renaming pass (`tools/start_host.sh` takes `start [offline]` and `stop`). What has not: this block has not been run from a fresh clone, and the first `mv` that moves an object on the merged build is not yet recorded ⟦awaiting: QEMU mv run (lane L38)⟧.
 
 ## Try these commands
 
