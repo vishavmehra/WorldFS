@@ -35,7 +35,7 @@ Both films have English subtitles, and the files with their subtitle tracks are 
 
 | | |
 |---|---|
-| **Hosted view** | <https://worldfs-qnx.web.app> ⟦awaiting: hosted read-only page live⟧. A one-way, read-only mirror of the dashboard. It cannot send a command to anything (decisions D-101 and D-130 in [`docs/decisions.md`](docs/decisions.md)) |
+| **Hosted view** | <https://worldfs-qnx.web.app>. A one-way, read-only mirror of the dashboard. It cannot send a command to anything (decisions D-101 and D-130 in [`docs/decisions.md`](docs/decisions.md)) |
 | **On your laptop, no QNX, no key** | `make start-host` and open <http://127.0.0.1:8765>. [Quick start](#quick-start) |
 | **On QNX in QEMU** | `make start` on a machine with the free QNX SDP 8.0. [Run it on QNX](#3-run-it-on-qnx) |
 | **The filesystem idea in fifteen minutes** | [`codelab/README.md`](codelab/README.md): a tree laid out like `/world`, served as a network folder and a web API, with `mv` and its refusals. It is offline and does not run on QNX |
@@ -183,7 +183,7 @@ The control files under `/world/.wfs/` are `status`, `mode`, `estop`, `why`, `pl
 
 ## Diagrams
 
-All twenty diagrams, in the order a reader needs them. Each picture opens the full SVG. ⟦awaiting: the 20 diagrams in `diagrams/` (lane L48)⟧
+All twenty diagrams, in the order a reader needs them. Each picture opens the full SVG.
 
 <table>
   <tr>
@@ -299,6 +299,16 @@ cat /world/.wfs/timing                               # control-loop lateness
 echo simulate > /world/.wfs/mode                     # dry-run everything
 tail -f /world/.wfs/events                           # watch the world change
 ```
+
+Also in the tree, unit-tested on the host and built for QNX with zero warnings, but not yet run in the guest:
+
+| Feature | What it does | Where |
+| --- | --- | --- |
+| `/whatif` and commit | Stage moves in a copy of the world, see what the referee says, then make `/world` match it | [`qnx/whatif/`](qnx/whatif/), [`qnx/tools/wfs-commit`](qnx/tools/wfs-commit) |
+| `/past` | Read-only snapshots of earlier states of the world | [`qnx/whatif/past.c`](qnx/whatif/past.c) |
+| Imagination check | After the referee says yes, a physics rollout on the host can still refuse a placement that would topple | [`qnx/imagine/`](qnx/imagine/), [`qnx/tree/queue.c`](qnx/tree/queue.c) |
+| Sealed audit log and quotas | Every decision goes into a hash-chained log that `wfs audit` checks; an optional per-user quota is check 16 | [`qnx/tree/audit_seal.c`](qnx/tree/audit_seal.c), [`qnx/tools/wfs_audit_verify.c`](qnx/tools/wfs_audit_verify.c) |
+| `.door` and `.power` | Open a door or switch a machine with a file write; the referee refuses to move a door that is still moving | [`qnx/referee/actuate_table.c`](qnx/referee/actuate_table.c), [`qnx/tree/actuate_link.c`](qnx/tree/actuate_link.c) |
 
 Without QNX, [`codelab/README.md`](codelab/README.md) offers the same ideas on a tree served as a network folder.
 
