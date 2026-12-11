@@ -23,9 +23,12 @@ static void test_order_and_names(void) {
     CHECK_EQ_INT(WFS_CHECK_STABILITY, 13);
     CHECK_EQ_INT(WFS_CHECK_REACH, 14);
     CHECK_EQ_INT(WFS_CHECK_PATH, 15);
+    CHECK_EQ_INT(WFS_CHECK_QUOTA, 16);              /* the referee's own, last in its chain (P1-12) */
+    CHECK_EQ_INT(WFS_CHECK_COUNT, 17);
     CHECK_STR_EQ(wfs_check_name(WFS_CHECK_MODE), "mode");
     CHECK_STR_EQ(wfs_check_name(WFS_CHECK_CLEAR), "clear");
     CHECK_STR_EQ(wfs_check_name(WFS_CHECK_PATH), "path");
+    CHECK_STR_EQ(wfs_check_name(WFS_CHECK_QUOTA), "quota");
     CHECK_STR_EQ(wfs_check_name((wfs_check_e)99), "none");
 }
 
@@ -33,6 +36,10 @@ static void test_errno_edge_cases(void) {
     /* The errno per check against filesystem-spec 8.1 is the contract test c_errno_map. */
     CHECK_EQ_INT(wfs_check_errno(WFS_CHECK_NONE), 0);
     CHECK_EQ_INT(wfs_check_errno((wfs_check_e)99), 0);
+    /* The quota's errno is one define; both candidates have a name for logs and tests. */
+    CHECK_EQ_INT(wfs_check_errno(WFS_CHECK_QUOTA), WFS_ERR_QUOTA);
+    CHECK_STR_EQ(wfs_errno_name(EACCES), "EACCES");
+    CHECK_STR_EQ(wfs_errno_name(EDQUOT), "EDQUOT");
     CHECK_STR_EQ(wfs_errno_name(0), "OK");
     CHECK_STR_EQ(wfs_errno_name(-12345), "EUNKNOWN");
 }
@@ -41,7 +48,7 @@ static void test_names_unique(void) {
     /* The name table is a linear search: two names on one value would hide one of them. */
     static const int errs[] = {EPERM, ENOENT, EIO, EACCES, EBUSY, EEXIST, ENOTDIR, EINVAL,
         EFBIG, ENOSPC, EROFS, EMLINK, ERANGE, ENOTEMPTY, EHOSTUNREACH, ESTALE, ECANCELED,
-        EAGAIN, EINTR};
+        EAGAIN, EINTR, EDQUOT};
     int n = (int)(sizeof errs / sizeof errs[0]);
     for (int i = 0; i < n; i++) {
         CHECK(strcmp(wfs_errno_name(errs[i]), "EUNKNOWN") != 0);

@@ -157,4 +157,12 @@ int why_format_not_confirmed(char *buf, size_t len, const char *obj, const char 
 int why_format_lost(char *buf, size_t len, const char *obj);
 int why_format_driver_fault(char *buf, size_t len, const char *time_hms);
 
+/* Check 16, the kilograms-per-hour quota (P1-12, quota.h). PLACEHOLDER sentences: content.md 4.2
+ * has no row for them yet; these are the ones proposed. "<user> has moved <used> kg in the last
+ * hour. The limit is <limit> kg an hour and <obj> adds <mass> kg." and, for a ledger that has no
+ * room to remember another user, "The quota ledger holds <users> users ...". */
+int why_format_quota(char *buf, size_t len, const char *user, const char *obj, double used_kg,
+                     double limit_kg, double mass_kg);
+int why_format_quota_full(char *buf, size_t len, unsigned users);
+
 #endif /* WFS_WHY_H */

@@ -417,6 +417,13 @@ int main(int argc, char **argv) {
     pthread_cond_init(&ctx.cv, &cvattr);
     pthread_condattr_destroy(&cvattr);
     snprintf(ctx.audit_path, sizeof ctx.audit_path, "%s", audit);
+    /* P1-23: verify the old log and settle the chain BEFORE the log is opened; a log that does not
+     * verify is moved aside here, so the append below starts a new one (audit_seal.h). */
+    int seal_st = audit_seal_open(&ctx.seal, audit, NULL);
+    if (AUDIT_SEAL_IS_DEGRADED(seal_st)) {
+        ctx.audit_degraded = 1;                                               /* FS-123 */
+        fprintf(stderr, "wfs-tree: %s\n", audit_seal_state_text(seal_st));
+    }
     // VERIFY IN QNX 8.0: open() with O_APPEND, then fdopen(fd, "a"); each audit line is one fwrite
     // and one fflush under audit_lock, so whole lines are appended
     int afd = open(audit, O_WRONLY | O_APPEND | O_CREAT, 0640);

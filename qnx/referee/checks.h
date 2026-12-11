@@ -9,6 +9,8 @@
  *    7 payload       8 graspable     9 clear to lift
  *   10 capacity     11 load         12 fit          13 stability (chooses the placement)
  *   (14 reach and 15 path belong to wfs-plan; errmap.h and why.h name them for it.)
+ *   16 quota        kilograms moved per hour per user (quota.h); only when the request names
+ *                   a ledger. It only looks: the caller charges after a real move is approved.
  *
  * No QNX call, no allocation, no printf. The scene is a consistent copy that the caller took
  * under the seqlock. The dry-run flag in the request does not change the verdict: the tree
@@ -23,6 +25,7 @@
 #include "errmap.h"
 #include "ipc.h"
 #include "placement.h"
+#include "quota.h"
 #include "rules.h"
 #include "shm.h"
 
@@ -46,6 +49,12 @@ typedef struct {
     /* Optional group-name lookup for `unless group=<name>` (see rules.h). */
     int (*gid_is_named)(void *ctx, uint32_t gid, const char *name);
     void *ctx;
+    /* Check 16 (quota.h). No quota unless both are set. quota_look is quota_check() of quota.c,
+     * handed in so that checks.c links without quota.c. It only looks: referee_judge never
+     * charges the ledger, the process that owns it does, after a real move is approved. */
+    const quota_ledger_t *quota;
+    int (*quota_look)(const quota_ledger_t *l, uint32_t uid, double mass_kg, uint64_t now_s,
+                      quota_verdict_t *v);
 } referee_request_t;
 
 typedef struct {
@@ -55,6 +64,7 @@ typedef struct {
     uint32_t    rule_line;                /* site rule that decided it, else 0         */
     wfs_pose_t  placement;                /* where the object will rest (approved)     */
     double      speed_frac;               /* 0..1 of the normal trajectory speed       */
+    double      carried_kg;               /* raw mass the arm carries; what a quota charges */
     char        why[WFS_WHY_LEN];         /* one sentence, empty when approved         */
 } referee_verdict_t;
 

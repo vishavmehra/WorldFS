@@ -34,8 +34,12 @@
 #ifndef EROFS
 #define EROFS 30
 #endif
+#ifndef EDQUOT
+#define EDQUOT 49
+#endif
+// QNX 8.0 headers: EDQUOT errno.h:101 (built with qcc, not run). EDQUOT exists in errno.h as 49 "Disc quota exceeded"
 
-/* The fifteen checks. The value is the check's number in design-doc 11.2, so the enum order
+/* The sixteen checks. The value is the check's number in design-doc 11.2, so the enum order
  * IS the processing order. Checks 3, 14 and 15 are judged elsewhere (tree and planner); they
  * keep their numbers so every process names a refusal the same way. */
 typedef enum {
@@ -55,14 +59,23 @@ typedef enum {
     WFS_CHECK_STABILITY = 13,
     WFS_CHECK_REACH = 14,          /* wfs-plan */
     WFS_CHECK_PATH = 15,           /* wfs-plan */
-    WFS_CHECK_COUNT = 16
+    WFS_CHECK_QUOTA = 16,          /* wfs-referee, last in its chain (P1-12, quota.h) */
+    WFS_CHECK_COUNT = 17
 } wfs_check_e;
+
+/* DECISION FOR THE USER: the errno of the quota check. filesystem-spec 8.1 has no row for it.
+ * EACCES is the row for "a site rule denies this caller" (FS-91). The alternative is EDQUOT
+ * ("Disc quota exceeded", QNX errno.h:101), which needs a row in the spec, one in content.md
+ * and one in the helper's errno table. Changing this one define switches the verdict, the audit
+ * line and every test that names it. CONFIG-REQUEST: keep here or move to config.h. */
+#define WFS_ERR_QUOTA       EACCES
 
 /* Short names for the 16-byte check field of the judge reply, audit lines and events. */
 static inline const char *wfs_check_name(wfs_check_e c) {
     static const char *const names[WFS_CHECK_COUNT] = {
         "none", "mode", "existence", "permission", "freshness", "availability", "rules",
-        "payload", "graspable", "clear", "capacity", "load", "fit", "stability", "reach", "path"};
+        "payload", "graspable", "clear", "capacity", "load", "fit", "stability", "reach", "path",
+        "quota"};
     return ((unsigned)c < WFS_CHECK_COUNT) ? names[c] : "none";
 }
 
@@ -85,6 +98,7 @@ static inline int wfs_check_errno(wfs_check_e c) {
     case WFS_CHECK_STABILITY:    return ENOSPC;
     case WFS_CHECK_REACH:        return ERANGE;
     case WFS_CHECK_PATH:         return EHOSTUNREACH;
+    case WFS_CHECK_QUOTA:        return WFS_ERR_QUOTA;
     default:                     return 0;
     }
 }
@@ -102,7 +116,8 @@ static inline const char *wfs_errno_name(int err) {
         {EBUSY, "EBUSY"}, {EEXIST, "EEXIST"}, {ENOTDIR, "ENOTDIR"}, {EINVAL, "EINVAL"},
         {EFBIG, "EFBIG"}, {ENOSPC, "ENOSPC"}, {EROFS, "EROFS"}, {EMLINK, "EMLINK"},
         {ERANGE, "ERANGE"}, {ENOTEMPTY, "ENOTEMPTY"}, {EHOSTUNREACH, "EHOSTUNREACH"},
-        {ESTALE, "ESTALE"}, {ECANCELED, "ECANCELED"}, {EAGAIN, "EAGAIN"}, {EINTR, "EINTR"}};
+        {ESTALE, "ESTALE"}, {ECANCELED, "ECANCELED"}, {EAGAIN, "EAGAIN"}, {EINTR, "EINTR"},
+        {EDQUOT, "EDQUOT"}};
     for (size_t i = 0; i < sizeof t / sizeof t[0]; i++) {
         if (t[i].v == err) {
             return t[i].n;

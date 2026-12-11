@@ -21,6 +21,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "audit_seal.h"
 #include "ipc.h"
 #include "logring.h"
 #include "seqlock.h"
@@ -116,6 +117,7 @@ typedef struct tree_ctx {
     int      exec_result;                /* WFS_EXEC_* of the latest */
     uint32_t exec_job;                   /* the ticket whose trajectory runs now, 0 if none (FS-114) */
     FILE    *audit_fp;
+    audit_seal_t seal;                   /* chains each audit line and keeps the last tag (P1-23) */
     char     audit_path[WFS_TREE_AUDIT_PATH_MAX];
     int      audit_degraded;             /* FS-123 */
     char    *rules_text;                 /* the rules text the referee runs, for .wfs/rules */

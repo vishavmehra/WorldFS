@@ -53,8 +53,7 @@ void tree_audit(tree_ctx_t *c, const tl_cred_t *cr, const char *op, const char *
     pthread_mutex_lock(&c->audit_lock);
     /* The file is opened for append; one fwrite and a flush per line, under the lock, so lines of
      * two threads never mix. A line that could not be made or written is a degraded log (FS-123). */
-    if (n == 0 || c->audit_fp == NULL || fwrite(line, 1, n, c->audit_fp) != n ||
-        fflush(c->audit_fp) != 0) {
+    if (n == 0 || c->audit_fp == NULL || audit_seal_write(&c->seal, c->audit_fp, line, n) != 0) {
         c->audit_degraded = 1;
     }
     pthread_mutex_unlock(&c->audit_lock);
