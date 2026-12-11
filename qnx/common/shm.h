@@ -36,6 +36,11 @@ _Static_assert(WFS_CLASS_LEN > WFS_LABEL_MAX, "a class holds the longest label p
 // VERIFY IN QNX 8.0: same shm_open() rules as above. The ring itself is qnx/ctrl/timing.h.
 #define WFS_TIMING_SHM_NAME "/wfs_timing"
 
+// VERIFY IN QNX 8.0: same shm_open() rules. The block itself is qnx/safety/status.h, which keeps
+// its own copy of this define (same tokens), so wfs-eyes, wfs-scene and wfs-tree need not include
+// a safety header only to open the block.
+#define WFS_SAFETY_SHM_NAME "/wfs_safety"
+
 typedef enum { SHAPE_BOX, SHAPE_CYLINDER, SHAPE_SPHERE } wfs_shape_e;
 typedef enum { ST_RESTING, ST_HELD, ST_MOVING, ST_OCCLUDED, ST_LOST } wfs_state_e;
 typedef enum { MASS_PRIOR, MASS_VLM, MASS_MEASURED } wfs_mass_src_e;
