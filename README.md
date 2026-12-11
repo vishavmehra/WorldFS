@@ -8,13 +8,21 @@
 
 **Every program that works with files now works with the physical world.**
 
-Type `mv /world/shelf/upper/gear /world/orders/1042/` and a simulated robot arm picks the gear off the shelf and puts it in that order's tote. When physics or a rule says no, the move is refused with an ordinary file error and a one-sentence reason. Nine QNX 8.0 processes do the work: a resource manager serves `/world`, a referee and planner decide, a 1 kHz control loop and an independent safety monitor move and guard the arm.
+```sh
+mv /world/shelf/gear /world/orders/1042/
+```
 
-[![QNX SDP 8.0](https://img.shields.io/badge/QNX-SDP%208.0-1C1917)](#how-worldfs-uses-qnx) [![Target: QEMU x86_64](https://img.shields.io/badge/target-QEMU%20x86__64-3178C6)](#3-run-it-on-qnx) [![Also builds for aarch64le](https://img.shields.io/badge/also%20builds-aarch64le-3178C6)](#how-worldfs-uses-qnx) [![C11, no third-party libraries on QNX](https://img.shields.io/badge/QNX%20side-C11%2C%20no%20third--party%20libraries-1C1917)](#architecture) [![Host tests: 236 passed](https://img.shields.io/badge/host%20tests-236%20passed-2ea44f)](#testing) [![Arm and scene: simulated](https://img.shields.io/badge/arm%20and%20scene-simulated-B45309)](#honest-status) [![Timing: measured in QEMU only](https://img.shields.io/badge/timing-measured%20in%20QEMU%20only-B45309)](#honest-status) [![Not safety-certified](https://img.shields.io/badge/safety-not%20certified-B45309)](#honest-status) [![QNX Global Hackathon 2026: Robotics & Medical](https://img.shields.io/badge/QNX%20Global%20Hackathon%202026-Robotics%20%26%20Medical-8B5CF6)](#honest-status) [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE)
+A simulated robot arm picks the gear off the shelf and puts it in that order's tote. When physics or a rule says no, the move is refused with an ordinary file error and a one-sentence reason. Nine QNX 8.0 processes do the work: a resource manager serves `/world`, a referee and planner decide, a 1 kHz control loop and an independent safety monitor move and guard the arm. (In the warehouse scene the gear is on the upper shelf, so the full path is `/world/shelf/upper/gear`.)
 
-[**Watch**](#watch) · [**Try it**](#try-it) · [**Evidence**](qnx-evidence.md) · [How it uses QNX](#how-worldfs-uses-qnx) · [Architecture](#architecture) · [Diagrams](#diagrams) · [Quick start](#quick-start) · [Testing](#testing) · [Honest status](#honest-status)
+[![QNX SDP 8.0](https://img.shields.io/badge/QNX-SDP%208.0-1C1917)](#how-worldfs-uses-qnx) [![Target: QEMU x86_64](https://img.shields.io/badge/target-QEMU%20x86__64-3178C6)](#3-run-it-on-qnx) [![Also builds for aarch64le](https://img.shields.io/badge/also%20builds-aarch64le-3178C6)](#how-worldfs-uses-qnx) [![C11, no third-party libraries on QNX](https://img.shields.io/badge/QNX%20side-C11%2C%20no%20third--party%20libraries-1C1917)](#architecture) [![Host tests: 236 passed](https://img.shields.io/badge/host%20tests-236%20passed-2ea44f)](#build-and-test) [![Arm and scene: simulated](https://img.shields.io/badge/arm%20and%20scene-simulated-B45309)](#honest-status) [![Timing: measured in QEMU only](https://img.shields.io/badge/timing-measured%20in%20QEMU%20only-B45309)](#honest-status) [![Not safety-certified](https://img.shields.io/badge/safety-not%20certified-B45309)](#honest-status) [![QNX Global Hackathon 2026: Robotics & Medical](https://img.shields.io/badge/QNX%20Global%20Hackathon%202026-Robotics%20%26%20Medical-8B5CF6)](#the-problem-and-the-idea) [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE)
+
+[**Watch**](#watch) · [**Try it**](#try-it) · [**Evidence**](qnx-evidence.md) · [How it works](#how-it-works-end-to-end) · [How it uses QNX](#how-worldfs-uses-qnx) · [Quick start](#quick-start) · [Build and test](#build-and-test) · [Honest status](#honest-status)
 
 </div>
+
+> **WorldFS is a hackathon entry, not a product.** The arm, the bench and the camera picture are simulated. Timing is measured in QEMU on a laptop, never on hardware. Nothing here is certified for safety. Every number in this page comes from a file under `results/` or from a document that says "measured", and every open problem is listed in [Honest status](#honest-status).
+
+---
 
 ## Watch
 
@@ -61,7 +69,7 @@ Both films have English subtitles, and the files with their subtitle tracks are 
   <tr>
     <td align="center"><h3>3.06 to 11.36 s</h3>from power-on to the shell prompt over seven boots in QEMU on the laptop</td>
     <td align="center"><h3>226,830</h3>kernel events in a 4.04 s trace of the running stack, in QEMU on the laptop</td>
-    <td align="center"><h3>20</h3>diagrams, all below</td>
+    <td align="center"><h3>20</h3>diagrams, each in the section it explains</td>
     <td align="center"><h3>0</h3>API keys needed to run anything in this README</td>
   </tr>
 </table>
@@ -72,38 +80,84 @@ Every number above comes from a file under `results/` or from a document that sa
 
 | | |
 |---|---|
-| **The filesystem is the interface.** There is no new API to learn. `ls`, `cat`, `mv`, `echo` and any script or program that already works with files work with the arm. [A move, step by step](#a-move-step-by-step) | **A refusal is an ordinary error.** Too heavy is `File too large`, no permission is `Permission denied`, and `wfs why` says the reason in a sentence. [Refusals](#a-move-step-by-step) |
-| **The reply waits for the real world.** `mv` does not return until the camera confirms the object arrived. The client is reply-blocked on `wfs-tree` meanwhile, and `ls` keeps working. [How WorldFS uses QNX](#how-worldfs-uses-qnx) | **A safety monitor that is its own process.** `wfs-safety` runs at the highest priority and can stop the arm without asking anyone. [Architecture](#architecture) |
-| **One resource manager per job.** `/world` is served by one process and the arm device `/dev/arm0` by another, so either can be killed and restarted on its own. [Process isolation](#how-worldfs-uses-qnx) | **Honest labels everywhere.** The arm and scene are simulated, timing is measured in QEMU, nothing is certified, and the open problems are listed. [Honest status](#honest-status) |
+| **The filesystem is the interface.** There is no new API to learn. `ls`, `cat`, `mv`, `echo` and any script or program that already works with files work with the arm. [One `mv`, step by step](#one-mv-step-by-step) | **A refusal is an ordinary error.** Too heavy is `File too large`, no permission is `Permission denied`, and `wfs why` says the reason in a sentence. [Refusals](#when-a-move-is-refused) |
+| **The reply waits for the real world.** `mv` does not return until the camera confirms the object arrived. The client is reply-blocked on `wfs-tree` meanwhile, and `ls` keeps working. [How WorldFS uses QNX](#how-worldfs-uses-qnx) | **A safety monitor that is its own process.** `wfs-safety` runs at the highest priority and can stop the arm without asking anyone. [The safety monitor](#the-safety-monitor) |
+| **One resource manager per job.** `/world` is served by one process and the arm device `/dev/arm0` by another, so either can be killed and restarted on its own. [Crash isolation](#crash-isolation) | **Honest labels everywhere.** The arm and scene are simulated, timing is measured in QEMU, nothing is certified, and the open problems are listed. [Honest status](#honest-status) |
 
 ## Contents
 
-[The problem and the idea](#the-problem-and-the-idea) · [A move, step by step](#a-move-step-by-step) · [How WorldFS uses QNX](#how-worldfs-uses-qnx) · [Architecture](#architecture) · [Diagrams](#diagrams) · [Quick start](#quick-start) · [Try these commands](#try-these-commands) · [Testing](#testing) · [Evidence](#evidence) · [Honest status](#honest-status) · [Repository layout](#repository-layout) · [Credits and licences](#credits-and-licences) · [Licence](#licence)
+- [The problem and the idea](#the-problem-and-the-idea)
+- [How it works, end to end](#how-it-works-end-to-end): [architecture](#architecture), [the `/world` tree](#the-world-tree), [the resource manager](#the-resource-manager), [one `mv`](#one-mv-step-by-step), [refusals](#when-a-move-is-refused), [the referee](#the-referees-checks), [planning and the control loop](#planning-and-the-control-loop), [the arm driver](#the-arm-driver), [the safety monitor](#the-safety-monitor), [priorities](#priorities), [messages](#messages-and-channels), [the scene](#the-scene-in-shared-memory), [perception](#perception), [crash isolation](#crash-isolation), [security](#security), [the network](#the-host-and-the-qemu-network), [boot](#boot), [order packing](#order-packing)
+- [How WorldFS uses QNX](#how-worldfs-uses-qnx)
+- [Quick start](#quick-start)
+- [Try these commands](#try-these-commands)
+- [Build and test](#build-and-test)
+- [Evidence](#evidence)
+- [Honest status](#honest-status)
+- [Repository layout](#repository-layout)
+- [Credits and licences](#credits-and-licences) · [Licence](#licence)
+
+---
 
 ## The problem and the idea
 
 A robot cell is usually a pile of vendor tools and one-off scripts. To ask a simple question ("what is on the shelf?") or give a simple order ("put the gear in order 1042") you need the right tool, the right SDK and the right person. Meanwhile every shell script, spreadsheet export and file manager on the planet already knows how to list, read, move and permission files.
 
-WorldFS makes the workspace a directory tree. Places are directories (`/world/shelf/upper`, `/world/orders/1042`). Objects are directories inside them. Properties are dot-files (`.pose`, `.mass`). Moving an object is `mv`. The file permissions decide who may. A QNX resource manager serves the tree, a referee decides whether each operation is physically possible and allowed, and a hard real-time controller moves the arm so reality matches the filesystem.
+WorldFS makes the workspace a directory tree. Places are directories. Objects are directories inside them. Properties are dot-files. Moving an object is `mv`. The file permissions decide who may. A QNX resource manager serves the tree, a referee decides whether each operation is physically possible and allowed, and a hard real-time controller moves the arm so reality matches the filesystem.
 
 On QNX this is natural: a filesystem is an ordinary user process that answers messages, and it chooses when to reply. That is the whole idea, and it is why the connection to QNX is deep rather than decorative ([How WorldFS uses QNX](#how-worldfs-uses-qnx)).
 
-### Who it is for
+**Honest by design.** The arm, the bench and the camera picture are simulated. The vision answers in this README's runs are recorded ones (replay mode), so no account, key or network is needed. Timing is measured only in QEMU, on a laptop other jobs were also using. Nothing here is certified for safety.
 
-- **A packing line or a small warehouse.** Orders arrive as a CSV; a shell script ([`qnx/tools/pack.sh`](qnx/tools/pack.sh)) turns each row into an ordinary `mv`, and the arm does the work.
-- **A lab or a clinic bench.** Staff and software that already use folders can ask a machine to fetch a labelled item, with file permissions deciding who may.
-- **A student with a laptop.** The host side runs without QNX, without a GPU and without a key, so the idea can be tried in minutes.
+The rest of this page follows one request from the shell to the arm and back, and puts each diagram where it explains that part.
 
-### Honest by design
+---
 
-- The arm, the bench and the camera picture are simulated. The vision answers in this README's runs are recorded ones (replay mode), so no account, key or network is needed.
-- Timing is measured only in QEMU, on a laptop other jobs were also using.
-- Nothing here is certified for safety.
-- Open problems are listed in [Honest status](#honest-status), with the file that tracks each one.
+## How it works, end to end
 
-## A move, step by step
+### Architecture
 
-<a href="diagrams/03-mv-sequence.svg"><img src="diagrams/03-mv-sequence.svg" alt="The sequence of one mv: the shell, wfs-tree, the referee, the planner, the controller, the arm driver, the plant, the camera and the reply" width="900"></a>
+![WorldFS architecture: the host (simulated plant, vision coprocessor, dashboard) and the QNX guest with its nine processes, their messages and the shared scene](diagrams/02-architecture.svg)
+
+*Two halves. The host side (the laptop) runs the simulated world, the vision coprocessor and the dashboard. The QNX side runs nine processes. Requests flow down from `wfs-tree` to the arm, and perception flows up from the camera to the shared scene.*
+
+| Process | Folder | Priority | Role |
+| --- | --- | --- | --- |
+| `wfs-safety` | [`qnx/safety/`](qnx/safety/) | 62 | Independent stop. Watches the loop's heartbeat and the arm's limits; highest priority |
+| `wfs-armdrv` | [`qnx/armdrv/`](qnx/armdrv/) | 60 | Owns the arm. Resource manager for `/dev/arm0`; talks to the simulated plant |
+| `wfs-ctrl` | [`qnx/ctrl/`](qnx/ctrl/) | 58 | The 1 kHz control loop. No allocation and no locks after start |
+| `wfs-tree` | [`qnx/tree/`](qnx/tree/) | 30 | Serves `/world`. Connect and I/O handlers, move queue |
+| `wfs-referee` | [`qnx/referee/`](qnx/referee/) | 28 | Physics and rule checks; the one-sentence reasons |
+| `wfs-plan` | [`qnx/plan/`](qnx/plan/) | 25 | Grasp, inverse kinematics, path |
+| `wfs-scene` | [`qnx/scene/`](qnx/scene/) | 20 | Single writer of the scene in shared memory; tracker and world model |
+| `wfs-eyes` | [`qnx/eyes/`](qnx/eyes/) | 12 | Depth geometry and the client of the vision coprocessor |
+| `wfs-ask` | [`qnx/ask/`](qnx/ask/) | 8 | Optional language agent. One more client of plain file operations |
+
+A supervisor ([`qnx/supervisor/`](qnx/supervisor/)) starts and restarts them, and the `wfs` command ([`qnx/tools/wfs`](qnx/tools/wfs)) is a shell helper that does only plain file operations on `/world`.
+
+Four rules shape the design. Pure logic (the referee's checks, the kinematics, the tracker) is plain C with no operating-system calls, so it unit-tests on any machine. Every tunable number lives in [`qnx/common/config.h`](qnx/common/config.h). Every message starts with a type and a version, so a restarted process notices a peer speaking an older layout. Nothing in `qnx/` assumes Linux. Module boundaries and data flow are in [`docs/architecture.md`](docs/architecture.md) and [`docs/flow.md`](docs/flow.md); the rationale is [`docs/design-doc.md`](docs/design-doc.md).
+
+### The `/world` tree
+
+![The /world tree: places, objects, properties and the control files, and what stat and the permission bits mean](diagrams/07-world-tree.svg)
+
+*Places are directories (`/world/shelf/upper`, `/world/orders/1042`). Objects are directories inside them. Properties are dot-files (`.pose`, `.mass`). Permission bits say who may move what.*
+
+The control files under `/world/.wfs/` are `status`, `mode`, `estop`, `why`, `plan`, `rules`, `events`, `log`, `timing` and `version`. They are ordinary files: `cat /world/.wfs/status` and `echo simulate > /world/.wfs/mode` work from any shell. The exact contract of `/world` (every path, property and error) is [`docs/filesystem-spec.md`](docs/filesystem-spec.md).
+
+### The resource manager
+
+![The resource manager: how wfs-tree attaches /world and turns each file operation into a message to its peers](diagrams/06-resource-manager.svg)
+
+*`wfs-tree` is a QNX resource manager. It claims the path `/world`, and a thread pool answers each open, read, stat and rename. A rename becomes a request to move a physical object, and the reply is held back until the world agrees.*
+
+The arm gets a second resource manager, `/dev/arm0`, in another process, so either can be killed and restarted on its own. The QNX calls behind this are rows 1 to 7 of the [table below](#how-worldfs-uses-qnx).
+
+### One `mv`, step by step
+
+![The sequence of one mv: the shell, wfs-tree, the referee, the planner, the controller, the arm driver, the plant, the camera and the reply](diagrams/03-mv-sequence.svg)
+
+*From the shell to the camera's confirmation that releases the caller.*
 
 1. **`mv` sends a rename request** to the process that owns `/world`. That process, `wfs-tree`, is a QNX resource manager; its rename connect handler receives it ([`qnx/tree/connect.c`](qnx/tree/connect.c), `tree_rename()`).
 2. **Who is asking?** The handler reads the client's credentials from the message and checks file permissions ([`qnx/tree/acl.c`](qnx/tree/acl.c)).
@@ -113,7 +167,13 @@ On QNX this is natural: a filesystem is an ordinary user process that answers me
 6. **Verify.** The camera looks at the result and `wfs-scene` updates the shared scene. `wfs-tree` compares the world with what it promised.
 7. **Reply.** Only now does the blocked `mv` return, with 0 if the world matches, or an error if it does not.
 
-The detail of every step is [`docs/flow.md`](docs/flow.md) section 5. Where each refusal leaves the sequence:
+The detail of every step is [`docs/flow.md`](docs/flow.md) section 5.
+
+### When a move is refused
+
+![The sequence of a refused mv: the request stops at the referee, no message reaches the controller, and the reply carries an errno and a reason](diagrams/04-refusal-sequence.svg)
+
+*The referee says no before anything is planned. The errno comes back, and the arm never moves. Afterwards `wfs why` prints the reason as a sentence.*
 
 | The move leaves after | The shell sees | Did the arm move? |
 | --- | --- | --- |
@@ -125,9 +185,111 @@ The detail of every step is [`docs/flow.md`](docs/flow.md) section 5. Where each
 | Slip or obstacle during the move | `EIO` or `EHOSTUNREACH` | Object set down safely |
 | Camera does not confirm the result | `EIO` | Completed, result differs; tree corrected |
 
-<a href="diagrams/04-refusal-sequence.svg"><img src="diagrams/04-refusal-sequence.svg" alt="The sequence of a refused mv: the request stops at the referee, no message reaches the controller, and the reply carries an errno and a reason" width="900"></a>
+### The referee's checks
 
-After a refusal, `wfs why` prints the reason as a sentence. The exact contract of `/world` (every path, property and error) is [`docs/filesystem-spec.md`](docs/filesystem-spec.md).
+![The fifteen referee checks: the fixed order, which process runs each one, and the errno each failure returns](diagrams/11-referee-checks.svg)
+
+*`wfs-referee` runs the checks in a fixed order, and the first failure names the errno. The checks are plain C with no operating-system calls, so they are unit-tested on the host.*
+
+The sentences a person reads are in [`qnx/referee/why.c`](qnx/referee/why.c). An optional per-user quota is a sixteenth check. On the host, with rules only, 124 of 124 moves that should succeed were approved and 75 of 75 that should be refused were refused with the documented error. That is not yet run on QNX.
+
+### Planning and the control loop
+
+![The control loop: seven steps of every tick in wfs-ctrl, its mailbox and shared buffers, and the rules that keep it free of anything slow](diagrams/08-control-loop.svg)
+
+*`wfs-plan` turns an approved move into a grasp, an inverse-kinematics solution and a path. `wfs-ctrl` then runs it in a 1 kHz loop woken by a kernel timer pulse: no polling, no sleep loop, no allocation and no locks after start.*
+
+`cat /world/.wfs/timing` shows the loop's lateness. Measured in QEMU on the laptop, the loop did not hold 1 kHz: 841, 434 and 311 ticks per second (idle, load, high-priority load; nominal 1000), one 60 s run each. A bare 1000 us timer pulse test did not hold it either. The laptop, not the loop, decided most of what was reported (BUG-048). Hardware timing is not measured. See [Honest status](#honest-status).
+
+### The arm driver
+
+![The arm driver: wfs-armdrv as the only door to the arm, its two callers, the limit check on every command, the watchdog and the back ends](diagrams/10-arm-driver.svg)
+
+*`wfs-armdrv` is the only door to the arm. It serves `/dev/arm0` as a QNX device resource manager: typed `devctl` commands set targets, read state and stop. Only the controller and the safety monitor may talk to it, and every command passes a limit check.*
+
+The arm in this repository is simulated, so the driver's back end talks to the plant over a socket. A hardware back end would replace only [`qnx/armdrv/sim_backend.c`](qnx/armdrv/sim_backend.c). `wfs-armdrv --loopback` ran in the guest and received messages from `wfs-ctrl` and `wfs-safety` (QEMU).
+
+### The safety monitor
+
+![The safety monitor: the ordered checks of one poll, the stop latch that starts set, and the two ways the arm is braked](diagrams/09-safety-monitor.svg)
+
+*`wfs-safety` is its own process at the highest priority. It watches the control loop's heartbeat and the arm's limits independently, and it can stop the arm without asking anyone.*
+
+The stop latch starts set, so after boot the arm is stopped and the tree is in `observe` mode until an operator releases it (`wfs clear`, then `wfs mode act`). An emergency stop is a file write: `echo 1 > /world/.wfs/estop` during a move stops the motion and the `mv` returns `ECANCELED`.
+
+### Priorities
+
+![The priority ladder: every process's priority from prio.h, with the control loop and the safety monitor above everything else](diagrams/05-priority-ladder.svg)
+
+*One file, [`qnx/common/prio.h`](qnx/common/prio.h), orders all nine processes: safety 62, arm driver 60, control loop 58, tree 30, referee 28, planner 25, scene 20, eyes 12, ask 8.*
+
+The loop and the safety monitor run `SCHED_FIFO` with `mlockall()`, so they outrank perception, planning and AI work on the same machine and take no page faults. In QEMU, `pidin` showed the loop thread at 58, perception at 12, planning at 25, referee at 28 and scene at 20. It showed `wfs-safety` at 58, not 62, and `wfs-armdrv` at 58, not 60 (BUG-050). The diagnosis is channel priority; the change is fixed-priority channels (row 11 of the [table below](#how-worldfs-uses-qnx)), and its effect is not yet re-measured.
+
+### Messages and channels
+
+![IPC and channels: every message and pulse between the processes, the registered names and the shape of the wire format](diagrams/14-ipc-and-channels.svg)
+
+*Every request between the nine processes is a synchronous QNX message over a named channel. There is no broker and no middleware. Heartbeat, emergency stop, "trajectory done" and "verified" are pulses.*
+
+Every message starts with a type and a version ([`qnx/common/ipc.h`](qnx/common/ipc.h)). Measured in QEMU: 10,676 send events and 7,535 reply events in a 4.04 s kernel trace of the running stack.
+
+### The scene in shared memory
+
+![Shared memory: the seven shared-memory blocks, which process writes each one, and who may read it](diagrams/13-scene-shared-memory.svg)
+
+*`wfs-scene` is the single writer of the scene: every object's pose, published once through shared memory with a seqlock. All the other processes read it with no copying, and a reader retries if it caught a write.*
+
+The first field of the block is a version, so a process that restarts can tell a peer speaking an older layout. `cat /world/.wfs/status` shows the scene's age.
+
+### Perception
+
+![The perception pipeline: from a camera frame to a name in the filesystem, with the vision models advising and the geometry deciding](diagrams/12-perception-pipeline.svg)
+
+*The camera frame becomes a name in the filesystem. The vision models advise and the geometry decides: `wfs-eyes` does the depth geometry in plain C, and a coprocessor on the host proposes the names.*
+
+The coprocessor has three modes: replay of recorded answers, a local model, or hosted models. Without it, objects are named `object-<n>` and everything else works. A label is text from a model and is never trusted as a name; it is sanitised before it reaches the tree. Perception results on the host are in [Honest status](#honest-status).
+
+### Crash isolation
+
+![Crash isolation: what each process's death can and cannot touch, the supervisor's restart budget and the processes that are deliberately not restarted](diagrams/19-crash-isolation.svg)
+
+*Each driver and service is its own protected process. A killed helper is started again and the arm stays controlled. The supervisor learns of a death through POSIX `waitpid()`, not a QNX high-availability manager.*
+
+A few processes are deliberately not restarted by the supervisor, and the restart count has a budget. Designed and unit-tested on the host; no kill test has run in the guest yet ⟦awaiting: wfs-eyes restart seen on QEMU⟧.
+
+### Security
+
+![Security: the QNX 8.0 security policy, one type per process, who may open a channel to whom, and the one door to each resource](diagrams/15-security.svg)
+
+*One security type per process. `/world` is attachable by `wfs-tree` only and `/dev/arm0` by `wfs-armdrv` only; the arm's channel accepts `wfs-ctrl` and `wfs-safety` only.*
+
+The policy grammar compiles with the SDK's `secpolcompile`. **It was never loaded into a running kernel**, so nothing is enforced yet ⟦awaiting: security policy active on the QEMU image⟧. The files are in [`qnx/security/`](qnx/security/). The host side binds 127.0.0.1 only, and the hosted page is read-only. The review is [`results/security/review-2026-12-10.md`](results/security/review-2026-12-10.md).
+
+### The host and the QEMU network
+
+![The host and the QEMU network: which program talks over which port between the laptop and the QNX guest, and why one port is forwarded](diagrams/16-host-and-qemu-network.svg)
+
+*The physics of the arm and bench run on the host in a physics simulator, because there is no robot. The camera pictures are rendered by that simulator and sent to the guest over a socket. The dashboard is a web page on the host.*
+
+None of these is required for the QNX processes to start. On Windows with WSL2 the guest reaches the plant at the WSL gateway address ([Run it on QNX](#3-run-it-on-qnx)).
+
+### Boot
+
+![The boot sequence: from power-on to wfs-start and the shell prompt, with the processes brought up in a fixed order so that everything comes up stopped](diagrams/17-boot-sequence.svg)
+
+*`wfs-start` runs at the end of the boot and brings the processes up in a fixed order. Everything comes up stopped. The image is built with `mkqnximage` ([`tools/mkimage.sh`](tools/mkimage.sh)).*
+
+Measured: seven boots to a shell prompt took 3.06 to 11.36 s in QEMU on the laptop ([`results/qnx/qemu_bringup.md`](results/qnx/qemu_bringup.md)).
+
+### Order packing
+
+![The order-packing flow: a spreadsheet export and a few lines of shell become robot work, with the refusals the script can read back](diagrams/18-order-packing-flow.svg)
+
+*A CSV of orders, a shell script ([`qnx/tools/pack.sh`](qnx/tools/pack.sh)) and many `mv` commands. The script reads each refusal back as an ordinary exit status.*
+
+This is who WorldFS is for. **A packing line or a small warehouse**: orders arrive as a CSV and each row becomes an ordinary `mv`. **A lab or a clinic bench**: staff and software that already use folders can ask a machine to fetch a labelled item, with file permissions deciding who may. **A student with a laptop**: the host side runs without QNX, without a GPU and without a key, so the idea can be tried in minutes.
+
+---
 
 ## How WorldFS uses QNX
 
@@ -145,7 +307,7 @@ This is the table a judge can walk, row by row. Each row names the QNX mechanism
 | 8 | **Timer delivering pulses**: the 1 kHz loop | [`qnx/ctrl/main.c`](qnx/ctrl/main.c) lines 92 and 96, `SIGEV_PULSE_INIT` and `timer_create()`; [`qnx/ctrl/loop.c`](qnx/ctrl/loop.c) line 87, `MsgReceivePulse()` | The control loop wakes every millisecond on a kernel pulse. No polling, no sleep loop | `grep -n "timer_create\|MsgReceivePulse" qnx/ctrl/*.c`. On QNX: `cat /world/.wfs/timing` | Measured in QEMU: the loop did not hold 1 kHz on this laptop (see [Honest status](#honest-status)) |
 | 9 | **Fixed-priority scheduling and memory locking** | [`qnx/ctrl/main.c`](qnx/ctrl/main.c) lines 111 and 226, `SCHED_FIFO` and `mlockall()`; [`qnx/safety/main.c`](qnx/safety/main.c) lines 305 and 310; [`qnx/common/srv_glue.h`](qnx/common/srv_glue.h) | The loop and the safety monitor outrank perception, planning and AI work on the same machine, and take no page faults | `grep -n "SCHED_FIFO\|mlockall" qnx/ctrl/main.c qnx/safety/main.c`. On QNX: `pidin` | `pidin` showed the loop thread at 58, perception at 12, planning at 25, referee at 28 and scene at 20, all FIFO. See row 10 for the two that differed |
 | 10 | **The priority ladder** | [`qnx/common/prio.h`](qnx/common/prio.h): safety 62, arm driver 60, control loop 58, tree 30, referee 28, planner 25, scene 20, eyes 12, ask 8 | One file orders all nine processes. The safety monitor outranks everything | `cat qnx/common/prio.h`. On QNX: `pidin` | `wfs-safety` showed 58, not 62, and `wfs-armdrv` 58, not 60 (BUG-050). Lane L38's diagnosis is channel priority and its change is row 11; the effect is not yet re-measured |
-| 11 | **Fixed-priority channels** (`_NTO_CHF_FIXED_PRIORITY`) | ⟦awaiting: fixed-priority channel helper (lane L38) merged to main⟧ | The control loop, safety monitor and arm driver keep their own priority instead of taking the sender's | `grep -rn FIXED_PRIORITY qnx/` once merged | The change is committed on lane L38 and its effect on `pidin` is ⟦awaiting: pidin priorities on the QEMU image (BUG-050)⟧ |
+| 11 | **Fixed-priority channels** (`_NTO_CHF_FIXED_PRIORITY`) | [`qnx/common/fixed_chan.h`](qnx/common/fixed_chan.h) ⟦awaiting: fixed-priority channel helper (lane L38) merged to main⟧ | The control loop, safety monitor and arm driver keep their own priority instead of taking the sender's | `grep -rn FIXED_PRIORITY qnx/` once merged | The change is committed on lane L38 and its effect on `pidin` is ⟦awaiting: pidin priorities on the QEMU image (BUG-050)⟧ |
 | 12 | **Synchronous message passing** and named channels | [`qnx/common/ipc.h`](qnx/common/ipc.h) (every message starts with a type and a version); `MsgSend()` in [`qnx/tree/main.c`](qnx/tree/main.c) line 133; `name_attach()` and `name_open()` in [`qnx/tree/main.c`](qnx/tree/main.c) and [`qnx/ctrl/main.c`](qnx/ctrl/main.c) | Every request between the nine processes. No broker and no middleware | `grep -n "MsgSend\|name_open" qnx/tree/main.c` | Measured: 10,676 send events and 7,535 reply events in a 4.04 s kernel trace in QEMU |
 | 13 | **Pulses** for notification, with priority inheritance | [`qnx/tree/main.c`](qnx/tree/main.c) line 209, `SIGEV_PULSE_PRIO_INHERIT`; `MsgSendPulse()` in [`qnx/ctrl/loop.c`](qnx/ctrl/loop.c) | Heartbeat, emergency stop, "trajectory done" and "verified" reach a high-priority process without blocking it | `grep -n "PRIO_INHERIT\|MsgSendPulse" qnx/tree/main.c qnx/ctrl/loop.c`; `tools/trace_mv.sh` captures a kernel trace of one `mv` on the target | Pulses in general measured in the trace. Priority inheritance under an urgent request not yet measured |
 | 14 | **Shared memory with one writer and a seqlock** | [`qnx/common/seqlock.h`](qnx/common/seqlock.h) line 79, `wfs_seqlock_write_scene()`; [`qnx/scene/main.c`](qnx/scene/main.c) line 75; `shm_open()` and `mmap()` in [`qnx/common/shm_glue.h`](qnx/common/shm_glue.h) | The scene (every object's pose) is published once and read by all processes with no copying. A reader retries if it caught a write | `grep -n wfs_seqlock qnx/common/seqlock.h qnx/scene/main.c`. On QNX: `cat /world/.wfs/status` shows the scene's age | `wfs-tree` printed the scene block's state in `/world/.wfs/status` (QEMU, empty scene) |
@@ -159,74 +321,7 @@ This is the table a judge can walk, row by row. Each row names the QNX mechanism
 
 **What is not used.** No robotics framework and no third-party library on the QNX side: kinematics, planning, control, point-cloud geometry and tracking are our own C in `qnx/`. Everything that is not a QNX or C library call is plain C11.
 
-## Architecture
-
-<a href="diagrams/02-architecture.svg"><img src="diagrams/02-architecture.svg" alt="WorldFS architecture: the host (simulated plant, vision coprocessor, dashboard) and the QNX guest with its nine processes, their messages and the shared scene" width="900"></a>
-
-| Process | Folder | Priority | Role |
-| --- | --- | --- | --- |
-| `wfs-safety` | [`qnx/safety/`](qnx/safety/) | 62 | Independent stop. Watches the loop's heartbeat and the arm's limits; highest priority |
-| `wfs-armdrv` | [`qnx/armdrv/`](qnx/armdrv/) | 60 | Owns the arm. Resource manager for `/dev/arm0`; talks to the simulated plant |
-| `wfs-ctrl` | [`qnx/ctrl/`](qnx/ctrl/) | 58 | The 1 kHz control loop. No allocation and no locks after start |
-| `wfs-tree` | [`qnx/tree/`](qnx/tree/) | 30 | Serves `/world`. Connect and I/O handlers, move queue |
-| `wfs-referee` | [`qnx/referee/`](qnx/referee/) | 28 | Physics and rule checks; the one-sentence reasons |
-| `wfs-plan` | [`qnx/plan/`](qnx/plan/) | 25 | Grasp, inverse kinematics, path |
-| `wfs-scene` | [`qnx/scene/`](qnx/scene/) | 20 | Single writer of the scene in shared memory; tracker and world model |
-| `wfs-eyes` | [`qnx/eyes/`](qnx/eyes/) | 12 | Depth geometry and the client of the vision coprocessor |
-| `wfs-ask` | [`qnx/ask/`](qnx/ask/) | 8 | Optional language agent. One more client of plain file operations |
-
-Priorities are the values in [`qnx/common/prio.h`](qnx/common/prio.h); see row 10 above for what `pidin` showed in QEMU. A supervisor ([`qnx/supervisor/`](qnx/supervisor/)) starts and restarts them, and the `wfs` command ([`qnx/tools/wfs`](qnx/tools/wfs)) is a shell helper that does only plain file operations on `/world`.
-
-Four rules shape the design: pure logic (the referee's checks, the kinematics, the tracker) is plain C with no operating-system calls so it unit-tests on any machine; every tunable number lives in [`qnx/common/config.h`](qnx/common/config.h); every message starts with a type and a version so a restarted process notices a peer speaking an older layout; and nothing in `qnx/` assumes Linux. Module boundaries and data flow are in [`docs/architecture.md`](docs/architecture.md) and [`docs/flow.md`](docs/flow.md); the rationale is [`docs/design-doc.md`](docs/design-doc.md).
-
-The control files under `/world/.wfs/` are `status`, `mode`, `estop`, `why`, `plan`, `rules`, `events`, `log`, `timing` and `version`. They are ordinary files: `cat /world/.wfs/status` and `echo simulate > /world/.wfs/mode` work from any shell.
-
-## Diagrams
-
-All twenty diagrams, in the order a reader needs them. Each picture opens the full SVG.
-
-<table>
-  <tr>
-    <td width="50%"><a href="diagrams/01-overview.svg"><img src="diagrams/01-overview.svg" alt="01 overview" width="100%"></a><br><b>01 Overview.</b> The whole system on one page.</td>
-    <td width="50%"><a href="diagrams/02-architecture.svg"><img src="diagrams/02-architecture.svg" alt="02 architecture" width="100%"></a><br><b>02 Architecture.</b> Host side, QNX side and the nine processes.</td>
-  </tr>
-  <tr>
-    <td><a href="diagrams/03-mv-sequence.svg"><img src="diagrams/03-mv-sequence.svg" alt="03 mv sequence" width="100%"></a><br><b>03 The sequence of a <code>mv</code>.</b> From the shell to the verified reply.</td>
-    <td><a href="diagrams/04-refusal-sequence.svg"><img src="diagrams/04-refusal-sequence.svg" alt="04 refusal sequence" width="100%"></a><br><b>04 The sequence of a refusal.</b> Where the request stops and what the shell sees.</td>
-  </tr>
-  <tr>
-    <td><a href="diagrams/05-priority-ladder.svg"><img src="diagrams/05-priority-ladder.svg" alt="05 priority ladder" width="100%"></a><br><b>05 The priority ladder.</b> Safety 62 down to ask 8.</td>
-    <td><a href="diagrams/06-resource-manager.svg"><img src="diagrams/06-resource-manager.svg" alt="06 resource manager" width="100%"></a><br><b>06 The resource manager.</b> How <code>wfs-tree</code> attaches <code>/world</code> and answers requests.</td>
-  </tr>
-  <tr>
-    <td><a href="diagrams/07-world-tree.svg"><img src="diagrams/07-world-tree.svg" alt="07 world tree" width="100%"></a><br><b>07 The <code>/world</code> tree.</b> Places, objects, properties and the control files.</td>
-    <td><a href="diagrams/08-control-loop.svg"><img src="diagrams/08-control-loop.svg" alt="08 control loop" width="100%"></a><br><b>08 The control loop.</b> Timer pulse, tick, device write.</td>
-  </tr>
-  <tr>
-    <td><a href="diagrams/09-safety-monitor.svg"><img src="diagrams/09-safety-monitor.svg" alt="09 safety monitor" width="100%"></a><br><b>09 The safety monitor.</b> Heartbeat, limits and the stop path.</td>
-    <td><a href="diagrams/10-arm-driver.svg"><img src="diagrams/10-arm-driver.svg" alt="10 arm driver" width="100%"></a><br><b>10 The arm driver.</b> <code>/dev/arm0</code>, <code>devctl</code> and the plant link.</td>
-  </tr>
-  <tr>
-    <td><a href="diagrams/11-referee-checks.svg"><img src="diagrams/11-referee-checks.svg" alt="11 referee checks" width="100%"></a><br><b>11 The referee's checks.</b> What is asked, in order, and what each refusal says.</td>
-    <td><a href="diagrams/12-perception-pipeline.svg"><img src="diagrams/12-perception-pipeline.svg" alt="12 perception pipeline" width="100%"></a><br><b>12 The perception pipeline.</b> Camera, depth geometry, coprocessor, names.</td>
-  </tr>
-  <tr>
-    <td><a href="diagrams/13-scene-shared-memory.svg"><img src="diagrams/13-scene-shared-memory.svg" alt="13 scene shared memory" width="100%"></a><br><b>13 The scene in shared memory.</b> One writer, a seqlock, many readers.</td>
-    <td><a href="diagrams/14-ipc-and-channels.svg"><img src="diagrams/14-ipc-and-channels.svg" alt="14 IPC and channels" width="100%"></a><br><b>14 Messages and channels.</b> Who sends to whom, and with what priority.</td>
-  </tr>
-  <tr>
-    <td><a href="diagrams/15-security.svg"><img src="diagrams/15-security.svg" alt="15 security" width="100%"></a><br><b>15 Security.</b> One type per process and what the policy allows.</td>
-    <td><a href="diagrams/16-host-and-qemu-network.svg"><img src="diagrams/16-host-and-qemu-network.svg" alt="16 host and QEMU network" width="100%"></a><br><b>16 Host and QEMU network.</b> The ports between the guest and the simulated world.</td>
-  </tr>
-  <tr>
-    <td><a href="diagrams/17-boot-sequence.svg"><img src="diagrams/17-boot-sequence.svg" alt="17 boot sequence" width="100%"></a><br><b>17 The boot sequence.</b> From power-on to <code>wfs-start</code> and the shell prompt.</td>
-    <td><a href="diagrams/18-order-packing-flow.svg"><img src="diagrams/18-order-packing-flow.svg" alt="18 order packing flow" width="100%"></a><br><b>18 The order-packing flow.</b> A CSV, a shell script, many <code>mv</code> commands.</td>
-  </tr>
-  <tr>
-    <td><a href="diagrams/19-crash-isolation.svg"><img src="diagrams/19-crash-isolation.svg" alt="19 crash isolation" width="100%"></a><br><b>19 Crash isolation.</b> A killed process, the supervisor and the arm that stays controlled.</td>
-    <td><a href="diagrams/20-build-and-test.svg"><img src="diagrams/20-build-and-test.svg" alt="20 build and test" width="100%"></a><br><b>20 Build and test.</b> The host tests, the <code>qcc</code> builds and the QEMU runs.</td>
-  </tr>
-</table>
+---
 
 ## Quick start
 
@@ -312,7 +407,13 @@ Also in the tree, unit-tested on the host and built for QNX with zero warnings, 
 
 Without QNX, [`codelab/README.md`](codelab/README.md) offers the same ideas on a tree served as a network folder.
 
-## Testing
+---
+
+## Build and test
+
+![Build and test: the host tests, the QNX build and image, the target test levels and the guards that run on every commit](diagrams/20-build-and-test.svg)
+
+*The host tests run first and need no QNX. The QNX programs then build with `qcc` for two architectures, the image is built, and the target tests run in QEMU in lock step with the plant. Guards run on every commit.*
 
 ### Run every layer
 
@@ -388,7 +489,7 @@ Only real runs count as verified. Dates are 2026-12-10 unless stated. The arm an
 | `host/plant/` | Simulated world (Python, MuJoCo) |
 | `host/coproc/` | Vision coprocessor (Python): replay, local or hosted |
 | `host/dashboard/` | Dashboard (HTML, CSS, JavaScript; no framework, no build step) |
-| `diagrams/` | The twenty diagrams in this README |
+| [`diagrams/`](diagrams/) | The twenty diagrams in this README, as editable draw.io sources with SVG exports |
 | `codelab/` | A fifteen-minute walk-through that needs no QNX |
 | `data/` | Scenes, rules, class properties, the order list |
 | `tests/` | Host and QNX test plans |
