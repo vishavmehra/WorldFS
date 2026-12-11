@@ -8,7 +8,14 @@
 /* ---- 1. Control loop ------------------------------------------------- */
 #define WFS_CTRL_PERIOD_US          1000
 #define WFS_CTRL_OVERRUN_US         1000
-#define WFS_CTRL_TRACK_ERR_RAD      0.035
+/* WFS_QEMU_LIMITS: set by the Makefile for x86_64 builds, the QEMU image on the laptop, where the
+ * 1 kHz loop ran at about 0.33 (moving) to 0.7 (idle) of real time. Without it (host tests, the
+ * aarch64le hardware path) the hardware design values apply. Both sit in config-thresholds ranges. */
+#ifdef WFS_QEMU_LIMITS
+#define WFS_CTRL_TRACK_ERR_RAD      0.087    /* QEMU on the laptop */
+#else
+#define WFS_CTRL_TRACK_ERR_RAD      0.035    /* hardware design value */
+#endif
 #define WFS_CTRL_SETTLE_MS          150
 #define WFS_CTRL_HEARTBEAT_TICKS    1
 #define WFS_CTRL_TIMING_RING        65536
@@ -25,14 +32,29 @@ static const double WFS_CTRL_KD[7] = {  50,  50,  50,  50,  30,  25, 15 };
 #define WFS_CTRL_HIST_MAX_US             2000
 
 /* ---- 2. Safety monitor ----------------------------------------------- */
-#define WFS_SAFE_MISSED_HEARTBEATS  2
+/* Heartbeat limit, in time. The ticks follow from it, so a slower loop keeps the same limit.
+ * 100 ms is the value for the QEMU image on the laptop: wfs-ctrl ran 600 to 750 ticks a second
+ * there (not 1000), and the gaps between its heartbeats reached 20 to 50 ms several times in
+ * 10 s with the host at full load (measured in QEMU on the laptop, 2026-12-10). The hardware
+ * design value is 2 ms: set it back when the loop is measured at 1 kHz on a real board.
+ * CONFIG-REQUEST: WFS_SAFE_HEARTBEAT_TIMEOUT_MS. */
+#define WFS_SAFE_HEARTBEAT_TIMEOUT_MS 100
+#define WFS_SAFE_MISSED_HEARTBEATS     ((WFS_SAFE_HEARTBEAT_TIMEOUT_MS * 1000) / (WFS_CTRL_HEARTBEAT_TICKS * WFS_CTRL_PERIOD_US))
 #define WFS_SAFE_JOINT_MARGIN_RAD   0.05
 #define WFS_SAFE_VEL_LIMIT_FRAC     0.8
 #define WFS_SAFE_SLOW_DIST_M        0.30
 #define WFS_SAFE_SLOW_FRAC          0.25
 #define WFS_SAFE_PAUSE_DIST_M       0.10
 #define WFS_SAFE_INTRUDER_MIN_PTS   1500
-#define WFS_SAFE_DRV_SILENCE_MS     20
+/* The driver brakes after this long without a keep-alive. 20 ms is the hardware design value;
+ * 100 ms for QEMU on the laptop, where wfs-safety's own poll stalled for tens of ms (above). */
+#define WFS_SAFE_DRV_SILENCE_MS     100
+/* A monitor poll that comes this much later than it should is not evidence about wfs-ctrl:
+ * wfs-safety itself, or the whole machine, was not running (QEMU on the laptop stalls for 50 to
+ * 900 ms when the host is at full load, measured 2026-12-10). The watchdog then starts its window
+ * again instead of stopping the arm. A dead controller is still stopped, one window later.
+ * CONFIG-REQUEST: WFS_SAFE_STALL_MS (range 5 to 50; the same 10 on hardware). */
+#define WFS_SAFE_STALL_MS           10
 #define WFS_GID_OPERATOR            100      /* group id of "operator", which may re-arm the stop
                                               * (qnx/safety/estop.h). PLACEHOLDER: the real id
                                               * comes from the image's /etc/group */
@@ -54,7 +76,12 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_ARM_GRIP_FORCE_N        20.0
 #define WFS_ARM_GRIP_FORCE_FRAGILE_N 8.0
 #define WFS_ARM_PAYLOAD_KG          3.0
-#define WFS_ARM_LINK_TIMEOUT_MS     10
+#define WFS_ARM_LINK_TIMEOUT_MS     10      /* the serial servos: the bus is 1 Mbit/s */
+/* The same limit for the plant over UDP (the simulated arm). The state's age was 20 to 200 ms in
+ * a fifth of the samples and reached 376 ms with the laptop at full load (measured in QEMU on
+ * the laptop, 2026-12-10); the 10 ms limit above latched a driver fault every few seconds.
+ * CONFIG-REQUEST: WFS_ARM_SIM_LINK_TIMEOUT_MS. */
+#define WFS_ARM_SIM_LINK_TIMEOUT_MS 500
 /* Largest gap, in ticks, between two commands that still counts as one stream for the rate and
  * speed checks. Past it the next command is compared with the measured state. */
 #define WFS_ARMDRV_TICK_GAP_MAX     10
@@ -406,7 +433,11 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_RRT_BUDGET_MS           300
 #define WFS_RRT_STEP_RAD            0.15
 #define WFS_RRT_SMOOTH_ITERS        50
-#define WFS_TRAJ_SPEED_FRAC         0.6
+#ifdef WFS_QEMU_LIMITS                   /* see WFS_CTRL_TRACK_ERR_RAD */
+#define WFS_TRAJ_SPEED_FRAC         0.2      /* QEMU on the laptop; the plant servo lags 0.1 s */
+#else
+#define WFS_TRAJ_SPEED_FRAC         0.6      /* hardware design value */
+#endif
 #define WFS_TRAJ_ACC_FRAC           0.5
 #define WFS_PLAN_BUDGET_MS          2000
 #define WFS_GRASP_CANDIDATES        8
@@ -561,7 +592,11 @@ static const double WFS_ARM_PARK_Q[WFS_ARM_NJOINTS] = {
 /* moves waiting before the queue-full sentence (see the decision table: WFS_QUEUE_MAX) */
 #define WFS_TREE_QUEUE_MAX_WAITING       8
 /* time allowed beyond the planned duration before an execution is given up */
-#define WFS_TREE_EXEC_SLACK_S            10.0
+#ifdef WFS_QEMU_LIMITS                        /* see WFS_CTRL_TRACK_ERR_RAD */
+#define WFS_TREE_EXEC_SLACK_S            90.0    /* QEMU on the laptop: a 23 s plan ran about 71 s */
+#else
+#define WFS_TREE_EXEC_SLACK_S            10.0    /* hardware design value */
+#endif
 /* stream ticks between looks for wfs-eyes's thumbnail block */
 #define WFS_TREE_THUMB_RETRY             20
 /* entries in the whole access table: 96 nodes at one grant each, room for more */

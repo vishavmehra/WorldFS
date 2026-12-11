@@ -187,46 +187,38 @@ def has_offline_tag(t, el):
     return any(t.has_class(k, "ol") for k in el["kids"])
 
 
-def test_offline_is_one_solid_badge_and_one_outlined_marker_per_panel_heading():
-    """No pill beside every value (it was noise): one OFFLINE badge in the header, and an outlined
-    marker on the heading of each panel that shows numbers."""
+def test_source_is_one_chip_in_the_header_and_no_panel_carries_a_marker():
+    """What is on the other end is said once, in the header, by a chip with a dot and a word: live, recorded
+    or none. No panel heading carries a marker, and no word on any page calls the data invented."""
     for name in PAGES:
         t = Tree(read(name))
-        tags = [e for e in t.els if t.has_class(e, "ol")]
-        assert tags and all(e["text"] == "OFFLINE" for e in tags), name
-        for e in tags:                                         # only ever on a heading line
-            p = e["parent"]
-            assert p["tag"] == "h2" or t.has_class(p, "timing-head") or t.has_class(p, "top"), (name, p["attrs"])
-        if name == "strip.html":                                           # the strip has no chip: a marker
-            assert has_offline_tag(t, t.by_id("timing-h")["parent"]), name
-        assert t.by_id("offline")["text"] == "OFFLINE"                      # the one solid badge
-        assert sum(1 for e in t.els if e["attrs"].get("id") == "offline") == 1
+        assert not [e for e in t.els if t.has_class(e, "ol")], name           # the per-panel markers are gone
+        assert sum(1 for e in t.els if e["attrs"].get("id") == "source") == 1, name
+        chip = t.by_id("source")
+        assert chip["attrs"].get("data-kind") == "none", name                  # until the first poll says otherwise
+        assert [t.has_class(k, "sdot") for k in chip["kids"]][0] is True       # a dot: shape, not colour alone
+        assert t.by_id("source-label")["parent"] is chip
+        assert t.by_id("source-label")["text"] == "waiting for /world", name   # not a claim of any kind
+        assert "offline" not in t.by_id("id")["attrs"].get("class", ""), name
     t = Tree(read("index.html"))
-    assert len([e for e in t.els if t.has_class(e, "ol")]) == 4            # ribbon, tree, log, procs
-    assert not has_offline_tag(t, t.by_id("timing-h")["parent"])              # timing says OFFLINE in its chip
-    assert has_offline_tag(t, t.by_id("tree-h")) and has_offline_tag(t, t.by_id("log-h"))
-    assert has_offline_tag(t, t.by_id("procs-h")) and has_offline_tag(t, t.by_id("r-label")["parent"])
-    for ident in ("scene", "r-timer", "r-age", "r-why", "stale", "viewbar", "r-period", "r-worst", "r-p99",
-                  "r-p999", "r-over", "r-metarow", "win-all"):             # no per-value pills
-        stack, el = [t.by_id(ident)], None
-        while stack:                                                       # nothing inside a value is tagged
-            el = stack.pop()
-            assert not t.has_class(el, "ol"), ident
-            stack.extend(el["kids"])
+    assert not t.by_id("measured")["text"]                                     # filled in by the page, from the file
+    assert t.by_id("source")["parent"] is t.by_id("id")                        # the header's right-hand block
 
 
-def test_offline_tag_is_shown_only_by_body_offline_and_never_alone_in_a_state_colour():
+def test_the_source_chip_has_three_kinds_told_apart_by_shape_and_never_by_colour_alone():
     css, js = read("style.css"), read("common.js")
-    assert re.search(r"\.ol, #offline \{[^}]*display:\s*none", css)
-    assert re.search(r"body\.offline \.ol, body\.offline #offline \{[^}]*display:\s*inline-block", css)
-    assert re.search(r"b.toggle\(\"offline\", offline\)", js)
-    assert 'baseTitle + (offline ? " (OFFLINE)" : "")' in js          # the tab title says it too
-    outlined = re.search(r"\n\.ol \{([^}]*)\}", css).group(1)
-    assert "border: 1px solid var(--muted)" in outlined and "color: var(--muted)" in outlined
-    solid = re.search(r"\n#offline \{([^}]*)\}", css).group(1)
-    assert "background: var(--text)" in solid and "color: var(--bg)" in solid   # not red, not green
-    # when the link is down the markers keep their room but are not shown: nothing next to them moves
-    assert re.search(r"body\.offline\.down \.ol \{[^}]*visibility:\s*hidden", css)
+    assert not re.search(r"\.ol\b|#offline|body\.offline", css)                      # the old markers are gone
+    assert re.search(r'b\.toggle\("recorded", src\.kind === "recorded"\)', js)
+    assert 'baseTitle + (src.kind === "recorded" ? " (recorded, not live)" : "")' in js   # the tab title says it too
+    live = re.search(r'#source\[data-kind="live"\] \{([^}]*)\}', css).group(1)
+    assert "border-color: var(--ok)" in live
+    assert re.search(r'#source\[data-kind="live"\] \.sdot \{[^}]*background: var\(--ok\)', css)   # a filled round dot
+    rec = re.search(r'#source\[data-kind="recorded"\] \{([^}]*)\}', css).group(1)
+    assert "background: var(--text)" in rec and "color: var(--bg)" in rec      # solid bone: not red, not green
+    assert re.search(r'#source\[data-kind="recorded"\] \.sdot \{[^}]*border-radius: 1px', css)   # a square mark
+    none = re.search(r'#source\[data-kind="none"\] \{([^}]*)\}', css).group(1)
+    assert "border-style: dashed" in none                                      # nothing connected, nothing claimed
+    assert re.search(r'#source\[data-kind="none"\] \.sdot \{[^}]*border-style: dashed', css)
 
 
 def test_measured_where_is_a_label_and_never_a_guarantee():
@@ -237,28 +229,35 @@ def test_measured_where_is_a_label_and_never_a_guarantee():
     assert t.by_id("measured")["parent"]["attrs"]["class"] == "timing-head"
     for name in PAGES + SCRIPTS + ("bridge.py", "dash_offline.py"):
         assert not re.search(r"guarantee", read(name), re.I), name
-    # an offline stream measured nothing, so the chip says OFFLINE and never "measured"; a timing file that
+    # a recorded sequence measured nothing, so the chip says so and never "measured"; a timing file that
     # does not say where it ran is "origin not stated", never "measured" (item 5 of the third judge pass)
-    assert 's.offline ? "OFFLINE" : !up ? "" : s.measured' in js and '"origin not stated"' in js
-    assert js.index('s.offline ? "OFFLINE"') < js.index('"measured " + (s.measured')
+    assert 'src.kind === "recorded" ? "recorded, not live" : !up ? "" : s.measured' in js and '"origin not stated"' in js
+    assert js.index('"recorded, not live"') < js.index('"measured " + (s.measured')
     assert 'add_argument("--measured"' not in py and 'qs.get("measured"' not in py   # no flag, no preview: the file says
     css = read("style.css")                                           # the chip is as big as the page's smallest text
     assert re.search(r"\.prov \{[^}]*font:\s*700 var\(--f2\)", css)
 
 
-def test_the_caption_and_the_chip_come_from_one_flag_and_are_true_in_every_mode():
+def test_the_caption_and_the_chip_come_from_the_source_and_are_true_in_every_mode():
     js = read("common.js")
     qemu = re.search(r'var CAPTION_QEMU = "([^"]+)"', js).group(1).replace("\\n", " ")
     host = re.search(r'var CAPTION_HOST = "([^"]+)"', js).group(1).replace("\\n", " ")
-    offline = re.search(r'var CAPTION_OFFLINE = "([^"]+)"', js).group(1).replace("\\n", " ")
     none = re.search(r'var CAPTION_NONE = "([^"]+)"', js).group(1)
-    assert qemu == "QNX 8.0 in QEMU. Simulated arm and scene."       # walkthrough.md section 2, verbatim
+    rec = re.search(r'var RECORDED = "([^"]+)"', js).group(1)
+    nolink = re.search(r'var NO_LINK = "([^"]+)"', js).group(1)
+    assert "CAPTION_OFFLINE" not in js and "offline stream" not in js.lower()
+    assert rec == "Recorded sequence (not live)"                          # the banner, word for word
+    assert nolink == "QNX: not connected"
+    # the chip already says "live: QNX 8.0 in QEMU" (the bridge's words, from the guest's uname and the image),
+    # so the caption only says what is simulated
+    assert qemu == "Simulated arm and scene."
     assert "QNX 8.0" not in host and "QEMU" not in host and "not on QNX" in host
-    assert "QNX 8.0" not in offline and "QEMU" not in offline and "Not QNX" in offline
-    assert "QNX" not in none and "QEMU" not in none                   # unknown venue: claim nothing
-    body = re.search(r"function captionFor\(s\) \{(.*?)\n  \}", js, re.S).group(1)
-    assert body.index("s.offline") < body.index('"QEMU"') < body.index('"host"')   # OFFLINE first, then the file's word (SEC-53)
-    assert "captionFor(s)" in js and "s.measured" in js
+    assert "QNX" not in none and "QEMU" not in none                       # unknown venue: claim nothing
+    body = re.search(r"function captionFor\(s, kind\) \{(.*?)\n  \}", js, re.S).group(1)
+    assert body.index('kind !== "live"') < body.index('"QEMU"') < body.index('"host"')   # only a live source has one (SEC-53)
+    assert "captionFor(s, src.kind)" in js and "s.measured" in js
+    src = re.search(r"function sourceOf\(s, up\) \{(.*?)\n  \}", js, re.S).group(1)
+    assert src.index("recorded") < src.index("!up") < src.index('"live"')   # recorded first, then the link, then live
 
 
 def test_where_the_timing_ran_comes_from_the_timing_file_and_from_nothing_else(tmp_path, capsys):
@@ -646,9 +645,9 @@ def test_a_large_stage_gets_large_tiles_and_a_small_one_keeps_the_compact_tile()
 def test_the_header_is_the_same_height_before_and_after_the_first_poll():
     css, t = read("style.css"), Tree(read("index.html"))
     assert re.search(r"header \{[^}]*min-height: 6\.5rem", css)
-    assert t.by_id("safety-sub")["text"] == "connecting to /world"
+    assert t.by_id("safety-sub")["text"] == "waiting for /world"
     assert 'class="dash waiting"' in read("index.html")
-    assert re.search(r'body\.waiting #tree:empty::before \{ content: "connecting"', css)
+    assert re.search(r'body\.waiting #tree:empty::before \{ content: "—"', css)       # a dash, no invented text
     assert re.search(r"body\.down \.u, body\.waiting \.u \{ visibility: hidden", css)   # no orphan "us"
     # pass 4 item 4 supersedes alignFacts: MODE sat on a lane's left edge by a measured offset that hopped (174 px on
     # an e-stop). The header now has four fixed tracks, so MODE never moves, and its height does not depend on state

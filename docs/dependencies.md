@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. Nothing is installed yet. Versions marked "pin on install" are filled the day they are installed. Licences marked VERIFY must be read on the project's own page |
 | Owner / authority | The user approves every new dependency |
 | Edit policy | A dependency is added here, with the user's approval, **before** it is installed. Remove rows for things no longer used |
-| Related | `constraints.md` (zero third-party libraries on QNX), `assets.md`, `models.md`, `env.template.md`, `decisions.md` (D-14, D-21, D-25, D-26), `checklist.md` section A6 |
+| Related | `constraints.md` (zero third-party libraries on QNX), `assets.md`, `env.template.md`, `decisions.md` (D-14, D-21, D-25, D-26) |
 
 ---
 
@@ -578,9 +578,7 @@ No step downloads anything. No step needs a key.
 | --- | --- |
 | `constraints.md` | The zero-library rule and the C11 rule |
 | `assets.md` | Licences of models and media |
-| `models.md` | Which AI models, their licences and limits |
 | `env.template.md` | Keys and settings the optional services need |
 | `decisions.md` | D-14, D-21, D-25, D-26 |
 | `technical-doc.md` | Where each SDP facility is used |
 | `performance.md` | QEMU and host settings that affect timing |
-| `competition-rules.md` | Licence and disclosure rules |

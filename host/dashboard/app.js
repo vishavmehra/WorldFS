@@ -1,5 +1,5 @@
 /* WorldFS dashboard page: the safety plate, the move ribbon, the world board or camera view, the
-   find /world ledger and the event log. Display only: it reads /api/state and /api/frame.jpg and
+   find /world ledger, the event log and the status text the guest prints. Display only: it reads /api/state and /api/frame.jpg and
    sends nothing else. Every string from the server goes in with textContent, never as markup:
    object names come from vision-model labels. Shared parts (poll, lights, trace) are in common.js. */
 "use strict";
@@ -31,6 +31,7 @@
     return { dir: i < 0 ? "" : path.slice(0, i), base: path.slice(i + 1) };
   }
   function num(x) { return typeof x === "number" && isFinite(x) ? x : null; }
+  function secs(x) { return x != null && x >= 10 ? Math.round(x) : x; }      // 0.07 s stays 0.07; 2794.83 s is 2795
   // Every "how long ago" on the page is the server's clock minus the time the event was logged, so it
   // always agrees with the log, and it is the same after a reload. Wall times are HH:MM:SS.
   function secOf(hms) {
@@ -78,13 +79,14 @@
     $("safety").dataset.state = st;
     text($("safety-word"), st === "armed" ? "ARMED" : st === "stopped" ? "STOPPED" : up ? "UNKNOWN" : "NO LINK");
     text($("safety-sub"), st === "armed" ? "emergency stop clear" : st === "stopped" ? "emergency stop set"
-                          : up ? "stop state not reported" : "no link for " + lost + " s");
-    text($("mode"), up ? (s.mode || "unknown") : "-");
-    var age = up ? num(s.scene_age_s) : null;
+                          : up ? "stop state not reported" : lastUp || num(s.lost_s) != null ? "no link for " + lost + " s"
+                          : "waiting for /world");
+    text($("mode"), up ? (s.mode || "unknown") : "—");
+    var age = up ? secs(num(s.scene_age_s)) : null;
     text($("scene"), up && s.scene_objects != null
          ? s.scene_objects + (s.scene_objects === 1 ? " object" : " objects") + (age != null ? ", " + age + " s old" : "")
-         : "-");
-    text($("queue"), up && s.queue != null ? s.queue + " waiting" : "-");
+         : "—");
+    text($("queue"), up && s.queue != null ? s.queue + " waiting" : "—");
   }
 
   // ---- the move ribbon: what is happening, to which object, from where to where ------------
@@ -128,7 +130,7 @@
       r.arm = s.arm; r.meta = s.queue != null ? "queue " + s.queue + " waiting" : "";
       if (num(s.move_s) != null) { r.timer = "elapsed " + s.move_s.toFixed(1) + " s"; }
     } else if (s.stale) {
-      var age = num(s.scene_age_s);
+      var age = secs(num(s.scene_age_s));
       r.kind = "stale"; r.label = "STALE"; r.obj = age != null ? age + " s old" : "not confirmed";
       r.line = s.scene_objects != null ? "scene " + s.scene_objects + (s.scene_objects === 1 ? " object" : " objects") +
                                          (age != null ? ", " + age + " s old" : "") : "";
@@ -227,7 +229,7 @@
                                           (count("unknown") ? ", " + count("unknown") + " not reported" : ""));
     $("stale").hidden = !stale;
     if (stale) {
-      var lim = num(s.stale_limit_s), age = num(s.scene_age_s);
+      var lim = num(s.stale_limit_s), age = secs(num(s.scene_age_s));
       text($("stale-note"), "The scene is " + age + " s old. Requests are refused after " + lim + " s.");
     }
   }
@@ -600,7 +602,7 @@
 
   function renderLog(list, up) {
     var rows = list.slice().reverse(), s = JSON.stringify(rows) + up;
-    text($("log-empty"), up ? "nothing yet" : "no data");
+    text($("log-empty"), up ? "nothing yet" : "—");
     $("log-empty").hidden = rows.length > 0;
     if (s === logSig) { return; }
     logSig = s;
@@ -648,6 +650,8 @@
     placeLabels();                                  // label widths change when the real font arrives
     fitList($("tree"), $("tree-more"));
     fitList($("log"), $("log-more"));
+    var gl = $("guest-lines");       // a list that does not scroll is not a place to stop (see cue)
+    if (gl.scrollHeight - gl.clientHeight > 1) { gl.setAttribute("tabindex", "0"); } else { gl.removeAttribute("tabindex"); }
   }
 
   // ---- what the stage shows when there is no board to show ----------------------------------
@@ -659,15 +663,21 @@
 
   var frameAvail = false, frameN = 0;
 
+  // The camera image does not depend on the link to /world: with the QNX side not connected (only the plant and
+  // the bridge running on the host) the picture is still the picture, and the space beside it says plainly that
+  // nothing is being read from /world. Nothing is drawn in the lanes then, and no number is made up.
   function renderStage(s, up, r, lost) {
-    var cam = up && s.frame && s.frame.available, rows = up ? s.tree : [];
+    var cam = !!(s.frame && s.frame.available), rows = up ? s.tree : [];
     var empty = up && !cam && rows.length === 0;
-    frameAvail = !!cam;
-    $("view").dataset.view = !up ? "down" : cam ? "camera" : empty ? "empty" : "board";
+    frameAvail = cam;
+    $("view").dataset.view = !up ? (cam ? "cameradown" : "down") : cam ? "camera" : empty ? "empty" : "board";
     $("camera").hidden = !cam;
     $("board").hidden = !up || empty;                  // beside the picture when there is one
     if (!up) {
-      note("no connection", "no link for " + lost + " s, retrying. Stop state unknown. " +
+      var why = s.source && s.source.problem, seen = !!(lastUp || num(s.lost_s) != null);
+      note(seen ? "no link to /world" : "waiting for /world",
+           (seen ? "no link for " + lost + " s, retrying. " : "") +
+           (why ? why + " " : "Nothing is serving /world yet. ") +
            "This page shows only what it reads from /world.");
       renderBoard([], "", "");
     } else if (empty) {
@@ -678,14 +688,37 @@
       renderBoard(rows, mv ? mv[2] : "", r.obj);
     }
     if (cam) { renderBoxes(rows); }
-    var src = !up ? "nothing drawn: no data" : cam ? (s.frame.source === "camera" ? "real camera" : "simulated camera")
-                               : "drawn from /world, no camera image";
+    var src = cam ? (s.frame.source === "camera" ? "real camera" : "simulated camera")
+                  : !up ? "—" : s.offline ? "drawn from the recorded sequence, no camera image"
+                  : "drawn from /world, no camera image";
     text($("view-src"), src);
     $("view-src").hidden = !src;
     var fa = cam ? num(s.frame.age_s) : null;
     text($("view-age"), fa != null ? "frame " + fa.toFixed(1) + " s old" : "");
     $("view-age").hidden = fa == null;
-    $("cam").alt = "Camera view of the bench and the arm" + (s.offline ? " (OFFLINE)" : "");
+    $("cam").alt = "Camera view of the bench and the arm" + (s.offline ? " (recorded sequence, not live)" : "");
+  }
+
+  // ---- the guest's own words: /world/.wfs/status as the guest prints it -----------------------
+  // Shown whenever the bridge read it, one line per line, so what is on the page can be checked against what the
+  // guest says. Nothing is rephrased here: the bridge cleaned the text, the page only lays it out.
+  var guestSig = "";
+
+  function renderGuest(s, up) {
+    // Only a source that was read from a /world shows this. A recording of such a run keeps the guest's words;
+    // the recorded sequence of the developer mode has none, so its list is empty and the panel stays hidden.
+    var real = up && s.source && (s.source.kind === "qnx" || s.source.kind === "directory" || s.source.kind === "recorded");
+    var lines = real && Array.isArray(s.status_text) ? s.status_text : [];
+    var sys = real && s.source.system ? s.source.system : "";
+    $("guest").hidden = !lines.length;
+    var sig = lines.join("\n") + "\u0000" + sys;
+    if (sig === guestSig) { return; }
+    guestSig = sig;
+    var ol = $("guest-lines");
+    ol.replaceChildren();
+    lines.forEach(function (l) { ol.append(make("li", "", l)); });
+    text($("guest-sys"), sys);
+    fitAll();
   }
 
   // ---- one poll ----------------------------------------------------------------------------
@@ -698,6 +731,7 @@
     var r = renderRibbon(s, up);
     renderAlert(s, up);
     renderStage(s, up, r, lost);
+    renderGuest(s, up);
     markRefused(r.kind === "refused" ? (r.from ? r.from + "/" : "") + r.obj : "", $("ribbon").dataset.aged === "1");
     markArrived(r.arrived);
     renderTree(up ? s.tree : []);
@@ -733,7 +767,7 @@
     // the rail's panels share its height, so a panel changing (a process chip appearing, a row added above) is
     // what moves a list's bottom edge: watch the panels, not only the rail
     var railWatch = new ResizeObserver(fitAll);
-    ["rail", "treepanel", "logpanel", "procs"].forEach(function (id) { railWatch.observe($(id)); });
+    ["rail", "treepanel", "logpanel", "guest", "procs"].forEach(function (id) { railWatch.observe($(id)); });
     new ResizeObserver(fitBoard).observe($("board"));
     new ResizeObserver(placeLabels).observe($("frame"));
   }

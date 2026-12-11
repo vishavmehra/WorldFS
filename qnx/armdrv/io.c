@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "armdrv.h"
+#include "silence.h"
 
 /* True when every number the driver would copy into a hold command is finite (the same fields
  * as law_state_finite in ctrl/law.c, kept here so the driver does not link the controller). */
@@ -36,7 +37,7 @@ static void current_state(armdrv_ctx_t *ctx, wfs_arm_state_t *out) {
         memset(out, 0, sizeof *out);
         wfs_hdr_init(&out->hdr, WFS_MSG_ARM_STATE, 0);
         out->flags = WFS_ARM_F_FAULT;
-    } else if (age_ms > WFS_ARM_LINK_TIMEOUT_MS) {
+    } else if (age_ms > arm_link_timeout_ms(&ctx->link)) {
         out->flags |= WFS_ARM_F_FAULT;
     }
     out->flags |= own_flags(ctx);
@@ -98,7 +99,7 @@ static void fill_status(armdrv_ctx_t *ctx, wfs_arm_status_t *s) {
     s->enabled = (uint32_t)ctx->enabled;
     s->braked = (uint32_t)ctx->braked;
     s->fault = (uint32_t)ctx->fault;
-    s->link_ok = have && age_ms <= WFS_ARM_LINK_TIMEOUT_MS;
+    s->link_ok = have && age_ms <= arm_link_timeout_ms(&ctx->link);
     s->rejected = ctx->lim.rejected;
     s->last_reason = (uint32_t)ctx->lim.last_reason;
     s->link_age_ms = age_ms;
@@ -171,11 +172,16 @@ void armdrv_watchdog_tick(armdrv_ctx_t *ctx) {
      * (limits.h): copying it would put the NaN into the motors' target. The fault reaches
      * wfs-safety through WFS_ARM_F_FAULT in the state it reads, and safety owns the stop. */
     int finite = have && state_finite(&st);
-    ctx->fault = !have || !finite || age_ms > WFS_ARM_LINK_TIMEOUT_MS;
+    ctx->fault = !have || !finite || age_ms > arm_link_timeout_ms(&ctx->link);
 
     /* The monitor is only enforced once it has been heard (start-up order: driver first). */
     if (ctx->last_ping_ns != 0) {
-        uint64_t silent = sim_backend_now_ns() - ctx->last_ping_ns;
+        /* A check that comes half the window late is the driver's own stall: its queue holds the
+         * keep-alives. The window starts again instead of braking (silence.h). */
+        uint64_t now = sim_backend_now_ns();
+        ctx->last_ping_ns = armdrv_silence_base(now, ctx->last_check_ns, ctx->last_ping_ns);
+        ctx->last_check_ns = now;
+        uint64_t silent = now - ctx->last_ping_ns;
         if (silent > (uint64_t)WFS_SAFE_DRV_SILENCE_MS * 1000000ULL) ctx->braked = 1;
     }
     if (!ctx->braked) ctx->brake_hold_valid = 0;   /* the next brake takes a new target */

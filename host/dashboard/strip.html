@@ -10,8 +10,8 @@
 <body class="strip">
 <div class="trace-wrap" role="group" aria-label="Control loop timing">
   <div class="timing-head">
-    <h2 id="timing-h">loop lateness</h2><b class="ol">OFFLINE</b><span id="scale"></span>
-    <span id="conn" hidden>no connection to WorldFS</span>
+    <h2 id="timing-h">loop lateness</h2><span id="scale"></span>
+    <span id="conn" hidden>QNX: not connected</span>
   </div>
   <div class="trace"><canvas id="trace" data-compact aria-hidden="true"></canvas></div>
 </div>
@@ -30,6 +30,6 @@
 <section id="procs" aria-label="Processes">
   <ul id="lights" role="list"></ul>
 </section>
-<div id="id"><span id="offline">OFFLINE</span><p id="caption"></p></div>
+<div id="id"><p id="source" data-kind="none"><i class="sdot" aria-hidden="true"></i><span id="source-label">waiting for /world</span></p><p id="caption"></p></div>
 </body>
 </html>

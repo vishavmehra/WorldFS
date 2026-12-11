@@ -22,11 +22,21 @@ WFS_START_WAIT_S=${WFS_START_WAIT_S:-5}
 WFS_NET_IF=${WFS_NET_IF:-vtnet0}
 WFS_NET_WAIT_S=${WFS_NET_WAIT_S:-20}
 WFS_LOG_DIR=${WFS_LOG_DIR:-/data/wfs/log}
+WFS_SITE=${WFS_SITE:-/data/wfs}
+WFS_ARM_TRIES=${WFS_ARM_TRIES:-15}
 mkdir -p "$WFS_LOG_DIR" 2>/dev/null
-# The draft wfs-armdrv reads the plant's address from WFS_HOST_ADDR (qnx/armdrv/main.c on
-# draft/qnx-unverified, line 61); the ports it reads are WFS_PLANT_CMD_PORT and WFS_PLANT_STATE_PORT.
+# wfs-scene keeps its name table in /var/worldfs and wfs-tree appends the audit log in /var/log.
+# /var is a link into the writable /data partition in this image (checked with ls -l).
+mkdir -p /var/worldfs /var/log 2>/dev/null
+# wfs-tree reads the site rules from here and pushes them to the referee at start.
+WFS_RULES_FILE=${WFS_RULES_FILE:-$WFS_SITE/site.rules}
+export WFS_RULES_FILE
+# wfs-armdrv reads the plant's address and ports from these variables (qnx/armdrv/main.c open_link).
+# A port variable that is set but empty would read as port 0, so only a non-empty one is exported.
 WFS_HOST_ADDR=${WFS_HOST_ADDR:-$WFS_HOST_IP}
 export WFS_HOST_IP WFS_HOST_ADDR
+[ -n "${WFS_PLANT_CMD_PORT:-}" ] && export WFS_PLANT_CMD_PORT
+[ -n "${WFS_PLANT_STATE_PORT:-}" ] && export WFS_PLANT_STATE_PORT
 
 started=""
 skipped=""
@@ -80,6 +90,16 @@ w_net() {
 
 echo "wfs-start: host $WFS_HOST_IP, logs in $WFS_LOG_DIR"
 w_net
+# Start-up gap: the plant sends states only to a peer it has heard a command from, and until a
+# state arrives nothing in the image sends one. wfs-armdrv now greets the plant itself
+# (sim_backend_hello); WFS_PRIME_PLANT=yes sends three hold-at-park commands from plant_probe
+# first, for an image whose wfs-armdrv does not. The probe exits before wfs-armdrv binds the
+# state port.
+if [ "${WFS_PRIME_PLANT:-no}" = yes ] && command -v plant_probe >/dev/null 2>&1; then
+    plant_probe "$WFS_HOST_IP" -n 3 -f 0 -c "${WFS_PLANT_CMD_PORT:-47001}" -s "${WFS_PLANT_STATE_PORT:-47002}" \
+        > "$WFS_LOG_DIR/plant_prime.log" 2>&1
+    echo "wfs-start: plant primed (see plant_prime.log)"
+fi
 w_up armdrv /dev/arm0
 w_up safety /dev/name/local/wfs/safety
 w_up ctrl /dev/name/local/wfs/ctrl
@@ -88,7 +108,25 @@ w_up eyes
 w_up referee /dev/name/local/wfs/referee
 w_up plan /dev/name/local/wfs/plan
 w_up tree /world
+# The read-only window on /world that the host dashboard reads. It only reads; it is not one of the
+# nine processes and nothing waits for it.
+w_up export
 if [ "$WFS_START_ASK" = yes ]; then w_up ask; fi
+
+# Arm the workspace. wfs-safety starts with the stop latched and the tree in observe mode; the
+# design leaves the release to an operator (technical-doc 7.3 step 8). With WFS_AUTO_ARM=yes this
+# script asks for it: wfs-safety still decides, and refuses while the arm is out of limits or the
+# controller is silent. Bounded retries, because the first states take a moment.
+if [ "${WFS_AUTO_ARM:-no}" = yes ] && command -v wfs >/dev/null 2>&1 && [ -e /world/.wfs/estop ]; then
+    n=0
+    while [ "$n" -lt "$WFS_ARM_TRIES" ]; do
+        if wfs clear >/dev/null 2>&1; then break; fi
+        sleep 1
+        n=$((n + 1))
+    done
+    wfs mode act >/dev/null 2>&1
+    echo "wfs-start: stop file reads $(cat /world/.wfs/estop 2>/dev/null) after $n retries (0 = released), mode $(cat /world/.wfs/mode 2>/dev/null)"
+fi
 
 echo "wfs-start: started:${started:- none} skipped:${skipped:- none} failed:${failed:- none}"
 [ -z "$failed" ]

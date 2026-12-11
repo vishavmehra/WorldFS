@@ -36,6 +36,12 @@ static inline int arm_link_latest(arm_link_t *l, wfs_arm_state_t *out, uint32_t 
                  : sim_backend_latest(&l->sim, out, age_ms);
 }
 
+/* How old the state may be before it counts as a fault: the servos' limit on the serial back end,
+ * the plant's (a UDP hop, WFS_ARM_SIM_LINK_TIMEOUT_MS) on the other. */
+static inline uint32_t arm_link_timeout_ms(const arm_link_t *l) {
+    return l->hw ? WFS_ARM_LINK_TIMEOUT_MS : WFS_ARM_SIM_LINK_TIMEOUT_MS;
+}
+
 /* The ENABLE handler calls this. Nothing to do for the plant. */
 static inline void arm_link_enable(arm_link_t *l) {
     wfs_arm_state_t st;

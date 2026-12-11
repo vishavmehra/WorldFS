@@ -22,6 +22,8 @@
 #include "weigh_feed.h"
 #include "../plan/kin.h"
 #include "../safety/status.h"
+#include "../tree/places.c"   /* pure; included, not linked: qcc names qnx/scene/places.c and
+                                  * qnx/tree/places.c both places.o, and the link then sees one twice */
 
 typedef union {
     wfs_srv_head_t head;
@@ -283,7 +285,18 @@ static int init_model(void) {
         fprintf(stderr, "wfs-scene: cannot read the places file %s\n", places_path);
         return -1;
     }
-    int np = scene_places_parse(text, (size_t)tn, read_places, WFS_MAX_PLACES + 1);
+    /* The site file is the one qnx/tree/places.h defines (data/worldfs.places). scene_places_parse
+     * reads an older one-line layout that no file in the repository uses, so every place was
+     * dropped and /world held only lost+found (measured in QEMU on the laptop). A place whose line
+     * sets no owner gets root, the operator group and WFS_SCENE_PLACE_MODE. */
+    const places_defaults_t def = { 0, WFS_GID_OPERATOR, WFS_SCENE_PLACE_MODE };
+    char perr[128];
+    int np = places_parse(text, (size_t)tn, &def, read_places, WFS_MAX_PLACES + 1, perr,
+                          sizeof perr);
+    if (np < 0) {
+        fprintf(stderr, "wfs-scene: places file %s refused: %s\n", places_path, perr);
+        return -1;
+    }
     char why[128];
     if (scene_world_set_places(&world, read_places, (uint32_t)np, why, sizeof why) != 0) {
         fprintf(stderr, "wfs-scene: places file %s refused: %s\n", places_path, why);

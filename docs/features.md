@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. Every feature is ⏳ not started |
 | Owner / authority | The user. This is the single list of feature IDs; every other doc refers to these IDs |
 | Edit policy | Keep in sync. Never reuse or renumber an ID. A cut feature keeps its ID and gets 🚫 |
-| Related | `design-doc.md`, `roadmap.md`, `testing.md`, `walkthrough.md`, `handover.md` |
+| Related | `design-doc.md`, `testing.md`, `walkthrough.md` |
 
 ---
 
@@ -520,9 +520,6 @@ Which criterion each group mainly serves. Use it when deciding what to cut: do n
 | Document | Why you would open it |
 | --- | --- |
 | `design-doc.md` | What each feature is for, in context |
-| `roadmap.md` | When each feature is scheduled |
 | `testing.md` | How the acceptance tests are run |
 | `walkthrough.md` | Which features appear in the video |
-| `handover.md` | Current status of each feature |
-| `models.md` | Who implements and who reviews |
 | `decisions.md` | Why features were added, moved or cut |

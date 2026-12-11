@@ -306,6 +306,23 @@ test('payload: only bridge fields; this machine\'s names and paths outside /worl
   assert.ok(m.logs.some((l) => /ignoring a bridge field this mirror does not know: secret_extra/.test(l)));
 });
 
+test('the source and the guest status text are mirrored; of the source only kind, label and system leave the machine', async () => {
+  const m = newMirror();
+  m.w.state = bridgeState({
+    source: { kind: 'qnx', label: 'live: QNX 8.0 in QEMU', detail: 'read through wfs-export', system: 'QNX worldfs 8.0.0 2026/10/30-09:10:05EDT x86pc',
+              peer: '127.0.0.1:18766', problem: 'connection refused by 10.0.0.7', extra: 'x' },
+    status_text: ['WorldFS 0.1.0   mode: act   stop: clear', 'queue   0 waiting'], timing: { p99_us: 41 }, measured: 'QEMU' });
+  await m.mirror.tick();
+  const body = JSON.parse(m.w.patches()[0].body);
+  const f = body.fields;
+  assert.deepEqual(Object.keys(f.source.mapValue.fields).sort(), ['kind', 'label', 'system']);
+  assert.equal(f.source.mapValue.fields.label.stringValue, 'live: QNX 8.0 in QEMU');
+  assert.equal(f.status_text.arrayValue.values.length, 2);
+  assert.ok(f.timing && f.measured, 'the timing and its origin go too');
+  for (const bad of ['18766', 'refused', '10.0.0.7', 'read through']) assert.ok(!m.w.patches()[0].body.includes(bad), `payload contains ${bad}`);
+  assert.ok(!m.logs.some((l) => /ignoring a bridge field/.test(l)), m.logs.join(' | '));
+});
+
 test('scrubber leaves ordinary text alone', () => {
   const scrub = makeScrubber({ host: 'STUBHOST-9', user: 'stubuser9' });
   for (const s of ['10:39:02 ok   mv bench/apple -> inbox   5.4 s   by lead', 'mass 3.1 kg / limit 3.0 kg', 'shelf/gear', 'and/or 1/2']) assert.equal(scrub(s), s);

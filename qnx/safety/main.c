@@ -34,6 +34,7 @@
 #include "../armdrv/arm_dcmd.h"
 #include "../ctrl/ctrl_pulse.h"
 #include "core.h"
+#include "fixed_chan.h"
 #include "prio.h"
 #include "rtlog.h"
 #include "status.h"
@@ -42,10 +43,11 @@
 // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgsendpulse.html): user pulse codes lie in _PULSE_CODE_MINAVAIL.._PULSE_CODE_MAXAVAIL
 #define WFS_SAFETY_PULSE_POLL     20      /* pure constant: a pulse code private to this process */
 
-/* The driver brakes when it hears no keep-alive for WFS_SAFE_DRV_SILENCE_MS; send four per
- * window. Derived from config.h, not a tunable of its own. */
-#define WFS_SAFETY_POLLS_PER_PING \
-    ((WFS_SAFE_DRV_SILENCE_MS * 1000u / 4u) / WFS_CTRL_PERIOD_US)
+/* The driver brakes when it hears no keep-alive for WFS_SAFE_DRV_SILENCE_MS; send eight per
+ * window, counted in time and not in polls: a machine that runs the poll at 400 Hz instead of
+ * 1 kHz (QEMU on the laptop, measured 2026-12-10) stretches a count of 25 polls to 60 ms and
+ * more, and one late poll then outlasts the window. Derived from config.h, not a tunable. */
+#define WFS_SAFETY_PING_NS ((uint64_t)WFS_SAFE_DRV_SILENCE_MS * 1000000ULL / 8ULL)
 /* CONFIG-REQUEST (all three): tunables, move to config.h.
  * While latched, tell the driver to brake again this often, in case it restarted and lost it. */
 #define WFS_SAFETY_POLLS_PER_REBRAKE     100u
@@ -56,7 +58,7 @@ typedef struct {
     safety_core_t core;
     int arm_fd;
     wfs_safety_status_t *status;
-    uint32_t since_ping;
+    uint64_t last_ping_ns;
     uint32_t since_brake;
 } safety_ctx_t;
 
@@ -138,14 +140,16 @@ static void on_poll(void) {
 
     uint64_t t = now_ns();
     if (good) wfs_safety_pose_store(S.status, st.q, t);        /* mirror for wfs-eyes */
+    /* Time this process or the machine was not running is not the controller's silence. */
+    (void)safety_note_poll(&S.core, t);
     if (safety_poll(&S.core, good ? &st : NULL, t)) {
         brake();
         announce_stop();
     }
 
     /* Keep-alive first, so the driver never brakes because of this process's own work. */
-    if (++S.since_ping >= WFS_SAFETY_POLLS_PER_PING) {
-        S.since_ping = 0;
+    if (t - S.last_ping_ns >= WFS_SAFETY_PING_NS) {
+        S.last_ping_ns = t;
         int err = arm_cmd(WFS_ARM_DCMD_PING);
         if (err != 0) slog2f(logbuf, 0, SLOG2_ERROR, "keep-alive failed (%d)", err);
     }
@@ -322,8 +326,8 @@ int main(void) {
     publish(now_ns());                      /* latched, "start-up", before anyone can ask */
     brake();                                /* the world starts stopped (technical-doc 7.3) */
 
-    // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/n/name_attach.html): name_attach(NULL, name, 0) creates a channel plus the name entry
-    name_attach_t *att = name_attach(NULL, WFS_NAME_SAFETY, 0);
+    // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/n/name_attach.html): name_attach() registers the name on a channel; fixed-priority (fixed_chan.h): this process keeps WFS_PRIO_SAFETY instead of taking its senders' priority
+    name_attach_t *att = wfs_name_attach_fixed(WFS_NAME_SAFETY);
     if (att == NULL) {
         startup_fail("cannot register " WFS_NAME_SAFETY);
         return EXIT_FAILURE;

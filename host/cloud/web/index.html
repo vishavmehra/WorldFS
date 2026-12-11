@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WorldFS: the physical world as a QNX filesystem</title>
+<meta name="description" content="WorldFS makes a physical space appear as a directory tree on QNX 8.0. Type mv and a simulated robot arm carries the object there.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#live-h">Skip to the live view</a>
+
+<header class="top">
+  <div class="wrap">
+    <p class="mark"><b>WorldFS</b><span>/world</span></p>
+    <nav aria-label="Project links">
+      <a href="https://github.com/vishavmehra/WorldFS">Repository</a>
+      <a href="https://github.com/vishavmehra/WorldFS/blob/main/qnx-evidence.md">QNX evidence</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="title">
+    <div class="wrap">
+      <p class="kicker">QNX Global Hackathon 2026 &middot; Robotics &amp; Medical</p>
+      <h1 id="title">Every program that works with files now works with the physical world.</h1>
+      <p class="lede">WorldFS makes a physical space appear as a directory tree on QNX 8.0. A camera and vision models name the objects, a resource manager serves them as files under <code>/world</code>, and a plain <code>mv</code> makes a simulated robot arm carry the object where you sent it.</p>
+      <p class="cmd"><span aria-hidden="true">$</span><code>mv /world/shelf/gear /world/orders/1042/</code></p>
+    </div>
+  </section>
+
+  <section class="film-row" aria-labelledby="film-h">
+    <div class="wrap split">
+      <div>
+        <h2 id="film-h">Film</h2>
+        <div class="film" role="img" aria-label="The film is not published yet">
+          <p>Film coming soon</p>
+        </div>
+      </div>
+      <div>
+        <h2 id="scope-h">What is real</h2>
+        <dl class="scope">
+          <div><dt>Real</dt><dd>The QNX 8.0 processes, the message passing, the <code>/world</code> interface, the control and safety logic.</dd></div>
+          <div><dt>Simulated</dt><dd>The seven-joint arm, the physics of the scene and the objects.</dd></div>
+          <div><dt>Measured</dt><dd>Only in QEMU on a laptop. These are not hardware timings.</dd></div>
+          <div><dt>Certified</dt><dd>Nothing here is certified for safety.</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="live" aria-labelledby="live-h">
+    <div class="wrap">
+      <h2 id="live-h">Live view</h2>
+      <p class="note">A read-only view of <code>/world</code>. While the laptop is sending, it shows the QNX guest as it is now. If nothing has arrived for 60 seconds it shows the last recorded run, and says so in the label at the top right. <a href="live.html">Open it full screen</a>.</p>
+    </div>
+    <div class="frame">
+      <iframe src="live.html" title="Live view of /world on QNX 8.0" referrerpolicy="no-referrer"></iframe>
+    </div>
+  </section>
+
+  <section class="uses" aria-labelledby="uses-h">
+    <div class="wrap">
+      <h2 id="uses-h">How it uses QNX</h2>
+      <p class="note">Nine processes, written in C11 and built with <code>qcc</code> for QNX SDP 8.0. Each row names a QNX mechanism and the file where it is used. What was measured, and what was not, is in the <a href="https://github.com/vishavmehra/WorldFS/blob/main/qnx-evidence.md">evidence file</a>.</p>
+      <ul class="mech">
+        <li><h3>Resource manager</h3><p>Serves <code>/world</code> as an ordinary directory tree, so any program that reads files reads the world.</p><a href="https://github.com/vishavmehra/WorldFS/blob/main/qnx/tree/main.c">qnx/tree/main.c</a></li>
+        <li><h3>Rename handler</h3><p>Turns <code>mv</code> into a request to move a real object.</p><a href="https://github.com/vishavmehra/WorldFS/blob/main/qnx/tree/connect.c">qnx/tree/connect.c</a></li>
+        <li><h3>Deferred reply</h3><p>Holds the reply to <code>mv</code> until the move is checked, while the server keeps answering <code>ls</code>.</p><a href="https://github.com/vishavmehra/WorldFS/blob/main/qnx/tree/queue.c">qnx/tree/queue.c</a></li>
+        <li><h3>A second resource manager</h3><p>The arm is a device file, <code>/dev/arm0</code>, owned by one driver process.</p><a href="https://github.com/vishavmehra/WorldFS/blob/main/qnx/armdrv/main.c">qnx/armdrv/main.c</a></li>
+        <li><h3>Timer pulses</h3><p>The 1 kHz control loop wakes on a periodic kernel timer that delivers a pulse.</p><a href="https://github.com/vishavmehra/WorldFS/blob/main/qnx/ctrl/main.c">qnx/ctrl/main.c</a></li>
+        <li><h3>Fixed priority, locked memory</h3><p>The safety monitor runs at the highest priority with its memory locked, so a stop never waits on a page fault.</p><a href="https://github.com/vishavmehra/WorldFS/blob/main/qnx/safety/main.c">qnx/safety/main.c</a></li>
+        <li><h3>Message passing</h3><p>Every request between the nine processes is a send, a receive and a reply. No broker.</p><a href="https://github.com/vishavmehra/WorldFS/blob/main/qnx/common/ipc.h">qnx/common/ipc.h</a></li>
+        <li><h3>Shared memory</h3><p>The scene has one writer and many readers, with no copying.</p><a href="https://github.com/vishavmehra/WorldFS/blob/main/qnx/common/shm.h">qnx/common/shm.h</a></li>
+        <li><h3>Security policy</h3><p>Limits which processes may attach to and connect to each other.</p><a href="https://github.com/vishavmehra/WorldFS/blob/main/qnx/security/worldfs.secpol">qnx/security/worldfs.secpol</a></li>
+        <li><h3>Supervisor</h3><p>Restarts a helper that dies, while the arm stays under control.</p><a href="https://github.com/vishavmehra/WorldFS/blob/main/qnx/supervisor/supervisor.c">qnx/supervisor/supervisor.c</a></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Source and licence (MIT): <a href="https://github.com/vishavmehra/WorldFS">github.com/vishavmehra/WorldFS</a>. This page only reads: it cannot send anything to the arm or to the QNX guest.</p>
+  </div>
+</footer>
+</body>
+</html>

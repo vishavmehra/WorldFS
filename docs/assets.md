@@ -7,7 +7,7 @@
 | Status | Updated 2026-12-09 to the repository. Procedural meshes exist (`host/plant/assets/*.obj`, written by `make_assets.py`); the scene is `data/warehouse_scene.xml`; the test set is 50 scenes. Every "licence" cell marked VERIFY must be checked on the asset's own page before use |
 | Owner / authority | The user |
 | Edit policy | Update whenever an asset is added, replaced or removed. An asset that is not in the register (section 3) may not be committed |
-| Related | `datasets.md`, `dependencies.md`, `ui-design.md`, `walkthrough.md`, `submission.md`, `competition-rules.md` (trademark and licence rules) |
+| Related | `datasets.md`, `dependencies.md`, `ui-design.md`, `walkthrough.md` |
 
 ---
 
@@ -530,7 +530,5 @@ If a mesh had truly been needed: record the page, the licence name and the licen
 | `dependencies.md` | Licences of software, as opposed to assets |
 | `ui-design.md` | Colours, type and capture look |
 | `walkthrough.md` | What each object does in the video |
-| `submission.md` | The gallery list and video fields |
-| `competition-rules.md` | Trademark and licence rules |
 | `config-thresholds.md` | Size and mass limits objects must respect |
 | `env.template.md` | Keys needed by the cache targets |

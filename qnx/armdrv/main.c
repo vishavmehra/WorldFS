@@ -25,6 +25,7 @@
 #include <time.h>
 
 #include "armdrv.h"
+#include "fixed_chan.h"
 #include "prio.h"
 
 /* CONFIG-REQUEST: watchdog runs this many times per WFS_SAFE_DRV_SILENCE_MS */
@@ -126,7 +127,7 @@ int main(int argc, char **argv) {
     dev.ctx = &ctx;
 
     // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/dispatch_create.html): dispatch_create() returns NULL on failure
-    dispatch_t *dpp = dispatch_create();
+    dispatch_t *dpp = wfs_dispatch_create_fixed(0);   /* keeps WFS_PRIO_ARMDRV (fixed_chan.h) */
     if (dpp == NULL) return EXIT_FAILURE;
 
     resmgr_attr_t rattr;

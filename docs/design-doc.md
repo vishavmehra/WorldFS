@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. No code exists yet; every number is a target unless marked measured |
 | Owner / authority | The user. This is the single source of truth for WHAT we build and WHY |
 | Edit policy | Keep in sync. If a feature changes, change it here first, then in `technical-doc.md` |
-| Related | `technical-doc.md` (how), `features.md` (full list), `filesystem-spec.md` (exact contract), `walkthrough.md`, `business-case.md`, `competition-rules.md` |
+| Related | `technical-doc.md` (how), `features.md` (full list), `filesystem-spec.md` (exact contract), `walkthrough.md`, `business-case.md` |
 
 ---
 
@@ -780,5 +780,3 @@ When choosing between two designs, pick the one that lets more existing programs
 | `walkthrough.md` | The video script and scene |
 | `mental-model.md` | The same ideas with no jargon |
 | `decisions.md` | Why each deliberate choice was made |
-| `competition-rules.md` | The rules these choices answer to |
-| `roadmap.md` | What ships when, and the cut order |

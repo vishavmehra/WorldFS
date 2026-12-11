@@ -55,3 +55,19 @@ google-services.json
 GoogleService-Info.plist
 firebase-debug.log
 .firebase/
+# internal working notes and AI-process files: kept on disk, not in the repository
+/CLAUDE.md
+/MORNING.md
+/cloud/MORNING-CLOUD.md
+/docs/handover.md
+/docs/models.md
+/docs/diff.md
+/docs/checklist.md
+/docs/git-recovery.md
+/docs/roadmap.md
+/docs/competition-rules.md
+/docs/submission.md
+/docs/video-script.md
+/docs/devpost.md
+/docs/bugs.md
+/docs/user-testing.md

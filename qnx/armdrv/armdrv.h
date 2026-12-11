@@ -29,6 +29,7 @@ typedef struct {
     int      braked;           /* latched by BRAKE, monitor silence or a dead link             */
     int      fault;            /* the plant has been silent for WFS_ARM_LINK_TIMEOUT_MS        */
     uint64_t last_ping_ns;     /* last WFS_ARM_DCMD_PING; 0 = no monitor seen yet              */
+    uint64_t last_check_ns;    /* when the monitor-silence check last ran (silence.h)         */
     uint32_t hold_sent;        /* hold commands sent while braked, for the status record       */
     wfs_arm_cmd_t brake_hold;  /* the hold target taken when the brake came on (see io.c)     */
     int      brake_hold_valid; /* brake_hold is set; cleared when the brake is released        */

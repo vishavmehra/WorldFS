@@ -77,6 +77,11 @@ our_pid >/dev/null && die "already running (pid $(our_pid)); use --stop first"
 # Verified: <image dir>/local/options has OPT_RAM='1G' OPT_CPU='2' OPT_MACADDR='52:54:00:...'.
 OPT_RAM=1G OPT_CPU=2 OPT_MACADDR=52:54:00:f4:67:74 OPT_AARCH64_VERSION=8
 [ -r "$DIR/local/options" ] && . "$DIR/local/options"
+# One virtual CPU by default. With two, the host can pause one virtual CPU on its own
+# while the other runs, so wfs-ctrl, wfs-safety or wfs-armdrv looks silent to a peer that did not stop;
+# measured 2026-12-11 (QEMU on the laptop, host at full load): spurious stops. With one, a stall stops
+# every process together and wfs-safety credits the stalled time (WFS_SAFE_STALL_MS).
+OPT_CPU=${WFS_QEMU_CPUS:-1}
 RAM=${WFS_QEMU_RAM:-$OPT_RAM}
 
 # mkimage.sh bakes the address of the plant's machine into the image (under WSL2 that is Windows, the

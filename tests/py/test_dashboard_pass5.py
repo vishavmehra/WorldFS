@@ -30,7 +30,7 @@ def test_item1_the_window_line_is_two_blocks_so_no_unit_sits_alone():
     assert "display: block" in rule(css, ".win span") and "white-space: nowrap" in rule(css, ".win span")
     # below 1400 px "all" is dropped ("since start, n=..." is the same fact in less room)
     assert "var NARROW_PX = 1400;" in js and 'window.innerWidth < NARROW_PX ? "" : "all "' in js
-    assert '"median " + med + " us"' in js            # the unit stays with its number, on a line of its own
+    assert '"median " + usText(med)' in js          # the unit stays with its number, on a line of its own
 
 
 def test_item3_the_ribbon_band_holds_the_arm_line_and_the_board_never_moves():

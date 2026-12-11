@@ -20,6 +20,8 @@
 #   /system/bin/wfs  from build/wfs, /system/bin/pack.sh from qnx/tools/pack.sh
 #   /system/bin/wfs-start  from tools/wfs-start.sh      /system/bin/qnx_smoke  from tools/qnx_smoke.c
 #   /system/bin/plant_probe  from tools/plant_probe.c (UDP/TCP client of the plant)
+#   /system/bin/wfs-export  from qnx/tools/wfs_export.c: the read-only window on /world that the host
+#              dashboard reads (wfs-start runs it on port 8766; run_all.sh forwards it, see WFS_HOSTFWD)
 #   /data/wfs/class_properties.csv site.rules orders.csv  from data/, wfs.conf from tools/wfs.conf
 #   /data/wfs/tests/<name>  host unit tests built for the target (WFS_GUEST_TESTS lists them)
 # and the image calls wfs-start at the end of its boot.
@@ -76,6 +78,9 @@ command -v qcc >/dev/null 2>&1 || die "qcc not on PATH"
 
 PROCS="armdrv safety ctrl scene eyes referee plan tree ask"
 BINDIR=$root/build/$ARCH
+# With --no-build the binaries may sit in build/ (a hand-made `make QTARGET=...`, as the lane
+# scripts do) and not in build/<arch>/. The ELF check below still refuses a wrong architecture.
+if [ $BUILD -eq 0 ] && [ ! -f "$BINDIR/wfs-tree" ] && [ -f "$root/build/wfs-tree" ]; then BINDIR=$root/build; fi
 
 # ---- 1. build the target binaries for this architecture --------------------------------------
 if [ $BUILD -eq 1 ]; then
@@ -112,7 +117,12 @@ for p in $PROCS; do
     fi
 done
 if [ -f "$BINDIR/wfs" ]; then cp "$BINDIR/wfs" "$STAGE/bin/wfs"; else cp "$root/qnx/tools/wfs" "$STAGE/bin/wfs"; fi
-cp "$root/qnx/tools/pack.sh" "$STAGE/bin/pack.sh"
+# wfs is a shell script: strip CRs (a Windows checkout may have made it CRLF; see the data files
+# below). wfs-supervisor is the tier-B restarter (qnx/supervisor); it is installed, wfs-start does
+# not call it (the supervisor would start the same processes a second time).
+tr -d '\r' < "$STAGE/bin/wfs" > "$STAGE/bin/wfs.lf" && mv "$STAGE/bin/wfs.lf" "$STAGE/bin/wfs"
+[ -f "$BINDIR/wfs-supervisor" ] && cp "$BINDIR/wfs-supervisor" "$STAGE/bin/wfs-supervisor"
+tr -d '\r' < "$root/qnx/tools/pack.sh" > "$STAGE/bin/pack.sh"
 cp "$here/wfs-start.sh" "$STAGE/bin/wfs-start"
 # The smoke program is built here, not by the Makefile, because it is a tool of this image and not
 # a product process. Flags verified: see the header of tools/qnx_smoke.c.
@@ -120,9 +130,19 @@ qcc -V$QTARGET -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O2 \
     -o "$STAGE/bin/qnx_smoke" "$here/qnx_smoke.c" -lsocket || die "qnx_smoke did not build"
 qcc -V$QTARGET -std=gnu11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O2 -I"$root/qnx/common" \
     -o "$STAGE/bin/plant_probe" "$here/plant_probe.c" -lsocket || die "plant_probe did not build"
+qcc -V$QTARGET -std=gnu11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O2 \
+    -o "$STAGE/bin/wfs-export" "$root/qnx/tools/wfs_export.c" -lsocket || die "wfs-export did not build"
+# arm_status prints the status record of /dev/arm0 (tools/arm_status.c). It reads arm_dcmd.h of the
+# tree being imaged, so it is built only when that header exists.
+if [ -f "$root/qnx/armdrv/arm_dcmd.h" ]; then
+    qcc -V$QTARGET -std=gnu11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O2 \
+        -I"$root/qnx/armdrv" -I"$root/qnx/common" -o "$STAGE/bin/arm_status" "$here/arm_status.c" \
+        || die "arm_status did not build"
+fi
 # Carriage returns are stripped from the text files copied in: a Windows checkout with autocrlf on
 # turns these files into CRLF, and the guest shell would read "vtnet0<CR>" as a value.
-for f in class_properties.csv site.rules orders.csv; do
+# worldfs.places is the site's place list that wfs-scene reads at start.
+for f in class_properties.csv site.rules orders.csv worldfs.places; do
     [ -f "$root/data/$f" ] || die "data/$f is missing"
     tr -d '\r' < "$root/data/$f" > "$STAGE/data/$f"
 done
@@ -136,6 +156,16 @@ fi
 [ -n "$HOST_IP" ] || HOST_IP=10.0.2.2
 tr -d '\r' < "$here/wfs.conf" | sed "s|^WFS_HOST_IP=.*|WFS_HOST_IP=$HOST_IP|" > "$STAGE/data/wfs.conf"
 grep -q "^WFS_HOST_IP=$HOST_IP$" "$STAGE/data/wfs.conf" || die "could not set WFS_HOST_IP in wfs.conf"
+# Ports of the plant and the coprocessor: a value in this script's environment replaces the default
+# in wfs.conf, so a second plant on a shared machine can use ports of its own. The plant's own
+# options are --cmd-port, --state-port and --camera-port; the coprocessor's is --port.
+for v in WFS_PLANT_CMD_PORT WFS_PLANT_STATE_PORT WFS_CAMERA_PORT WFS_COPROC_PORT; do
+    eval val=\${$v:-}
+    [ -n "$val" ] || continue
+    case $val in *[!0-9]*) die "$v must be a number" ;; esac
+    sed -i "s|^$v=.*|$v=$val|" "$STAGE/data/wfs.conf"
+    grep -q "^$v=$val$" "$STAGE/data/wfs.conf" || die "could not set $v in wfs.conf"
+done
 echo "mkimage: guest will address the plant host as $HOST_IP"
 
 # A few of the pure-logic host unit tests are built for the target too, so the guest runs our own
@@ -184,12 +214,13 @@ grep -q "^OPT_ARCH='$ARCH'" local/options || die "$DIR was made for another arch
     for p in $PROCS; do
         [ -f "$STAGE/bin/wfs-$p" ] && echo "[uid=0 gid=0 perms=0555] bin/wfs-$p=$STAGE/bin/wfs-$p"
     done
-    for f in wfs pack.sh wfs-start qnx_smoke plant_probe; do
+    for f in wfs wfs-supervisor pack.sh wfs-start qnx_smoke plant_probe wfs-export arm_status; do
+        [ -f "$STAGE/bin/$f" ] || continue
         echo "[uid=0 gid=0 perms=0555] bin/$f=$STAGE/bin/$f"
     done
 } > local/snippets/system_files.custom
 {
-    for f in class_properties.csv site.rules orders.csv wfs.conf; do
+    for f in class_properties.csv site.rules orders.csv worldfs.places wfs.conf; do
         echo "[uid=0 gid=0 perms=0644 dperms=0755] wfs/$f=$STAGE/data/$f"
     done
     # test_mass_prior opens data/class_properties.csv relative to its working directory (it expects
@@ -204,6 +235,10 @@ echo "wfs-start" > local/snippets/post_start.custom
 echo "$HOST_IP" > local/host_ip    # read by run_all.sh to warn about a stale address
 
 # ---- 4. build ---------------------------------------------------------------------------------
+# mkqnximage does not notice that a file named in a snippet changed (measured: a rebuilt wfs-safety
+# was not in the next image, the boot image still held the old one), so the boot image and the
+# data disk are made again every time.
+rm -f output/ifs.bin output/disk-qemu output/disk-qemu.vmdk
 mkqnximage --build || { arm_hint; die "mkqnximage failed; read the message above"; }
 [ -r output/ifs.bin ] && [ -r output/disk-qemu.vmdk ] || die "no image was produced in $DIR/output"
 echo "mkimage: image ready in $DIR/output ($ARCH, $have of 9 wfs-* binaries, $ntests guest unit tests)"
