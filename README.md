@@ -33,11 +33,15 @@ One line in a shell, and a simulated robot arm goes to work: it picks the gear o
   </tr>
   <tr>
     <td align="center"><a href="https://youtu.be/rPUcWQlVrpw"><img src="https://img.youtube.com/vi/rPUcWQlVrpw/maxresdefault.jpg" alt="Watch the WorldFS film on YouTube" width="100%"></a><br><a href="https://youtu.be/rPUcWQlVrpw"><b>Watch the film on YouTube</b></a></td>
-    <td align="center"><b>YouTube:</b> ⟦awaiting: YouTube link⟧</td>
+    <td align="center"><a href="https://youtu.be/lhbkJOlXVXA"><img src="https://img.youtube.com/vi/lhbkJOlXVXA/maxresdefault.jpg" alt="Watch the WorldFS walkthrough on YouTube" width="100%"></a><br><a href="https://youtu.be/lhbkJOlXVXA"><b>Watch the walkthrough on YouTube</b></a></td>
+  </tr>
+  <tr>
+    <td align="center">Download: <a href="https://github.com/vishavmehra/WorldFS/releases/download/v1.0-submission/WorldFS-Film-with-English-subtitles.mp4">film with English subtitles</a> · <a href="https://github.com/vishavmehra/WorldFS/releases/download/v1.0-submission/WorldFS-Film-English-subtitles.srt">subtitles (.srt)</a></td>
+    <td align="center">Download: <a href="https://github.com/vishavmehra/WorldFS/releases/download/v1.0-submission/WorldFS-Walkthrough-with-English-subtitles.mp4">walkthrough with English subtitles</a> · <a href="https://github.com/vishavmehra/WorldFS/releases/download/v1.0-submission/WorldFS-Walkthrough-English-subtitles.srt">subtitles (.srt)</a> · <a href="https://github.com/vishavmehra/WorldFS/releases/download/v1.0-submission/WorldFS-Walkthrough-chapters.txt">chapters</a></td>
   </tr>
 </table>
 
-Both films have English subtitles, and the files with their subtitle tracks are attached to the [GitHub release](https://github.com/vishavmehra/WorldFS/releases) ⟦awaiting: release tag and the film files with subtitles⟧.
+Both films have English subtitles, and the files with their subtitle tracks are attached to the [GitHub release v1.0-submission](https://github.com/vishavmehra/WorldFS/releases/tag/v1.0-submission).
 
 ## Try it
 
