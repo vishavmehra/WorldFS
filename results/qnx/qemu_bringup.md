@@ -1,5 +1,7 @@
 # QNX 8.0 in QEMU: bring-up record
 
+Note: script, target and file names in this record are the names after the 2026-12-11 wording pass; the measured results are as captured.
+
 | Field | Value |
 | --- | --- |
 | Document | `results/qnx/qemu_bringup.md` |
