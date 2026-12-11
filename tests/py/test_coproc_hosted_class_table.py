@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from test_coproc_hosted_fakes import ROOT, block_network, hosted  # noqa: F401
+from test_coproc_hosted_stubs import ROOT, block_network, hosted  # noqa: F401
 
 VECTORS = ROOT / "tests" / "vectors" / "class_table"
 FILES = sorted(VECTORS.glob("*.csv"))

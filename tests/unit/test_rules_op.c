@@ -87,17 +87,17 @@ static void test_subject_is_the_object_and_on_is_the_destination(void) {
     }
 }
 
-/* The two demo rules, as design-doc 11.3 writes them. */
-static void test_the_demo_rules(void) {
-    const char *demo = "deny   move   class=solvent        unless group=supervisor\n"
+/* The two site rules, as design-doc 11.3 writes them. */
+static void test_the_site_rules(void) {
+    const char *site = "deny   move   class=solvent        unless group=supervisor\n"
                        "deny   place  any                  on fragile=1\n";
     const wfs_rules_thing_t solvent = thing("solvent", "s", "shelf", 0.9, 0);
     const wfs_rules_thing_t gear = thing("gear", "g", "shelf", 0.9, 0);
     const wfs_rules_thing_t tote = thing("", "1042", "orders/1042", 1.0, 0);
     const wfs_rules_thing_t glass = thing("vial", "v", "shelf", 0.9, 1);
-    CHECK_EQ_INT(judge(demo, &solvent, &tote).deny_line, 1);
-    CHECK_EQ_INT(judge(demo, &gear, &glass).deny_line, 2);        /* on a fragile destination */
-    CHECK_EQ_INT(judge(demo, &gear, &tote).deny_line, 0);
+    CHECK_EQ_INT(judge(site, &solvent, &tote).deny_line, 1);
+    CHECK_EQ_INT(judge(site, &gear, &glass).deny_line, 2);        /* on a fragile destination */
+    CHECK_EQ_INT(judge(site, &gear, &tote).deny_line, 0);
 }
 
 static void expect_load(const char *text, int code, uint32_t line) {
@@ -127,7 +127,7 @@ static void test_other_words_are_refused_at_load(void) {
 int main(void) {
     test_the_two_words_are_the_same_test();
     test_subject_is_the_object_and_on_is_the_destination();
-    test_the_demo_rules();
+    test_the_site_rules();
     test_other_words_are_refused_at_load();
     return UT_DONE();
 }

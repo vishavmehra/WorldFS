@@ -28,7 +28,7 @@ import plant
 import scene
 
 ROOT = Path(__file__).resolve().parents[2]
-YAML = cfg.REPO / "tests" / "scenes" / "demo.yaml"
+YAML = cfg.REPO / "tests" / "scenes" / "warehouse.yaml"
 SOURCES = ["tests/py/hand_shim.c", "qnx/eyes/hand.c", "qnx/eyes/armmask.c", "qnx/eyes/frame.c",
            "qnx/eyes/backproject.c", "qnx/eyes/plane.c", "qnx/eyes/cluster.c", "qnx/eyes/fit.c",
            "qnx/eyes/color.c", "qnx/eyes/crop.c", "qnx/plan/kin.c"]

@@ -23,7 +23,7 @@ static wfs_object_t box_on(double top_of_support, double h) {
     return o;
 }
 
-/* A 20 mm object (the demo's gear): middle height would be 10 mm up, the fingertips would be
+/* A 20 mm object (the warehouse's gear): middle height would be 10 mm up, the fingertips would be
  * 9.4 mm under the tool point, 0.6 mm over the surface. The tool point goes to 13.47 mm up
  * instead, 6.53 mm of the object is between the fingers. */
 static void test_flat_object_is_held_high(void) {

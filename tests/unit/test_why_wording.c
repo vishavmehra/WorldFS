@@ -1,9 +1,9 @@
 // SOURCES: qnx/referee/why.c
 /* tests/unit/test_why_wording.c -- the wording audit. docs/content.md wins on wording, so this
- * test READS docs/content.md section 4.2 at run time, fills each row's template with demo values
+ * test READS docs/content.md section 4.2 at run time, fills each row's template with warehouse values
  * and compares the result byte for byte with what the why_format_* function prints. It also
  * checks the row's errno column against errmap.h. test_why_sentences.c keeps the sentences typed
- * out; this one catches a change on either side. A row nobody can find, or a placeholder left
+ * out; this one catches a change on either side. A row nobody can find, or a stand-in left
  * unfilled, is a failure. The sentences that content.md does not have are listed as GAPs on
  * stdout (for L10), never invented here. */
 #include <ctype.h>
@@ -66,7 +66,7 @@ static int find_row(const char *row, char *errno_col, size_t en, char *tmpl, siz
     return 1;
 }
 
-/* tmpl with every {key} replaced; returns 0 if a key has no demo value. */
+/* tmpl with every {key} replaced; returns 0 if a key has no warehouse value. */
 static int fill(const char *tmpl, const kv_t *kv, char *out, size_t n) {
     size_t o = 0;
     for (const char *p = tmpl; *p != '\0'; p++) {
@@ -103,7 +103,7 @@ static int fill(const char *tmpl, const kv_t *kv, char *out, size_t n) {
     return 1;
 }
 
-/* ---- One wrapper per why_format_* call, with its demo values ------------------------------ */
+/* ---- One wrapper per why_format_* call, with its warehouse values ------------------------------ */
 
 static int f_perm_obj(char *b, size_t n) {
     return why_format_perm_object(b, n, "solvent", "stock", "supervisor", 0770, "vishav", "stock");
@@ -313,7 +313,7 @@ static void test_every_row_byte_for_byte(void) {
         if (!fill(tmpl, c->kv, want, sizeof want)) {
             UT_CHECKS++;
             UT_FAIL_HEAD();
-            fprintf(stderr, "row \"%s\": a placeholder has no demo value: %s\n", c->row, tmpl);
+            fprintf(stderr, "row \"%s\": a stand-in has no warehouse value: %s\n", c->row, tmpl);
             continue;
         }
         CHECK(c->fmt(got, sizeof got) > 0);
@@ -373,7 +373,7 @@ static void test_examples_are_in_the_doc(void) {
 
 /* Sentences that began as PLACEHOLDERs in the code. They have proposed rows in content.md 4.2.1
  * (audited in CASES) and are also pinned here by exact string. */
-static void test_placeholders_and_gaps(void) {
+static void test_standins_and_gaps(void) {
     char b[W];
     why_format_rule_unsure(b, sizeof b, 1, "deny move class=solvent", "solvent");
     CHECK_STR_EQ(b, "Rule 1 in /world/.wfs/rules: deny move class=solvent. The label of solvent "
@@ -410,6 +410,6 @@ int main(void) {
     test_every_row_byte_for_byte();
     test_measured_mass_follows_rule_4_1();
     test_examples_are_in_the_doc();
-    test_placeholders_and_gaps();
+    test_standins_and_gaps();
     return UT_DONE();
 }

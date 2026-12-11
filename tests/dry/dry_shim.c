@@ -76,7 +76,7 @@ size_t dry_size_of(const char *name) {
     return 0;
 }
 
-/* The demo's three user groups, as numbers (docs/demo.md 1.3). The rules file names groups; the
+/* The warehouse's three user groups, as numbers (docs/walkthrough.md 1.3). The rules file names groups; the
  * request carries numbers; this table is the stand-in for /etc/group. */
 #define DRY_GID_MOVER      1000u
 #define DRY_GID_SUPERVISOR 2000u
@@ -92,7 +92,7 @@ static int dry_gid_is_named(void *ctx, uint32_t gid, const char *name) {
            (gid == DRY_GID_OPERATOR && strcmp(name, "operator") == 0);
 }
 
-/* Parses the site rules (the text of data/rules.demo). Returns 0, or the 1-based line of the
+/* Parses the site rules (the text of data/site.rules). Returns 0, or the 1-based line of the
  * first bad line (-1 when the whole text is at fault). */
 int dry_rules_load(const char *text, size_t len) {
     wfs_rules_error_t err = {0, 0};

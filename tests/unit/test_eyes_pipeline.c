@@ -210,7 +210,7 @@ static void test_no_depth_and_no_answer(void) {
     reset();
     g_frame.rec.has_depth = 0;
     g_frame.depth_mm = NULL;
-    g_frame.jpeg = g_rgb;                               /* any bytes: the scripted socket ignores them */
+    g_frame.jpeg = g_rgb;                               /* any bytes: the stub socket ignores them */
     g_frame.jpeg_len = 100;
     g_net.connect_fd = -1;                              /* no coprocessor */
     eyes_run_frame(&g_ctx, &g_frame);

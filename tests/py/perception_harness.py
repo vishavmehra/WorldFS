@@ -269,7 +269,7 @@ class Chain:
 
 @dataclass
 class State:
-    """The bench after step `step` of the script (docs/demo.md): which object stands where.
+    """The bench after step `step` of the script (docs/walkthrough.md): which object stands where.
     where: {object name in the scene file: (place name, (x, y, z) of its centre in the bench
     frame, the plant's pose of it: x y z qw qx qy qz)}."""
     step: str
@@ -277,7 +277,7 @@ class State:
 
 
 def script_states():
-    """The scene before the script, and after every step of tests/dry/dry_script.DEMO that the
+    """The scene before the script, and after every step of tests/dry/dry_script.WALKTHROUGH that the
     referee approves and the script means to work, in script order; the placements are the
     referee's own (the paper pass of the dry-run). Needs gcc (the planner is built for it)."""
     sys.path.insert(0, str(ROOT / "tests" / "dry"))
@@ -291,7 +291,7 @@ def script_states():
         (x, y, z), (qw, qx, qy, qz) = plant.object_pose(ob["name"])
         where[ob["name"]] = (ob["at"], (x, y, z, qw, qx, qy, qz))
     states = [State("start", dict(where))]
-    for st, res in zip(dry_script.DEMO, dry_script.paper_pass(dry_script.DEMO)):
+    for st, res in zip(dry_script.WALKTHROUGH, dry_script.paper_pass(dry_script.WALKTHROUGH)):
         if res.get("state") == "approved" and st.expect == "ok" and res.get("object"):
             where[res["object"]] = (st.dst, tuple(res["referee"]["placement"]))
             states.append(State(st.id, dict(where)))
@@ -306,7 +306,7 @@ class Bench:
         import camera
         import plant
         self.mujoco = mujoco
-        self.plant = plant.Plant(ROOT / "data" / "demo_scene.xml")
+        self.plant = plant.Plant(ROOT / "data" / "warehouse_scene.xml")
         self.camera = camera.Camera(self.plant.model)
         self.q = [float(v) for v in self.plant.data.qpos[self.plant.qadr]]
         self.seq = 0

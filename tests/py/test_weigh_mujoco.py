@@ -28,7 +28,7 @@ import plant as plant_mod
 import scene
 
 ROOT = cfg.REPO
-XML = ROOT / "data" / "demo_scene.xml"
+XML = ROOT / "data" / "warehouse_scene.xml"
 NJ = 7
 SOURCES = ["qnx/plan/weigh.c", "qnx/plan/kin.c", "qnx/common/math3d.c"]
 INCLUDES = ["qnx/common", "qnx/plan"]

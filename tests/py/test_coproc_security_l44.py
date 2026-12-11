@@ -11,7 +11,7 @@ import threading
 
 import pytest
 
-from test_coproc_hosted_fakes import ROOT  # noqa: E402  (also puts host/coproc on sys.path)
+from test_coproc_hosted_stubs import ROOT  # noqa: E402  (also puts host/coproc on sys.path)
 import server as srv  # noqa: E402
 from replay import Cache  # noqa: E402
 

@@ -106,8 +106,8 @@ static int go(uint32_t obj, uint32_t dst) {
     CHECK_EQ_INT(g_v.check_id, WFS_CHECK_PAYLOAD); CHECK_STR_EQ(g_v.check, "payload"); \
     CHECK_STR_EQ(g_v.why, (text)); } while (0)
 
-static void test_demo_sentence(void) {
-    /* The demo: a motor estimated at 3.1 kg is treated as 3.1 * 1.5 = 4.65, shown 4.7 kg. */
+static void test_walkthrough_sentence(void) {
+    /* The walkthrough: a motor estimated at 3.1 kg is treated as 3.1 * 1.5 = 4.65, shown 4.7 kg. */
     world(0.40, 0.40, 3.1, MASS_PRIOR);
     snprintf(O_gear->name, sizeof O_gear->name, "motor");
     go(GEAR, TOTE);
@@ -181,7 +181,7 @@ static void test_contents_count(void) {
 }
 
 int main(void) {
-    test_demo_sentence();
+    test_walkthrough_sentence();
     test_flat_limit();
     test_a_reachable_two_kilogram_part_goes();
     test_unreachable_points_are_the_planners();

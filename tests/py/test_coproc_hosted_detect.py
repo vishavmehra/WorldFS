@@ -1,6 +1,6 @@
 """The DETECT verb (server side): the pinned grammar, the parser that trusts nothing from the model,
 the hosted call, the replay cache, and a golden exchange the C side's tests can pin. No network:
-the hosted call goes through the faked transport of test_coproc_hosted_fakes.py."""
+the hosted call goes through the stubbed transport of test_coproc_hosted_stubs.py."""
 import base64
 import hashlib
 import json
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from test_coproc_hosted_fakes import (CLASSES, ROOT, VLM_KEY, block_network,  # noqa: F401
+from test_coproc_hosted_stubs import (CLASSES, ROOT, VLM_KEY, block_network,  # noqa: F401
                                       gem_ok, http_error, hosted, make_cfg, net)
 import detect  # noqa: E402
 import prompts  # noqa: E402
@@ -21,7 +21,7 @@ from replay import CacheError  # noqa: E402
 
 FRAMES = ROOT / "data" / "camera" / "eval"                  # the 20 frames L19 evaluated
 RECORDING = ROOT / "host" / "coproc" / "recordings"         # the model's answers to them
-JPEG = detect.JPEG_MAGIC + b"\xe0\x00\x10JFIF-fake-frame"
+JPEG = detect.JPEG_MAGIC + b"\xe0\x00\x10JFIF-stub-frame"
 W, H = 640, 480
 
 
@@ -382,7 +382,7 @@ def test_main_gives_the_server_a_detect_source_for_each_mode(tmp_path, monkeypat
     seen = []
     monkeypatch.delenv("WFS_COPROC_MODE", raising=False)
 
-    class FakeServer:
+    class StubServer:
         def __init__(self, addr, cache, mode, answers=None, detects=None):
             seen.append((mode, answers, detects))
             self.server_address = ("127.0.0.1", 1)
@@ -396,7 +396,7 @@ def test_main_gives_the_server_a_detect_source_for_each_mode(tmp_path, monkeypat
         def serve_forever(self):
             raise KeyboardInterrupt
 
-    monkeypatch.setattr(srv, "Server", FakeServer)
+    monkeypatch.setattr(srv, "Server", StubServer)
     write_detect(tmp_path, {})
     for name in ("labels.json", "agent.json"):
         (tmp_path / name).write_text((ROOT / "data" / "cache" / name).read_text(encoding="utf-8"),
@@ -576,7 +576,7 @@ def test_a_dropped_non_object_does_not_take_one_of_the_sixteen_places():
 
 
 def test_the_server_never_sends_an_arm_or_a_hand(serve, net):
-    """A mocked reply with robot-arm and hand among a real gear: only the gear is a file."""
+    """A stubbed reply with robot-arm and hand among a real gear: only the gear is a file."""
     net.push(gem_ok(json.dumps([
         item("robot-arm", box=(0, 0, 1000, 400), conf=0.99),
         item("hand", box=(500, 500, 900, 900), conf=0.98),
@@ -656,7 +656,7 @@ def test_detect_dir_names_the_folder_whose_detect_json_answers(tmp_path, monkeyp
     seen = []
     monkeypatch.delenv("WFS_COPROC_MODE", raising=False)
 
-    class FakeServer:
+    class StubServer:
         def __init__(self, addr, cache, mode, answers=None, detects=None):
             seen.append(detects)
             self.server_address = ("127.0.0.1", 1)
@@ -670,7 +670,7 @@ def test_detect_dir_names_the_folder_whose_detect_json_answers(tmp_path, monkeyp
         def serve_forever(self):
             raise KeyboardInterrupt
 
-    monkeypatch.setattr(srv, "Server", FakeServer)
+    monkeypatch.setattr(srv, "Server", StubServer)
     cache_dir, other = tmp_path / "cache", tmp_path / "other"
     cache_dir.mkdir()
     other.mkdir()

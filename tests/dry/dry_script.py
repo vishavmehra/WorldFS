@@ -1,4 +1,4 @@
-"""The demo script of docs/demo.md, rehearsed command by command on the host.
+"""The walkthrough script of docs/walkthrough.md, rehearsed command by command on the host.
 
 Every `mv`, `cp` and `rm` the script types becomes a Step with the outcome the script promises.
 Three passes read it:
@@ -40,7 +40,7 @@ def _mv(id, scene, src, dst, expect, user="alex", **kw):
                 kw.get("age_s", 0.05), kw.get("note", ""))
 
 
-DEMO = [
+WALKTHROUGH = [
     _mv("3", "3 move the file", "shelf/upper/gear", "orders/1042", "ok"),
     _mv("4a", "4 physics", "shelf/lower/motor", "orders/1043", "EFBIG"),
     _mv("4b", "4 physics", "shelf/upper/gear.2", "orders/1042", "ENOSPC"),
@@ -58,7 +58,7 @@ DEMO = [
         note="the fallback of scene 7: sam moves the solvent"),
     Step("8", "8 vision killed", "mv /world/bin/apple /world/shelf/upper/", "mv", "alex",
          "bin/apple", "shelf/upper", "ESTALE", 30.0,
-         "docs/demo.md does not say which file; scene 8 reads its .seen and moves it. Not gear.2: "
+         "docs/walkthrough.md does not say which file; scene 8 reads its .seen and moves it. Not gear.2: "
          "pack.sh has put it in tote 1043, 10 mm from the bracket and the sensor-box, and a finger "
          "does not fit that gap (BLOCKED at the descent for all 8 grasps). The apple, put in the "
          "bin by scene 6, has room all round. Eyes dead for 30 s."),
@@ -99,7 +99,7 @@ def errno_name(err):
     return str(err)
 
 
-def fake_l7(yaml):
+def stub_l7(yaml):
     """dm.World's edit hook: the scene as L7 announced it, on paper only. Three gears on the
     shelf (gear, gear.2 and a gear.3 where the plant has none; the five that fill tote 1042 are
     called filler.n), and the solvent 100 mm tall (see shorten_solvent). It does nothing to a
@@ -125,11 +125,11 @@ def shorten_solvent(world, height_m=0.10):
     ob.size[2] = min(ob.size[2], height_m)
 
 
-def paper_pass(steps, fake=False):
+def paper_pass(steps, stub=False):
     """[{id, object, state, ...}] in script order, on a scene block that only the moves the script
     expects to work change (so one wrong step does not spoil the ones after it)."""
-    world = dm.World(dm.fresh_plant(), edit=fake_l7 if fake else None)
-    if fake:
+    world = dm.World(dm.fresh_plant(), edit=stub_l7 if stub else None)
+    if stub:
         shorten_solvent(world)
     out = []
     for st in steps:
@@ -217,10 +217,10 @@ def judge_step(st, paper, rs, noisy, seq=None):
 
 
 def run_script(steps, runs=3, noise_seed=1, out_dir=None, do_sequence=True, paper_only=False,
-               fake=False):
-    """The rows of the report, one per step. paper_only runs the referee pass alone (fake: on
+               stub=False):
+    """The rows of the report, one per step. paper_only runs the referee pass alone (stub: on
     the scene as L7 announced it; the plant does not have that scene, so nothing else can run)."""
-    paper = paper_pass(steps, fake)
+    paper = paper_pass(steps, stub)
     seq = sequence(steps, out_dir) if do_sequence and not paper_only else {}
     rows = []
     for st, pp in zip(steps, paper):

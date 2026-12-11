@@ -1,11 +1,11 @@
 // SOURCES: qnx/plan/segments.c qnx/plan/grasp.c qnx/plan/kin.c qnx/plan/ik.c qnx/plan/collide.c qnx/plan/path.c qnx/plan/rrt.c qnx/plan/traj.c qnx/referee/placement.c qnx/referee/stability.c qnx/common/matn.c qnx/common/math3d.c
-/* Packing one tote: the demo's order 1043 gets gear.2, the bracket and the sensor-box, each put
+/* Packing one tote: the warehouse's order 1043 gets gear.2, the bracket and the sensor-box, each put
  * where the referee's own placement search says it goes (a 10 mm gap to the neighbours, 5 mm
  * from the walls), and every move must plan. The planner used to refuse the second and third
  * object: it kept the held object a capsule and 18 mm away from everything, the referee only
  * promises 10 mm (segments.h, WFS_SEG_PLACE_MARGIN_M).
  *
- * The scene is the demo's (tests/bench/bench_scene.gen.h): the shelves with their objects, the
+ * The scene is the walkthrough's (tests/bench/bench_scene.gen.h): the shelves with their objects, the
  * bench and the three order totes, the inbox and the bin. Every move starts at the park pose and
  * ends at it, with the objects already packed standing in the tote as obstacles. */
 #include <stdint.h>
@@ -20,14 +20,14 @@
 #include "../../qnx/referee/stability.h"
 #include "math3d.h"
 
-static int      g_dest = 4;                     /* the tote: 4 is orders/1043, the demo's */
+static int      g_dest = 4;                     /* the tote: 4 is orders/1043, the walkthrough's */
 static uint32_t g_req = 7;                      /* the request id, which seeds the RRT */
 
 static wfs_seg_scratch_t g_scratch;
 static wfs_traj_sample_t g_out[WFS_TRAJ_MAX_SAMPLES];
 static placement_grid_t  g_grid;
 
-static double fake_ms(void *ctx) {              /* 0.05 ms per read: the budget is 6000 reads */
+static double stub_ms(void *ctx) {              /* 0.05 ms per read: the budget is 6000 reads */
     double *t = ctx;
     *t += 0.05;
     return *t;
@@ -87,7 +87,7 @@ static void build_req(req_t *r, int src, const wfs_pose_t *dest) {
     rq->pick_support = g_support[b->place];
     rq->place_support = g_support[g_dest];
     rq->speed_frac = 1.0;
-    rq->now_ms = fake_ms;
+    rq->now_ms = stub_ms;
     rq->clock_ctx = &r->clock;
     memcpy(rq->q_start, WFS_ARM_PARK_Q, sizeof WFS_ARM_PARK_Q);
 }
@@ -184,8 +184,8 @@ static void pack(const int *order, int n) {
 }
 
 /* gear.2 (a round part), the bracket and the sensor-box (boxes with 60 and 70 mm sides): the
- * demo order, tote 1043. */
-static void test_demo_order_packs_three_objects(void) {
+ * warehouse order, tote 1043. */
+static void test_warehouse_order_packs_three_objects(void) {
     const int order[3] = {1, 3, 4};
     pack(order, 3);
 }
@@ -209,7 +209,7 @@ static void test_box_first_then_the_others(void) {
 }
 
 /* A grasp whose plan is too long for the sample buffer is not the end: the next grasp candidate
- * may be shorter. Each of the demo's objects goes into the empty tote with room to spare, to see
+ * may be shorter. Each of the warehouse's objects goes into the empty tote with room to spare, to see
  * which grasp comes first and how long it is, and then in room for one sample less: the plan has
  * to answer either with another grasp that fits (at least one object must) or, when no grasp is
  * shorter, with TRAJ. With room for far less than any grasp needs the answer is TRAJ, and
@@ -250,8 +250,8 @@ static void test_overflow_tries_the_next_grasp(void) {
     CHECK(recovered >= 1);
 }
 
-/* The demo's first move, `mv /world/shelf/upper/gear /world/orders/1042/` (docs/demo.md), from
- * the park pose, in the demo scene, for several request ids (each seeds the RRT differently, so a
+/* The warehouse's first move, `mv /world/shelf/upper/gear /world/orders/1042/` (docs/walkthrough.md), from
+ * the park pose, in the warehouse scene, for several request ids (each seeds the RRT differently, so a
  * move that plans for one id only is luck). BUG-026: the dry run saw this move refused (BLOCKED,
  * mostly at the descent to the grasp, the rest in the carry past the tote's walls, 0.3 to 5.5 mm
  * from the neighbours and the walls against a margin of 15 mm). The planner was not the cause,
@@ -260,7 +260,7 @@ static void test_overflow_tries_the_next_grasp(void) {
  * place at least 150 mm from the next. With the old tote size in bench_scene.gen.h this test
  * refuses the move at all 8 ids, so it fails if the tote or the row is shrunk again, or if the
  * planner stops finding a grasp in the scene. */
-static void test_demo_first_move_plans(void) {
+static void test_walkthrough_first_move_plans(void) {
     g_dest = 3;                                 /* orders/1042 */
     for (uint32_t id = 1; id <= 8; id++) {
         g_req = id;
@@ -271,8 +271,8 @@ static void test_demo_first_move_plans(void) {
     g_req = 7;
 }
 
-/* ---- The demo script, move by move, audited at every sample ----------------------------------
- * The moves of docs/demo.md that the referee lets through, in script order, each with the
+/* ---- The walkthrough script, move by move, audited at every sample ----------------------------------
+ * The moves of docs/walkthrough.md that the referee lets through, in script order, each with the
  * objects the earlier ones put where the referee's placement search says (placement.c, the same
  * inputs as wfs-referee). Every planned trajectory is then checked again at EVERY 1 kHz sample,
  * not every 20th as the bench does, with the bench audit's own distance function
@@ -282,7 +282,7 @@ static void test_demo_first_move_plans(void) {
  * margins are the planner's own; the straight stages keep them by a slack worked out from their
  * sample spacing (seg_check_straight), the RRT stages by WFS_SEG_CHECK_SLACK_M.
  *
- * The order is the demo's, as rehearsed on the plant (tests/dry/dry_script.py): the vial goes
+ * The order is the walkthrough's, as rehearsed on the plant (tests/dry/dry_script.py): the vial goes
  * into tote 1044 before the oil-bottle. The other way round it does not plan: the hand over a
  * 60 mm vial meets the 100 mm bottle and the tote wall (BLOCKED at the lowering, with the
  * planner before the derived slack too). Scene 8 moves the apple from the bin to the upper
@@ -354,7 +354,7 @@ static void script_req(req_t *r, int src, int dest, const wfs_pose_t *at) {
     rq->pick_support = g_support[g_cur_place[src]];
     rq->place_support = g_support[dest];
     rq->speed_frac = 1.0;
-    rq->now_ms = fake_ms;
+    rq->now_ms = stub_ms;
     rq->clock_ctx = &r->clock;
     memcpy(rq->q_start, WFS_ARM_PARK_Q, sizeof WFS_ARM_PARK_Q);
 }
@@ -406,7 +406,7 @@ static void audit_every_sample(const req_t *r, const wfs_move_plan_t *pl, int n,
     }
 }
 
-static void test_demo_script_keeps_the_margin_at_every_sample(void) {
+static void test_walkthrough_script_keeps_the_margin_at_every_sample(void) {
     static req_t r;
     script_reset();
     for (int i = 0; i < N_SCRIPT; i++) {
@@ -436,9 +436,9 @@ static void test_demo_script_keeps_the_margin_at_every_sample(void) {
 }
 
 int main(void) {
-    test_demo_first_move_plans();
-    test_demo_script_keeps_the_margin_at_every_sample();
-    test_demo_order_packs_three_objects();
+    test_walkthrough_first_move_plans();
+    test_walkthrough_script_keeps_the_margin_at_every_sample();
+    test_warehouse_order_packs_three_objects();
     test_two_gears_side_by_side();
     test_box_first_then_the_others();
     test_overflow_tries_the_next_grasp();

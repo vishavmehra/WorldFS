@@ -3,7 +3,7 @@
 # (docs/testing.md 9: 10,000 samples, report median and maximum).
 #
 # What is timed: one rename() of the solvent into tote 1043 by a user who may not move it (alex;
-# the solvent is group supervisor, docs/demo.md 1.3), from the call to its return, which must be
+# the solvent is group supervisor, docs/walkthrough.md 1.3), from the call to its return, which must be
 # ERR EACCES each time. The permission check is the first thing wfs-tree does (performance.md 5:
 # "Permission check, under 100 us"), so this is the cost of a refusal that never reaches the
 # referee or the arm. If a call ever returns anything else the run stops at once and says so; if
@@ -20,7 +20,7 @@ tt_need_cmd wfs "the helper qnx/tools/wfs: it sets the mode"
 tt_samples TT7_SAMPLES "$TT7_DOC"
 reset_scene
 set_act
-[ -d "$S" ] || tt_die "the demo scene is not loaded: $S is not a directory"
+[ -d "$S" ] || tt_die "the warehouse scene is not loaded: $S is not a directory"
 # One refusal first, with the ordinary probe: if it is not EACCES there is nothing to time.
 PFU alex rename "$S" "$T1043/solvent"
 [ "$R" = "ERR EACCES" ] || tt_die "alex moving the solvent gave '$R', not ERR EACCES: the permission refusal this test times is not what the tree does (if it said OK the solvent has moved: reload the scene)"

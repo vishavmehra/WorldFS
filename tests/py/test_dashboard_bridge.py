@@ -14,11 +14,11 @@ import pytest
 DASH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "host", "dashboard")
 sys.path.insert(0, os.path.abspath(DASH))
 import bridge                                     # noqa: E402
-import dash_fake                                  # noqa: E402
+import dash_offline                                  # noqa: E402
 import dash_parse as P                            # noqa: E402
 import dash_sources as S                          # noqa: E402
 
-FIELDS = {"fake", "connected", "clock", "mode", "stop", "scene_age_s", "stale", "stale_limit_s",
+FIELDS = {"offline", "connected", "clock", "mode", "stop", "scene_age_s", "stale", "stale_limit_s",
           "scene_objects", "arm", "loop", "queue", "tree", "last_event", "event", "banner",
           "processes", "frame"}
 
@@ -55,8 +55,8 @@ def state(srv, t):
 
 
 @pytest.fixture(scope="module")
-def fake_srv():
-    srv = bridge.make_server(fake=True)
+def offline_srv():
+    srv = bridge.make_server(offline=True)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield srv
     srv.shutdown()
@@ -71,53 +71,53 @@ def serve(**kw):
 
 # ---- the server ---------------------------------------------------------------------------
 
-def test_page_and_assets_are_served(fake_srv):
-    code, hdr, body = get(fake_srv, "/")
+def test_page_and_assets_are_served(offline_srv):
+    code, hdr, body = get(offline_srv, "/")
     assert code == 200 and hdr["Content-Type"].startswith("text/html") and b"WorldFS" in body
-    assert get(fake_srv, "/app.js")[0] == 200 and get(fake_srv, "/style.css")[0] == 200
-    assert get(fake_srv, "/nope")[0] == 404
-    assert get(fake_srv, "/../bridge.py")[0] == 404                 # only the whitelist is served
+    assert get(offline_srv, "/app.js")[0] == 200 and get(offline_srv, "/style.css")[0] == 200
+    assert get(offline_srv, "/nope")[0] == 404
+    assert get(offline_srv, "/../bridge.py")[0] == 404                 # only the whitelist is served
     assert "default-src 'none'" in hdr["Content-Security-Policy"]
 
 
-def test_state_has_every_field_and_says_fake(fake_srv):
-    s = state(fake_srv, 6)
-    assert FIELDS <= set(s) and s["fake"] is True and s["connected"] is True
+def test_state_has_every_field_and_says_offline(offline_srv):
+    s = state(offline_srv, 6)
+    assert FIELDS <= set(s) and s["offline"] is True and s["connected"] is True
     assert [p["name"] for p in s["processes"]] == list(P.PROCS) and len(s["tree"]) > 5
     assert s["mode"] == "act" and s["stop"] == "clear" and s["arm"].startswith("moving")
-    code, hdr, jpeg = get(fake_srv, "/api/frame.jpg?t=6")
+    code, hdr, jpeg = get(offline_srv, "/api/frame.jpg?t=6")
     assert code == 200 and hdr["Content-Type"] == "image/jpeg" and jpeg[:2] == b"\xff\xd8"
 
 
-def test_every_designed_state_is_reachable(fake_srv):          # ui-design 3.5
-    rows = {r["path"]: r["state"] for r in state(fake_srv, 5)["tree"]}
+def test_every_designed_state_is_reachable(offline_srv):          # ui-design 3.5
+    rows = {r["path"]: r["state"] for r in state(offline_srv, 5)["tree"]}
     assert rows["shelf/gear"] == "moving"                            # the object being moved
-    later = {r["path"]: r["state"] for r in state(fake_srv, 14)["tree"]}
+    later = {r["path"]: r["state"] for r in state(offline_srv, 14)["tree"]}
     assert later["orders/1042/gear"] == "visible"
-    b = state(fake_srv, 16)["banner"]
+    b = state(offline_srv, 16)["banner"]
     assert b["kind"] == "refused" and "limit is 3.0 kg" in b["text"]
     assert b["age_s"] < b["hold_s"] == 4.0
-    assert state(fake_srv, 20.5)["banner"] is None                  # held for 4 s, then gone
-    assert state(fake_srv, 22)["stop"] == "STOPPED"
-    s = state(fake_srv, 27)
+    assert state(offline_srv, 20.5)["banner"] is None                  # held for 4 s, then gone
+    assert state(offline_srv, 22)["stop"] == "STOPPED"
+    s = state(offline_srv, 27)
     assert s["stale"] and s["scene_age_s"] > s["stale_limit_s"]
     def eyes(t):
-        return {p["name"]: p["state"] for p in state(fake_srv, t)["processes"]}["eyes"]
+        return {p["name"]: p["state"] for p in state(offline_srv, t)["processes"]}["eyes"]
 
     assert eyes(31) == "dead" and eyes(33) == "restarting" and eyes(35) == "healthy"
-    d = state(fake_srv, 37)
-    assert d["connected"] is False and d["tree"] == [] and d["fake"] is True
+    d = state(offline_srv, 37)
+    assert d["connected"] is False and d["tree"] == [] and d["offline"] is True
 
 
-def test_it_only_reads_and_checks_the_host_header(fake_srv):
+def test_it_only_reads_and_checks_the_host_header(offline_srv):
     for m in ("POST", "PUT", "DELETE", "PATCH"):
-        assert get(fake_srv, "/api/state", method=m)[0] == 405
-    assert get(fake_srv, "/api/state", host="evil.example")[0] == 403
-    assert get(fake_srv, "/api/state", host="localhost:1")[0] == 200
+        assert get(offline_srv, "/api/state", method=m)[0] == 405
+    assert get(offline_srv, "/api/state", host="evil.example")[0] == 403
+    assert get(offline_srv, "/api/state", host="localhost:1")[0] == 200
 
 
-def test_nothing_listens_beyond_loopback(fake_srv):
-    assert fake_srv.server_address[0] == "127.0.0.1"
+def test_nothing_listens_beyond_loopback(offline_srv):
+    assert offline_srv.server_address[0] == "127.0.0.1"
     probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         probe.connect(("192.0.2.1", 9))                              # picks this host's LAN address
@@ -129,14 +129,14 @@ def test_nothing_listens_beyond_loopback(fake_srv):
     if lan is None or lan.startswith("127."):
         pytest.skip("no non-loopback address on this machine")
     with pytest.raises(OSError):
-        socket.create_connection((lan, fake_srv.server_port), timeout=2).close()
+        socket.create_connection((lan, offline_srv.server_port), timeout=2).close()
 
 
-def test_t_is_ignored_outside_fake_mode(tmp_path):
+def test_t_is_ignored_outside_offline_mode(tmp_path):
     srv = serve(world=str(tmp_path / "missing"))
     try:
         s = state(srv, 6)
-        assert s["fake"] is False and s["connected"] is False
+        assert s["offline"] is False and s["connected"] is False
     finally:
         srv.shutdown()
         srv.server_close()
@@ -148,7 +148,7 @@ def test_missing_world_is_disconnected(tmp_path):
     srv = serve(world=str(tmp_path / "nope"))
     try:
         s = json.loads(get(srv, "/api/state")[2])
-        assert FIELDS <= set(s) and s["connected"] is False and s["fake"] is False
+        assert FIELDS <= set(s) and s["connected"] is False and s["offline"] is False
         assert all(p["state"] == "unknown" for p in s["processes"]) and s["banner"] is None
         assert get(srv, "/api/frame.jpg")[0] == 404
     finally:
@@ -325,7 +325,7 @@ def test_colours_meet_the_contrast_rules():
     assert "prefers-reduced-motion" in read("style.css")
 
 
-def test_fake_scenario_is_pure_and_loops():
-    assert dash_fake.scenario(6.0) == dash_fake.scenario(6.0 + dash_fake.PERIOD)
-    assert os.path.getsize(os.path.join(DASH, "fake", "frame_00.jpg")) < 100000
-    assert all(len(dash_fake.frame_bytes(t)) > 1000 for t in range(0, 40, 3))
+def test_offline_scenario_is_pure_and_loops():
+    assert dash_offline.scenario(6.0) == dash_offline.scenario(6.0 + dash_offline.PERIOD)
+    assert os.path.getsize(os.path.join(DASH, "offline", "frame_00.jpg")) < 100000
+    assert all(len(dash_offline.frame_bytes(t)) > 1000 for t in range(0, 40, 3))

@@ -3,7 +3,7 @@
  * -> scene model (L4) -> resolve_path (L6), each through its public header. Glue the scene
  * process does not have yet is written here: the stub coprocessor (the truth object within
  * WFS_VERIFY_TOL_M of a blob names it), name assignment and the tracker's blocked() callback.
- * World: data/demo_scene.xml under its overhead camera; bracket and motor are their bounding box.
+ * World: data/warehouse_scene.xml under its overhead camera; bracket and motor are their bounding box.
  * Speed: the bench is rendered once; each moving primitive in a window, z-merged. */
 #ifndef WFS_CHAIN_COMMON_H
 #define WFS_CHAIN_COMMON_H
@@ -34,13 +34,13 @@
 #define CH_FIRST_ID 100u                 /* object ids start clear of the place ids */
 #define CH_FRAME_NS (1000000000ULL / WFS_CAM_FPS)
 #define CH_FLAT     1
-#define CH_DEMO     0
+#define CH_WAREHOUSE     0
 
 enum { CH_BENCH = 1, CH_ZONE, CH_SHELF, CH_LOWER, CH_UPPER, CH_ORDERS, CH_T1042, CH_T1043,
        CH_T1044, CH_INBOX, CH_BIN, CH_NPLACES = CH_BIN };
 
 typedef struct {
-    const char  *name;        /* the demo scene's name (messages only) */
+    const char  *name;        /* the warehouse scene's name (messages only) */
     synth_prim_t prim;        /* shape, size (shm.h convention), centre; yaw for a box */
     uint8_t      rgb[3];
     int          place, present;   /* the place id it stands on or in; 0: not in the world now */
@@ -122,10 +122,10 @@ static const ch_obj_t CH_SPEC[] = {
     OBJ("gear.7", CYL(0.03, 0.02), V3(0.28, 0.41, 0.0205), V3(140, 145, 153), CH_T1042),
 };
 
-/* data/demo_scene.xml and tests/scenes/demo.yaml on lane L7, numbers copied. flat = CH_FLAT: the
+/* data/warehouse_scene.xml and tests/scenes/warehouse.yaml on lane L7, numbers copied. flat = CH_FLAT: the
  * same 15 objects on the open bench (z lowered by what they stood on), no shelf or totes.
- * plane_find_supports takes only 35 cm wide supports, so in the demo world the geometry cannot
- * see what stands on them (test_chain_demo.c); the rest of the chain is tested flat. */
+ * plane_find_supports takes only 35 cm wide supports, so in the warehouse world the geometry cannot
+ * see what stands on them (test_chain_warehouse.c); the rest of the chain is tested flat. */
 static inline void ch_build_world(ch_t *c, int flat) {
     static const double TOP[] = { 0, 0, 0, 0, 0.05, 0.10, 0, 0.01 };   /* by place id */
     const double f = 240.0 / tan(22.5 * WFS_GEOM_PI / 180.0);          /* fovy 45 deg, 480 rows */

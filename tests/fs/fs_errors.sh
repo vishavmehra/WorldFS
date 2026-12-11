@@ -1,7 +1,7 @@
 #!/bin/sh
 # fs_errors.sh -- FS-90 to FS-112 of docs/filesystem-spec.md: one trigger per errno of section 8.1,
 # the fixed order of checks, and the why text and REFUSED event of a refusal.
-# Scene: the demo scene (docs/demo.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
+# Scene: the warehouse scene (docs/walkthrough.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
 # The errno is the one of spec 8.1 (the contract test tests/contracts/c_errno_map.c guards it).
 # Sentences: docs/content.md 4.2 (D-75 says the user-facing text follows it where spec 8.3 differs),
 # so these checks look for the object's name and for numbers with their units, not for the full
@@ -42,7 +42,7 @@ verdict 90
 
 # FS-91: a missing permission is EACCES, and so is a deny rule. alex is not in the solvent's group
 # (stock:supervisor, 0770). For the rule, the modes are opened first so that permission passes and
-# only the demo rule "deny move class=solvent unless group=supervisor" is left. NEEDS: WFS_AS_USER.
+# only the site rule "deny move class=solvent unless group=supervisor" is left. NEEDS: WFS_AS_USER.
 if need 91 WFS_AS_USER "alex (mover, not supervisor) as the caller"; then
     acc_errU EACCES "permission: alex lists the solvent" alex readdir "$S"
     mS=$(mode_of "$S"); mL=$(mode_of "$W/shelf/lower"); mD=$(mode_of "$T1043")
@@ -93,7 +93,7 @@ P read "$W/.wfs/why" 4000; PAYWHY=$R
 verdict 97
 
 # FS-98: no free footprint, over the load limit, or no fit is ENOSPC. Tote 1042 starts with room for
-# one more gear and not two (demo.md 1.4): the first gear fits, the second is refused. If the first
+# one more gear and not two (walkthrough.md 1.4): the first gear fits, the second is refused. If the first
 # is refused already, that refusal is the answer. NEEDS: a move (mode act).
 if need_act 98; then
     T=$T1042
@@ -109,7 +109,7 @@ if need_act 98; then
 fi
 
 # FS-99: no joint solution, or not graspable, is ERANGE. A place beyond the arm's reach is needed
-# (the demo has none). NEEDS: WFS_FAR_PLACE, a path of such a place, absolute or below /world.
+# (the walkthrough has none). NEEDS: WFS_FAR_PLACE, a path of such a place, absolute or below /world.
 if need_act 99 && need 99 WFS_FAR_PLACE "a place beyond the arm's reach"; then
     case $WFS_FAR_PLACE in /*) far=$WFS_FAR_PLACE ;; *) far=$W/$WFS_FAR_PLACE ;; esac
     acc_err ERANGE "the gear to $far" rename "$G" "$far/gear"
@@ -129,7 +129,7 @@ if need_act 100 && need 100 WFS_AS_USER "alex (mover) as the caller"; then
 fi
 
 # FS-101: a zone that holds an object is ENOTEMPTY on rmdir (the apple goes in first). The other
-# cause, an object that carries others which would fall, has no object in the demo that can.
+# cause, an object that carries others which would fall, has no object in the walkthrough that can.
 if need_act 101; then
     P mkdir "$W/bench/zt" 0775
     mv_wait "$W/bench/apple" "$W/bench/zt/apple"; r=$R

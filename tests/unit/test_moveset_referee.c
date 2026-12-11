@@ -235,7 +235,7 @@ static void apply_setup(const mv_entry_t *e) {
             UT_FAILED++;
         }
     }
-    const char *text = e->rules != NULL ? e->rules : MV_DEMO_RULES;
+    const char *text = e->rules != NULL ? e->rules : MV_SITE_RULES;
     wfs_rules_error_t perr;
     if (rules_parse(text, strlen(text), &g_rules, &perr) != 0) {
         fprintf(stderr, "%s: rules line %u: %s\n", e->id, perr.line, rules_error_text(perr.code));
@@ -264,14 +264,14 @@ static int table_index(const char *group) {
     return -1;
 }
 
-/* tests/scenes/demo.yaml: "tote 1042 starts nearly full: one more gear fits, a second does not".
+/* tests/scenes/warehouse.yaml: "tote 1042 starts nearly full: one more gear fits, a second does not".
  * The one test here that changes the scene between two judgements. It also pins the container
  * geometry the dry run assumes (opening = size - 2 x the 10 mm wall, depth = height - floor). */
 static void test_tote_1042_takes_one_more_gear(void) {
-    const mv_entry_t plain = {.user = 2};            /* vishav, demo rules, nothing set up */
-    const mv_scene_t *demo = &MV_SCENES[0];
-    CHECK_STR_EQ(demo->name, "demo");
-    build_scene(demo);
+    const mv_entry_t plain = {.user = 2};            /* vishav, site rules, nothing set up */
+    const mv_scene_t *warehouse = &MV_SCENES[0];
+    CHECK_STR_EQ(warehouse->name, "warehouse");
+    build_scene(warehouse);
     apply_setup(&plain);
     g_rq.msg.dst_id = place_id_of("orders/1042");
     g_rq.msg.object_id = obj_named("gear")->id;

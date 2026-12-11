@@ -1,12 +1,12 @@
 """record.py: manifests, the recording loop, the cache writer and the command-line guards. The model
-is a fake and the cache goes to a temp folder: nothing here calls a provider or touches data/cache."""
+is a stub and the cache goes to a temp folder: nothing here calls a provider or touches data/cache."""
 import datetime
 import hashlib
 import json
 
 import pytest
 
-from test_coproc_hosted_fakes import (LLM_KEY, PNG, ROOT, VLM_KEY, block_network,  # noqa: F401
+from test_coproc_hosted_stubs import (LLM_KEY, PNG, ROOT, VLM_KEY, block_network,  # noqa: F401
                                       env, hosted, make_env)
 import record as rec  # noqa: E402
 from replay import Cache, CacheError, normalize_sentence  # noqa: E402
@@ -19,7 +19,7 @@ JPEG = b"\xff\xd8\xff\xe0" + b"frame"
 COLORS = ["grey", "pink", "silver"]          # silver is not one of the 11 colour words
 
 
-class FakeModel:
+class StubModel:
     def __init__(self, fail=()):
         self.calls, self.fail = [], set(fail)
 
@@ -117,8 +117,8 @@ def test_not_json_and_empty_folder_are_refused(tmp_path):
         rec.load_manifests(empty)
 
 
-def test_the_demo_manifest_asks_what_the_stub_cache_answers():
-    objects, asks = rec.load_manifests(ROOT / "host" / "coproc" / "record_demo.json")
+def test_the_walkthrough_manifest_asks_what_the_stub_cache_answers():
+    objects, asks = rec.load_manifests(ROOT / "host" / "coproc" / "record_warehouse.json")
     assert objects == [] and len(asks) >= 1 and asks[0]["listing"].strip()
     stub = Cache(ROOT / "data" / "cache").agent
     assert {normalize_sentence(a["sentence"]) for a in asks} <= set(stub)
@@ -128,7 +128,7 @@ def test_the_demo_manifest_asks_what_the_stub_cache_answers():
 
 def test_record_keys_labels_by_crop_hash_and_by_class_and_colour(tmp_path):
     objects, asks = rec.load_manifests(scene(tmp_path, objects=3))
-    model = FakeModel()
+    model = StubModel()
     labels, agent, bad_labels, bad_asks = rec.record(model, objects, asks)
     crop0 = hashlib.sha256(PNG + bytes([0])).hexdigest()
     assert crop0 in labels and "cylinder grey" in labels and "cylinder pink" in labels
@@ -144,7 +144,7 @@ def test_record_the_first_answer_for_a_class_and_colour_wins(tmp_path):
     objects, _ = rec.load_manifests(scene(tmp_path, objects=2))
     objects[1]["color"] = "grey"
     answers = iter([dict(LABEL), {**LABEL, "label": "bracket"}])
-    model = FakeModel()
+    model = StubModel()
     model.label = lambda *a: next(answers)
     notes = []
     labels, _, _, _ = rec.record(model, objects, [], log=notes.append)
@@ -156,7 +156,7 @@ def test_record_counts_failures_and_logs_one_line_each(tmp_path, capsys):
     objects, asks = rec.load_manifests(scene(tmp_path))
     (tmp_path / "c1.png").unlink()                      # a missing crop
     notes = []
-    labels, agent, bad_labels, bad_asks = rec.record(FakeModel(fail={"list the shelf"}),
+    labels, agent, bad_labels, bad_asks = rec.record(StubModel(fail={"list the shelf"}),
                                                      objects, asks, log=notes.append)
     assert (bad_labels, bad_asks) == (1, 1)
     assert notes == ["skipped: crop file missing: c1.png"]
@@ -166,7 +166,7 @@ def test_record_counts_failures_and_logs_one_line_each(tmp_path, capsys):
 
 def test_record_limit_takes_the_first_n_of_each_kind(tmp_path):
     objects, asks = rec.load_manifests(scene(tmp_path))
-    model = FakeModel()
+    model = StubModel()
     labels, agent, _, _ = rec.record(model, objects, asks, limit=1)
     assert len(model.calls) == 2 and list(agent) == ["pack order 1043"]
 
@@ -232,11 +232,11 @@ def test_write_cache_keeps_the_old_files_when_replay_would_refuse_the_new_ones(t
 
 @pytest.fixture
 def go(env, monkeypatch, tmp_path, capsys):
-    """Runs record.main with a fake model, a private environment and a fixed commit."""
+    """Runs record.main with a stub model, a private environment and a fixed commit."""
     monkeypatch.setattr(rec, "ROOT", tmp_path / "no-repo")
     monkeypatch.setattr(rec, "_commit", lambda: "abc1234")
     env.update(make_env(WFS_CACHE_WRITE="1", WFS_CACHE_DIR=str(tmp_path / "default-cache")))
-    model = FakeModel()
+    model = StubModel()
 
     def run(*argv, fail=(), keep_model=True):
         model.fail = set(fail)
@@ -345,7 +345,7 @@ def test_load_frames_keeps_the_jpeg_inside_the_manifest_folder(tmp_path):
 
 
 def test_record_frames_keys_each_answer_by_the_sha256_of_the_jpeg(tmp_path):
-    model = FakeModel()
+    model = StubModel()
     entries, bad = rec.record_frames(model, rec.load_frames(scene(tmp_path, frames=frames(tmp_path))))
     assert bad == 0 and [c[0] for c in model.calls] == ["detect", "detect"]
     first = hashlib.sha256(JPEG + b"\x00").hexdigest()
@@ -358,11 +358,11 @@ def test_record_frames_counts_failures_and_missing_files_and_honours_limit(tmp_p
     fr = rec.load_frames(scene(tmp_path, frames=frames(tmp_path, 3)))
     notes = []
     (tmp_path / "f1.jpg").unlink()
-    entries, bad = rec.record_frames(FakeModel(), fr, log=notes.append)
+    entries, bad = rec.record_frames(StubModel(), fr, log=notes.append)
     assert len(entries) == 2 and bad == 1 and notes == ["skipped: frame file missing: f1.jpg"]
-    entries, bad = rec.record_frames(FakeModel(fail={"detect"}), fr[:1])
+    entries, bad = rec.record_frames(StubModel(fail={"detect"}), fr[:1])
     assert entries == {} and bad == 1
-    entries, bad = rec.record_frames(FakeModel(), fr, limit=1)
+    entries, bad = rec.record_frames(StubModel(), fr, limit=1)
     assert len(entries) == 1 and bad == 0
 
 

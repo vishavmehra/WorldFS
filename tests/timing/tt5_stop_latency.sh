@@ -13,7 +13,7 @@
 #   Phase idle: 1,000 times: re-arm (as the operator), wait, stop, read the driver. The arm holds
 #               still, so this times the path request -> brake and not the arm's deceleration.
 #   Phase move: TT5_MOVE_SAMPLES (default 20; a harness choice, docs fix only the 1,000) times: load
-#               the demo scene, start the gear move, wait until the plant shows the arm moving, stop.
+#               the warehouse scene, start the gear move, wait until the plant shows the arm moving, stop.
 #               A sample where the arm was not seen moving is counted and reported but kept out of
 #               the "move" row (performance.md 9.2 rule 5: record why, do not hide it).
 #
@@ -63,7 +63,7 @@ rearm
 
 # ---- move phase ----------------------------------------------------------------------------------
 if [ "$N_MOVE" -gt 0 ]; then
-    tt_need_var WFS_RESET "load the demo scene before each move"
+    tt_need_var WFS_RESET "load the warehouse scene before each move"
     tt_need_var WFS_PLANT "see that the arm is moving"
     RAW2=$RES/raw/tt5_move_${TT_LOAD}_$STAMP.raw
     FLAGS=$TMPD/tt5_flags

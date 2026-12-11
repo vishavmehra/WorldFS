@@ -67,7 +67,7 @@ def test_a_new_park_is_inside_every_joint_limit_by_a_tenth_of_a_radian(world, na
 
 
 @pytest.mark.parametrize("name", NEW_PARKS)
-def test_a_new_park_keeps_every_demo_object_in_clear_view(world, name):
+def test_a_new_park_keeps_every_warehouse_object_in_clear_view(world, name):
     p, cam = world
     bodies, pose = vis._bodies_in_view(p, cam, NEW_PARKS[name][0])
     rows, cols = np.indices(bodies.shape)

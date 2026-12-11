@@ -1,6 +1,6 @@
-"""The demo script of docs/demo.md against the real referee, command by command, and the demo move
+"""The walkthrough script of docs/walkthrough.md against the real referee, command by command, and the walkthrough move
 under small start-pose noise. See tests/dry/dry_script.py for what each pass does and
-tests/dry/run_moves.py (--script demo, --noise N) for the full tables.
+tests/dry/run_moves.py (--script walkthrough, --noise N) for the full tables.
 
 Skipped, with the reason, when gcc or mujoco is missing. A red test here is a finding about the
 script, the scene or the planner, not about the harness; do not loosen it.
@@ -23,7 +23,7 @@ if not dry_native.have_gcc():
 import dry_move  # noqa: E402
 import dry_script  # noqa: E402
 
-REHEARSED = [s for s in dry_script.DEMO if s.kind == "mv"]     # cp and rm are the tree's alone
+REHEARSED = [s for s in dry_script.WALKTHROUGH if s.kind == "mv"]     # cp and rm are the tree's alone
 NOISE_RUNS = 3          # run_moves.py --noise 20 is the full test
 
 
@@ -32,15 +32,15 @@ def paper():
     """The referee's answer to every step, in script order, on the scene as it is and on the one
     L7 announced (three gears, a solvent of 100 mm), the second on paper only."""
     dry_native.native()
-    return {fake: {r["id"]: r for r in dry_script.paper_pass(dry_script.DEMO, fake)}
-            for fake in (False, True)}
+    return {stub: {r["id"]: r for r in dry_script.paper_pass(dry_script.WALKTHROUGH, stub)}
+            for stub in (False, True)}
 
 
-@pytest.mark.parametrize("fake", [False, True], ids=["scene-now", "scene-l7-faked"])
+@pytest.mark.parametrize("stub", [False, True], ids=["scene-now", "scene-l7-stubbed"])
 @pytest.mark.parametrize("step", REHEARSED, ids=lambda s: s.id)
-def test_the_script_gets_the_outcome_it_promises(step, fake, paper):
+def test_the_script_gets_the_outcome_it_promises(step, stub, paper):
     """The referee, asked in script order, says what the script says (an errno name, or ok)."""
-    got = paper[fake][step.id]
+    got = paper[stub][step.id]
     said = "ok" if got["state"] == "approved" else got["err"]
     why = got.get("why") or (got.get("referee") or {}).get("why", "")
     assert said == step.expect, (
@@ -48,7 +48,7 @@ def test_the_script_gets_the_outcome_it_promises(step, fake, paper):
 
 
 @pytest.mark.parametrize("seed", range(1, NOISE_RUNS + 1))
-def test_demo_move_survives_start_pose_noise(seed):
+def test_walkthrough_move_survives_start_pose_noise(seed):
     """Scene 3 (gear to tote 1042), every object moved by up to 2 mm and 2 degrees (seeded)."""
     obj, dst = "gear", "orders/1042"
     r = dry_move.run_move(obj, dst, noise_seed=seed)

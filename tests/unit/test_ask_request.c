@@ -3,7 +3,7 @@
  * The sentence is typed by a person and the reply comes from a language model on another machine:
  * neither may put a second line, a control byte or a name the server would not accept into what
  * goes over the wire, and a reply that is short, long, slow or cut must end with -1, never with a
- * half-read command list. The socket is the scripted stand-in of eyes_sock_script.h. */
+ * half-read command list. The socket is the stub of eyes_sock_script.h. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>

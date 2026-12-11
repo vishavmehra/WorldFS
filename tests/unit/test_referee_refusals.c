@@ -257,7 +257,7 @@ static int is_packers(void *ctx, uint32_t gid, const char *name) {
 
 static void test_rules(void) {
     world();                           /* line 1 is a comment, line 2 a slow, line 3 the deny */
-    rules("# demo rules\nslow fragile=1 speed<=0.5\ndeny move name=gear on name=1042\n");
+    rules("# site rules\nslow fragile=1 speed<=0.5\ndeny move name=gear on name=1042\n");
     go(GEAR, TOTE);
     REFUSED(EACCES, WFS_CHECK_RULES, 3,
             "Rule 3 in /world/.wfs/rules: deny move name=gear on name=1042.\n");

@@ -15,7 +15,7 @@
 
 static wfs_rules_t g_tab;
 
-static const char DEMO[] =
+static const char SITE_RULES[] =
     "deny   move   class=solvent        unless group=supervisor\n"
     "deny   place  any                  on fragile=1\n"
     "limit  place  on=shelf/upper       load<=2000\n"
@@ -72,14 +72,14 @@ static void test_sec65_a_last_rule_needs_its_newline(void) {
     expect_ok("deny move any\n   # the end", 1);
 }
 
-/* L13's probe P5: every prefix of the demo file. One that ends mid-line must not load: it reads
+/* L13's probe P5: every prefix of the rules file. One that ends mid-line must not load: it reads
  * as a different rule than the file's. One that ends after a newline is a real, shorter file. */
-static void test_sec65_every_prefix_of_the_demo_file(void) {
-    size_t n = sizeof DEMO - 1;
+static void test_sec65_every_prefix_of_the_rules_file(void) {
+    size_t n = sizeof SITE_RULES - 1;
     wfs_rules_error_t e;
     for (size_t k = 1; k <= n; k++) {
-        int rc = rules_parse(DEMO, k, &g_tab, &e);
-        int whole_lines = DEMO[k - 1] == '\n';
+        int rc = rules_parse(SITE_RULES, k, &g_tab, &e);
+        int whole_lines = SITE_RULES[k - 1] == '\n';
         if ((rc == 0) != whole_lines) {
             fprintf(stderr, "  prefix of %zu bytes: rc %d, newline-ended %d\n", k, rc, whole_lines);
         }
@@ -89,7 +89,7 @@ static void test_sec65_every_prefix_of_the_demo_file(void) {
             CHECK_EQ_INT(g_tab.failed, 1);
         }
     }
-    CHECK_EQ_INT(rules_parse(DEMO, n, &g_tab, &e), 0);
+    CHECK_EQ_INT(rules_parse(SITE_RULES, n, &g_tab, &e), 0);
     CHECK_EQ_INT(g_tab.n, 6);
 }
 
@@ -101,7 +101,7 @@ static void test_a_leading_bom_is_skipped(void) {
     const char *bom = "\xEF\xBB\xBF";
     char buf[512];
 
-    CHECK_EQ_INT(snprintf(buf, sizeof buf, "%s%s", bom, DEMO) < (int)sizeof buf, 1);
+    CHECK_EQ_INT(snprintf(buf, sizeof buf, "%s%s", bom, SITE_RULES) < (int)sizeof buf, 1);
     CHECK_EQ_INT(rules_parse(buf, strlen(buf), &g_tab, &e), 0);
     CHECK_EQ_INT(g_tab.n, 6);
     CHECK_EQ_INT(g_tab.failed, 0);
@@ -147,7 +147,7 @@ static void test_the_error_texts_are_there(void) {
 
 int main(void) {
     test_sec65_a_last_rule_needs_its_newline();
-    test_sec65_every_prefix_of_the_demo_file();
+    test_sec65_every_prefix_of_the_rules_file();
     test_a_leading_bom_is_skipped();
     test_the_error_texts_are_there();
     return UT_DONE();

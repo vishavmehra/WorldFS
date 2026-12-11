@@ -38,8 +38,8 @@ static int has(uint32_t line, int kind, uint32_t other) {
     } while (0)
 #define SILENT(text) CHECK_EQ_INT(lint((text), NULL, 0), 0)
 
-static void test_demo_rules_are_clean(void) {
-    const char *demo =                       /* copied from data/rules.demo */
+static void test_site_rules_are_clean(void) {
+    const char *site =                       /* copied from data/site.rules */
         "deny   move   class=solvent        unless group=supervisor\n"
         "deny   place  any                  on fragile=1\n"
         "limit  place  on=shelf/upper       load<=2000\n"
@@ -48,8 +48,8 @@ static void test_demo_rules_are_clean(void) {
         "zone   bench/left                  closed when hand_present\n";
     const char *classes[] = {"gear", "bracket", "sensor-box", "oil-bottle", "vial", "solvent",
                              "motor", "ball-bearing", "tote", "apple", "unknown"};
-    CHECK_EQ_INT(lint(demo, NULL, 0), 0);
-    CHECK_EQ_INT(lint(demo, classes, 11), 0);
+    CHECK_EQ_INT(lint(site, NULL, 0), 0);
+    CHECK_EQ_INT(lint(site, classes, 11), 0);
     CHECK_EQ_INT((int)L.n, 0);
     CHECK_EQ_INT((int)L.dropped, 0);
     /* The loader refuses a file with no rule in it (SEC-64), so there is nothing to lint. */
@@ -283,8 +283,8 @@ static void test_report(void) {
     CHECK_STR_EQ(b, "rules:1: error: the unless on line 1 exempts nobody: line 2 refuses the same "
                      "moves to everyone.\nrules: 1 finding, 1 error\n");
     lint("deny move class=gear\n", NULL, 0);
-    n = rules_lint_report("data/rules.demo", &L, b, sizeof b);
-    CHECK_STR_EQ(b, "data/rules.demo: no findings\n");
+    n = rules_lint_report("data/site.rules", &L, b, sizeof b);
+    CHECK_STR_EQ(b, "data/site.rules: no findings\n");
     lint("zone bench closed\nzone bench closed\nkeep any upright\nkeep any upright\n", NULL, 0);
     CHECK_EQ_INT((int)L.n, 2);
     n = rules_lint_report("r", &L, b, sizeof b);
@@ -329,7 +329,7 @@ static void test_report(void) {
 }
 
 int main(void) {
-    test_demo_rules_are_clean();
+    test_site_rules_are_clean();
     test_deny_shadowed();
     test_deny_not_shadowed();
     test_exemption_void();

@@ -64,7 +64,7 @@ def frame_client(port):
 
 def start_plant(root, state_port, render=True):
     cmd = [sys.executable, str(root / "host" / "plant" / "plant.py"), "--scene",
-           str(root / "data" / "demo_scene.xml"), "--realtime", "--cmd-port", "0",
+           str(root / "data" / "warehouse_scene.xml"), "--realtime", "--cmd-port", "0",
            "--state-port", str(state_port), "--camera-port", "0"]
     if not render:
         cmd.append("--no-render")
@@ -158,9 +158,9 @@ def test_frame_client_cannot_stall_the_state_replies(frames):
 def rig():
     import plant
     import render_proc
-    demo = ROOT / "data" / "demo_scene.xml"
-    p = plant.Plant(demo, settle_s=0.05)
-    pump = render_proc.RenderPump(p, demo, HOST, 0)
+    warehouse = ROOT / "data" / "warehouse_scene.xml"
+    p = plant.Plant(warehouse, settle_s=0.05)
+    pump = render_proc.RenderPump(p, warehouse, HOST, 0)
     yield p, pump
     pump.close()
 
@@ -227,7 +227,7 @@ def test_the_render_process_renders_once_before_it_says_ready(monkeypatch):
     monkeypatch.setattr(camera.Camera, "capture", spy)
     parent, child = multiprocessing.Pipe()
     t = threading.Thread(target=render_proc._serve, daemon=True,
-                         args=(str(ROOT / "data" / "demo_scene.xml"), HOST, 0, child))
+                         args=(str(ROOT / "data" / "warehouse_scene.xml"), HOST, 0, child))
     t.start()
     try:
         assert parent.poll(60), "the renderer never said ready"

@@ -79,7 +79,7 @@ def test_every_hand_comes_in_over_the_edge_of_the_picture(seed):
 
 def test_the_forearm_goes_over_a_tote_not_through_its_wall():
     rects = pe.raised_places()
-    assert rects, "the demo layout has shelves and totes"
+    assert rects, "the warehouse layout has shelves and totes"
     x0, x1, y0, y1, top = rects[0]
     a, b = ((x0 + x1) / 2, y0 - 0.5), ((x0 + x1) / 2, y1 + 0.5)
     z = pe.clear_height(0.02, a, b)

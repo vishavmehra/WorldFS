@@ -1,5 +1,5 @@
 // SOURCES: qnx/referee/rules.c qnx/referee/rules_form.c
-/* tests/unit/test_rules_parse.c -- site rules parser: the demo file of design-doc 11.3,
+/* tests/unit/test_rules_parse.c -- site rules parser: the rules file of design-doc 11.3,
  * comments, blank lines, CRLF, and malformed lines that must report their line number. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,7 +9,7 @@
 
 static wfs_rules_t g_tab;     /* ~16 KB: static, as the referee process would hold it */
 
-static const char DEMO[] =
+static const char SITE_RULES[] =
     "deny   move   class=solvent        unless group=supervisor\n"
     "deny   place  any                  on fragile=1\n"
     "limit  place  on=shelf/upper       load<=2000\n"
@@ -21,9 +21,9 @@ static int parse(const char *s, wfs_rules_error_t *e) {
     return rules_parse(s, strlen(s), &g_tab, e);
 }
 
-static void test_demo_file(void) {
+static void test_site_rules_file(void) {
     wfs_rules_error_t e;
-    CHECK_EQ_INT(parse(DEMO, &e), 0);
+    CHECK_EQ_INT(parse(SITE_RULES, &e), 0);
     CHECK_EQ_INT(g_tab.n, 6);
     CHECK_EQ_INT(g_tab.r[0].verb, RULE_DENY);
     CHECK_EQ_INT(g_tab.r[0].op, RULE_OP_MOVE);
@@ -205,7 +205,7 @@ static void test_keep_old_rules_on_failure(void) {
     /* The caller's pattern: parse into scratch, swap on success only. */
     static wfs_rules_t active, scratch;
     wfs_rules_error_t e;
-    CHECK_EQ_INT(rules_parse(DEMO, sizeof DEMO - 1, &scratch, &e), 0);
+    CHECK_EQ_INT(rules_parse(SITE_RULES, sizeof SITE_RULES - 1, &scratch, &e), 0);
     active = scratch;
     const char *bad_txt = "deny move any\nthis is not a rule\n";
     CHECK_EQ_INT(rules_parse(bad_txt, strlen(bad_txt), &scratch, &e), -1);
@@ -215,7 +215,7 @@ static void test_keep_old_rules_on_failure(void) {
 }
 
 int main(void) {
-    test_demo_file();
+    test_site_rules_file();
     test_comments_blanks_crlf();
     test_empty();
     test_malformed_lines();

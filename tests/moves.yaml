@@ -15,7 +15,7 @@
 # entry through the real wfs-tree resolver and permission logic and referee_judge(), on the host.
 # The full runner of testing.md 7 (plant and planner) is meant to read the same file.
 #
-# Scenes: `demo` is tests/scenes/demo.yaml; scene_NN is tests/scenes/scene_NN.truth.json. Every
+# Scenes: `warehouse` is tests/scenes/warehouse.yaml; scene_NN is tests/scenes/scene_NN.truth.json. Every
 # object and place named here is in that scene's ground truth. Nothing is invented. Where a
 # refusal needs a state the scene does not have, `setup` says so (keys in tests/gen_moves.py):
 # mode observe, stopped, scene_age_s, unseen, unsettled, busy, locked, hand_present, rules,
@@ -55,58 +55,58 @@
 # shelf/upper are objects weighed at 2.2 kg (the scenes' shelves carry too little to pass rule 5).
 
 - id: M-001
-  scene: demo
+  scene: warehouse
   group: shelf-to-tote
   cmd: mv /world/shelf/upper/gear /world/orders/1043
   expect: ok
 - id: M-002
-  scene: demo
+  scene: warehouse
   group: shelf-to-tote
   cmd: mv /world/shelf/upper/gear /world/orders/1044
   expect: ok
   as: stock
 - id: M-003
-  scene: demo
+  scene: warehouse
   group: shelf-to-tote
   cmd: mv /world/shelf/upper/gear.2 /world/orders/1043
   expect: ok
   as: lead
 - id: M-004
-  scene: demo
+  scene: warehouse
   group: shelf-to-tote
   cmd: mv /world/shelf/upper/gear.2 /world/orders/1044
   expect: ok
   as: agent
 - id: M-005
-  scene: demo
+  scene: warehouse
   group: shelf-to-tote
   cmd: mv /world/shelf/upper/bracket /world/orders/1043
   expect: ok
 - id: M-006
-  scene: demo
+  scene: warehouse
   group: shelf-to-tote
   cmd: mv /world/shelf/upper/bracket /world/orders/1044
   expect: ok
   as: stock
 - id: M-007
-  scene: demo
+  scene: warehouse
   group: shelf-to-tote
   cmd: mv /world/shelf/upper/sensor-box /world/orders/1043
   expect: ok
   as: lead
 - id: M-008
-  scene: demo
+  scene: warehouse
   group: shelf-to-tote
   cmd: mv /world/shelf/upper/sensor-box /world/orders/1044
   expect: ok
   as: agent
 - id: M-009
-  scene: demo
+  scene: warehouse
   group: shelf-to-tote
   cmd: mv /world/shelf/lower/oil-bottle /world/orders/1043
   expect: ok
 - id: M-010
-  scene: demo
+  scene: warehouse
   group: shelf-to-tote
   cmd: mv /world/shelf/lower/oil-bottle /world/orders/1044
   expect: ok
@@ -285,18 +285,18 @@
   expect: ok
   as: agent
 - id: M-041
-  scene: demo
+  scene: warehouse
   group: tote-to-tote
   cmd: mv /world/orders/1042/gear.5 /world/orders/1043
   expect: ok
 - id: M-042
-  scene: demo
+  scene: warehouse
   group: tote-to-tote
   cmd: mv /world/orders/1042/gear.4 /world/orders/1044
   expect: ok
   as: stock
 - id: M-043
-  scene: demo
+  scene: warehouse
   group: tote-to-tote
   cmd: mv /world/orders/1042/gear.4 /world/orders/1043
   expect: ok
@@ -371,12 +371,12 @@
   expect: ok
   as: lead
 - id: M-056
-  scene: demo
+  scene: warehouse
   group: bench-to-shelf
   cmd: mv /world/bench/ball-bearing /world/shelf/lower
   expect: ok
 - id: M-057
-  scene: demo
+  scene: warehouse
   group: bench-to-shelf
   cmd: mv /world/bench/ball-bearing /world/shelf/upper
   expect: ok
@@ -471,12 +471,12 @@
   cmd: mv /world/bench/oil-bottle /world/shelf/upper
   expect: ok
 - id: M-076
-  scene: demo
+  scene: warehouse
   group: into-containers
   cmd: mv /world/shelf/upper/gear /world/bin
   expect: ok
 - id: M-077
-  scene: demo
+  scene: warehouse
   group: into-containers
   cmd: mv /world/shelf/upper/gear.2 /world/bin
   expect: ok
@@ -521,12 +521,12 @@
   cmd: mv /world/shelf/lower/apple /world/bin
   expect: ok
 - id: M-086
-  scene: demo
+  scene: warehouse
   group: into-containers
   cmd: mv /world/shelf/upper/gear /world/inbox
   expect: ok
 - id: M-087
-  scene: demo
+  scene: warehouse
   group: into-containers
   cmd: mv /world/shelf/upper/gear.2 /world/inbox
   expect: ok
@@ -546,19 +546,19 @@
   cmd: mv /world/orders/1043/gear /world/inbox
   expect: ok
 - id: M-091
-  scene: demo
+  scene: warehouse
   group: loaded-containers
   cmd: mv /world/shelf/upper/gear /world/orders/1042
   expect: ok
   as: stock
 - id: M-092
-  scene: demo
+  scene: warehouse
   group: loaded-containers
   cmd: mv /world/shelf/upper/gear.2 /world/orders/1042
   expect: ok
   as: lead
 - id: M-093
-  scene: demo
+  scene: warehouse
   group: loaded-containers
   cmd: mv /world/shelf/upper/bracket /world/orders/1042
   expect: ok
@@ -604,24 +604,24 @@
   expect: ok
   as: lead
 - id: M-101
-  scene: demo
+  scene: warehouse
   group: relabel
   cmd: mv /world/shelf/upper/gear.2 /world/shelf/upper/spare-gear
   expect: ok
 - id: M-102
-  scene: demo
+  scene: warehouse
   group: relabel
   cmd: mv /world/shelf/upper/sensor-box /world/shelf/upper/sensor-box-a
   expect: ok
   as: stock
 - id: M-103
-  scene: demo
+  scene: warehouse
   group: relabel
   cmd: mv /world/bench/apple /world/bench/lunch
   expect: ok
   as: lead
 - id: M-104
-  scene: demo
+  scene: warehouse
   group: relabel
   cmd: mv /world/orders/1042/gear.5 /world/orders/1042/gear-fifth
   expect: ok
@@ -660,12 +660,12 @@
   cmd: mv /world/inbox/oil-bottle /world/inbox/oil-bottle-relabeled
   expect: ok
 - id: M-111
-  scene: demo
+  scene: warehouse
   group: discard
   cmd: rm -r /world/shelf/upper/gear
   expect: ok
 - id: M-112
-  scene: demo
+  scene: warehouse
   group: discard
   cmd: wfs rm /world/shelf/upper/gear.2
   expect: ok
@@ -714,7 +714,7 @@
   expect: ok
   as: lead
 - id: M-121
-  scene: demo
+  scene: warehouse
   group: mode
   cmd: mv /world/shelf/lower/motor /world/orders/1043
   expect: EROFS
@@ -731,7 +731,7 @@
   no_motion: true
   setup: {mode: observe}
 - id: M-123
-  scene: demo
+  scene: warehouse
   group: mode
   cmd: mv /world/shelf/upper/gear /world/orders/1044
   expect: ECANCELED
@@ -747,14 +747,14 @@
   no_motion: true
   setup: {stopped: '02:15:08'}
 - id: M-125
-  scene: demo
+  scene: warehouse
   group: existence
   cmd: mv /world/shelf/upper/widget /world/orders/1043
   expect: ENOENT
   check: existence
   no_motion: true
 - id: M-126
-  scene: demo
+  scene: warehouse
   group: existence
   cmd: mv /world/shelf/upper/gear /world/orders/1045/gear
   expect: ENOENT
@@ -784,7 +784,7 @@
   no_motion: true
   note: there is no shelf/middle
 - id: M-130
-  scene: demo
+  scene: warehouse
   group: permission
   cmd: mv /world/shelf/lower/solvent /world/orders/1043
   expect: EACCES
@@ -800,7 +800,7 @@
   as: agent
   no_motion: true
 - id: M-132
-  scene: demo
+  scene: warehouse
   group: permission
   cmd: mv /world/bench/apple /world/shelf/lower
   expect: EACCES
@@ -809,7 +809,7 @@
   setup: {chmod: [{path: bench/apple, mode: '0644'}]}
   note: the apple is root's; with 0644 the group may not move it
 - id: M-133
-  scene: demo
+  scene: warehouse
   group: permission
   cmd: mv /world/shelf/upper/gear /world/orders/1043
   expect: EACCES
@@ -818,7 +818,7 @@
   setup: {chmod: [{path: orders/1043, mode: '0555'}]}
   note: the destination tote is read-only
 - id: M-134
-  scene: demo
+  scene: warehouse
   group: permission
   cmd: mv /world/shelf/upper/sensor-box /world/orders/1044
   expect: EACCES
@@ -827,7 +827,7 @@
   setup: {chmod: [{path: shelf/upper, mode: '0555'}]}
   note: 'the source shelf is read-only: nothing may leave it'
 - id: M-135
-  scene: demo
+  scene: warehouse
   group: permission
   cmd: mv /world/shelf/upper/bracket /world/orders/1043
   expect: EACCES
@@ -836,7 +836,7 @@
   setup: {chmod: [{path: shelf/upper, mode: '1775'}]}
   note: 'sticky shelf (FS-44): vishav owns neither the bracket nor the shelf'
 - id: M-136
-  scene: demo
+  scene: warehouse
   group: permission
   cmd: mv /world/shelf/lower/oil-bottle /world/orders/1044
   expect: EACCES
@@ -845,7 +845,7 @@
   setup: {chmod: [{path: orders, mode: '0660'}]}
   note: 'FS-22: orders has no x for the group, so vishav cannot enter it'
 - id: M-137
-  scene: demo
+  scene: warehouse
   group: permission
   cmd: mv /world/shelf/upper/gear.2 /world/orders/1043
   expect: EACCES
@@ -855,7 +855,7 @@
   setup: {chmod: [{path: shelf/upper/gear.2, mode: '0444'}]}
   note: the owner may only read gear.2
 - id: M-138
-  scene: demo
+  scene: warehouse
   group: freshness
   cmd: mv /world/shelf/upper/gear.2 /world/orders/1043
   expect: ESTALE
@@ -888,7 +888,7 @@
   no_motion: true
   setup: {scene_age_s: 5.0}
 - id: M-142
-  scene: demo
+  scene: warehouse
   group: busy
   cmd: mv /world/shelf/upper/gear.2 /world/orders/1044
   expect: EBUSY
@@ -912,7 +912,7 @@
   no_motion: true
   setup: {busy: {object: apple, state: moving, job: 3}}
 - id: M-145
-  scene: demo
+  scene: warehouse
   group: busy
   cmd: mv /world/shelf/upper/bracket /world/orders/1043
   expect: EBUSY
@@ -928,7 +928,7 @@
   no_motion: true
   setup: {locked: {object: bracket.2, pid: 902}}
 - id: M-147
-  scene: demo
+  scene: warehouse
   group: rules
   cmd: mv /world/shelf/lower/solvent /world/orders/1043
   expect: EACCES
@@ -957,7 +957,7 @@
   as: stock
   no_motion: true
 - id: M-150
-  scene: demo
+  scene: warehouse
   group: rules
   cmd: mv /world/shelf/upper/gear.2 /world/orders/1044
   expect: EACCES
@@ -967,7 +967,7 @@
   setup: {rules_add: [deny   move   name=gear]}
   note: 'a rule added to the site file: nothing named gear moves. It covers gear.2, the second gear, too (SEC-02)'
 - id: M-151
-  scene: demo
+  scene: warehouse
   group: rules
   cmd: mv /world/bench/apple /world/bench/left
   expect: EACCES
@@ -977,7 +977,7 @@
   setup: {hand_present: true}
   note: bench/left is closed while a hand is present
 - id: M-152
-  scene: demo
+  scene: warehouse
   group: rules
   cmd: mv /world/shelf/lower/motor /world/orders/1044
   expect: EACCES
@@ -987,7 +987,7 @@
   setup: {rules_add: [deny   move   class=motor   unless group=operator]}
   note: a rule added to the site file; the motor is also too heavy but rules (6) come first
 - id: M-153
-  scene: demo
+  scene: warehouse
   group: payload
   cmd: mv /world/shelf/lower/motor /world/orders/1043
   expect: EFBIG
@@ -1033,7 +1033,7 @@
   setup: {mass: {object: bracket.2, kg: 2.1, src: vlm}}
   note: 'guessed at 2.1 kg: 3.2 kg with the 1.5 margin'
 - id: M-159
-  scene: demo
+  scene: warehouse
   group: graspable
   cmd: mv /world/bench/apple /world/shelf/lower
   expect: ERANGE
@@ -1042,7 +1042,7 @@
   setup: {resize: {object: apple, size: [0.05, 0.05, 0.05]}}
   note: the camera reads it wider than the 0.08 m the gripper opens
 - id: M-160
-  scene: demo
+  scene: warehouse
   group: graspable
   cmd: mv /world/shelf/upper/gear /world/orders/1043
   expect: ERANGE
@@ -1078,7 +1078,7 @@
   setup: {resize: {object: bracket.4, size: [0.1, 0.12, 0.09]}}
   note: the camera reads it wider than the 0.08 m the gripper opens
 - id: M-164
-  scene: demo
+  scene: warehouse
   group: not-empty
   cmd: mv /world/shelf/upper/gear /world/orders/1043
   expect: ENOTEMPTY
@@ -1123,7 +1123,7 @@
   setup: {on_top: {object: sensor-box, of: apple}}
   note: sensor-box rests on apple
 - id: M-169
-  scene: demo
+  scene: warehouse
   group: capacity
   cmd: mv /world/shelf/upper/sensor-box /world/orders/1042
   expect: ENOSPC
@@ -1177,7 +1177,7 @@
   setup: {resize: {object: oil-bottle, size: [0.315, 0.315, 0.04]}}
   note: read as a flat 315 mm square, wider than the 310 mm left inside a 0.34 m tote opening once the 5 mm rim is kept, so no place is left for it (the scene's containers are no longer crowded)
 - id: M-175
-  scene: demo
+  scene: warehouse
   group: load
   cmd: mv /world/shelf/upper/gear /world/orders/1043
   expect: ENOSPC
@@ -1186,7 +1186,7 @@
   setup: {limit: {place: orders/1043, kg: 0.2}}
   note: orders/1043 carries at most 0.2 kg and the gear weighs 0.31 kg
 - id: M-176
-  scene: demo
+  scene: warehouse
   group: load
   cmd: mv /world/shelf/lower/solvent /world/orders/1043
   expect: ENOSPC
@@ -1196,7 +1196,7 @@
   setup: {limit: {place: orders/1043, kg: 0.3}}
   note: 0.48 kg on a 0.3 kg limit; also 120 mm tall for a 110 mm opening, load (11) first
 - id: M-177
-  scene: demo
+  scene: warehouse
   group: load
   cmd: mv /world/shelf/lower/oil-bottle /world/orders/1044
   expect: ENOSPC
@@ -1226,7 +1226,7 @@
   setup: {mass: {object: sensor-box, kg: 2.2, src: measured}}
   note: weighed at 2.2 kg, more than the 2000 g that rule 5 allows on shelf/upper (the scene's shelf is no longer loaded)
 - id: M-180
-  scene: demo
+  scene: warehouse
   group: fit
   cmd: mv /world/shelf/lower/solvent /world/inbox
   expect: ENOSPC
@@ -1235,7 +1235,7 @@
   no_motion: true
   note: the solvent can is 100 mm tall and the inbox holds items up to 20 mm (it was 120 mm against a 110 mm tote opening; the can is smaller now)
 - id: M-181
-  scene: demo
+  scene: warehouse
   group: fit
   cmd: mv /world/shelf/upper/sensor-box /world/inbox
   expect: ENOSPC
@@ -1243,7 +1243,7 @@
   no_motion: true
   note: the inbox holds items up to 20 mm
 - id: M-182
-  scene: demo
+  scene: warehouse
   group: fit
   cmd: mv /world/shelf/lower/oil-bottle /world/inbox
   expect: ENOSPC
@@ -1265,7 +1265,7 @@
   check: fit
   no_motion: true
 - id: M-185
-  scene: demo
+  scene: warehouse
   group: stability
   cmd: mv /world/shelf/upper/gear /world/shelf/lower
   expect: ENOSPC
@@ -1319,7 +1319,7 @@
   setup: {resize: {object: vial, size: [0.012, 0.012, 0.18]}}
   note: read as tall and thin, 20 mm across and about 170 mm high; it needs 0.15 of its height as support on every side and has less
 - id: M-191
-  scene: demo
+  scene: warehouse
   group: reach
   cmd: mv /world/lost+found/gear /world/orders/1043
   expect: ERANGE
@@ -1364,7 +1364,7 @@
   setup: {fell: {object: sensor-box, pos: [-0.85, -0.6, -0.98]}}
   note: it fell to the floor, past the 0.85 m the arm reaches; wfs-plan refuses
 - id: M-196
-  scene: demo
+  scene: warehouse
   group: path
   cmd: mv /world/shelf/upper/gear /world/orders/1043
   expect: EHOSTUNREACH
@@ -1419,7 +1419,7 @@
 # ENOTDIR for a destination that is not a place or a container object, and the scenes have no
 # container object (see above); test_referee_height.c covers those two cases.
 - id: M-201
-  scene: demo
+  scene: warehouse
   group: height-unknown
   cmd: mv /world/shelf/upper/gear /world/orders/1043
   expect: ENOSPC
@@ -1428,7 +1428,7 @@
   setup: {height_unknown: {object: gear}}
   note: the camera gave no height, so the gear counts as 250 mm tall; the tote holds 120 mm
 - id: M-202
-  scene: demo
+  scene: warehouse
   group: height-unknown
   cmd: mv /world/shelf/lower/oil-bottle /world/bin
   expect: ENOSPC
@@ -1436,7 +1436,7 @@
   no_motion: true
   setup: {height_unknown: {object: oil-bottle}}
 - id: M-203
-  scene: demo
+  scene: warehouse
   group: height-unknown
   cmd: mv /world/shelf/lower/vial /world/orders/1044
   expect: ENOSPC
@@ -1444,14 +1444,14 @@
   no_motion: true
   setup: {height_unknown: {object: vial}}
 - id: M-204
-  scene: demo
+  scene: warehouse
   group: height-unknown-ok
   cmd: mv /world/shelf/upper/gear /world/bench
   expect: ok
   setup: {resize: {object: gear, size: [0.039, 0.039, 0.04]}, height_unknown: {object: gear}}
   note: 78 mm across is graspable (80 mm) and stands even as a 250 mm tall object (39 >= 37.5 mm)
 - id: M-205
-  scene: demo
+  scene: warehouse
   group: height-unknown-ok
   cmd: mv /world/shelf/lower/oil-bottle /world/bench
   expect: ok
@@ -1460,23 +1460,23 @@
 # The gentle grip carries a fragile object only up to WFS_FRAGILE_MASS_MAX_KG, 0.5 kg, judged on the
 # object's own mass, weighed or guessed, with no margin (the cap holds its own). It is the second
 # half of check 7: the payload limit speaks first, then this, both EFBIG. A non-fragile object has
-# no such cap. The vial is the demo's fragile object; the gear is not fragile.
+# no such cap. The vial is the warehouse's fragile object; the gear is not fragile.
 - id: M-206
-  scene: demo
+  scene: warehouse
   group: fragile-mass-ok
   cmd: mv /world/shelf/lower/vial /world/orders/1044
   expect: ok
   setup: {mass: {object: vial, kg: 0.49, src: measured}}
   note: a fragile vial weighed at 0.49 kg is under the 0.5 kg cap
 - id: M-207
-  scene: demo
+  scene: warehouse
   group: fragile-mass-ok
   cmd: mv /world/shelf/upper/gear /world/orders/1043
   expect: ok
   setup: {mass: {object: gear, kg: 0.51, src: measured}}
   note: 'a gear that is not fragile may weigh 0.51 kg, the cap is for fragile objects only'
 - id: M-208
-  scene: demo
+  scene: warehouse
   group: fragile-mass
   cmd: mv /world/shelf/lower/vial /world/orders/1044
   expect: EFBIG
@@ -1485,7 +1485,7 @@
   setup: {mass: {object: vial, kg: 0.51, src: measured}}
   note: 'fragile and 0.51 kg is over the 0.5 kg cap, same errno as the payload limit, own sentence'
 - id: M-209
-  scene: demo
+  scene: warehouse
   group: fragile-mass
   cmd: mv /world/shelf/lower/vial /world/orders/1044
   expect: EFBIG

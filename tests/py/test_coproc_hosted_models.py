@@ -1,6 +1,6 @@
 """Hosted mode, provider side: settings, keys by reference, request shapes, credential order,
 failures, validation of everything a model says, and the rate limiter. No network: see
-test_coproc_hosted_fakes.py."""
+test_coproc_hosted_stubs.py."""
 import base64
 import socket
 import subprocess
@@ -9,7 +9,7 @@ import urllib.request
 
 import pytest
 
-from test_coproc_hosted_fakes import (CLASSES, LLM_KEY, PNG, SIZES, VLM_KEY, FakeClock,  # noqa: F401
+from test_coproc_hosted_stubs import (CLASSES, LLM_KEY, PNG, SIZES, VLM_KEY, StubClock,  # noqa: F401
                                       block_network, claude_ok, gem_ok, http_error, label_json,
                                       make_cfg, make_env, net, hosted, ROOT)
 import prompts  # noqa: E402
@@ -460,7 +460,7 @@ def test_cannot_reason_is_plain_short_ascii():
 # ---- rate limit -------------------------------------------------------------------------------
 
 def test_token_bucket():
-    clock = FakeClock()
+    clock = StubClock()
     b = hosted.TokenBucket(3, clock)
     assert [b.take() for _ in range(4)] == [True, True, True, False]
     assert 19.0 < b.wait_s() <= 20.0                    # 3 a minute: one token every 20 s
@@ -471,7 +471,7 @@ def test_token_bucket():
 
 
 def test_the_limit_stops_calls_before_the_network(net):
-    clock = FakeClock()
+    clock = StubClock()
     m = hosted.Hosted(make_cfg(WFS_MODEL_MAX_PER_MIN="2"), CLASSES, clock=clock)
     for _ in range(2):
         net.push(claude_ok("ls /world/a"))
@@ -488,7 +488,7 @@ def test_the_limit_stops_calls_before_the_network(net):
 
 
 def test_a_recording_run_waits_for_the_limit_instead(net):
-    clock, slept = FakeClock(), []
+    clock, slept = StubClock(), []
 
     def sleep(s):
         slept.append(s)

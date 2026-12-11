@@ -1,12 +1,12 @@
 """Hosted mode through the line server: the same protocol and reply builders as replay, answers
-from the (faked) hosted models, the replay cache and the "unknown" reply when a call fails, and
-the start-up paths of server.py. No network: see test_coproc_hosted_fakes.py."""
+from the (stubbed) hosted models, the replay cache and the "unknown" reply when a call fails, and
+the start-up paths of server.py. No network: see test_coproc_hosted_stubs.py."""
 import socket
 import threading
 
 import pytest
 
-from test_coproc_hosted_fakes import (CLASSES, LLM_KEY, PNG, VLM_KEY, block_network,  # noqa: F401
+from test_coproc_hosted_stubs import (CLASSES, LLM_KEY, PNG, VLM_KEY, block_network,  # noqa: F401
                                       claude_ok, env, gem_ok, http_error, label_json, make_cfg,
                                       net, hosted, ROOT)
 import server as srv  # noqa: E402
@@ -150,11 +150,11 @@ def test_a_non_png_payload_makes_no_call(cli, net):
 
 # ---- start-up --------------------------------------------------------------------------------
 
-class FakeServer:
+class StubServer:
     seen = []
 
     def __init__(self, addr, cache, mode, answers=None, detects=None):
-        FakeServer.seen.append((addr, mode, answers))
+        StubServer.seen.append((addr, mode, answers))
         self.server_address = ("127.0.0.1", addr[1])
 
     def __enter__(self):
@@ -168,8 +168,8 @@ class FakeServer:
 
 
 def run(argv, monkeypatch, tmp_path=None):
-    FakeServer.seen = []
-    monkeypatch.setattr(srv, "Server", FakeServer)
+    StubServer.seen = []
+    monkeypatch.setattr(srv, "Server", StubServer)
     monkeypatch.setattr(srv, "ROOT", tmp_path or ROOT / "no-such-folder")
     return srv.main(["--cache-dir", str(CACHE_DIR), "--port", "0", *argv])
 
@@ -186,7 +186,7 @@ def test_hosted_with_nothing_set_up_is_not_available(env, monkeypatch, capsys):
     out, err = capsys.readouterr()
     assert out.strip() == "NOT AVAILABLE tonight: hosted needs a model or a key"
     assert "gemini: key: missing" in err and "no Claude credential" in err
-    assert FakeServer.seen == []
+    assert StubServer.seen == []
 
 
 def test_local_is_still_not_available(env, monkeypatch, capsys):
@@ -197,14 +197,14 @@ def test_local_is_still_not_available(env, monkeypatch, capsys):
 def test_hosted_keeps_the_loopback_rule(env, monkeypatch, capsys):
     env["WFS_VLM_API_KEY"], env["WFS_LLM_API_KEY"] = VLM_KEY, LLM_KEY
     assert run(["--mode", "hosted", "--host", "0.0.0.0"], monkeypatch) == 2
-    assert "loopback" in capsys.readouterr().out and FakeServer.seen == []
+    assert "loopback" in capsys.readouterr().out and StubServer.seen == []
 
 
 def test_hosted_starts_with_keys_from_the_environment(env, monkeypatch, tmp_path, capsys):
     classes_file(tmp_path, monkeypatch)
     env["WFS_VLM_API_KEY"], env["WFS_LLM_API_KEY"] = VLM_KEY, LLM_KEY
     assert run(["--mode", "hosted"], monkeypatch) == 0
-    (addr, mode, answers), = FakeServer.seen
+    (addr, mode, answers), = StubServer.seen
     assert addr[0] == "127.0.0.1" and mode == "hosted"
     assert isinstance(answers, hosted.HostedAnswers) and set(answers.hosted.classes) == {
         "gear", "unknown"}
@@ -221,7 +221,7 @@ def test_hosted_reads_dotenv_and_key_files_by_reference(env, monkeypatch, tmp_pa
         f"WFS_VLM_KEY_FILE={keys}   # by reference\nWFS_VLM_KEY_VAR=GEM\n"
         f"WFS_LLM_KEY_FILE={keys}\nWFS_LLM_KEY_VAR=CLA\n", encoding="utf-8")
     assert run(["--mode", "hosted"], monkeypatch, tmp_path) == 0
-    answers = FakeServer.seen[0][2]
+    answers = StubServer.seen[0][2]
     assert (answers.hosted.cfg.vlm_key, answers.hosted.cfg.llm_key) == (VLM_KEY, LLM_KEY)
     out, err = capsys.readouterr()
     assert "hosted: gemini: key: loaded from file" in err
@@ -256,5 +256,5 @@ def test_replay_mode_ignores_dotenv_and_hosted_settings(env, monkeypatch, tmp_pa
     name = "WFS_VLM_" + "API_KEY"          # built here so no key-shaped assignment sits in the file
     (tmp_path / ".env").write_text(f"WFS_COPROC_PORT=1\n{name}={VLM_KEY}\n", encoding="utf-8")
     assert run(["--mode", "replay"], monkeypatch, tmp_path) == 0
-    (_addr, mode, answers), = FakeServer.seen
+    (_addr, mode, answers), = StubServer.seen
     assert mode == "replay" and answers is None and name not in env

@@ -20,7 +20,7 @@
 static wfs_seg_scratch_t g_scratch;
 static wfs_traj_sample_t g_out[WFS_TRAJ_MAX_SAMPLES];
 
-static double fake_ms(void *ctx) {
+static double stub_ms(void *ctx) {
     double *t = ctx;
     *t += 0.05;
     return *t;
@@ -42,7 +42,7 @@ static int add_box(scene_t *sc, double x, double y, double z, double hx, double 
 
 #define SHELF_TOP 0.10
 
-/* The demo's upper shelf (top 0.10) and tote 1043 (floor top 0.01, walls to 0.12), in the arm
+/* The warehouse's upper shelf (top 0.10) and tote 1043 (floor top 0.01, walls to 0.12), in the arm
  * base frame. The object stands on the shelf with its bottom `sink` below the shelf top. */
 static void build_scene(scene_t *sc, double height, double sink) {
     memset(sc, 0, sizeof *sc);
@@ -71,7 +71,7 @@ static void build_scene(scene_t *sc, double height, double sink) {
     rq->pick_support = shelf;
     rq->place_support = floor_i;
     rq->speed_frac = 1.0;
-    rq->now_ms = fake_ms;
+    rq->now_ms = stub_ms;
     rq->clock_ctx = &sc->clock;
     memcpy(rq->q_start, WFS_ARM_PARK_Q, sizeof WFS_ARM_PARK_Q);
 }

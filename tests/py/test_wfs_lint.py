@@ -57,10 +57,10 @@ def test_wrapper_parses_as_sh():
     assert p.returncode == 0, p.stderr
 
 
-def test_the_demo_rules_are_clean(checker):
-    rc, out, err = run(["rules", (ROOT / "data" / "rules.demo").as_posix()], checker)
+def test_the_site_rules_are_clean(checker):
+    rc, out, err = run(["rules", (ROOT / "data" / "site.rules").as_posix()], checker)
     assert (rc, err) == (0, "")
-    assert out.endswith("rules.demo: no findings\n")
+    assert out.endswith("site.rules: no findings\n")
 
 
 def test_a_contradiction_exits_1_and_names_the_lines(checker, tmp_path):

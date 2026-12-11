@@ -1,5 +1,5 @@
 /* tests/py/eyes_render_shim.c -- the real wfs-eyes frame path and wfs-scene's world, driven from
- * Python over a pipe, for tests/py/test_perception_demo.py (host only, not part of the QNX build).
+ * Python over a pipe, for tests/py/test_perception_script.py (host only, not part of the QNX build).
  *
  * What runs is the real code: eyes_run_frame (pipeline.c: geometry, label cache, crops, rate
  * limit), the labeler's own job routine (labeler.c: request line, reply parser, sanitising), the

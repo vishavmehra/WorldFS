@@ -1,7 +1,7 @@
 // SOURCES: qnx/eyes/backproject.c qnx/eyes/plane.c qnx/eyes/cluster.c qnx/eyes/fit.c qnx/eyes/frame.c qnx/eyes/armmask.c qnx/eyes/color.c qnx/eyes/crop.c qnx/plan/kin.c tests/synth/synth.c
 /* tests/unit/test_geom_plane_known.c -- supports from the place table (plane_find_supports_known).
  *
- * The demo bench as the site has it: two shelf levels 12 cm wide, three order totes and an inbox
+ * The warehouse bench as the site has it: two shelf levels 12 cm wide, three order totes and an inbox
  * and a bin with 1 cm walls, and 19 objects on them. plane_find_supports alone cannot see these
  * surfaces (a support must be about 35 cm wide), so the objects on them are lost and the shelf
  * faces and tote walls become clusters. With the place table the surfaces are measured where
@@ -85,13 +85,13 @@ static void obj(world_t *w, uint32_t shape, double a, double b, double c, double
     w->nobj++;
 }
 
-/* The demo bench as tests/scenes/demo.yaml has it (D-121, D-123): bench 1.02 x 1.40, shelf/lower
+/* The warehouse bench as tests/scenes/warehouse.yaml has it (D-121, D-123): bench 1.02 x 1.40, shelf/lower
  * and shelf/upper 12 x 76 cm, three order totes and a bin with a 0.32 m opening, an inbox, and
  * the zone (which is no support). 19 objects: 5 on the upper shelf, 4 on the lower, 2 on the
  * bench and 8 in tote 1042 (a 3 x 3 pattern with an empty middle). Objects a hand must reach are
  * 0.15 m or more apart. Positions are the yaml's `pos` with the collision shapes of
- * data/demo_scene.xml (the camera sees the same bodies). */
-static void demo_world(world_t *w) {
+ * data/warehouse_scene.xml (the camera sees the same bodies). */
+static void warehouse_world(world_t *w) {
     memset(w, 0, sizeof *w);
     w->prims[w->nprim++] = box(1.02, 1.40, 0.04, 0.31, 0.0, -0.02);
     place(w, "bench", 0.31, 0.0, 0.0, 1.02, 1.40, 0.0);
@@ -233,10 +233,10 @@ static void check_objects(const world_t *w, const result_t *r, double pos_tol) {
     }
 }
 
-static void test_demo(double sigma, uint64_t seed, double pos_tol) {
+static void test_warehouse_bench(double sigma, uint64_t seed, double pos_tol) {
     world_t w;
     result_t r;
-    demo_world(&w);
+    warehouse_world(&w);
     static int hidden_done;
     if (!hidden_done) {                                  /* the same world every time */
         hidden_done = 1;
@@ -280,7 +280,7 @@ static int count_level(const result_t *r, double d) {
 static void test_discovery_fallback(void) {
     world_t w;
     result_t r, r2;
-    demo_world(&w);
+    warehouse_world(&w);
     perceive(&w, 0.0, NULL, 0, 7, WFS_PLANE_CAP, &r);
     CHECK_EQ_INT(count_bounded(&r), 0);
     CHECK_EQ_INT(count_level(&r, 0.0), 1);               /* the bench, discovered */
@@ -298,7 +298,7 @@ static void test_discovery_fallback(void) {
 static void test_unseen_places(void) {
     world_t w;
     result_t r;
-    demo_world(&w);
+    warehouse_world(&w);
     place(&w, "phantom", 0.72, -0.55, 0.0, 0.10, 0.10, 0.0);       /* on the bench: it is seen */
     place(&w, "far", 3.0, 3.0, 0.0, 0.30, 0.30, 0.0);              /* outside the picture */
     place(&w, "high", 0.32, 0.0, 0.50, 0.30, 0.30, 0.0);           /* nothing at that height */
@@ -321,7 +321,7 @@ static void test_garbage_table(void) {
     world_t w;
     result_t r, ref;
     wfs_place_t bad[WFS_MAX_PLACES + 8];
-    demo_world(&w);
+    warehouse_world(&w);
     perceive(&w, 0.0, w.places, w.nplaces, 5, WFS_PLANE_CAP, &ref);
     memset(bad, 0, sizeof bad);
     for (int i = 0; i < WFS_MAX_PLACES + 8; i++) {
@@ -366,7 +366,7 @@ static void test_garbage_table(void) {
 static void test_unknown_support_beside_known(void) {
     world_t w;
     result_t r;
-    demo_world(&w);
+    warehouse_world(&w);
     perceive(&w, 0.0, &w.places[1], w.nplaces - 1, 9, WFS_PLANE_CAP, &r);
     CHECK_EQ_INT(r.nplanes, 8);
     CHECK_EQ_INT(r.planes[7].bounded, 0);                  /* the last is the discovered bench */
@@ -383,14 +383,14 @@ static void test_unknown_support_beside_known(void) {
     }
 }
 
-/* frame_find_objects hands the table to the planes step: the demo bench in one call, with the
+/* frame_find_objects hands the table to the planes step: the warehouse bench in one call, with the
  * tracker's detections ready to use. */
 static wfs_frame_scratch_t g_scr;
 static wfs_frame_out_t     g_fout;
 
 static void test_frame_with_places(void) {
     world_t w;
-    demo_world(&w);
+    warehouse_world(&w);
     synth_render_depth(g_depth, NULL, W, H, &g_k, &g_cam, w.prims, w.nprim, 0.0, 1);
     wfs_frame_in_t in;
     memset(&in, 0, sizeof in);
@@ -438,7 +438,7 @@ static void test_frame_with_places(void) {
             }
         }
     }
-    printf("frame_find_objects, demo bench, host CPU median of 7: %.1f ms without the table, "
+    printf("frame_find_objects, warehouse bench, host CPU median of 7: %.1f ms without the table, "
            "%.1f ms with it\n", ms[0][3], ms[1][3]);
 }
 
@@ -449,7 +449,7 @@ static void test_frame_with_places(void) {
 static void test_tilt(void) {
     world_t w;
     result_t r;
-    demo_world(&w);
+    warehouse_world(&w);
     const double ax[3] = { 1.0, 0.0, 0.0 };
     double qe[4];
     math3d_make_quat(ax, 0.4 * WFS_GEOM_PI / 180.0, qe);
@@ -501,15 +501,15 @@ static void test_pick_support(void) {
 
 int main(void) {
     camera();
-    test_demo(0.0, 1, 0.003);
+    test_warehouse_bench(0.0, 1, 0.003);
     const double clean_pos = g_worst_pos, clean_size = g_worst_size;
     const int clean_n = g_matched;
     g_worst_pos = g_worst_size = g_sum_pos = 0.0;
     g_matched = 0;
     for (uint64_t seed = 1; seed <= 6; seed++) {
-        test_demo(0.001, seed, 0.006);                    /* 1 mm of depth noise */
+        test_warehouse_bench(0.001, seed, 0.006);                    /* 1 mm of depth noise */
     }
-    printf("demo bench, 19 objects: noise-free worst centre error %.3f mm, size %.3f mm (%d "
+    printf("warehouse bench, 19 objects: noise-free worst centre error %.3f mm, size %.3f mm (%d "
            "matched); 1 mm noise over 6 frames mean %.3f mm, worst %.3f mm, size %.3f mm "
            "(%d matched); %d objects part hidden by a wall, worst centre %.3f mm, size %.3f mm "
            "(reported, not checked)\n", clean_pos * 1e3, clean_size * 1e3, clean_n,

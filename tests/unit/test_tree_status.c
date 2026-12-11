@@ -42,7 +42,7 @@ static void test_words(void) {
     CHECK_EQ_INT(props_format_status(ORDER_OPEN, NULL, 16), -1);
 }
 
-/* demo.md: both totes read `open` before anything is packed. */
+/* walkthrough.md: both totes read `open` before anything is packed. */
 static void test_open_then_complete(void) {
     wfs_order_t o;
 

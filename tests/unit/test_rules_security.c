@@ -61,28 +61,28 @@ static wfs_rules_effect_t judge(const char *rules, const wfs_rules_thing_t *obj,
 static void test_sec01_uncertain_label_fires_deny(void) {
     wfs_rules_caller_t stock = who(1001, 100, 0), sup = who(1002, 100, 50);
     wfs_rules_thing_t tote = thing("", "1042", "orders/1042", 1.0);
-    const char *demo = "deny move class=solvent unless group=supervisor\n";
+    const char *site = "deny move class=solvent unless group=supervisor\n";
     const double confs[] = {0.49, 0.1, 0.0, -1.0, NAN};
     for (size_t i = 0; i < sizeof confs / sizeof confs[0]; i++) {
         wfs_rules_thing_t o = thing("solvent", "solvent", "shelf/lower", confs[i]);
-        wfs_rules_effect_t eff = judge(demo, &o, &tote, &stock, 0);
+        wfs_rules_effect_t eff = judge(site, &o, &tote, &stock, 0);
         CHECK_EQ_INT(eff.deny_line, 1);
         CHECK_EQ_INT(eff.deny_uncertain, 1);                 /* the moved object's label */
-        eff = judge(demo, &o, &tote, &sup, 0);
+        eff = judge(site, &o, &tote, &sup, 0);
         CHECK_EQ_INT(eff.deny_line, 0);                      /* the exception still works */
     }
     /* A label that is some other class and uncertain is a possible solvent too. */
     wfs_rules_thing_t gear = thing("gear", "gear", "shelf/upper", 0.2);
-    CHECK_EQ_INT(judge(demo, &gear, &tote, &stock, 0).deny_line, 1);
+    CHECK_EQ_INT(judge(site, &gear, &tote, &stock, 0).deny_line, 1);
     wfs_rules_thing_t nocls = thing(NULL, "x", "shelf/upper", 0.95);   /* no class at all */
-    CHECK_EQ_INT(judge(demo, &nocls, &tote, &stock, 0).deny_line, 1);
+    CHECK_EQ_INT(judge(site, &nocls, &tote, &stock, 0).deny_line, 1);
     /* Certain labels behave as before: at the limit counts, a different class does not match. */
     wfs_rules_thing_t edge = thing("solvent", "solvent", "shelf/lower", WFS_LABEL_CONF_MIN);
-    wfs_rules_effect_t eff = judge(demo, &edge, &tote, &stock, 0);
+    wfs_rules_effect_t eff = judge(site, &edge, &tote, &stock, 0);
     CHECK_EQ_INT(eff.deny_line, 1);
     CHECK_EQ_INT(eff.deny_uncertain, 0);                     /* a sure match says so */
     wfs_rules_thing_t sure_gear = thing("gear", "gear", "shelf/upper", 0.9);
-    CHECK_EQ_INT(judge(demo, &sure_gear, &tote, &stock, 0).deny_line, 0);
+    CHECK_EQ_INT(judge(site, &sure_gear, &tote, &stock, 0).deny_line, 0);
     /* A place is never uncertain: "on class=" does not fire on a place. */
     CHECK_EQ_INT(judge("deny move any on class=solvent\n", &edge, &tote, &stock, 0).deny_line, 0);
 }

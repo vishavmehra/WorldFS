@@ -31,7 +31,7 @@ import cfg
 import plant as plant_mod
 
 ROOT = cfg.REPO
-SCENE = ROOT / "data" / "demo_scene.xml"
+SCENE = ROOT / "data" / "warehouse_scene.xml"
 NJ = 7
 MAX_SAMPLES = 40000
 

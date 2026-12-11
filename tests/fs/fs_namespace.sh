@@ -1,6 +1,6 @@
 #!/bin/sh
 # fs_namespace.sh -- FS-1 to FS-14 of docs/filesystem-spec.md: mount, node types, names, identity.
-# Scene: the demo scene (docs/demo.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
+# Scene: the warehouse scene (docs/walkthrough.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
 D=${0%/*}; [ "$D" = "$0" ] && D=.
 . "$D/lib.sh"
 t_begin 1 14
@@ -66,7 +66,7 @@ acc_err EINVAL "space" rename "$W/shelf/upper/gear" "$W/shelf/upper/a b"
 verdict 6
 
 # FS-7: the default name is the class; the second and later of a class get .2, .3 and so on,
-# counted over the whole world (gear.3 to gear.7 are in the tote, demo.yaml).
+# counted over the whole world (gear.3 to gear.7 are in the tote, warehouse.yaml).
 for p in shelf/upper/gear shelf/upper/gear.2 orders/1042/gear.3 orders/1042/gear.4 \
          orders/1042/gear.5 orders/1042/gear.6 orders/1042/gear.7 shelf/upper/bracket; do
     [ -d "$W/$p" ] || BAD="$BAD $p"
@@ -115,7 +115,7 @@ for p in $PLACES lost+found; do
         case $n in unknown*) unk="$unk $p/$n"; m_re '^unknown\.[0-9]+$' "$n" || bad="$bad $p/$n" ;; esac
     done
 done
-if [ -z "$unk" ]; then t_skip 11 "the demo scene has no unnamed object; needs a scene where the label is withheld"
+if [ -z "$unk" ]; then t_skip 11 "the warehouse scene has no unnamed object; needs a scene where the label is withheld"
 elif [ -z "$bad" ]; then t_pass 11
 else t_fail 11 "unnamed objects not called unknown.N:$bad"; fi
 

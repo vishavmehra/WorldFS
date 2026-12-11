@@ -1,5 +1,5 @@
 """Dashboard pages: the full dashboard and the timing strip. Display only, loopback only, offline,
-and honest: in fake mode every number that looks like a measurement carries FAKE on the same
+and honest: in offline mode every number that looks like a measurement carries OFFLINE on the same
 line. No browser here; the rendering itself is checked by screenshots (see the lane report).
 Does not touch test_dashboard_bridge.py. No conftest or __init__ (lane L7 owns those)."""
 import http.client
@@ -16,7 +16,7 @@ DASH = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
                                     "host", "dashboard"))
 sys.path.insert(0, DASH)
 import bridge                                     # noqa: E402
-import dash_fake                                  # noqa: E402
+import dash_offline                                  # noqa: E402
 import dash_parse                                 # noqa: E402
 
 PAGES = ("index.html", "strip.html")
@@ -83,8 +83,8 @@ def get(srv, path):
 
 
 @pytest.fixture(scope="module")
-def fake_srv():
-    srv = serve(fake=True)
+def offline_srv():
+    srv = serve(offline=True)
     yield srv
     srv.shutdown()
     srv.server_close()
@@ -92,22 +92,22 @@ def fake_srv():
 
 # ---- both pages are served, nothing else is --------------------------------------------------
 
-def test_both_pages_and_their_scripts_are_served(fake_srv):
+def test_both_pages_and_their_scripts_are_served(offline_srv):
     for path, ctype in (("/strip.html", "text/html"), ("/common.js", "text/javascript"),
                         ("/", "text/html"), ("/app.js", "text/javascript"),
                         ("/style.css", "text/css")):
-        code, hdr, body = get(fake_srv, path)
+        code, hdr, body = get(offline_srv, path)
         assert code == 200 and hdr["Content-Type"].startswith(ctype), path
         assert "default-src 'none'" in hdr["Content-Security-Policy"]
         assert hdr["Cache-Control"] == "no-store" and hdr["X-Content-Type-Options"] == "nosniff"
-    assert b"id=\"trace\"" in get(fake_srv, "/strip.html")[2]
-    for path in ("/strip.js", "/fake/frame_00.jpg", "/make_placeholder.py", "/strip.html/../x",
+    assert b"id=\"trace\"" in get(offline_srv, "/strip.html")[2]
+    for path in ("/strip.js", "/offline/frame_00.jpg", "/make_standin.py", "/strip.html/../x",
                  "/fonts/", "/fonts/OFL-Archivo.txt", "/fonts/../bridge.py", "/fonts/other.woff2"):
-        assert get(fake_srv, path)[0] == 404, path           # only the whitelist is served
+        assert get(offline_srv, path)[0] == 404, path           # only the whitelist is served
 
 
 def test_the_four_vendored_fonts_are_served_and_licensed():
-    srv = serve(fake=True)
+    srv = serve(offline=True)
     try:
         for name in FONT_FILES:
             code, hdr, body = get(srv, "/fonts/" + name)
@@ -181,52 +181,52 @@ def test_the_page_never_puts_data_into_markup():
     assert re.search(r"finally\s*\{\s*setTimeout\(poll, POLL_MS\)", common)
 
 
-# ---- honesty: FAKE on the same line as every number that looks like a measurement ----------
+# ---- honesty: OFFLINE on the same line as every number that looks like a measurement ----------
 
-def has_fake_tag(t, el):
-    return any(t.has_class(k, "fk") for k in el["kids"])
+def has_offline_tag(t, el):
+    return any(t.has_class(k, "ol") for k in el["kids"])
 
 
-def test_fake_is_one_solid_badge_and_one_outlined_marker_per_panel_heading():
-    """No pill beside every value (it was noise): one FAKE DATA badge in the header, and an outlined
+def test_offline_is_one_solid_badge_and_one_outlined_marker_per_panel_heading():
+    """No pill beside every value (it was noise): one OFFLINE badge in the header, and an outlined
     marker on the heading of each panel that shows numbers."""
     for name in PAGES:
         t = Tree(read(name))
-        tags = [e for e in t.els if t.has_class(e, "fk")]
-        assert tags and all(e["text"] == "FAKE" for e in tags), name
+        tags = [e for e in t.els if t.has_class(e, "ol")]
+        assert tags and all(e["text"] == "OFFLINE" for e in tags), name
         for e in tags:                                         # only ever on a heading line
             p = e["parent"]
             assert p["tag"] == "h2" or t.has_class(p, "timing-head") or t.has_class(p, "top"), (name, p["attrs"])
         if name == "strip.html":                                           # the strip has no chip: a marker
-            assert has_fake_tag(t, t.by_id("timing-h")["parent"]), name
-        assert t.by_id("fake")["text"] == "FAKE DATA"                      # the one solid badge
-        assert sum(1 for e in t.els if e["attrs"].get("id") == "fake") == 1
+            assert has_offline_tag(t, t.by_id("timing-h")["parent"]), name
+        assert t.by_id("offline")["text"] == "OFFLINE"                      # the one solid badge
+        assert sum(1 for e in t.els if e["attrs"].get("id") == "offline") == 1
     t = Tree(read("index.html"))
-    assert len([e for e in t.els if t.has_class(e, "fk")]) == 4            # ribbon, tree, log, procs
-    assert not has_fake_tag(t, t.by_id("timing-h")["parent"])              # timing says FAKE in its chip
-    assert has_fake_tag(t, t.by_id("tree-h")) and has_fake_tag(t, t.by_id("log-h"))
-    assert has_fake_tag(t, t.by_id("procs-h")) and has_fake_tag(t, t.by_id("r-label")["parent"])
+    assert len([e for e in t.els if t.has_class(e, "ol")]) == 4            # ribbon, tree, log, procs
+    assert not has_offline_tag(t, t.by_id("timing-h")["parent"])              # timing says OFFLINE in its chip
+    assert has_offline_tag(t, t.by_id("tree-h")) and has_offline_tag(t, t.by_id("log-h"))
+    assert has_offline_tag(t, t.by_id("procs-h")) and has_offline_tag(t, t.by_id("r-label")["parent"])
     for ident in ("scene", "r-timer", "r-age", "r-why", "stale", "viewbar", "r-period", "r-worst", "r-p99",
                   "r-p999", "r-over", "r-metarow", "win-all"):             # no per-value pills
         stack, el = [t.by_id(ident)], None
         while stack:                                                       # nothing inside a value is tagged
             el = stack.pop()
-            assert not t.has_class(el, "fk"), ident
+            assert not t.has_class(el, "ol"), ident
             stack.extend(el["kids"])
 
 
-def test_fake_tag_is_shown_only_by_body_fake_and_never_alone_in_a_state_colour():
+def test_offline_tag_is_shown_only_by_body_offline_and_never_alone_in_a_state_colour():
     css, js = read("style.css"), read("common.js")
-    assert re.search(r"\.fk, #fake \{[^}]*display:\s*none", css)
-    assert re.search(r"body\.fake \.fk, body\.fake #fake \{[^}]*display:\s*inline-block", css)
-    assert re.search(r"b.toggle\(\"fake\", fake\)", js)
-    assert 'baseTitle + (fake ? " (FAKE DATA)" : "")' in js          # the tab title says it too
-    outlined = re.search(r"\n\.fk \{([^}]*)\}", css).group(1)
+    assert re.search(r"\.ol, #offline \{[^}]*display:\s*none", css)
+    assert re.search(r"body\.offline \.ol, body\.offline #offline \{[^}]*display:\s*inline-block", css)
+    assert re.search(r"b.toggle\(\"offline\", offline\)", js)
+    assert 'baseTitle + (offline ? " (OFFLINE)" : "")' in js          # the tab title says it too
+    outlined = re.search(r"\n\.ol \{([^}]*)\}", css).group(1)
     assert "border: 1px solid var(--muted)" in outlined and "color: var(--muted)" in outlined
-    solid = re.search(r"\n#fake \{([^}]*)\}", css).group(1)
+    solid = re.search(r"\n#offline \{([^}]*)\}", css).group(1)
     assert "background: var(--text)" in solid and "color: var(--bg)" in solid   # not red, not green
     # when the link is down the markers keep their room but are not shown: nothing next to them moves
-    assert re.search(r"body\.fake\.down \.fk \{[^}]*visibility:\s*hidden", css)
+    assert re.search(r"body\.offline\.down \.ol \{[^}]*visibility:\s*hidden", css)
 
 
 def test_measured_where_is_a_label_and_never_a_guarantee():
@@ -235,12 +235,12 @@ def test_measured_where_is_a_label_and_never_a_guarantee():
     t = Tree(read("index.html"))
     assert t.by_id("measured")["parent"] is t.by_id("timing-h")["parent"]   # beside the title
     assert t.by_id("measured")["parent"]["attrs"]["class"] == "timing-head"
-    for name in PAGES + SCRIPTS + ("bridge.py", "dash_fake.py"):
+    for name in PAGES + SCRIPTS + ("bridge.py", "dash_offline.py"):
         assert not re.search(r"guarantee", read(name), re.I), name
-    # a scripted stream measured nothing, so the chip says FAKE and never "measured"; a timing file that
+    # an offline stream measured nothing, so the chip says OFFLINE and never "measured"; a timing file that
     # does not say where it ran is "origin not stated", never "measured" (item 5 of the third judge pass)
-    assert 's.fake ? "FAKE" : !up ? "" : s.measured' in js and '"origin not stated"' in js
-    assert js.index('s.fake ? "FAKE"') < js.index('"measured " + (s.measured')
+    assert 's.offline ? "OFFLINE" : !up ? "" : s.measured' in js and '"origin not stated"' in js
+    assert js.index('s.offline ? "OFFLINE"') < js.index('"measured " + (s.measured')
     assert 'add_argument("--measured"' not in py and 'qs.get("measured"' not in py   # no flag, no preview: the file says
     css = read("style.css")                                           # the chip is as big as the page's smallest text
     assert re.search(r"\.prov \{[^}]*font:\s*700 var\(--f2\)", css)
@@ -250,14 +250,14 @@ def test_the_caption_and_the_chip_come_from_one_flag_and_are_true_in_every_mode(
     js = read("common.js")
     qemu = re.search(r'var CAPTION_QEMU = "([^"]+)"', js).group(1).replace("\\n", " ")
     host = re.search(r'var CAPTION_HOST = "([^"]+)"', js).group(1).replace("\\n", " ")
-    fake = re.search(r'var CAPTION_FAKE = "([^"]+)"', js).group(1).replace("\\n", " ")
+    offline = re.search(r'var CAPTION_OFFLINE = "([^"]+)"', js).group(1).replace("\\n", " ")
     none = re.search(r'var CAPTION_NONE = "([^"]+)"', js).group(1)
-    assert qemu == "QNX 8.0 in QEMU. Simulated arm and scene."       # demo.md section 2, verbatim
+    assert qemu == "QNX 8.0 in QEMU. Simulated arm and scene."       # walkthrough.md section 2, verbatim
     assert "QNX 8.0" not in host and "QEMU" not in host and "not on QNX" in host
-    assert "QNX 8.0" not in fake and "QEMU" not in fake and "Not QNX" in fake
+    assert "QNX 8.0" not in offline and "QEMU" not in offline and "Not QNX" in offline
     assert "QNX" not in none and "QEMU" not in none                   # unknown venue: claim nothing
     body = re.search(r"function captionFor\(s\) \{(.*?)\n  \}", js, re.S).group(1)
-    assert body.index("s.fake") < body.index('"QEMU"') < body.index('"host"')   # FAKE first, then the file's word (SEC-53)
+    assert body.index("s.offline") < body.index('"QEMU"') < body.index('"host"')   # OFFLINE first, then the file's word (SEC-53)
     assert "captionFor(s)" in js and "s.measured" in js
 
 
@@ -278,18 +278,18 @@ def test_where_the_timing_ran_comes_from_the_timing_file_and_from_nothing_else(t
         (wfs / "status").write_text("mode: act   stop: clear\n", encoding="utf-8")
         (wfs / "timing").write_text("period_us 1000\nmax_us 40\noverruns 0\n" + where, encoding="utf-8")
         assert bridge.Dashboard(world=str(w)).state()["measured"] == want
-    srv = serve(fake=True)                                                # a query cannot set it, fake or not
+    srv = serve(offline=True)                                                # a query cannot set it, offline or not
     try:
         for q in ("?t=6&measured=host", "?t=6&measured=QEMU", "?t=6"):
             s = json.loads(get(srv, "/api/state" + q)[2])
-            assert s["measured"] is None and s["fake"] is True, q
+            assert s["measured"] is None and s["offline"] is True, q
     finally:
         srv.shutdown()
         srv.server_close()
 
 
 def test_arm_maker_is_never_named():
-    for name in PAGES + SCRIPTS + ("style.css", "bridge.py", "dash_fake.py"):
+    for name in PAGES + SCRIPTS + ("style.css", "bridge.py", "dash_offline.py"):
         assert not re.search(r"franka|panda|emika|mujoco|menagerie", read(name), re.I), name
 
 
@@ -356,53 +356,53 @@ def test_contrast_of_every_pairing_the_pages_use():
     for bg in ("bg", "panel"):
         for fg in ("muted", "accent", "ok", "warn", "stop"):
             assert ratio(tok[fg], tok[bg]) >= 4.5, (fg, bg)
-    assert ratio(tok["bg"], tok["text"]) >= 12                       # the inverted FAKE tag, paper label
+    assert ratio(tok["bg"], tok["text"]) >= 12                       # the inverted OFFLINE tag, paper label
     assert ratio(tok["bg"], tok["stop"]) >= 4.5                      # STOPPED: dark word on red
     assert ratio(tok["line"], tok["bg"]) < 3                         # lines stay quiet, never text
 
 
 # ---- the bridge side of the new behaviour ---------------------------------------------------
 
-def test_fake_clock_is_the_fake_clock_even_when_disconnected():
-    d = bridge.Dashboard(fake=True)
+def test_offline_clock_is_the_offline_clock_even_when_disconnected():
+    d = bridge.Dashboard(offline=True)
     up, down = d.state(6.0), d.state(37.0)
     assert up["clock"] == "10:40:06" and down["connected"] is False
     assert down["clock"] == "10:40:37"                       # not this machine's wall clock
 
 
-def test_fake_stream_needs_two_frames_and_otherwise_says_no_camera(tmp_path, monkeypatch):
-    d = bridge.Dashboard(fake=True)
-    assert len(dash_fake.frame_files()) >= 1                 # the neutral card is committed
-    one = dash_fake.has_stream()
+def test_offline_stream_needs_two_frames_and_otherwise_says_no_camera(tmp_path, monkeypatch):
+    d = bridge.Dashboard(offline=True)
+    assert len(dash_offline.frame_files()) >= 1                 # the neutral card is committed
+    one = dash_offline.has_stream()
     # pass 5 item 5: the stream is only there when asked for (?cam=1), so the board states stay board views
     assert d.state(6)["frame"]["available"] is False
     assert d.state(6, cam=True)["frame"]["available"] is one
-    monkeypatch.setattr(dash_fake, "FRAME_DIR", str(tmp_path))
+    monkeypatch.setattr(dash_offline, "FRAME_DIR", str(tmp_path))
     (tmp_path / "frame_00.jpg").write_bytes(b"\xff\xd8" + b"a" * 2000)
-    assert dash_fake.has_stream() is False                   # one file is not a stream
+    assert dash_offline.has_stream() is False                   # one file is not a stream
     assert d.state(6, cam=True)["frame"] == {"available": False, "age_s": None, "source": "simulated"}
-    assert dash_fake.frame_bytes(6)[:2] == b"\xff\xd8"       # still served, for the old contract
+    assert dash_offline.frame_bytes(6)[:2] == b"\xff\xd8"       # still served, for the old contract
     for i in (1, 2):
         (tmp_path / ("frame_%02d.jpg" % i)).write_bytes(b"\xff\xd8" + bytes([i]) * 2000)
-    assert dash_fake.has_stream() is True
+    assert dash_offline.has_stream() is True
     assert d.state(6)["frame"]["available"] is False         # not asked for
     assert d.state(6, cam=True)["frame"]["available"] is True
     assert d.state(37, cam=True)["frame"]["available"] is False   # disconnected: no camera either
-    seen = [dash_fake.frame_bytes(t)[2] for t in (0, 14, 28)]
+    seen = [dash_offline.frame_bytes(t)[2] for t in (0, 14, 28)]
     assert seen == [0x61, 1, 2] or sorted(set(seen)) == sorted(seen)   # all three, in order
 
 
 def test_frame_index_walks_all_frames_once_per_loop():
-    assert [dash_fake.frame_index(t, 4) for t in (0, 9.9, 10, 25, 39.9, 40)] == [0, 0, 1, 2, 3, 0]
+    assert [dash_offline.frame_index(t, 4) for t in (0, 9.9, 10, 25, 39.9, 40)] == [0, 0, 1, 2, 3, 0]
 
 
-def test_the_fake_worst_is_a_running_maximum_and_the_sample_count_grows_every_poll():
+def test_the_offline_worst_is_a_running_maximum_and_the_sample_count_grows_every_poll():
     """Pass 3, item 1: since start, 'worst' can only rise and n only grows. It used to wobble 50, 48, 46..."""
-    d = bridge.Dashboard(fake=True)
+    d = bridge.Dashboard(offline=True)
     prev_w, prev_n, wins = 0, 0, []
     for k in range(240):                                  # two minutes of polls at 2 Hz, across the 40 s script loop
         s = d.state(k * 0.5)
-        if not s["connected"]:                            # the scripted link drop: no numbers at all, then they resume
+        if not s["connected"]:                            # the offline link drop: no numbers at all, then they resume
             continue
         w, n, win = s["loop"]["worst_us"], s["timing"]["samples"], s["timing"]["window_us"]
         assert w >= prev_w and n > prev_n, k              # never down, and a new sample count every poll
@@ -415,15 +415,15 @@ def test_the_fake_worst_is_a_running_maximum_and_the_sample_count_grows_every_po
 
 def test_the_status_line_and_the_timing_file_agree_about_the_worst():
     for t in (3.0, 11.0, 25.0, 71.0):
-        raw = dash_fake.scenario(t, up=t)
+        raw = dash_offline.scenario(t, up=t)
         worst = dash_parse.parse_timing(raw["timing"])["max_us"]
         assert "worst late %d us" % worst in raw["status"]
-    assert dash_fake.scenario(6.0) == dash_fake.scenario(6.0 + dash_fake.PERIOD)   # still pure without `up`
+    assert dash_offline.scenario(6.0) == dash_offline.scenario(6.0 + dash_offline.PERIOD)   # still pure without `up`
 
 
-def test_the_state_still_has_every_field_the_pages_read(fake_srv):
-    s = json.loads(get(fake_srv, "/api/state?t=6")[2])
-    for key in ("fake", "connected", "clock", "mode", "stop", "scene_age_s", "stale", "arm", "loop",
+def test_the_state_still_has_every_field_the_pages_read(offline_srv):
+    s = json.loads(get(offline_srv, "/api/state?t=6")[2])
+    for key in ("offline", "connected", "clock", "mode", "stop", "scene_age_s", "stale", "arm", "loop",
                 "tree", "last_event", "event", "banner", "processes", "frame", "log", "note",
                 "measured", "queue", "scene_objects", "stale_limit_s"):
         assert key in s
@@ -431,13 +431,13 @@ def test_the_state_still_has_every_field_the_pages_read(fake_srv):
         assert key in s
     assert set(s["loop"]) == {"hz", "worst_us", "overruns"}   # common.js derives the period
     assert set(s["timing"]) == {"p99_us", "p999_us", "median_us", "samples", "window_us"}
-    assert s["measured"] is None and s["move_s"] == 2.0       # a scripted stream measured nothing; the move began at 4 s
+    assert s["measured"] is None and s["move_s"] == 2.0       # an offline stream measured nothing; the move began at 4 s
     assert set(s["frame"]) == {"available", "age_s", "source"}
     assert all(set(e) - {"why"} == {"time", "kind", "text"} for e in s["log"])
 
 
-def test_every_design_state_is_reachable_in_the_fake_loop():
-    d = bridge.Dashboard(fake=True)
+def test_every_design_state_is_reachable_in_the_offline_loop():
+    d = bridge.Dashboard(offline=True)
     at = {t: d.state(t) for t in (0.5, 6, 15.5, 21, 26.5, 31, 33, 37, 39)}
     assert at[6]["arm"].startswith("moving") and at[6]["stop"] != "STOPPED"     # a move in progress
     assert at[15.5]["banner"] and "EFBIG" in " ".join(e["text"] for e in at[15.5]["log"])   # a refusal
@@ -451,8 +451,8 @@ def test_every_design_state_is_reachable_in_the_fake_loop():
     assert len(at[15.5]["tree"]) > 0 and at[15.5]["loop"]["hz"] == 1000
 
 
-def test_the_refusal_sentence_is_the_content_md_wording(fake_srv):
-    s = json.loads(get(fake_srv, "/api/state?t=15.8")[2])
+def test_the_refusal_sentence_is_the_content_md_wording(offline_srv):
+    s = json.loads(get(offline_srv, "/api/state?t=15.8")[2])
     assert s["banner"]["text"] == ("motor is about 3.1 kg (estimated, treated as 4.7 kg). "
                                    "The arm's limit is 3.0 kg.")
 
@@ -462,9 +462,9 @@ def test_the_refusal_sentence_is_the_content_md_wording(fake_srv):
 WHY = "motor is about 3.1 kg (estimated, treated as 4.7 kg). The arm's limit is 3.0 kg."
 
 
-def test_a_refusal_keeps_its_reason_until_the_next_command(fake_srv):
+def test_a_refusal_keeps_its_reason_until_the_next_command(offline_srv):
     def at(t):
-        return json.loads(get(fake_srv, "/api/state?t=%s" % t)[2])
+        return json.loads(get(offline_srv, "/api/state?t=%s" % t)[2])
     assert at(8)["why"] == "" and at(14)["why"] == ""                  # nothing refused yet
     for t in (15.5, 15.8, 19.5, 21, 26.5, 31):                         # the banner is gone by 19.5; the reason stays
         s = at(t)
@@ -476,43 +476,43 @@ def test_a_refusal_keeps_its_reason_until_the_next_command(fake_srv):
     assert at(39)["why"] == "" and at(39)["last_event"] == "none"      # the empty world has no past
 
 
-def test_the_loop_timing_has_p99_p999_median_and_the_window_it_covers(fake_srv):
-    s = json.loads(get(fake_srv, "/api/state?t=8")[2])
+def test_the_loop_timing_has_p99_p999_median_and_the_window_it_covers(offline_srv):
+    s = json.loads(get(offline_srv, "/api/state?t=8")[2])
     assert s["timing"]["p99_us"] == 44 and s["timing"]["p999_us"] == 52 and s["timing"]["median_us"] == 18
     assert s["timing"]["samples"] == 500 * (16 + 1)           # 16 windows have passed and this is the 17th
-    assert json.loads(get(fake_srv, "/api/state?t=37")[2])["timing"] is None   # no link, no numbers
+    assert json.loads(get(offline_srv, "/api/state?t=37")[2])["timing"] is None   # no link, no numbers
 
 
-def test_the_lost_link_says_for_how_long(fake_srv):
-    assert json.loads(get(fake_srv, "/api/state?t=6")[2])["lost_s"] is None
-    assert json.loads(get(fake_srv, "/api/state?t=37")[2])["lost_s"] == 1.0
-    assert json.loads(get(fake_srv, "/api/state?t=37.5")[2])["lost_s"] == 1.5
+def test_the_lost_link_says_for_how_long(offline_srv):
+    assert json.loads(get(offline_srv, "/api/state?t=6")[2])["lost_s"] is None
+    assert json.loads(get(offline_srv, "/api/state?t=37")[2])["lost_s"] == 1.0
+    assert json.loads(get(offline_srv, "/api/state?t=37.5")[2])["lost_s"] == 1.5
 
 
-def test_a_dead_process_has_a_log_row_at_the_moment_it_died(fake_srv):
-    s = json.loads(get(fake_srv, "/api/state?t=31")[2])
+def test_a_dead_process_has_a_log_row_at_the_moment_it_died(offline_srv):
+    s = json.loads(get(offline_srv, "/api/state?t=31")[2])
     assert [e for e in s["log"] if e["kind"] == "proc"][-1]["text"] == "wfs-eyes dead"
     assert [p for p in s["processes"] if p["name"] == "eyes"][0]["state"] == "dead"
-    s = json.loads(get(fake_srv, "/api/state?t=33")[2])
+    s = json.loads(get(offline_srv, "/api/state?t=33")[2])
     assert [e["text"] for e in s["log"] if e["kind"] == "proc"][-2:] == ["wfs-eyes dead", "wfs-eyes restarting"]
-    assert json.loads(get(fake_srv, "/api/state?t=35")[2])["log"][-1]["text"] == "wfs-eyes healthy"
+    assert json.loads(get(offline_srv, "/api/state?t=35")[2])["log"][-1]["text"] == "wfs-eyes healthy"
 
 
-def test_the_long_name_preview_reaches_every_place_a_name_is_shown(fake_srv):
-    long_name = dash_fake.LONG_NAME
-    s = json.loads(get(fake_srv, "/api/state?t=8&long=1")[2])
+def test_the_long_name_preview_reaches_every_place_a_name_is_shown(offline_srv):
+    long_name = dash_offline.LONG_NAME
+    s = json.loads(get(offline_srv, "/api/state?t=8&long=1")[2])
     assert len(long_name) > 30 and "gear" not in json.dumps(s)
     assert long_name in s["arm"] and any(r["name"] == long_name for r in s["tree"])
-    plain = json.loads(get(fake_srv, "/api/state?t=8")[2])
+    plain = json.loads(get(offline_srv, "/api/state?t=8")[2])
     assert long_name not in json.dumps(plain)                          # off unless asked for
     real = bridge.Dashboard(world="/nonexistent")                       # a real source ignores it
     assert real.state(long=True)["connected"] is False
 
 
-def test_an_operator_not_a_person_issues_the_fake_commands():
-    for name in ("dash_fake.py", "app.js", "common.js", "index.html"):
+def test_an_operator_not_a_person_issues_the_offline_commands():
+    for name in ("dash_offline.py", "app.js", "common.js", "index.html"):
         assert "vishav" not in read(name).lower(), name
-    assert "by operator" in read("dash_fake.py")
+    assert "by operator" in read("dash_offline.py")
 
 
 # ---- the third judge pass: honest numbers, legibility, layout -----------------------------------
@@ -674,7 +674,7 @@ def test_a_move_that_just_finished_says_so_and_an_old_refusal_is_dimmed():
     assert re.search(r'#ribbon\[data-kind="done"\] \.arrow \{ color: var\(--ok\)', css)
     assert "border: 2px solid var(--ok)" in rule(css, ".tile.arrived")
     assert re.search(r'#ribbon\[data-aged="1"\] #r-obj \{ opacity', css) and ".tile.refused.aged" in css
-    d = bridge.Dashboard(fake=True)
+    d = bridge.Dashboard(offline=True)
     for t, label in ((12.5, "MOVED"), (13.5, "MOVED")):
         s = d.state(t)                                                     # the last line is ok, a second old
         assert s["last_event"].split()[1] == "ok" and s["clock"] == "10:40:%02d" % int(t)

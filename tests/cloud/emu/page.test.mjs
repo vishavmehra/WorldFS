@@ -24,7 +24,7 @@ import { launchChrome, waitFor } from './browser.mjs';
 import { freePort, startAuthEmulator, startEmulator } from './harness.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const FRAME = readFileSync(join(ROOT, 'host', 'dashboard', 'fake', 'frame_00.jpg'));       // a real JPEG, the dashboard's own placeholder
+const FRAME = readFileSync(join(ROOT, 'host', 'dashboard', 'offline', 'frame_00.jpg'));       // a real JPEG, the dashboard's own stand-in
 let fs, auth, chrome, site, bridge, mirror, tab, env, pageUrl;
 const seen = { console: [], hosts: new Set(), failed: [], http: [], reqs: [] };
 

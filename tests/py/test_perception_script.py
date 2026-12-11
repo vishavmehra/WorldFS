@@ -1,5 +1,5 @@
 """Every object of the bench scene is perceived, tracked and named, in replay mode, at every step of
-the script of docs/demo.md.
+the script of docs/walkthrough.md.
 
 The plant renders the bench (host/plant: MuJoCo, the camera of host/plant/camera.py), and the real
 wfs-eyes and wfs-scene code reads the pictures (tests/py/perception_harness.py: geometry, label
@@ -74,7 +74,7 @@ def models():
 
 @pytest.fixture(scope="module")
 def replay_cache(tmp_path_factory):
-    """labels.json of host/coproc/recordings with the scripted-ask file of data/cache next to it:
+    """labels.json of host/coproc/recordings with the stub-ask file of data/cache next to it:
     a cache folder needs both."""
     d = tmp_path_factory.mktemp("replay")
     shutil.copy(RECORDINGS / "labels.json", d / "labels.json")

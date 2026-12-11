@@ -208,7 +208,7 @@ def test_wire_lines_match_the_c_test(cli):
     accept the requests and give the replies, or the two sides of the wire have drifted."""
     g = golden()
     names = [k[len("REQ_"):] for k in g if k.startswith("REQ_")]
-    assert len(names) >= 12                              # ten demo objects, one miss, one error
+    assert len(names) >= 12                              # ten warehouse objects, one miss, one error
     for name in names:
         req = g["REQ_" + name].encode("ascii")
         if req.startswith(b"LABEL "):
@@ -225,16 +225,16 @@ def test_wire_lines_match_the_c_test(cli):
 
 # ---- The colour words the stub keys rest on --------------------------------------------------
 
-COLOR_TEST = ROOT / "tests" / "unit" / "test_color_demo_materials.c"
-KEY_RE = re.compile(r'^#define\s+DEMO_KEY_(\w+)\s+"([a-z]+ [a-z]+)"\s*$', re.M)
+COLOR_TEST = ROOT / "tests" / "unit" / "test_color_warehouse_materials.c"
+KEY_RE = re.compile(r'^#define\s+WAREHOUSE_KEY_(\w+)\s+"([a-z]+ [a-z]+)"\s*$', re.M)
 ROW_RE = re.compile(r'^\s*\{"([^"]+)",\s*\{([\d.]+), ([\d.]+), ([\d.]+)\}, "([a-z]+)"\}', re.M)
 KEY_LABEL = {"GEAR": "gear", "BRACKET": "bracket", "SENSOR": "sensor-box", "OIL": "oil-bottle",
              "VIAL": "vial", "SOLVENT": "solvent", "MOTOR": "motor", "BEARING": "ball-bearing",
              "APPLE": "apple", "TOTE": "tote"}
 
 
-def test_label_keys_are_the_words_color_name_rgb_gives_the_demo_materials():
-    """tests/unit/test_color_demo_materials.c runs each scene.py material through the real
+def test_label_keys_are_the_words_color_name_rgb_gives_the_warehouse_materials():
+    """tests/unit/test_color_warehouse_materials.c runs each scene.py material through the real
     color_name_rgb and holds the stub keys; the cache must carry exactly those keys, each
     answering with its class, and the rgba values in the C test must still be the scene's."""
     text = COLOR_TEST.read_text(encoding="utf-8")
@@ -248,7 +248,7 @@ def test_label_keys_are_the_words_color_name_rgb_gives_the_demo_materials():
     rows = ROW_RE.findall(text)
     assert len(rows) >= 14
     scene_text = ((ROOT / "host" / "plant" / "scene.py").read_text(encoding="utf-8")
-                  + (ROOT / "tests" / "scenes" / "demo.yaml").read_text(encoding="utf-8"))
+                  + (ROOT / "tests" / "scenes" / "warehouse.yaml").read_text(encoding="utf-8"))
     for what, r, g, b, _word in rows:
         assert f"{r}, {g}, {b}, 1" in scene_text, f"{what}: rgba {r} {g} {b} is not in the scene"
 
@@ -367,9 +367,9 @@ def test_committed_cache_is_labelled_stub_and_loads():
         assert "hand-written" in doc["_meta"]["model"]
     assert "hand-written stubs, not model output" in (CACHE / "README.md").read_text("utf-8")
     c = Cache(CACHE)
-    demo = {"gear", "bracket", "sensor-box", "oil-bottle", "vial", "solvent", "motor",
+    warehouse = {"gear", "bracket", "sensor-box", "oil-bottle", "vial", "solvent", "motor",
             "ball-bearing", "apple", "tote"}
-    assert {e["label"] for e in c.labels.values()} == demo
+    assert {e["label"] for e in c.labels.values()} == warehouse
 
 
 def _copy_cache(tmp_path, mutate_labels=None, mutate_agent=None):

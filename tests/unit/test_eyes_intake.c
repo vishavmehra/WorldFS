@@ -1,6 +1,6 @@
 // SOURCES: qnx/eyes/intake.c qnx/eyes/intake_colour.c qnx/eyes/jpeg.c qnx/eyes/jpeg_huff.c qnx/eyes/framerec.c qnx/eyes/jpeg_enc.c qnx/eyes/jpeg_enc_tab.c qnx/eyes/sockline.c qnx/common/math3d.c
 /* tests/unit/test_eyes_intake.c -- one camera record read off a socket (intake.c), through the
- * scripted socket of eyes_sock_script.h.
+ * stub socket of eyes_sock_script.h.
  *
  * What matters: the header is judged before any other byte is read (a lying length cannot make
  * the reader take more than the header from the stream), a short or damaged stream is -1 so the

@@ -1,4 +1,4 @@
-"""The demo scene loads, holds the objects the docs name, and is the YAML's generated twin."""
+"""The warehouse scene loads, holds the objects the docs name, and is the YAML's generated twin."""
 import csv
 import math
 from pathlib import Path
@@ -10,10 +10,10 @@ import cfg
 import scene
 
 ROOT = cfg.REPO
-YAML = ROOT / "tests" / "scenes" / "demo.yaml"
-XML = ROOT / "data" / "demo_scene.xml"
+YAML = ROOT / "tests" / "scenes" / "warehouse.yaml"
+XML = ROOT / "data" / "warehouse_scene.xml"
 
-# demo.md 1.2: every object the demo names
+# walkthrough.md 1.2: every object the warehouse names
 NAMED = ["gear", "gear.2", "gear.3", "bracket", "sensor-box", "oil-bottle", "vial", "solvent", "motor",
          "ball-bearing", "apple"]
 PLACES = ["bench", "shelf_lower", "shelf_upper", "orders_1042", "orders_1043", "orders_1044",
@@ -26,7 +26,7 @@ def _bid(m, name):
     return i
 
 
-def test_demo_scene_loads_and_names_objects():
+def test_warehouse_scene_loads_and_names_objects():
     m = scene.load_model(XML)
     for name in NAMED:
         want = scene.CLASSES[name.split(".")[0]]["mass"]
@@ -41,12 +41,12 @@ def test_demo_scene_loads_and_names_objects():
     assert m.body_mass[_bid(m, "motor")] > cfg.get("WFS_ARM_PAYLOAD_KG")
 
 
-def test_demo_scene_xml_is_generated_from_the_yaml():
+def test_warehouse_scene_xml_is_generated_from_the_yaml():
     rel = scene.arm_ref(XML.parent)
     want = scene.build_mjcf(scene.load_yaml(YAML), rel, name=XML.stem,
                             asset_dir=scene.asset_ref(XML.parent))
-    assert XML.read_text() == want, "run: python host/plant/scene.py tests/scenes/demo.yaml " \
-                                    "data/demo_scene.xml"
+    assert XML.read_text() == want, "run: python host/plant/scene.py tests/scenes/warehouse.yaml " \
+                                    "data/warehouse_scene.xml"
 
 
 def test_missing_arm_model_names_make_models(monkeypatch, tmp_path):
@@ -55,7 +55,7 @@ def test_missing_arm_model_names_make_models(monkeypatch, tmp_path):
         scene.load_model(XML)
 
 
-def test_class_table_estimates_demo_masses_within_20_percent():
+def test_class_table_estimates_warehouse_masses_within_20_percent():
     rows = {r["class"]: r for r in csv.DictReader((ROOT / "data" / "class_properties.csv").open())}
     for name, spec in scene.CLASSES.items():
         s = spec["size"]
