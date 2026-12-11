@@ -1,6 +1,6 @@
 """Records hosted-model answers into the replay cache (docs/datasets.md 7.4, docs/assets.md 4.4).
 
-  WFS_CACHE_WRITE=1 python host/coproc/record.py --scenes host/coproc/record_demo.json
+  WFS_CACHE_WRITE=1 python host/coproc/record.py --scenes host/coproc/record_warehouse.json
 
 Runs the hosted models once per object crop (LABEL), once per request sentence (ASK) and once per
 camera frame (DETECT) and writes data/cache/labels.json, agent.json and detect.json in the exact

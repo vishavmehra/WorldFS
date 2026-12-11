@@ -40,16 +40,16 @@ b { font-weight: 700; }
 
 /* "this data is invented": one solid badge in the header, and one outlined marker beside each
    panel heading. Neither is a state colour. */
-.fk, #fake { display: none; font: 700 var(--f1)/1.25 var(--mono); letter-spacing: 0.08em; white-space: nowrap;
+.ol, #offline { display: none; font: 700 var(--f1)/1.25 var(--mono); letter-spacing: 0.08em; white-space: nowrap;
              border-radius: 2px; padding: 0 0.375rem; vertical-align: middle; }
-.fk { color: var(--muted); border: 1px solid var(--muted); }
-#fake { background: var(--text); color: var(--bg); }
-body.fake .fk, body.fake #fake { display: inline-block; }
-body.fake.down .fk { visibility: hidden; }         /* keeps its room, so nothing next to it moves */
+.ol { color: var(--muted); border: 1px solid var(--muted); }
+#offline { background: var(--text); color: var(--bg); }
+body.offline .ol, body.offline #offline { display: inline-block; }
+body.offline.down .ol { visibility: hidden; }         /* keeps its room, so nothing next to it moves */
 
 h2 { display: flex; align-items: center; gap: 0.625rem; font: 500 var(--f1)/1.25 var(--mono);
      letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.5rem; }
-h2 .fk { margin-left: auto; }
+h2 .ol { margin-left: auto; }
 
 /* ============================ the dashboard ================================================ */
 body.dash { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
@@ -84,7 +84,7 @@ header { display: grid; grid-template-columns: 10rem 19rem minmax(0, 1fr) auto; 
 dt { font: 500 var(--f1)/1.25 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
 #facts dd { font: 500 var(--f3)/1.5 var(--mono); white-space: nowrap; }
 body.stale #scene { color: var(--warn); }
-/* the same height whether it holds the FAKE chip and two caption lines or one: the header never changes height when the
+/* the same height whether it holds the OFFLINE chip and two caption lines or one: the header never changes height when the
    source or the link does */
 #id { display: grid; justify-items: end; align-content: end; gap: 0.125rem;
       min-height: calc(var(--f1) * 3.75 + var(--f2) * 1.5 + 0.25rem); }
@@ -340,7 +340,7 @@ body.waiting #tree:empty::before { content: "connecting"; }
           min-height: clamp(9rem, 20vh, 16rem); }
 .timing-head { display: flex; align-items: center; gap: 0.625rem; }
 .timing-head h2 { flex: none; margin: 0; }
-.timing-head .fk { margin-left: 0; }
+.timing-head .ol { margin-left: 0; }
 #scale { margin-left: auto; font: 500 var(--f1)/1.25 var(--mono); color: var(--muted); }
 .prov { font: 700 var(--f2)/1.25 var(--mono); color: var(--text); border: 1px solid var(--text); border-radius: 2px; padding: 0 0.5rem; }
 .prov:empty { display: none; }
@@ -388,7 +388,7 @@ li[data-state="dead"] .word { color: var(--stop); font-weight: 700; }
 @keyframes drop { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 @keyframes tick { from { color: var(--accent); } }
 
-/* ============================ the timing strip (demo.md section 2) ======================= */
+/* ============================ the timing strip (walkthrough.md section 2) ======================= */
 body.strip { display: grid; height: 100vh; min-height: 96px; background: var(--panel);
              grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-rows: minmax(0, 1fr);
              border-top: 1px solid var(--line); overflow: hidden; }

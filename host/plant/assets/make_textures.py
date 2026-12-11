@@ -1,4 +1,4 @@
-"""Small seamless textures for the demo scene: floor, wood, apple skin. Pure numpy and Pillow.
+"""Small seamless textures for the warehouse scene: floor, wood, apple skin. Pure numpy and Pillow.
 
     python host/plant/assets/make_textures.py
 

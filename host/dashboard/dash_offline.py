@@ -1,12 +1,12 @@
-"""Scripted demo stream for `bridge.py --fake`. Every number here is invented.
+"""Offline stream for `bridge.py --offline`. Every number here is invented.
 
 scenario(t) returns what WorldSource.read() would return at second t of a looping 40 s
 script, as the same text the real tree serves, so the real parsers run on it. The loop
 visits every state the page designs for (ui-design 3.5) so the page can be checked without
-QNX, a plant or a camera. The page labels all of it FAKE DATA.
+QNX, a plant or a camera. The page labels all of it OFFLINE.
 
-Camera frames: with ?cam=1 the fake stream cycles whatever frame_*.jpg files sit in fake/. They
-are two renders of the simulated demo scene (copied from data/camera/eval: frame_00 overhead,
+Camera frames: with ?cam=1 the offline stream cycles whatever frame_*.jpg files sit in offline/. They
+are two renders of the simulated warehouse scene (copied from data/camera/eval: frame_00 overhead,
 frame_01 front), simulated, not photographs. Without ?cam=1, or with fewer than two files, there
 is no stream and the page draws the board from /world instead. The boxes the page draws on a
 frame are the projected object boxes of those two renders (truth.json there), keyed by frame.
@@ -15,7 +15,7 @@ import glob
 import os
 
 PERIOD = 40.0
-FRAME_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake")
+FRAME_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "offline")
 HOLD_S = 4.0
 EMPTY_FROM = 38.0                    # 38 s to the end of the loop: a world with no objects
 BASE = 10 * 3600 + 40 * 60          # clock starts at 10:40:00
@@ -49,7 +49,7 @@ def has_stream():
 
 
 FRAME_W, FRAME_H = 640, 480
-# Pixel boxes (x0, y0, x1, y1) of the fake tree's objects in each of the two shipped frames, from the renders' own
+# Pixel boxes (x0, y0, x1, y1) of the offline tree's objects in each of the two shipped frames, from the renders' own
 # projected boxes. "gear" has two: on the shelf, and in a tote (a blue bin in the render).
 BOXES = (
     {"apple": (591, 230, 637, 271), "motor": (206, 90, 259, 157), "bearing": (21, 241, 41, 259),
@@ -71,7 +71,7 @@ def box_of(name, in_tote, k):
 
 
 def frame_age_s(t):
-    """How old the picture is: fresh, except while the scripted scene is stale (the camera has stopped confirming)."""
+    """How old the picture is: fresh, except while the offline scene is stale (the camera has stopped confirming)."""
     return 2.4 if 25.0 <= t % PERIOD < 29.0 else 0.1
 
 
@@ -93,7 +93,7 @@ def since_start(up):
 
 
 def move_s(t):
-    """Seconds the scripted move has been running (it starts at the 'state ... moving' event), or None."""
+    """Seconds the offline move has been running (it starts at the 'state ... moving' event), or None."""
     t %= PERIOD
     return round(t - 4.0, 2) if 4.0 <= t < 12.0 else None
 
@@ -153,7 +153,7 @@ def _long(x):
 
 
 def lost_s(t):
-    """Seconds the scripted link has been down at second t, or None while it is up."""
+    """Seconds the offline link has been down at second t, or None while it is up."""
     t %= PERIOD
     return t - 36.0 if 36.0 <= t < 38.0 else None
 

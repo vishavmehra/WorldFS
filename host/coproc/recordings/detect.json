@@ -8,7 +8,7 @@
   "created": "2026-12-09",
   "command": "host/camera/eval_detect.py --live",
   "commit": "9e7f88d",
-  "note": "Keys are the sha256 of each JPEG frame. Recorded from hosted model output on synthetic frames rendered by host/camera/eval_frames.py (data/camera/eval), not on a real camera. Frames 00 (demo-top) and 01 (demo-front) were rendered before the demo scene took the scanned gear and tray meshes (commit 300dc39), so those two views show the procedural look; the final demo look will be measured when the demo replay frames (AS-014/015) are recorded live."
+  "note": "Keys are the sha256 of each JPEG frame. Recorded from hosted model output on synthetic frames rendered by host/camera/eval_frames.py (data/camera/eval), not on a real camera. Frames 00 (warehouse-top) and 01 (warehouse-front) were rendered before the warehouse scene took the scanned gear and tray meshes (commit 300dc39), so those two views show the procedural look; the final walkthrough look will be measured when the walkthrough replay frames (AS-014/015) are recorded live."
  },
  "entries": {
   "7a4ed116d31aded5fef482cb7136c073f8dbba1ff2a811651a939792723ee16d": {

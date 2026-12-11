@@ -1,9 +1,9 @@
-"""A scripted tree for the bridges: laid out like /world, answering moves the way the tree does.
+"""An offline tree for the bridges: laid out like /world, answering moves the way the tree does.
 
 It is the world the dashboard already scripts (the scenario in host/dashboard at second 0: the same
 places, the same objects, the same masses, the same status text), written out as plain directories,
 plus the three refusals the kitting bench is built around. Nothing here is measured: the masses are
-the scripted ones. Use it to try a bridge, a codelab step or a test with no QNX and no plant.
+the offline ones. Use it to try a bridge, a codelab step or a test with no QNX and no plant.
 
 A move is refused, with the errno and the sentence the tree gives (content.md 4.2) when:
     the object is the motor            EFBIG    "motor is about 3.1 kg (estimated, treated as 4.7 kg)..."
@@ -21,10 +21,10 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "dashboard"))
-import dash_fake as script                                # noqa: E402
+import dash_offline as script                                # noqa: E402
 from world_backend import DirWorld                        # noqa: E402
 
-S_MOTOR = script.scenario(20.0)["why"].strip()         # the scripted refusal sentence for the motor
+S_MOTOR = script.scenario(20.0)["why"].strip()         # the offline refusal sentence for the motor
 S_SOLVENT = "solvent belongs to stock:supervisor with mode 0770. You are %s (groups: stock)."
 S_NOT_A_PLACE = "%s is not a place. Objects can be moved only into places."
 
@@ -41,7 +41,7 @@ def _kg(mass):
 
 
 def materialise(root, t=0.0):
-    """Write the scripted tree at second t of the dashboard's script (default: before any move)."""
+    """Write the offline tree at second t of the dashboard's script (default: before any move)."""
     raw = script.scenario(t)
     ctl = os.path.join(root, ".wfs")
     os.makedirs(ctl, exist_ok=True)
@@ -58,7 +58,7 @@ def materialise(root, t=0.0):
             _write(os.path.join(d, ".state"), (row["state"] or "visible") + "\n")
 
 
-class ScriptedWorld(DirWorld):
+class OfflineWorld(DirWorld):
     def _rename(self, s, d):
         name = os.path.basename(s)
         parent = os.path.dirname(d)
@@ -77,24 +77,24 @@ class ScriptedWorld(DirWorld):
         raise OSError(num, os.strerror(num))
 
 
-def open_scripted(t=0.0):
-    """(world, cleanup): a ScriptedWorld over a private temporary directory, and what removes it."""
-    root = tempfile.mkdtemp(prefix="wfs-scripted-")
+def open_offline(t=0.0):
+    """(world, cleanup): an OfflineWorld over a private temporary directory, and what removes it."""
+    root = tempfile.mkdtemp(prefix="wfs-offline-")
     materialise(root, t)
-    return ScriptedWorld(root), lambda: shutil.rmtree(root, ignore_errors=True)
+    return OfflineWorld(root), lambda: shutil.rmtree(root, ignore_errors=True)
 
 
 def main(argv=None):
-    """`python scripted.py DIR`: write the scripted tree into an empty or new DIR and leave it."""
+    """`python offline.py DIR`: write the offline tree into an empty or new DIR and leave it."""
     args = sys.argv[1:] if argv is None else argv
     if len(args) != 1 or args[0].startswith("-"):
-        print("usage: scripted.py DIR   (writes the scripted tree into DIR)", file=sys.stderr)
+        print("usage: offline.py DIR   (writes the offline tree into DIR)", file=sys.stderr)
         return 2
     if os.path.isdir(args[0]) and os.listdir(args[0]):
-        print("scripted: %s is not empty" % args[0], file=sys.stderr)
+        print("offline: %s is not empty" % args[0], file=sys.stderr)
         return 2
     materialise(args[0])
-    print("scripted tree (not WorldFS) written to %s" % args[0])
+    print("offline tree (not WorldFS) written to %s" % args[0])
     return 0
 
 

@@ -3,7 +3,7 @@
   ffmpeg  a webcam, read through the installed ffmpeg as an MJPEG pipe: DirectShow on Windows,
           V4L2 (/dev/videoN) on a Linux host such as a native Ubuntu boot
   url     a phone or IP camera: a multipart MJPEG stream or a still-JPEG URL (LAN only)
-  folder  a folder of JPEGs replayed at a fixed rate in a loop (the demo-safe fallback)
+  folder  a folder of JPEGs replayed at a fixed rate in a loop (the walkthrough-safe fallback)
 
 Capture time is the wall clock (time.time_ns) when the complete JPEG reached us, which is
 the best a pipe or a socket can tell. Standard library only; the host runs this, never QNX.
@@ -237,7 +237,7 @@ def find_ffmpeg(explicit=None):
 
 
 def parse_device_list(text):
-    """Video device names from `ffmpeg -list_devices true -f dshow -i dummy` (stderr text).
+    """Video device names from `ffmpeg -list_devices true -f dshow -i unused` (stderr text).
     Handles both the old section headings and the newer `"name" (video)` form."""
     names, section = [], None
     for line in text.splitlines():
@@ -269,7 +269,7 @@ def list_devices(ffmpeg=None, api=None):
     exe = find_ffmpeg(ffmpeg)
     try:
         run = subprocess.run([exe, "-hide_banner", "-list_devices", "true", "-f", "dshow",
-                              "-i", "dummy"], capture_output=True, timeout=30)
+                              "-i", "unused"], capture_output=True, timeout=30)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise SourceError(f"could not run ffmpeg: {e}") from e
     return parse_device_list(run.stderr.decode("utf-8", "replace"))   # it prints on stderr

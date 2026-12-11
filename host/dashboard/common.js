@@ -8,7 +8,7 @@ var WFS = (function () {
   var Y_FLOOR_US = 100;    // the trace never zooms in below 0 to 100 us, so noise stays small
   var BUDGET_US = 100;     // docs/performance.md P-3: loop lateness p99.9 under 100 us. A target, not a result
   var NARROW_PX = 1400;    // below this the readout column is too narrow for "all since start, n=99,999,999" on one line
-  var q = location.search; // ?t=17 freezes the fake stream at second 17 (fake mode only)
+  var q = location.search; // ?t=17 freezes the offline stream at second 17 (offline mode only)
   // Lookup tables take keys from the server (process names, health words): no prototype to hit.
   var WORD = Object.assign(Object.create(null), {
     healthy: "ok", restarting: "restarting", starting: "starting", degraded: "degraded",
@@ -16,11 +16,11 @@ var WFS = (function () {
   var HALF = Object.assign(Object.create(null), { restarting: 1, starting: 1, degraded: 1 });   // up, not yet ready
   var PROCS = ["tree", "referee", "plan", "ctrl", "armdrv", "safety", "scene", "eyes", "ask"];
   // The caption and the "measured" chip both come from the timing file's `where`, so they cannot disagree
-  // (demo.md section 2).
+  // (walkthrough.md section 2).
   var CAPTION_QEMU = "QNX 8.0 in QEMU.\nSimulated arm and scene.";
   var CAPTION_HOST = "Run on the host, not on QNX.\nSimulated arm and scene.";
   var CAPTION_NONE = "Simulated arm and scene.";                  // where the timing ran was not reported
-  var CAPTION_FAKE = "Not QNX.\nA scripted demo stream.";          // the QEMU line would be a lie here
+  var CAPTION_OFFLINE = "Not QNX.\nAn offline stream.";          // the QEMU line would be a lie here
   // Fonts: SIL OFL 1.1, files and licences in fonts/. Loaded from bytes so the stylesheet has no
   // external reference at all.
   var FONTS = [
@@ -241,24 +241,24 @@ var WFS = (function () {
 
   // ---- one poll ----------------------------------------------------------------------------
   function captionFor(s) {
-    return s.fake ? CAPTION_FAKE : s.measured === "QEMU" ? CAPTION_QEMU : s.measured === "host" ? CAPTION_HOST
+    return s.offline ? CAPTION_OFFLINE : s.measured === "QEMU" ? CAPTION_QEMU : s.measured === "host" ? CAPTION_HOST
          : CAPTION_NONE;
   }
 
   function common(s) {
-    var up = !!(s && s.connected), fake = !!(s && s.fake), b = document.body.classList;
+    var up = !!(s && s.connected), offline = !!(s && s.offline), b = document.body.classList;
     b.remove("waiting");
     b.toggle("down", !up);
-    b.toggle("fake", fake);
+    b.toggle("offline", offline);
     b.toggle("stopped", up && s.stop === "STOPPED");
     b.toggle("stale", up && !!s.stale);
     if ($("conn")) { $("conn").hidden = up; }
-    document.title = baseTitle + (fake ? " (FAKE DATA)" : "");
+    document.title = baseTitle + (offline ? " (OFFLINE)" : "");
     if (s) {
       text($("caption"), captionFor(s));
-      // The label comes from the timing file (`where`), never from a flag. A scripted stream measured
-      // nothing, so it says FAKE and never "measured"; an unlabelled file says so.
-      text($("measured"), s.fake ? "FAKE" : !up ? "" : s.measured
+      // The label comes from the timing file (`where`), never from a flag. An offline stream measured
+      // nothing, so it says OFFLINE and never "measured"; an unlabelled file says so.
+      text($("measured"), s.offline ? "OFFLINE" : !up ? "" : s.measured
            ? "measured " + (s.measured === "host" ? "on host" : "in QEMU") : "origin not stated");
     }
     renderLights(up ? s.processes : PROCS.map(function (n) { return { name: n, state: "unknown" }; }));

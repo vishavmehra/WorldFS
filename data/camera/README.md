@@ -31,7 +31,7 @@ No webcam and no real room: every frame is synthetic (`truth.json` says so). Mad
 
 | File | What it is |
 | --- | --- |
-| `frame_NN_*.jpg` | 2 demo-scene frames (overhead, front; the realistic look with visual meshes), 6 frames of the 50-scene set (plain shapes, overhead) and 12 desk frames (the demo bench with the same look, 3 to 6 loose objects). The 12 desk frames share one fixed camera |
+| `frame_NN_*.jpg` | 2 warehouse-scene frames (overhead, front; the realistic look with visual meshes), 6 frames of the 50-scene set (plain shapes, overhead) and 12 desk frames (the warehouse bench with the same look, 3 to 6 loose objects). The 12 desk frames share one fixed camera |
 | `truth.json` | Per frame: K, pose, every object's class and its 3D box projected to pixels (from the drawn meshes where a scene has them), sha256 of the JPEG |
 | `desk_cal.json` | Calibration of that fixed desk camera in the `calibrate.py` format, so `realcam.py` folder mode reads the 12 desk frames |
 | `results.json` | Scores, overall, per camera group and per class (hits, misses, wrong labels, centre and desk-plane error), labelled "measured on host against rendered frames" |
