@@ -65,7 +65,7 @@ test('every link goes to the project repository or a page of this site; files na
     if (h.startsWith(REPO)) {
       assert.ok(h === REPO || /^https:\/\/github\.com\/vishavmehra\/WorldFS\/(blob|tree)\/main\/[A-Za-z0-9_./-]+$/.test(h), h);
       const rel = h.replace(`${REPO}/`, '').replace(/^(blob|tree)\/main\//, '');
-      if (h !== REPO && !rel.startsWith('diagrams')) assert.ok(existsSync(join(ROOT, rel)), `${h} names a file that is not in the repository`);
+      if (h !== REPO) assert.ok(existsSync(join(ROOT, rel)), `${h} names a file that is not in the repository`);
     } else assert.ok(['site.css', 'live.html', '#live-h'].includes(h), `unexpected link ${h}`);
   }
   assert.ok(!/<script|\son[a-z]+=|\sstyle=|<link[^>]+href="https?:|@import|url\(\s*["']?https?:/i.test(html + css), 'nothing a strict CSP would block, nothing external');

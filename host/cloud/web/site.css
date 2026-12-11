@@ -51,7 +51,7 @@ h1 { font: 800 clamp(2.5rem, 7.2vw, 5.75rem)/0.98 var(--sans); font-stretch: 76%
 /* ruled sections: a hairline and a small caps heading, never a card */
 section + section .wrap { position: relative; }
 section + section .wrap::before { content: ""; position: absolute; top: 0; left: var(--gutter); right: var(--gutter); border-top: 1px solid var(--line); }
-.film-row .wrap, .live .wrap, .uses .wrap, .diagrams .wrap { padding-top: 1.5rem; padding-bottom: clamp(2rem, 5vw, 3.5rem); }
+.film-row .wrap, .live .wrap, .uses .wrap { padding-top: 1.5rem; padding-bottom: clamp(2rem, 5vw, 3.5rem); }
 .hero + .film-row .wrap::before { content: none; }
 h2 { font: 500 0.875rem/1.25 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-bottom: 1rem; }
 .note { max-width: 70ch; color: var(--muted); }
