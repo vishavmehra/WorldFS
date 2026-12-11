@@ -1,6 +1,7 @@
 /* qnx/referee/main.c -- wfs-referee: receive loop. Built with qcc, not run on QNX yet.
  *
- * Start-up order step 5 (technical-doc 7.3). Answers JUDGE_REQ and RULES_RELOAD from wfs-tree.
+ * Start-up order step 5 (technical-doc 7.3). Answers JUDGE_REQ and RULES_RELOAD from wfs-tree, and
+ * keeps the table of doors and switches that wfs-tree forwards from the plant (ACTUATE_STATE).
  * It is a pure function of (scene snapshot, request, rules): it moves nothing and writes nothing
  * outside its own memory (architecture 6.1). Single-threaded; each reply is sent exactly once.
  *
@@ -16,6 +17,7 @@
 #include <string.h>
 
 #include "prio.h"
+#include "actuate_msg.h"
 #include "checks.h"
 #include "placement.h"
 #include "quota.h"
@@ -30,6 +32,7 @@
 typedef union {
     wfs_srv_head_t head;
     wfs_msg_judge_req_t judge;
+    wfs_msg_actuate_state_t actuate;
     struct {
         wfs_msg_rules_reload_req_t hdr;
         char text[WFS_RULES_MAX_BYTES];
@@ -43,6 +46,7 @@ static wfs_rules_t rules;                       /* the table every judgement use
 static wfs_rules_t fresh;                       /* a reload is parsed here, then copied */
 static placement_grid_t grid;                   /* work space of the placement search */
 static quota_ledger_t ledger;                   /* kilograms moved per hour per user (P1-12) */
+static wfs_actuators_t acts;                    /* the plant's doors and switches; all zero = none */
 
 /* ---- JUDGE_REQ --------------------------------------------------------------------------- */
 
@@ -74,7 +78,7 @@ static void on_judge(int rcvid, const wfs_msg_judge_req_t *req) {
         uint64_t now_ns = wfs_mono_ns();
         rq.quota = &ledger;
         rq.quota_look = quota_check;
-        referee_judge(&snap, &rq, now_ns, &rules, &grid, &v);
+        actuate_judge_move(&snap, &rq, now_ns, &rules, &grid, &acts, &v);
         /* Charge the hour when a real move is approved; a dry run and a what-if never do. The
          * ledger is only asked to remember a new user here, so a full ledger refuses here. */
         if (v.err == 0 && !(req->flags & WFS_REQ_F_DRY_RUN)) {
@@ -95,6 +99,23 @@ static void on_judge(int rcvid, const wfs_msg_judge_req_t *req) {
     }
     // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgreply.html): MsgReply(rcvid, status, msg, size) replies exactly once (I-10)
     MsgReply(rcvid, EOK, &rep, sizeof rep);
+}
+
+/* ---- ACTUATE_STATE ----------------------------------------------------------------------- */
+
+/* The plant's last word on its doors and switches, forwarded by wfs-tree (props_actuate.h). A
+ * table that fails actuate_table_check is refused and the old one stands. */
+static void on_actuate_state(int rcvid, const struct _msg_info *info) {
+    int err = 0;
+    if ((size_t)info->msglen != sizeof msg.actuate) {
+        err = EMSGSIZE;
+    } else {
+        err = actuate_table_check(&msg.actuate.acts);
+        if (err == 0) {
+            acts = msg.actuate.acts;
+        }
+    }
+    wfs_srv_reply_status(rcvid, WFS_MSG_ACTUATE_STATE, msg.actuate.hdr.req_id, err);
 }
 
 /* ---- RULES_RELOAD ------------------------------------------------------------------------ */
@@ -161,6 +182,8 @@ static void serve(name_attach_t *att) {
             wfs_srv_reply_status(rcvid, type, msg.head.hdr.req_id, EPROTO);
         } else if (type == WFS_MSG_JUDGE_REQ && (size_t)info.msglen >= sizeof msg.judge) {
             on_judge(rcvid, &msg.judge);
+        } else if (type == WFS_MSG_ACTUATE_STATE) {
+            on_actuate_state(rcvid, &info);
         } else if (type == WFS_MSG_RULES_RELOAD &&
                    (size_t)info.msglen >= sizeof msg.reload.hdr) {
             on_reload(rcvid, &info);

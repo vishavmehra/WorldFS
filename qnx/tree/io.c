@@ -17,6 +17,7 @@
 
 #include "tl_view.h"
 #include "tree.h"
+#include "actuate_net.h"
 
 #define WFS_TREE_DIR_BUF_BYTES 4096              /* pure array size: one readdir reply buffer */
 #define WFS_TREE_NS_PER_S      1000000000ULL     /* pure unit constant */
@@ -31,6 +32,19 @@ static iofunc_notify_t poll_nop[3];
 static iofunc_notify_t watch_nop[WFS_TREE_WATCHES][3];
 static pthread_mutex_t notify_lock = PTHREAD_MUTEX_INITIALIZER;
 static volatile int poll_nop_used;
+
+/* .door and .power keep their state in the plant, not in the scene block: actuate_net.c reads and
+ * writes them. These two let the render and the stat below treat them like the other files that
+ * keep state of the tree's own. */
+static int own_prop(const tl_node_t *n) {
+    return tree_prop_is_ours(n) || tree_actuate_is_prop(n);
+}
+
+static int render_own(tree_ctx_t *c, const wfs_scene_t *snap, const tl_node_t *n, char *buf,
+                      size_t cap, size_t *len) {
+    return tree_actuate_is_prop(n) ? tree_actuate_render(c, n, buf, cap, len)
+                                   : tree_prop_render(c, snap, n, buf, cap, len);
+}
 
 /* ---- OCB life --------------------------------------------------------------------------- */
 
@@ -70,8 +84,8 @@ static int render_value(tree_ctx_t *c, wfs_ocb_t *ocb) {
         int serr = tv_snapshot(c, o, snap);                     /* the scene this open shows */
         if (serr != 0) { free(snap); return serr; }
         int err = tl_refresh(snap, &o->node);
-        if (err == 0 && tree_prop_is_ours(&o->node)) {
-            err = tree_prop_render(c, snap, &o->node, o->val, WFS_TREE_VAL_MAX, &o->val_len);
+        if (err == 0 && own_prop(&o->node)) {
+            err = render_own(c, snap, &o->node, o->val, WFS_TREE_VAL_MAX, &o->val_len);
         } else if (err == 0) {
             o->val_len = tl_render_node(snap, &o->node, o->val, WFS_TREE_VAL_MAX);
         }
@@ -208,6 +222,8 @@ static int tree_write(resmgr_context_t *ctp, io_write_t *msg, wfs_ocb_t *ocb) {
 
     if (o->node.kind == TK_CTRL_FILE) {
         err = tree_control_write(c, &o->node, &o->cred, data, n);
+    } else if (tree_actuate_is_prop(&o->node)) {
+        err = tree_actuate_write(c, o, data, n);                          /* .door, .power: the plant */
     } else if (o->node.kind == TK_PROPERTY && tree_prop_is_ours(&o->node)) {
         err = write_place_prop(c, ocb, data, n);                          /* .picklist, .min */
     } else if (tree_prop_is_set(&o->node)) {
@@ -234,10 +250,10 @@ static int tree_stat(resmgr_context_t *ctp, io_stat_t *msg, wfs_ocb_t *ocb) {
     if (serr != 0) { free(snap); return serr; }
     int err = ocb->o.node.kind == TK_CTRL_FILE || ocb->o.node.kind == TK_CTRL_DIR
                   ? 0 : tl_refresh(snap, &ocb->o.node);
-    if (err == 0 && tree_prop_is_ours(&ocb->o.node)) {      /* st_size of .history, .image.jpg, ... */
+    if (err == 0 && own_prop(&ocb->o.node)) {      /* st_size of .history, .image.jpg, ... */
         char *tmp = malloc(WFS_TREE_VAL_MAX);
         size_t len = 0;
-        if (tmp != NULL && tree_prop_render(c, snap, &ocb->o.node, tmp, WFS_TREE_VAL_MAX, &len) == 0) {
+        if (tmp != NULL && render_own(c, snap, &ocb->o.node, tmp, WFS_TREE_VAL_MAX, &len) == 0) {
             ocb->o.node.size = len;
         }
         free(tmp);

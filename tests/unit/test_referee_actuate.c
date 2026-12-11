@@ -1,4 +1,4 @@
-// SOURCES: qnx/referee/actuate.c qnx/referee/checks.c qnx/referee/placement.c
+// SOURCES: qnx/referee/actuate.c qnx/referee/actuate_table.c qnx/referee/checks.c qnx/referee/placement.c
 // SOURCES: qnx/referee/stability.c qnx/referee/rules.c qnx/referee/rules_match.c
 // SOURCES: qnx/referee/why.c qnx/referee/payload.c qnx/plan/kin.c qnx/plan/ik.c
 // SOURCES: qnx/common/math3d.c qnx/common/matn.c
@@ -424,8 +424,35 @@ static void test_dry_run_flag_changes_nothing(void) {
     REFUSED_BUSY("cabinet is closed. Open it first.\n");
 }
 
+/* A table from another process is checked before the referee judges on it. */
+static void test_table_check(void) {
+    wfs_actuators_t t;
+    memset(&t, 0, sizeof t);
+    CHECK_EQ_INT(actuate_table_check(&t), 0);                    /* nothing has a door or a switch */
+    CHECK_EQ_INT(actuate_table_check(NULL), EBADMSG);
+    CHECK_EQ_INT(actuate_set_state(&t, 5, ACTUATE_KIND_DOOR, ACTUATE_DOOR_MOVING), 0);
+    CHECK_EQ_INT(actuate_set_state(&t, 6, ACTUATE_KIND_POWER, ACTUATE_POWER_ON), 0);
+    CHECK_EQ_INT(actuate_table_check(&t), 0);
+    wfs_actuators_t bad = t;
+    bad.a[1].state = 2;                                          /* a switch has two states */
+    CHECK_EQ_INT(actuate_table_check(&bad), EBADMSG);
+    bad = t;
+    bad.a[0].kind = 9;
+    CHECK_EQ_INT(actuate_table_check(&bad), EBADMSG);
+    bad = t;
+    bad.a[0].target_id = 0;
+    CHECK_EQ_INT(actuate_table_check(&bad), EBADMSG);
+    bad = t;
+    bad.n = ACTUATE_MAX + 1;                                     /* a count that walks off the end */
+    CHECK_EQ_INT(actuate_table_check(&bad), EBADMSG);
+    bad = t;
+    bad.a[ACTUATE_MAX - 1].kind = 9;                             /* rows from n up are not read */
+    CHECK_EQ_INT(actuate_table_check(&bad), 0);
+}
+
 int main(void) {
     test_table();
+    test_table_check();
     test_sentences();
     test_closed_cabinet_refuses_placing();
     test_moving_door_refuses();
