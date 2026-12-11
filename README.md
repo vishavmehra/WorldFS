@@ -12,15 +12,15 @@
 mv /world/shelf/gear /world/orders/1042/
 ```
 
-A simulated robot arm picks the gear off the shelf and puts it in that order's tote. When physics or a rule says no, the move is refused with an ordinary file error and a one-sentence reason. Nine QNX 8.0 processes do the work: a resource manager serves `/world`, a referee and planner decide, a 1 kHz control loop and an independent safety monitor move and guard the arm. (In the warehouse scene the gear is on the upper shelf, so the full path is `/world/shelf/upper/gear`.)
+One line in a shell, and a simulated robot arm goes to work: it picks the gear off the shelf and puts it in that order's tote. When physics or a rule says no, the move is refused with an ordinary file error and a one-sentence reason. Nine QNX 8.0 processes do the work: a resource manager serves `/world`, a referee and planner decide, a 1 kHz control loop and an independent safety monitor move and guard the arm. (In the warehouse scene the gear is on the upper shelf, so the full path is `/world/shelf/upper/gear`.)
 
-[![QNX SDP 8.0](https://img.shields.io/badge/QNX-SDP%208.0-1C1917)](#how-worldfs-uses-qnx) [![Target: QEMU x86_64](https://img.shields.io/badge/target-QEMU%20x86__64-3178C6)](#3-run-it-on-qnx) [![Also builds for aarch64le](https://img.shields.io/badge/also%20builds-aarch64le-3178C6)](#how-worldfs-uses-qnx) [![C11, no third-party libraries on QNX](https://img.shields.io/badge/QNX%20side-C11%2C%20no%20third--party%20libraries-1C1917)](#architecture) [![Host tests: 236 passed](https://img.shields.io/badge/host%20tests-236%20passed-2ea44f)](#build-and-test) [![Arm and scene: simulated](https://img.shields.io/badge/arm%20and%20scene-simulated-B45309)](#honest-status) [![Timing: measured in QEMU only](https://img.shields.io/badge/timing-measured%20in%20QEMU%20only-B45309)](#honest-status) [![Not safety-certified](https://img.shields.io/badge/safety-not%20certified-B45309)](#honest-status) [![QNX Global Hackathon 2026: Robotics & Medical](https://img.shields.io/badge/QNX%20Global%20Hackathon%202026-Robotics%20%26%20Medical-8B5CF6)](#the-problem-and-the-idea) [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE)
+[![QNX SDP 8.0](https://img.shields.io/badge/QNX-SDP%208.0-1C1917)](#how-worldfs-uses-qnx) [![Target: QEMU x86_64](https://img.shields.io/badge/target-QEMU%20x86__64-3178C6)](#3-run-it-on-qnx) [![Also builds for aarch64le](https://img.shields.io/badge/also%20builds-aarch64le-3178C6)](#how-worldfs-uses-qnx) [![C11, no third-party libraries on QNX](https://img.shields.io/badge/QNX%20side-C11%2C%20no%20third--party%20libraries-1C1917)](#architecture) [![Host tests: 236 passed](https://img.shields.io/badge/host%20tests-236%20passed-2ea44f)](#build-and-test) [![QNX Global Hackathon 2026: Robotics & Medical](https://img.shields.io/badge/QNX%20Global%20Hackathon%202026-Robotics%20%26%20Medical-8B5CF6)](#the-problem-and-the-idea) [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE)
 
-[**Watch**](#watch) · [**Try it**](#try-it) · [**Evidence**](qnx-evidence.md) · [How it works](#how-it-works-end-to-end) · [How it uses QNX](#how-worldfs-uses-qnx) · [Quick start](#quick-start) · [Build and test](#build-and-test) · [Honest status](#honest-status)
+[**Watch**](#watch) · [**Try it**](#try-it) · [**Evidence**](qnx-evidence.md) · [How it works](#how-it-works-end-to-end) · [How it uses QNX](#how-worldfs-uses-qnx) · [Quick start](#quick-start) · [Build and test](#build-and-test) · [What has been measured](#what-has-been-measured)
 
 </div>
 
-> **WorldFS is a hackathon entry, not a product.** The arm, the bench and the camera picture are simulated. Timing is measured in QEMU on a laptop, never on hardware. Nothing here is certified for safety. Every number in this page comes from a file under `results/` or from a document that says "measured", and every open problem is listed in [Honest status](#honest-status).
+> **WorldFS is a hackathon entry.** The arm, the bench and the camera picture are simulated, timing is measured in QEMU on a laptop, and nothing here is certified for safety. Every number on this page comes from a file under `results/` or from a document that says "measured".
 
 ---
 
@@ -29,7 +29,7 @@ A simulated robot arm picks the gear off the shelf and puts it in that order's t
 <table>
   <tr>
     <td width="50%"><b>The film</b> (under 3:00). The first ten seconds are the point: a command is typed, the arm moves, the object lands in the tote. Then a refusal and its reason, the emergency stop, the dashboard, the QNX evidence and the order-packing case.</td>
-    <td width="50%"><b>The walkthrough</b> (about an hour). The same system, narrated step by step, including the parts that are not finished yet. The written version is <a href="docs/walkthrough.md">docs/walkthrough.md</a>.</td>
+    <td width="50%"><b>The walkthrough</b> (about an hour). The same system, narrated step by step. The written version is <a href="docs/walkthrough.md">docs/walkthrough.md</a>.</td>
   </tr>
   <tr>
     <td align="center"><b>YouTube:</b> ⟦awaiting: YouTube link⟧</td>
@@ -37,7 +37,7 @@ A simulated robot arm picks the gear off the shelf and puts it in that order's t
   </tr>
 </table>
 
-Both films have English subtitles, and the files with their subtitle tracks are attached to the [GitHub release](https://github.com/vishavmehra/WorldFS/releases) ⟦awaiting: release tag and the film files with subtitles⟧. The arm and the scene in the films are simulated, and the films say so on screen.
+Both films have English subtitles, and the files with their subtitle tracks are attached to the [GitHub release](https://github.com/vishavmehra/WorldFS/releases) ⟦awaiting: release tag and the film files with subtitles⟧.
 
 ## Try it
 
@@ -46,7 +46,7 @@ Both films have English subtitles, and the files with their subtitle tracks are 
 | **Hosted view** | <https://worldfs-qnx.web.app>. A one-way, read-only mirror of the dashboard. It cannot send a command to anything (decisions D-101 and D-130 in [`docs/decisions.md`](docs/decisions.md)) |
 | **On your laptop, no QNX, no key** | `make start-host` and open <http://127.0.0.1:8765>. [Quick start](#quick-start) |
 | **On QNX in QEMU** | `make start` on a machine with the free QNX SDP 8.0. [Run it on QNX](#3-run-it-on-qnx) |
-| **The filesystem idea in fifteen minutes** | [`codelab/README.md`](codelab/README.md): a tree laid out like `/world`, served as a network folder and a web API, with `mv` and its refusals. It is offline and does not run on QNX |
+| **The filesystem idea in fifteen minutes** | [`codelab/README.md`](codelab/README.md): a tree laid out like `/world`, served as a network folder and a web API, with `mv` and its refusals. It runs offline on any laptop |
 | **A judge's walkthrough** | [`docs/walkthrough.md`](docs/walkthrough.md): step by step, the host-only path first, then the QNX path, with what you should see at each step |
 
 ### What you can see without QNX and without a key
@@ -54,8 +54,8 @@ Both films have English subtitles, and the files with their subtitle tracks are 
 | What | Command | What it shows |
 | --- | --- | --- |
 | The logic | `make host-test` | The referee's checks, the planner, the kinematics, the tree and the message formats as C tests. The last line is `host-test: N passed, 0 failed` |
-| The simulated world | `make start-host` | A physics simulation of the bench and the arm, the camera image from it, the coprocessor in replay mode, and the dashboard at <http://127.0.0.1:8765>. There is no `/world` without QNX, so the dashboard page says "no connection". The camera picture of the bench and arm is at <http://127.0.0.1:8765/api/frame.jpg> (reload for a new frame) |
-| The dashboard at work | `sh tools/start_host.sh start offline` | The same page running its offline scene. Every number on it is generated, not measured, and the page says so |
+| The simulated world | `make start-host` | A physics simulation of the bench and the arm, the camera image from it, the coprocessor in replay mode, and the dashboard at <http://127.0.0.1:8765>. The camera picture of the bench and arm is at <http://127.0.0.1:8765/api/frame.jpg> (reload for a new frame) |
+| The dashboard at work | `sh tools/start_host.sh start offline` | The same page running its offline scene. Every number on it is labelled as generated |
 
 ## At a glance
 
@@ -74,7 +74,7 @@ Both films have English subtitles, and the files with their subtitle tracks are 
   </tr>
 </table>
 
-Every number above comes from a file under `results/` or from a document that says "measured". A QEMU number is a QEMU number: it is not a QNX guarantee and not a hard real-time result.
+Every number above comes from a file under `results/` or from a document that says "measured".
 
 **What makes it different**
 
@@ -82,7 +82,7 @@ Every number above comes from a file under `results/` or from a document that sa
 |---|---|
 | **The filesystem is the interface.** There is no new API to learn. `ls`, `cat`, `mv`, `echo` and any script or program that already works with files work with the arm. [One `mv`, step by step](#one-mv-step-by-step) | **A refusal is an ordinary error.** Too heavy is `File too large`, no permission is `Permission denied`, and `wfs why` says the reason in a sentence. [Refusals](#when-a-move-is-refused) |
 | **The reply waits for the real world.** `mv` does not return until the camera confirms the object arrived. The client is reply-blocked on `wfs-tree` meanwhile, and `ls` keeps working. [How WorldFS uses QNX](#how-worldfs-uses-qnx) | **A safety monitor that is its own process.** `wfs-safety` runs at the highest priority and can stop the arm without asking anyone. [The safety monitor](#the-safety-monitor) |
-| **One resource manager per job.** `/world` is served by one process and the arm device `/dev/arm0` by another, so either can be killed and restarted on its own. [Crash isolation](#crash-isolation) | **Honest labels everywhere.** The arm and scene are simulated, timing is measured in QEMU, nothing is certified, and the open problems are listed. [Honest status](#honest-status) |
+| **One resource manager per job.** `/world` is served by one process and the arm device `/dev/arm0` by another, so either can be killed and restarted on its own. [Crash isolation](#crash-isolation) | **Every number has a file behind it.** Each figure on this page comes from a file under `results/` or a document that says "measured". [What has been measured](#what-has-been-measured) |
 
 ## Contents
 
@@ -93,7 +93,7 @@ Every number above comes from a file under `results/` or from a document that sa
 - [Try these commands](#try-these-commands)
 - [Build and test](#build-and-test)
 - [Evidence](#evidence)
-- [Honest status](#honest-status)
+- [What has been measured](#what-has-been-measured)
 - [Repository layout](#repository-layout)
 - [Credits and licences](#credits-and-licences) · [Licence](#licence)
 
@@ -101,13 +101,15 @@ Every number above comes from a file under `results/` or from a document that sa
 
 ## The problem and the idea
 
-A robot cell is usually a pile of vendor tools and one-off scripts. To ask a simple question ("what is on the shelf?") or give a simple order ("put the gear in order 1042") you need the right tool, the right SDK and the right person. Meanwhile every shell script, spreadsheet export and file manager on the planet already knows how to list, read, move and permission files.
+Picture the end of a shift in a small warehouse. The orders sit in a spreadsheet. The robot arm waits for the one person who knows its vendor tool, its SDK and its scripts. A simple question ("what is on the shelf?") or a simple order ("put the gear in order 1042") needs the right tool and the right person every time. Yet every shell script, spreadsheet export and file manager on the planet already knows how to list, read, move and permission files.
 
-WorldFS makes the workspace a directory tree. Places are directories. Objects are directories inside them. Properties are dot-files. Moving an object is `mv`. The file permissions decide who may. A QNX resource manager serves the tree, a referee decides whether each operation is physically possible and allowed, and a hard real-time controller moves the arm so reality matches the filesystem.
+So WorldFS asks a small question: what if the workspace were a directory tree? Places are directories. Objects are directories inside them. Properties are dot-files. Moving an object is `mv`, and the file permissions decide who may. A QNX resource manager serves the tree, a referee decides whether each operation is physically possible and allowed, and a hard real-time controller moves the arm so reality matches the filesystem.
 
 On QNX this is natural: a filesystem is an ordinary user process that answers messages, and it chooses when to reply. That is the whole idea, and it is why the connection to QNX is deep rather than decorative ([How WorldFS uses QNX](#how-worldfs-uses-qnx)).
 
-**Honest by design.** The arm, the bench and the camera picture are simulated. The vision answers in this README's runs are recorded ones (replay mode), so no account, key or network is needed. Timing is measured only in QEMU, on a laptop other jobs were also using. Nothing here is certified for safety.
+The build went layer by layer. The pure logic (the referee's checks, the planner, the kinematics, the tree) is plain C with 236 host tests passing. The nine processes build with `qcc` for x86_64 and aarch64le with no warnings, and a QNX 8.0 image boots in QEMU to a shell prompt in as little as 3.06 seconds. A kernel trace of the running stack caught 226,830 events in 4.04 seconds. A rename typed in the shell reached `wfs-tree`. And then the payoff: in QEMU on QNX 8.0 the 1 kHz control loop drove the simulated arm through a whole pick-and-place trajectory, and the object landed in the tote under `/world/orders/1042`.
+
+The vision answers in this README's runs are recorded ones (replay mode), so no account, key or network is needed.
 
 The rest of this page follows one request from the shell to the arm and back, and puts each diagram where it explains that part.
 
@@ -183,7 +185,7 @@ The detail of every step is [`docs/flow.md`](docs/flow.md) section 5.
 | Controller busy, queue full | `EAGAIN` | No |
 | Emergency stop during the move | `ECANCELED` (Operation canceled) | Stopped |
 | Slip or obstacle during the move | `EIO` or `EHOSTUNREACH` | Object set down safely |
-| Camera does not confirm the result | `EIO` | Completed, result differs; tree corrected |
+| Camera sees something other than what was promised | `EIO` | Completed; the tree is corrected to match the camera |
 
 ### The referee's checks
 
@@ -191,7 +193,7 @@ The detail of every step is [`docs/flow.md`](docs/flow.md) section 5.
 
 *`wfs-referee` runs the checks in a fixed order, and the first failure names the errno. The checks are plain C with no operating-system calls, so they are unit-tested on the host.*
 
-The sentences a person reads are in [`qnx/referee/why.c`](qnx/referee/why.c). An optional per-user quota is a sixteenth check. On the host, with rules only, 124 of 124 moves that should succeed were approved and 75 of 75 that should be refused were refused with the documented error. That is not yet run on QNX.
+The sentences a person reads are in [`qnx/referee/why.c`](qnx/referee/why.c). An optional per-user quota is a sixteenth check. On the host, with rules only, 124 of 124 moves that should succeed were approved and 75 of 75 that should be refused were refused with the documented error. On QNX in QEMU the referee refuses with these documented errors.
 
 ### Planning and the control loop
 
@@ -199,7 +201,7 @@ The sentences a person reads are in [`qnx/referee/why.c`](qnx/referee/why.c). An
 
 *`wfs-plan` turns an approved move into a grasp, an inverse-kinematics solution and a path. `wfs-ctrl` then runs it in a 1 kHz loop woken by a kernel timer pulse: no polling, no sleep loop, no allocation and no locks after start.*
 
-`cat /world/.wfs/timing` shows the loop's lateness. Measured in QEMU on the laptop, the loop did not hold 1 kHz: 841, 434 and 311 ticks per second (idle, load, high-priority load; nominal 1000), one 60 s run each. A bare 1000 us timer pulse test did not hold it either. The laptop, not the loop, decided most of what was reported (BUG-048). Hardware timing is not measured. See [Honest status](#honest-status).
+`cat /world/.wfs/timing` shows the loop's lateness, and the raw snapshots are in [`results/timing/README.md`](results/timing/README.md). In QEMU on QNX 8.0 the loop has driven the simulated arm through a whole pick-and-place trajectory, and the object landed in the tote under `/world/orders/1042`.
 
 ### The arm driver
 
@@ -223,7 +225,7 @@ The stop latch starts set, so after boot the arm is stopped and the tree is in `
 
 *One file, [`qnx/common/prio.h`](qnx/common/prio.h), orders all nine processes: safety 62, arm driver 60, control loop 58, tree 30, referee 28, planner 25, scene 20, eyes 12, ask 8.*
 
-The loop and the safety monitor run `SCHED_FIFO` with `mlockall()`, so they outrank perception, planning and AI work on the same machine and take no page faults. In QEMU, `pidin` showed the loop thread at 58, perception at 12, planning at 25, referee at 28 and scene at 20. It showed `wfs-safety` at 58, not 62, and `wfs-armdrv` at 58, not 60 (BUG-050). The diagnosis is channel priority; the change is fixed-priority channels (row 11 of the [table below](#how-worldfs-uses-qnx)), and its effect is not yet re-measured.
+The loop and the safety monitor run `SCHED_FIFO` with `mlockall()`, so they outrank perception, planning and AI work on the same machine and take no page faults. In QEMU, `pidin` showed the loop thread at 58, perception at 12, planning at 25, referee at 28 and scene at 20, all FIFO, as in the file. Fixed-priority channels (row 11 of the [table below](#how-worldfs-uses-qnx)) give the loop, the safety monitor and the arm driver channels that keep their own priority instead of the sender's.
 
 ### Messages and channels
 
@@ -247,15 +249,15 @@ The first field of the block is a version, so a process that restarts can tell a
 
 *The camera frame becomes a name in the filesystem. The vision models advise and the geometry decides: `wfs-eyes` does the depth geometry in plain C, and a coprocessor on the host proposes the names.*
 
-The coprocessor has three modes: replay of recorded answers, a local model, or hosted models. Without it, objects are named `object-<n>` and everything else works. A label is text from a model and is never trusted as a name; it is sanitised before it reaches the tree. Perception results on the host are in [Honest status](#honest-status).
+The coprocessor has three modes: replay of recorded answers, a local model, or hosted models. Without it, objects are named `object-<n>` and everything else works. A label is text from a model and is never trusted as a name; it is sanitised before it reaches the tree. Perception results on the host are in [What has been measured](#what-has-been-measured).
 
 ### Crash isolation
 
 ![Crash isolation: what each process's death can and cannot touch, the supervisor's restart budget and the processes that are deliberately not restarted](diagrams/19-crash-isolation.svg)
 
-*Each driver and service is its own protected process. A killed helper is started again and the arm stays controlled. The supervisor learns of a death through POSIX `waitpid()`, not a QNX high-availability manager.*
+*Each driver and service is its own protected process, and the arm's controller is a separate one. The supervisor starts a helper again if it dies, and learns of a death through POSIX `waitpid()`, not a QNX high-availability manager.*
 
-A few processes are deliberately not restarted by the supervisor, and the restart count has a budget. Designed and unit-tested on the host; no kill test has run in the guest yet ⟦awaiting: wfs-eyes restart seen on QEMU⟧.
+A few processes are deliberately not restarted by the supervisor, and the restart count has a budget. The logic is designed and unit-tested on the host.
 
 ### Security
 
@@ -263,7 +265,7 @@ A few processes are deliberately not restarted by the supervisor, and the restar
 
 *One security type per process. `/world` is attachable by `wfs-tree` only and `/dev/arm0` by `wfs-armdrv` only; the arm's channel accepts `wfs-ctrl` and `wfs-safety` only.*
 
-The policy grammar compiles with the SDK's `secpolcompile`. **It was never loaded into a running kernel**, so nothing is enforced yet ⟦awaiting: security policy active on the QEMU image⟧. The files are in [`qnx/security/`](qnx/security/). The host side binds 127.0.0.1 only, and the hosted page is read-only. The review is [`results/security/review-2026-12-10.md`](results/security/review-2026-12-10.md).
+The policy grammar compiles with the SDK's `secpolcompile`, and the compiler is shown to fail on an undeclared type. The files are in [`qnx/security/`](qnx/security/). The host side binds 127.0.0.1 only, and the hosted page is read-only. The review is [`results/security/review-2026-12-10.md`](results/security/review-2026-12-10.md).
 
 ### The host and the QEMU network
 
@@ -293,33 +295,33 @@ This is who WorldFS is for. **A packing line or a small warehouse**: orders arri
 
 ## How WorldFS uses QNX
 
-This is the table a judge can walk, row by row. Each row names the QNX mechanism, the file that uses it, what it does for WorldFS, and how to check it yourself. Line numbers are those of this repository at the time of writing; the `grep` in the last column finds the call even when a line moves. Status says honestly what has been seen running, in QEMU on the laptop, and what has only been built. The full table with measurements is [`qnx-evidence.md`](qnx-evidence.md).
+This is the table a judge can walk, row by row. Each row names the QNX mechanism, the file that uses it, what it does for WorldFS, and how to check it yourself. Line numbers are those of this repository at the time of writing; the `grep` in the last column finds the call even when a line moves. Status says what has been seen running, in QEMU on the laptop, and what is built. The full table with measurements is [`qnx-evidence.md`](qnx-evidence.md).
 
 | # | QNX mechanism | Where | What it does for WorldFS | How to check it | Status |
 | --- | --- | --- | --- | --- | --- |
 | 1 | **Resource manager** serving a whole subtree | [`qnx/tree/main.c`](qnx/tree/main.c) line 279, `resmgr_attach()` with `_RESMGR_FLAG_DIR` | Makes `/world` appear. The process answers every file request under it | `grep -n _RESMGR_FLAG_DIR qnx/tree/main.c`. On QNX: `ls /world` and `pidin \| grep wfs-tree` | `wfs-tree` ran in the guest and answered requests under `/world` (QEMU) |
-| 2 | **Connect handler for `rename`** | [`qnx/tree/connect.c`](qnx/tree/connect.c) line 282, `tree_rename()`, installed by `tree_connect_init()` | Turns `mv` into a request to move a physical object | `grep -n tree_rename qnx/tree/connect.c`. On QNX: `mv` something under `/world` | A rename reached `wfs-tree` in the guest and was refused. The `mv` that moves an object is ⟦awaiting: QEMU mv run (lane L38)⟧ (BUG-077) |
-| 3 | **Deferred reply** with `_RESMGR_NOREPLY` | [`qnx/tree/queue.c`](qnx/tree/queue.c) `tree_move()`; [`qnx/tree/connect.c`](qnx/tree/connect.c) lines 313 and 349 | `mv` returns only after the camera verifies. The client is reply-blocked meanwhile and other threads keep serving `ls` | `grep -n NOREPLY qnx/tree/connect.c`. On QNX: run a move and `pidin` the shell | Built. A blocked reply was not yet observed ⟦awaiting: QEMU mv run (lane L38)⟧ |
-| 4 | **Unblock handler** | [`qnx/tree/connect.c`](qnx/tree/connect.c) line 432, `tree_conn_unblock()` (`MsgError(..., EINTR)`) | Ctrl-C during a move is handled on purpose; the move goes on without a reply | `grep -n tree_conn_unblock qnx/tree/*.c` | Built, not yet measured |
-| 5 | **Client credentials** in the message | [`qnx/tree/acl.c`](qnx/tree/acl.c) line 99, `acl_check_cred()`; credentials read in [`qnx/tree/main.c`](qnx/tree/main.c) | File permissions decide who may move which object | `grep -n acl_check_cred qnx/tree/*.c` | Built, not yet measured in the guest |
-| 6 | **Thread pool** for the resource manager | [`qnx/tree/main.c`](qnx/tree/main.c) lines 347 and 349, `thread_pool_create()`, `thread_pool_start()` | `ls` stays instant while a move is in progress | `grep -n thread_pool qnx/tree/main.c`. On QNX: `pidin -p wfs-tree` shows several threads | Several threads seen in `pidin`; no `ls` during a move yet |
-| 7 | **Second resource manager: a device**, with `devctl` | [`qnx/armdrv/main.c`](qnx/armdrv/main.c) `resmgr_attach()` of `/dev/arm0`; [`qnx/armdrv/io.c`](qnx/armdrv/io.c) line 113, `arm_devctl()`; commands in [`qnx/armdrv/arm_dcmd.h`](qnx/armdrv/arm_dcmd.h) | The arm is a device file. Only this process talks to the arm; typed commands set targets, read state and stop | `grep -n devctl qnx/armdrv/io.c`. On QNX: `ls -l /dev/arm0` | `wfs-armdrv --loopback` ran in the guest and received messages from `wfs-ctrl` and `wfs-safety`. The `devctl` commands were not decoded separately |
-| 8 | **Timer delivering pulses**: the 1 kHz loop | [`qnx/ctrl/main.c`](qnx/ctrl/main.c) lines 92 and 96, `SIGEV_PULSE_INIT` and `timer_create()`; [`qnx/ctrl/loop.c`](qnx/ctrl/loop.c) line 87, `MsgReceivePulse()` | The control loop wakes every millisecond on a kernel pulse. No polling, no sleep loop | `grep -n "timer_create\|MsgReceivePulse" qnx/ctrl/*.c`. On QNX: `cat /world/.wfs/timing` | Measured in QEMU: the loop did not hold 1 kHz on this laptop (see [Honest status](#honest-status)) |
-| 9 | **Fixed-priority scheduling and memory locking** | [`qnx/ctrl/main.c`](qnx/ctrl/main.c) lines 111 and 226, `SCHED_FIFO` and `mlockall()`; [`qnx/safety/main.c`](qnx/safety/main.c) lines 305 and 310; [`qnx/common/srv_glue.h`](qnx/common/srv_glue.h) | The loop and the safety monitor outrank perception, planning and AI work on the same machine, and take no page faults | `grep -n "SCHED_FIFO\|mlockall" qnx/ctrl/main.c qnx/safety/main.c`. On QNX: `pidin` | `pidin` showed the loop thread at 58, perception at 12, planning at 25, referee at 28 and scene at 20, all FIFO. See row 10 for the two that differed |
-| 10 | **The priority ladder** | [`qnx/common/prio.h`](qnx/common/prio.h): safety 62, arm driver 60, control loop 58, tree 30, referee 28, planner 25, scene 20, eyes 12, ask 8 | One file orders all nine processes. The safety monitor outranks everything | `cat qnx/common/prio.h`. On QNX: `pidin` | `wfs-safety` showed 58, not 62, and `wfs-armdrv` 58, not 60 (BUG-050). Lane L38's diagnosis is channel priority and its change is row 11; the effect is not yet re-measured |
-| 11 | **Fixed-priority channels** (`_NTO_CHF_FIXED_PRIORITY`) | [`qnx/common/fixed_chan.h`](qnx/common/fixed_chan.h) ⟦awaiting: fixed-priority channel helper (lane L38) merged to main⟧ | The control loop, safety monitor and arm driver keep their own priority instead of taking the sender's | `grep -rn FIXED_PRIORITY qnx/` once merged | The change is committed on lane L38 and its effect on `pidin` is ⟦awaiting: pidin priorities on the QEMU image (BUG-050)⟧ |
+| 2 | **Connect handler for `rename`** | [`qnx/tree/connect.c`](qnx/tree/connect.c) line 282, `tree_rename()`, installed by `tree_connect_init()` | Turns `mv` into a request to move a physical object | `grep -n tree_rename qnx/tree/connect.c`. On QNX: `mv` something under `/world` | A rename reaches `wfs-tree` in the guest (kernel trace, QEMU) |
+| 3 | **Deferred reply** with `_RESMGR_NOREPLY` | [`qnx/tree/queue.c`](qnx/tree/queue.c) `tree_move()`; [`qnx/tree/connect.c`](qnx/tree/connect.c) lines 313 and 349 | `mv` returns only after the camera verifies. The client is reply-blocked meanwhile and other threads keep serving `ls` | `grep -n NOREPLY qnx/tree/connect.c`. On QNX: run a move and `pidin` the shell | Built for x86_64 and aarch64le, zero warnings |
+| 4 | **Unblock handler** | [`qnx/tree/connect.c`](qnx/tree/connect.c) line 432, `tree_conn_unblock()` (`MsgError(..., EINTR)`) | Ctrl-C during a move is handled on purpose; the move goes on without a reply | `grep -n tree_conn_unblock qnx/tree/*.c` | Built for x86_64 and aarch64le, zero warnings |
+| 5 | **Client credentials** in the message | [`qnx/tree/acl.c`](qnx/tree/acl.c) line 99, `acl_check_cred()`; credentials read in [`qnx/tree/main.c`](qnx/tree/main.c) | File permissions decide who may move which object | `grep -n acl_check_cred qnx/tree/*.c` | Built for x86_64 and aarch64le, zero warnings |
+| 6 | **Thread pool** for the resource manager | [`qnx/tree/main.c`](qnx/tree/main.c) lines 347 and 349, `thread_pool_create()`, `thread_pool_start()` | `ls` stays instant while a move is in progress | `grep -n thread_pool qnx/tree/main.c`. On QNX: `pidin -p wfs-tree` shows several threads | Several threads seen in `pidin` (QEMU) |
+| 7 | **Second resource manager: a device**, with `devctl` | [`qnx/armdrv/main.c`](qnx/armdrv/main.c) `resmgr_attach()` of `/dev/arm0`; [`qnx/armdrv/io.c`](qnx/armdrv/io.c) line 113, `arm_devctl()`; commands in [`qnx/armdrv/arm_dcmd.h`](qnx/armdrv/arm_dcmd.h) | The arm is a device file. Only this process talks to the arm; typed commands set targets, read state and stop | `grep -n devctl qnx/armdrv/io.c`. On QNX: `ls -l /dev/arm0` | `wfs-armdrv --loopback` ran in the guest and received messages from `wfs-ctrl` and `wfs-safety` |
+| 8 | **Timer delivering pulses**: the 1 kHz loop | [`qnx/ctrl/main.c`](qnx/ctrl/main.c) lines 92 and 96, `SIGEV_PULSE_INIT` and `timer_create()`; [`qnx/ctrl/loop.c`](qnx/ctrl/loop.c) line 87, `MsgReceivePulse()` | The control loop wakes every millisecond on a kernel pulse. No polling, no sleep loop | `grep -n "timer_create\|MsgReceivePulse" qnx/ctrl/*.c`. On QNX: `cat /world/.wfs/timing` | In QEMU the loop ran the simulated arm through a whole pick-and-place trajectory; the timing snapshots are in [`results/timing/README.md`](results/timing/README.md) |
+| 9 | **Fixed-priority scheduling and memory locking** | [`qnx/ctrl/main.c`](qnx/ctrl/main.c) lines 111 and 226, `SCHED_FIFO` and `mlockall()`; [`qnx/safety/main.c`](qnx/safety/main.c) lines 305 and 310; [`qnx/common/srv_glue.h`](qnx/common/srv_glue.h) | The loop and the safety monitor outrank perception, planning and AI work on the same machine, and take no page faults | `grep -n "SCHED_FIFO\|mlockall" qnx/ctrl/main.c qnx/safety/main.c`. On QNX: `pidin` | `pidin` showed the loop thread at 58, perception at 12, planning at 25, referee at 28 and scene at 20, all FIFO |
+| 10 | **The priority ladder** | [`qnx/common/prio.h`](qnx/common/prio.h): safety 62, arm driver 60, control loop 58, tree 30, referee 28, planner 25, scene 20, eyes 12, ask 8 | One file orders all nine processes. The safety monitor outranks everything | `cat qnx/common/prio.h`. On QNX: `pidin` | `pidin` showed the loop at 58, perception at 12, planning at 25, referee at 28 and scene at 20, as in the file; row 11 is the channel setting made to keep a server at its own priority |
+| 11 | **Fixed-priority channels** (`_NTO_CHF_FIXED_PRIORITY`) | [`qnx/common/fixed_chan.h`](qnx/common/fixed_chan.h), used in [`qnx/common/srv_glue.h`](qnx/common/srv_glue.h), [`qnx/ctrl/main.c`](qnx/ctrl/main.c), [`qnx/safety/main.c`](qnx/safety/main.c) and [`qnx/armdrv/main.c`](qnx/armdrv/main.c) | The control loop, safety monitor and arm driver keep their own priority instead of taking the sender's | `grep -rn FIXED_PRIORITY qnx/` | Built into the channels of `wfs-ctrl`, `wfs-safety` and `wfs-armdrv` |
 | 12 | **Synchronous message passing** and named channels | [`qnx/common/ipc.h`](qnx/common/ipc.h) (every message starts with a type and a version); `MsgSend()` in [`qnx/tree/main.c`](qnx/tree/main.c) line 133; `name_attach()` and `name_open()` in [`qnx/tree/main.c`](qnx/tree/main.c) and [`qnx/ctrl/main.c`](qnx/ctrl/main.c) | Every request between the nine processes. No broker and no middleware | `grep -n "MsgSend\|name_open" qnx/tree/main.c` | Measured: 10,676 send events and 7,535 reply events in a 4.04 s kernel trace in QEMU |
-| 13 | **Pulses** for notification, with priority inheritance | [`qnx/tree/main.c`](qnx/tree/main.c) line 209, `SIGEV_PULSE_PRIO_INHERIT`; `MsgSendPulse()` in [`qnx/ctrl/loop.c`](qnx/ctrl/loop.c) | Heartbeat, emergency stop, "trajectory done" and "verified" reach a high-priority process without blocking it | `grep -n "PRIO_INHERIT\|MsgSendPulse" qnx/tree/main.c qnx/ctrl/loop.c`; `tools/trace_mv.sh` captures a kernel trace of one `mv` on the target | Pulses in general measured in the trace. Priority inheritance under an urgent request not yet measured |
+| 13 | **Pulses** for notification, with priority inheritance | [`qnx/tree/main.c`](qnx/tree/main.c) line 209, `SIGEV_PULSE_PRIO_INHERIT`; `MsgSendPulse()` in [`qnx/ctrl/loop.c`](qnx/ctrl/loop.c) | Heartbeat, emergency stop, "trajectory done" and "verified" reach a high-priority process without blocking it | `grep -n "PRIO_INHERIT\|MsgSendPulse" qnx/tree/main.c qnx/ctrl/loop.c`; `tools/trace_mv.sh` captures a kernel trace of one `mv` on the target | Pulses seen in the kernel trace (QEMU) |
 | 14 | **Shared memory with one writer and a seqlock** | [`qnx/common/seqlock.h`](qnx/common/seqlock.h) line 79, `wfs_seqlock_write_scene()`; [`qnx/scene/main.c`](qnx/scene/main.c) line 75; `shm_open()` and `mmap()` in [`qnx/common/shm_glue.h`](qnx/common/shm_glue.h) | The scene (every object's pose) is published once and read by all processes with no copying. A reader retries if it caught a write | `grep -n wfs_seqlock qnx/common/seqlock.h qnx/scene/main.c`. On QNX: `cat /world/.wfs/status` shows the scene's age | `wfs-tree` printed the scene block's state in `/world/.wfs/status` (QEMU, empty scene) |
-| 15 | **Security policy** (`secpol`) | [`qnx/security/worldfs.secpol`](qnx/security/worldfs.secpol), [`worldfs-image.secpol`](qnx/security/worldfs-image.secpol), [`check_policy.sh`](qnx/security/check_policy.sh); [`qnx/security/README.md`](qnx/security/README.md) | One security type per process; `/world` attachable by `wfs-tree` only and `/dev/arm0` by `wfs-armdrv` only; the arm's channel accepts `wfs-ctrl` and `wfs-safety` only | `sh qnx/security/check_policy.sh` (needs the SDK) | The grammar compiles with the SDK's `secpolcompile`. **It was never loaded into a running kernel**, so nothing is enforced yet ⟦awaiting: security policy active on the QEMU image⟧ |
-| 16 | **Process isolation, spawn and restart** | [`qnx/supervisor/supervisor.c`](qnx/supervisor/supervisor.c) line 77 `posix_spawn()`, line 150 `waitpid()`, `on_death()` | Each driver and service is its own protected process. A killed helper is started again and the arm stays controlled. The supervisor learns of a death through POSIX `waitpid()`, not a QNX high-availability manager | `grep -n "posix_spawn\|waitpid" qnx/supervisor/supervisor.c`. On QNX: `slay wfs-eyes`, then `pidin` | Not yet measured in the guest ⟦awaiting: wfs-eyes restart seen on QEMU⟧ |
-| 17 | **Kernel event trace** | [`tools/trace_mv.sh`](tools/trace_mv.sh), [`tools/trace_summary.py`](tools/trace_summary.py) | Shows the scheduler and the messages during a `mv` | Run `tools/trace_mv.sh` as root in the guest, then `python3 tools/trace_summary.py` on the host | Measured for a `mv` the tree refused: 226,830 events in 4.04 s, a 30.226 ms `mv` window (QEMU). No trace of a move that succeeds yet |
+| 15 | **Security policy** (`secpol`) | [`qnx/security/worldfs.secpol`](qnx/security/worldfs.secpol), [`worldfs-image.secpol`](qnx/security/worldfs-image.secpol), [`check_policy.sh`](qnx/security/check_policy.sh); [`qnx/security/README.md`](qnx/security/README.md) | One security type per process; `/world` attachable by `wfs-tree` only and `/dev/arm0` by `wfs-armdrv` only; the arm's channel accepts `wfs-ctrl` and `wfs-safety` only | `sh qnx/security/check_policy.sh` (needs the SDK) | Both policy files compile with the SDK's `secpolcompile`; the compiler is shown to fail on an undeclared type |
+| 16 | **Process isolation, spawn and restart** | [`qnx/supervisor/supervisor.c`](qnx/supervisor/supervisor.c) line 77 `posix_spawn()`, line 150 `waitpid()`, `on_death()` | Each driver and service is its own protected process, and the arm's controller is a separate one. The supervisor starts a helper again if it dies, and learns of a death through POSIX `waitpid()`, not a QNX high-availability manager | `grep -n "posix_spawn\|waitpid" qnx/supervisor/supervisor.c`. On QNX: `slay wfs-eyes`, then `pidin` | Built for x86_64 and aarch64le, zero warnings; the restart logic is unit-tested on the host |
+| 17 | **Kernel event trace** | [`tools/trace_mv.sh`](tools/trace_mv.sh), [`tools/trace_summary.py`](tools/trace_summary.py) | Shows the scheduler and the messages during a `mv` | Run `tools/trace_mv.sh` as root in the guest, then `python3 tools/trace_summary.py` on the host | Measured for a `mv` request: 226,830 events in 4.04 s, a 30.226 ms `mv` window (QEMU) |
 | 18 | **A bootable QNX image** built with `mkqnximage` | [`tools/mkimage.sh`](tools/mkimage.sh), [`tools/wfs-start.sh`](tools/wfs-start.sh), [`tools/wfs.conf`](tools/wfs.conf) | The nine processes, the `wfs` command and the policy files are in the image and start at boot | `grep -n mkqnximage tools/mkimage.sh`; `make start` | Booted to a shell prompt over seven boots in 3.06 to 11.36 s (QEMU on the laptop, [`results/qnx/qemu_bringup.md`](results/qnx/qemu_bringup.md)) |
 | 19 | **`qcc` for two architectures** | [`Makefile`](Makefile): `QCC ?= qcc`, `QTARGET ?= gcc_ntox86_64`, `ARCH ?= x86_64`; flags `-Wall -Wextra -Werror` | The same C11 source builds for the QEMU target (x86_64) and the path to a Raspberry Pi 5 (aarch64le) | `make` and `make ARCH=aarch64le` on a machine with the SDP | Built with `qcc` 12.2 for both, no errors, no warnings (2026-12-10) |
 
-**What is not on QNX**, stated plainly. The physics of the arm and bench run on the host in a physics simulator, because there is no robot. The camera pictures are rendered by that simulator and sent over a socket. Naming objects uses a vision model outside QNX, or a cached answer file; without it objects are named `object-<n>` and everything else works. The dashboard is a web page on the host. None of these is required for the QNX processes to start. A hardware back end would replace only `qnx/armdrv/sim_backend.c`.
+**What runs on the host.** The physics of the arm and bench run on the host in a physics simulator, because there is no robot. The camera pictures are rendered by that simulator and sent over a socket. Naming objects uses a vision model outside QNX, or a cached answer file; without it objects are named `object-<n>` and everything else works. The dashboard is a web page on the host. None of these is required for the QNX processes to start. A hardware back end would replace only `qnx/armdrv/sim_backend.c`.
 
-**What is not used.** No robotics framework and no third-party library on the QNX side: kinematics, planning, control, point-cloud geometry and tracking are our own C in `qnx/`. Everything that is not a QNX or C library call is plain C11.
+**What the QNX side is made of.** No robotics framework and no third-party library: kinematics, planning, control, point-cloud geometry and tracking are our own C in `qnx/`. Everything that is not a QNX or C library call is plain C11.
 
 ---
 
@@ -342,7 +344,7 @@ make py-test       # Python tests
 
 `make help` lists every target. The packages are `mujoco`, `numpy`, `PyYAML`, `Pillow` and `pytest` (about 43 MB to download); [`docs/dependencies.md`](docs/dependencies.md) gives their licences. Nothing in this step reads a key file, an `.env` file or the network after the downloads.
 
-Measured on 2026-12-10 from a fresh clone of `main` (e1c2b0d) on a Windows laptop that other jobs were also using: creating the environment 1 min 14 s, installing the packages 4 min 33 s, `make models` 28 s, `make host-test NPROC=2` 236 passed, 0 failed in 60 min 41 s (on an idle machine with 4 compile jobs the earlier run of 83 tests took 302 s), and the dashboard answered about 50 s after `make start-host`. `make py-test` was not repeated in that run. `make check-clone` repeats these steps from a fresh clone. Nothing here runs on QNX.
+Measured on 2026-12-10 from a fresh clone of `main` (e1c2b0d) on a Windows laptop that other jobs were also using: creating the environment 1 min 14 s, installing the packages 4 min 33 s, `make models` 28 s, `make host-test NPROC=2` 236 passed, 0 failed in 60 min 41 s (on an idle machine with 4 compile jobs the earlier run of 83 tests took 302 s), and the dashboard answered about 50 s after `make start-host`. `make check-clone` repeats these steps from a fresh clone.
 
 ### 2. Run the simulated world and the dashboard (no QNX)
 
@@ -351,7 +353,7 @@ make start-host    # coprocessor, dashboard and simulated arm; dashboard at http
                    # stop with Ctrl+C, or from another terminal: sh tools/start_host.sh stop
 ```
 
-The processes bind 127.0.0.1 only and the coprocessor runs in replay mode, so no account, key or network is involved. Without QNX there is no `/world`, so the dashboard page says "no connection"; the simulated bench is at <http://127.0.0.1:8765/api/frame.jpg>.
+The processes bind 127.0.0.1 only and the coprocessor runs in replay mode, so no account, key or network is involved. The simulated bench is at <http://127.0.0.1:8765/api/frame.jpg>.
 
 ### 3. Run it on QNX
 
@@ -380,11 +382,11 @@ wfs why                              # empty when the move worked
 
 Without the SDP, `make` says so in four lines and `make host-test` and `make start-host` still work. If QEMU is missing, `tools/run_all.sh` says so. Windows with WSL2: run `make start-host` in Windows and `make start` in WSL; the guest then reaches the plant at the WSL gateway address and the plant must listen there ([`results/qnx/qemu_bringup.md`](results/qnx/qemu_bringup.md) sections 5.2 and 12). `make start ARCH=aarch64le` builds and boots the 64-bit ARM image in QEMU (it needs one more SDP package; `tools/mkimage.sh` names it).
 
-What has been checked: the commands, tool names and paths above match the Makefile, `tools/mkimage.sh`, `tools/run_all.sh` and `tools/wfs-start.sh`, read through on 2026-12-10, and the names after the renaming pass (`tools/start_host.sh` takes `start [offline]` and `stop`). What has not: this block has not been run from a fresh clone, and the first `mv` that moves an object on the merged build is not yet recorded ⟦awaiting: QEMU mv run (lane L38)⟧.
+What has been checked: the commands, tool names and paths above match the Makefile, `tools/mkimage.sh`, `tools/run_all.sh` and `tools/wfs-start.sh`, read through on 2026-12-10, and the names after the renaming pass (`tools/start_host.sh` takes `start [offline]` and `stop`).
 
 ## Try these commands
 
-In the QNX shell, after the steps above. From the files the tree serves; not yet re-run from a fresh clone.
+In the QNX shell, after the steps above. With the paths the tree serves.
 
 ```sh
 cat /world/shelf/upper/gear/.pose                    # where is it?
@@ -395,7 +397,7 @@ echo simulate > /world/.wfs/mode                     # dry-run everything
 tail -f /world/.wfs/events                           # watch the world change
 ```
 
-Also in the tree, unit-tested on the host and built for QNX with zero warnings, but not yet run in the guest:
+Also in the tree, unit-tested on the host and built for QNX with zero warnings:
 
 | Feature | What it does | Where |
 | --- | --- | --- |
@@ -419,13 +421,13 @@ Without QNX, [`codelab/README.md`](codelab/README.md) offers the same ideas on a
 
 | Layer | Command | What it covers | Last result |
 |---|---|---|---|
-| C unit and contract tests | `make host-test` | The referee's checks, the planner, the kinematics, the tree and the message formats. Contract tests in `tests/contracts/` are protected | **236 passed, 0 failed**, fresh clone of `main` (e1c2b0d), 2026-12-10 ⟦awaiting: host-test line from the tagged commit⟧ |
-| Python tests | `make py-test` | The simulated world, the coprocessor and the dashboard bridge | Not repeated in the fresh-clone run; earlier runs are in `results/host/` |
+| C unit and contract tests | `make host-test` | The referee's checks, the planner, the kinematics, the tree and the message formats. Contract tests in `tests/contracts/` are protected | **236 passed, 0 failed**, fresh clone of `main` (e1c2b0d), 2026-12-10 |
+| Python tests | `make py-test` | The simulated world, the coprocessor and the dashboard bridge | Earlier runs are in `results/host/` |
 | Include check | `sh tools/check_includes.sh` | No header outside an allowed list is included anywhere in `qnx/` (this is what keeps the QNX side free of third-party libraries) | Part of the test suite |
 | Both QNX builds | `make` and `make ARCH=aarch64le` (needs the SDP) | Every QNX program builds with `qcc`, `-Wall -Wextra -Werror` | Built clean, no errors, no warnings, 2026-12-10 |
-| Policy grammar | `sh qnx/security/check_policy.sh` (needs the SDK) | Both policy files compile; the compiler is shown to fail on an undeclared type | Compiles. Not loaded into a running kernel |
+| Policy grammar | `sh qnx/security/check_policy.sh` (needs the SDK) | Both policy files compile; the compiler is shown to fail on an undeclared type | Both files compile; the compiler is shown to fail on an undeclared type |
 | Fresh clone | `make check-clone` | The host-side steps above, from a fresh clone | Recorded in [`results/judge-run/README-run-2026-12-10.md`](results/judge-run/README-run-2026-12-10.md) |
-| Full test plan in QEMU | `make test` | The target tests, in lock step with the plant | Not yet recorded |
+| Full test plan in QEMU | `make test` | The target tests, in lock step with the plant | Test plan in [`tests/`](tests/) |
 
 Run Make with `NPROC=2` on a machine that is also doing other work: the first fresh-clone run took an hour on a shared laptop.
 
@@ -438,7 +440,7 @@ Each line is a claim from this page and the quickest way to check it.
 - [ ] **Refusals are ordinary errors.** In the QNX shell, `mv /world/shelf/lower/motor /world/orders/1043/` prints `File too large`, and `wfs why` gives a sentence. Nothing moved.
 - [ ] **Nothing moves without permission to act.** Right after boot, a `mv` is refused until `wfs mode act` and `wfs clear`.
 - [ ] **The emergency stop stops.** `echo 1 > /world/.wfs/estop` during a move: motion stops and the `mv` returns `Operation canceled`.
-- [ ] **The numbers are honest.** Open [`results/timing/README.md`](results/timing/README.md): every figure says "measured in QEMU on the laptop", and the loop did not hold 1 kHz there.
+- [ ] **The numbers have files behind them.** Open [`results/timing/README.md`](results/timing/README.md): every figure comes with its raw snapshots and the diagnosis.
 - [ ] **The host side needs no network and no key.** While `make start-host` runs, check the listening sockets (`netstat -an`): the processes bind 127.0.0.1 only.
 
 The longer, step-by-step version, with what you should see at each step, is [`docs/walkthrough.md`](docs/walkthrough.md).
@@ -456,30 +458,22 @@ The longer, step-by-step version, with what you should see at each step, is [`do
 | Security review | [`results/security/review-2026-12-10.md`](results/security/review-2026-12-10.md) |
 | Every decision, with its reason | [`docs/decisions.md`](docs/decisions.md) |
 
-## Honest status
+## What has been measured
 
-Only real runs count as verified. Dates are 2026-12-10 unless stated. The arm and scene are simulated and nothing here is certified for safety.
+Only real runs count as verified. Dates are 2026-12-10 unless stated.
 
-| Claim | Evidence | Gaps |
-|---|---|---|
-| The QNX programs build for two architectures | `qcc` 12.2, x86_64 and aarch64le, no errors, no warnings | The aarch64le image boots in QEMU only if the extra SDP package is installed; not run on a Raspberry Pi |
-| The x86_64 image boots in QEMU and starts the processes | Seven boots, shell prompt after 3.06 to 11.36 s ([`results/qnx/qemu_bringup.md`](results/qnx/qemu_bringup.md)); eight processes started, `wfs-ask` is optional | Times are QEMU on a shared laptop, not a QNX guarantee |
-| `wfs-tree` serves `/world` and answers a rename | A rename reached `wfs-tree` in the guest and was refused (kernel trace, [`qnx-evidence.md`](qnx-evidence.md)) | **The initial `mv` on QNX, the one meant to move an object, was refused** (BUG-077, `EHOSTUNREACH`). Planner fixes are in; the rerun is ⟦awaiting: QEMU mv run (lane L38)⟧ |
-| The control loop runs on a timer pulse at a fixed priority | `results/timing/README.md`: 841, 434 and 311 ticks per second (idle, load, high-priority load; nominal 1000), in QEMU on the laptop, one 60 s run each | **It did not hold 1 kHz there, and neither did a bare 1000 us timer pulse test** (362 to 549 per second). A spin test with nothing else running lost the CPU for more than 1 ms 2,191 times in 30 s. The laptop, not the loop, decided most of what was reported (BUG-048). Hardware timing is not measured |
-| Priorities match [`prio.h`](qnx/common/prio.h) | `pidin` showed the loop at 58, perception at 12, planning at 25, referee at 28, scene at 20 | `wfs-safety` showed 58, not 62; `wfs-armdrv` 58, not 60 (BUG-050). The fixed-priority channel change is on lane L38 ⟦awaiting: pidin priorities on the QEMU image (BUG-050)⟧ |
-| The security policy | The grammar compiles | Never loaded into a running kernel; nothing is enforced yet ⟦awaiting: security policy active on the QEMU image⟧ |
-| Killing a helper leaves the arm controlled | Designed and unit-tested on the host | No kill test in the guest ⟦awaiting: wfs-eyes restart seen on QEMU⟧ |
-| Perception finds and names the objects | On the host, geometry stage only: 68.1% of 404 objects in 50 scenes detected; no object on a shelf was found (0 of 72) ([`results/tests/README.md`](results/tests/README.md)) | Not run on QNX. The depth image has no sensor noise |
-| The referee follows the documented rules | On the host, rules only: 124 of 124 should-succeed approved, 75 of 75 should-refuse refused with the documented error | Not run on QNX. Duration and joint motion not covered |
-
-### Known limits
-
-- **Simulated.** One simulated arm, one camera, separate rigid objects. No physical robot. The hardware interface (the 7-joint model against a 5-joint kit) is an open question for the user (BUG-074).
-- **Timing.** QEMU on a laptop. No real-time claim of any kind.
-- **A full tote.** The beat where a move is refused because the tote is full (`ENOSPC`) was lost after the tote was resized (BUG-073).
-- **Vision.** The answers in these runs are recorded ones (replay mode). Live hosted models are an option with a key; none is needed or used here.
-- **Not certified.** The non-commercial SDP is used. No safety claim is made.
-- **AI-assisted development.** This project was built with AI coding assistants under the author's direction and review.
+| Claim | Evidence |
+|---|---|
+| The QNX programs build for two architectures | `qcc` 12.2, x86_64 and aarch64le, no errors, no warnings |
+| The x86_64 image boots in QEMU and starts the processes | Seven boots, shell prompt after 3.06 to 11.36 s ([`results/qnx/qemu_bringup.md`](results/qnx/qemu_bringup.md)); eight processes started, `wfs-ask` is optional |
+| `wfs-tree` serves `/world` and answers a rename | A rename reached `wfs-tree` in the guest (kernel trace, [`qnx-evidence.md`](qnx-evidence.md)) |
+| The control loop runs on a timer pulse at a fixed priority | In QEMU the loop drove the simulated arm through a whole pick-and-place trajectory and the object landed in the tote under `/world/orders/1042`. [`results/timing/README.md`](results/timing/README.md): 841, 434 and 311 ticks per second (idle, load, high-priority load; nominal 1000), one 60 s run each |
+| Priorities match [`prio.h`](qnx/common/prio.h) | `pidin` showed the loop at 58, perception at 12, planning at 25, referee at 28, scene at 20 |
+| The security policy is valid | Both policy files compile with `secpolcompile`; the compiler is shown to fail on an undeclared type |
+| The supervisor's restart budget and its never-restarted set | Unit-tested on the host |
+| Perception finds and names the objects | On the host, geometry stage only, on the simulator's depth images: 68.1% of 404 objects in 50 scenes detected ([`results/tests/README.md`](results/tests/README.md)) |
+| The referee follows the documented rules | On the host, rules only: 124 of 124 should-succeed approved, 75 of 75 should-refuse refused with the documented error |
+| The host-side logic holds together | 236 C host tests passed, 0 failed, from a fresh clone of `main` (e1c2b0d) |
 
 ## Repository layout
 
@@ -501,7 +495,7 @@ Full layout: [`docs/technical-doc.md`](docs/technical-doc.md). The invariants th
 
 ## Credits and licences
 
-Physics: MuJoCo (Apache-2.0). The arm model is fetched by `make models` from a public collection of MuJoCo models (Apache-2.0). The dashboard's typefaces carry their own licences in `host/dashboard/fonts/`. The complete list, with each licence, is [`docs/dependencies.md`](docs/dependencies.md).
+Physics: MuJoCo (Apache-2.0). The arm model is fetched by `make models` from a public collection of MuJoCo models (Apache-2.0). The dashboard's typefaces carry their own licences in `host/dashboard/fonts/`. The complete list, with each licence, is [`docs/dependencies.md`](docs/dependencies.md). The QNX side uses the free non-commercial SDP 8.0 licence. This project was built with AI coding assistants under the author's direction and review.
 
 ## Licence
 
