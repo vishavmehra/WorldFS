@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. **Nothing has been measured.** Every number here is a target or an estimate, and is labelled so |
 | Owner / authority | The user. Targets change only with the user's agreement |
 | Edit policy | Add measurements to section 12 as they are made. Never replace a target with a measurement silently; keep both |
-| Related | `config-thresholds.md`, `testing.md`, `technical-doc.md`, `architecture.md`, `qnx-evidence.md`, `handover.md` (U-04, U-05) |
+| Related | `config-thresholds.md`, `testing.md`, `technical-doc.md`, `architecture.md`, `qnx-evidence.md` |
 
 ---
 
@@ -525,5 +525,4 @@ That sentence is weaker than "zero overruns" and much stronger than a number nob
 | `architecture.md` | Which process is which |
 | `constraints.md` | The loop's forbidden list |
 | `qnx-evidence.md` | Where the timer, priorities and pulses are in the code |
-| `handover.md` | U-04 and U-05, the day-one timing questions |
 | `walkthrough.md` | Scene 8, where the numbers are spoken |

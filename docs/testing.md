@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. No test exists yet; counts below are the plan |
 | Owner / authority | The user |
 | Edit policy | Keep in sync with the code. Contract tests (section 3) are protected: add, never remove or loosen |
-| Related | `features.md` (acceptance tests), `filesystem-spec.md` (FS requirements), `constraints.md` (invariants), `checklist.md`, `performance.md`, `datasets.md` |
+| Related | `features.md` (acceptance tests), `filesystem-spec.md` (FS requirements), `constraints.md` (invariants), `performance.md`, `datasets.md` |
 
 ---
 
@@ -527,5 +527,3 @@ When a test fails, quote its ID in the bug entry.
 | `constraints.md` | The invariants |
 | `performance.md` | How timing is measured |
 | `datasets.md` | The scene and move sets as data |
-| `checklist.md` | What a reviewer verifies |
-| `bugs.md` | Where failures are recorded |

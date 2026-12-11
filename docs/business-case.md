@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. Evidence gathered by web research on 2026-12-07 and 2026-12-08. No customer has been interviewed. No price has been tested |
 | Owner / authority | The user |
 | Edit policy | Keep in sync. Every external number carries a source. Anything we believe but have not checked is labelled "assumption" |
-| Related | `design-doc.md` section 5, `walkthrough.md` scene 5, `submission.md`, `competition-rules.md` (criterion 3), `features.md` (W1 to W6) |
+| Related | `design-doc.md` section 5, `walkthrough.md` scene 5, `features.md` (W1 to W6) |
 
 ---
 
@@ -501,8 +501,5 @@ Two or more of these, after ten conversations, means WorldFS stays a good walkth
 | --- | --- |
 | `design-doc.md` | The product this case is for |
 | `walkthrough.md` | Scene 5, where the case is shown |
-| `submission.md` | The public text built from this |
 | `features.md` | W1 to W6, the business workflow features |
-| `competition-rules.md` | Criterion 3 |
 | `constraints.md` | Honesty rules for public text |
-| `user-testing.md` | The test for assumption A2 |

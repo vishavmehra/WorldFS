@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. Nothing here is built yet |
 | Owner / authority | The user. Visual choices are the user's |
 | Edit policy | Keep in sync with `filesystem-spec.md` (the tree is the interface) and `content.md` (every word shown) |
-| Related | `filesystem-spec.md`, `content.md`, `walkthrough.md`, `assets.md`, `features.md` (H group), `CLAUDE.md` section 7 (design tools) |
+| Related | `filesystem-spec.md`, `content.md`, `walkthrough.md`, `assets.md`, `features.md` (H group) |
 
 ---
 
@@ -548,5 +548,4 @@ Record answers in `decisions.md`.
 | `assets.md` | Where captures and diagrams live |
 | `features.md` | H group: helper, dashboard, documentation features |
 | `glossary.md` | The fixed vocabulary |
-| `user-testing.md` | Checks 1 and 9 |
 | `constraints.md` | The display-only rule |

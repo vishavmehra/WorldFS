@@ -515,4 +515,3 @@ The narration uses a smaller vocabulary than the code. These substitutions apply
 | `architecture.md` | The nine processes |
 | `mental-model.md` | The ideas behind the words |
 | `config-thresholds.md` | Constants named by section 12's rule |
-| `models.md` | The three model tiers |

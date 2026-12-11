@@ -4,9 +4,9 @@
 | --- | --- |
 | Document | This file. Lane L33 renames it to `docs/walkthrough.md`; the README already links that name. Git carries the edits across the rename |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Rewritten 2026-12-11 by lane L47 (Sonnet), to be reviewed by Opus. It replaces the earlier video plan: the film and the narrated tour are now `docs/video-script.md`, and the earlier text of this file is in git history. Part A was run on a fresh clone on 2026-12-10 (`results/judge-run/README-run-2026-12-10.md`). Part B has been read against the Makefile and `tools/` but **not run from a fresh clone**; steps that need a result nobody has recorded carry an `awaiting` marker |
+| Status | Rewritten 2026-12-11 by lane L47 (Sonnet), to be reviewed by Opus. It replaces the earlier video plan: the film and the narrated tour are the two videos linked from the README, and the earlier text of this file is in git history. Part A was run on a fresh clone on 2026-12-10 (`results/judge-run/README-run-2026-12-10.md`). Part B has been read against the Makefile and `tools/` but **not run from a fresh clone**; steps that need a result nobody has recorded carry an `awaiting` marker |
 | Owner / authority | The user. The official hackathon rules win over this file |
-| Related | `README.md`, `qnx-evidence.md`, `docs/flow.md`, `docs/filesystem-spec.md`, `docs/bugs.md`, `docs/video-script.md` |
+| Related | `README.md`, `qnx-evidence.md`, `docs/flow.md`, `docs/filesystem-spec.md` |
 
 ---
 
@@ -21,7 +21,7 @@ Two paths, in this order.
 
 Each step has four parts: **Do**, **You should see**, **What it shows**, and **Checked**, which says honestly whether the step has been run and where. A QEMU number is a QEMU number: measured on a laptop, not a QNX guarantee and not a hard real-time result. The arm, the bench and the camera picture are simulated. Nothing here is certified.
 
-If a step does not give what the page says, that is a finding; `docs/bugs.md` lists what is already known (section 4 below).
+If a step does not give what the page says, that is a finding; section 4 below lists what is already known.
 
 ---
 
@@ -449,7 +449,7 @@ wfs ask "pack order 1044"
 | The dashboard says "no connection" while QNX is running | The guest cannot reach the plant. On WSL2 the plant must listen at the WSL gateway address (`results/qnx/qemu_bringup.md` sections 5.2 and 12) |
 | The tote-full beat gives a different error | BUG-073 |
 | The arm model has 7 joints and the target kit has 5 | BUG-074, an open question for the user |
-| Everything else | `docs/bugs.md` lists every bug, open or closed |
+| Everything else | The README's honest-status section lists every open problem |
 
 ---
 
@@ -483,7 +483,7 @@ The places are defined in `data/worldfs.places`; the exact contract of every pat
 | Has this been done before? | Devices as files is old; Plan 9 did it decades ago. We make no claim of being first, and our search was brief |
 | Why QNX and not Linux with a user-space filesystem layer? | On QNX a user process owns part of the path tree natively, the reply is a message the server may hold, priorities decide who runs, and each part is its own process. `qnx-evidence.md` section 8 compares, without claims about systems we did not test |
 | What does it not handle? | Cloth, liquids, transparent objects, dense clutter |
-| How was it built? | By one developer with AI coding assistants under a written routing policy; `docs/models.md` records which model did what |
+| How was it built? | By one developer with AI coding assistants under a written routing policy |
 
 ---
 

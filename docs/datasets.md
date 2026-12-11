@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. Access notes checked in early December 2026; re-check each on the provider's own page before relying on it |
 | Owner / authority | The user. The official source page for each dataset or model wins over this file |
 | Edit policy | Keep in sync. Add a row to the access log (section 12) every time something is downloaded or a key is created |
-| Related | `assets.md` (licence ledger), `env.template.md` (keys), `models.md` (which AI builds what), `technical-doc.md`, `dependencies.md` |
+| Related | `assets.md` (licence ledger), `env.template.md` (keys), `technical-doc.md`, `dependencies.md` |
 
 ---
 
@@ -544,4 +544,3 @@ If step 2 fails, stop at step 2. A branded object never enters the repository.
 | `prompts.md` | The prompts sent to these models |
 | `technical-doc.md` | The coprocessor contract |
 | `testing.md` | How the test sets are used |
-| `competition-rules.md` | The trademark and licence rules |

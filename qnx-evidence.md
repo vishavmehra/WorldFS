@@ -7,7 +7,7 @@
 | Status | **Filled 2026-12-10 from the code on lane/L43 (base e9d6440) and from today's runs in QEMU on the laptop.** Section 1 has an Evidence column: each of its 22 rows says what was measured and where the file is, or says `not yet measured`, or says `awaiting L38 run` (the `mv` that moves an object in the guest). Sections 2.2, 3 (line counts) and 7 hold the numbers. The diagram in section 4 and the text of sections 12e and 12d are still the earlier plan. Every number is from QEMU on the laptop, KVM on; none is a QNX guarantee |
 | Owner / authority | The user. Opus reviews this file before submission |
 | Edit policy | Keep in sync with the code. A row is filled in the same commit that adds the code it points to. Line numbers are refreshed on the tagged commit |
-| Related | `docs/competition-rules.md` (the organisers' warning), `docs/technical-doc.md`, `docs/architecture.md`, `docs/performance.md`, `docs/submission.md` section 8, `docs/checklist.md` section F |
+| Related | `docs/technical-doc.md`, `docs/architecture.md`, `docs/performance.md` |
 
 ---
 
@@ -327,7 +327,7 @@ grep -oE 'qnx/[a-z_/]+\.[ch]' qnx-evidence.md | sort -u | xargs grep -n "VERIFY 
     && echo "warning: unresolved VERIFY markers in evidence files"
 ```
 
-Then Opus reviews the file against the code once (`docs/checklist.md` section F).
+Then the file is reviewed against the code once.
 
 ## 10.3 Rules
 
@@ -364,7 +364,7 @@ And, if it deserves a closer look, a short block like section 2.1: claim, where,
 | 6 See it yourself | Drafted; every command to be run and corrected on the real system |
 | 7 Results | 11 rows: 6 measured, 2 awaiting L38 run, 3 not yet measured |
 
-Day-by-day, rows become real as milestones are reached (`docs/roadmap.md`):
+Day-by-day, rows become real as milestones are reached:
 
 | Milestone | Rows expected to be filled |
 | --- | --- |
@@ -491,7 +491,7 @@ The full glossary is `docs/glossary.md`.
 - Never replace "pending" with a location you have not opened and checked on the current commit.
 - Never invent a line number, a function name or a result.
 - When you add or move code that a row cites, update the row in the same commit.
-- If a mechanism is cut, delete its row, and remove the matching sentence from `docs/submission.md` section 8 and from the narration in `docs/walkthrough.md`.
+- If a mechanism is cut, delete its row, and remove the matching sentence from the narration in `docs/walkthrough.md`.
 - Code sketches in section 2 are replaced by short real excerpts (under 15 lines each) once the code exists, or removed.
 - Do not strengthen any wording in sections 8 and 9.
 - Filling rows is Haiku work once the code exists; the pre-submission review of this file is Opus work.
@@ -508,5 +508,3 @@ The full glossary is `docs/glossary.md`.
 | `docs/filesystem-spec.md` | Exactly what each file operation does |
 | `docs/performance.md` | Priorities and how timing is measured |
 | `docs/testing.md` | The tests behind section 6 |
-| `docs/competition-rules.md` | The organisers' warning this file answers |
-| `docs/submission.md` | The bonus-prize text built from section 1 |

@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. All strings are proposals until the code that prints them exists |
 | Owner / authority | The user approves voice and any public sentence |
 | Edit policy | Keep in sync. A user-facing string is added here in the same change that adds it to code. `submission.md` sections 2 and 16 must match sections 2 and 3 here word for word |
-| Related | `glossary.md`, `ui-design.md`, `filesystem-spec.md`, `submission.md`, `walkthrough.md`, `constraints.md` (honesty rules), `prompts.md` |
+| Related | `glossary.md`, `ui-design.md`, `filesystem-spec.md`, `walkthrough.md`, `constraints.md` (honesty rules), `prompts.md` |
 
 ---
 
@@ -594,8 +594,6 @@ From `constraints.md` and `business-case.md` section 16. The short version:
 | `glossary.md` | The only words allowed |
 | `ui-design.md` | Where each string appears and how it looks |
 | `filesystem-spec.md` | The behaviour behind each reason |
-| `submission.md` | Public text built from sections 2 and 3 |
 | `walkthrough.md` | The narration |
 | `constraints.md` | Honesty rules |
 | `prompts.md` | Wording given to models, as opposed to people |
-| `user-testing.md` | Whether people understand these strings |

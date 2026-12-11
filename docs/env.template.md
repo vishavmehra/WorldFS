@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. Variable names are proposals until the code that reads them exists |
 | Owner / authority | The user. Real secret values are known only to the user |
 | Edit policy | **This file never contains a real secret.** Add a variable here in the same change that makes code read it. Keep `.env.example` identical to section 3 |
-| Related | `dependencies.md`, `models.md`, `config-thresholds.md`, `constraints.md` (secrets rules), `git-recovery.md` (if a secret leaks), `testing.md` |
+| Related | `dependencies.md`, `config-thresholds.md`, `constraints.md` (secrets rules), `testing.md` |
 
 ---
 
@@ -552,10 +552,8 @@ Before submitting:
 | Document | Why you would open it |
 | --- | --- |
 | `dependencies.md` | What needs these settings |
-| `models.md` | Which providers and models the model variables refer to |
 | `config-thresholds.md` | Compile-time constants |
 | `constraints.md` | The secrets rules and the pre-commit hook |
-| `git-recovery.md` | Removing a leaked secret from history |
 | `testing.md` | The `test` and `timing` profiles |
 | `assets.md` | Cache file format |
 | `performance.md` | QEMU settings |

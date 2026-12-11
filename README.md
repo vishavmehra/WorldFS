@@ -10,7 +10,7 @@
 
 Type `mv /world/shelf/upper/gear /world/orders/1042/` and a simulated robot arm picks the gear off the shelf and puts it in that order's tote. When physics or a rule says no, the move is refused with an ordinary file error and a one-sentence reason. Nine QNX 8.0 processes do the work: a resource manager serves `/world`, a referee and planner decide, a 1 kHz control loop and an independent safety monitor move and guard the arm.
 
-[![QNX SDP 8.0](https://img.shields.io/badge/QNX-SDP%208.0-1C1917)](#how-worldfs-uses-qnx) [![Target: QEMU x86_64](https://img.shields.io/badge/target-QEMU%20x86__64-3178C6)](#3-run-it-on-qnx) [![Also builds for aarch64le](https://img.shields.io/badge/also%20builds-aarch64le-3178C6)](#how-worldfs-uses-qnx) [![C11, no third-party libraries on QNX](https://img.shields.io/badge/QNX%20side-C11%2C%20no%20third--party%20libraries-1C1917)](#architecture) [![Host tests: 236 passed](https://img.shields.io/badge/host%20tests-236%20passed-2ea44f)](#testing) [![Arm and scene: simulated](https://img.shields.io/badge/arm%20and%20scene-simulated-B45309)](#honest-status) [![Timing: measured in QEMU only](https://img.shields.io/badge/timing-measured%20in%20QEMU%20only-B45309)](#honest-status) [![Not safety-certified](https://img.shields.io/badge/safety-not%20certified-B45309)](#honest-status) [![QNX Global Hackathon 2026: Robotics & Medical](https://img.shields.io/badge/QNX%20Global%20Hackathon%202026-Robotics%20%26%20Medical-8B5CF6)](docs/competition-rules.md) [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE)
+[![QNX SDP 8.0](https://img.shields.io/badge/QNX-SDP%208.0-1C1917)](#how-worldfs-uses-qnx) [![Target: QEMU x86_64](https://img.shields.io/badge/target-QEMU%20x86__64-3178C6)](#3-run-it-on-qnx) [![Also builds for aarch64le](https://img.shields.io/badge/also%20builds-aarch64le-3178C6)](#how-worldfs-uses-qnx) [![C11, no third-party libraries on QNX](https://img.shields.io/badge/QNX%20side-C11%2C%20no%20third--party%20libraries-1C1917)](#architecture) [![Host tests: 236 passed](https://img.shields.io/badge/host%20tests-236%20passed-2ea44f)](#testing) [![Arm and scene: simulated](https://img.shields.io/badge/arm%20and%20scene-simulated-B45309)](#honest-status) [![Timing: measured in QEMU only](https://img.shields.io/badge/timing-measured%20in%20QEMU%20only-B45309)](#honest-status) [![Not safety-certified](https://img.shields.io/badge/safety-not%20certified-B45309)](#honest-status) [![QNX Global Hackathon 2026: Robotics & Medical](https://img.shields.io/badge/QNX%20Global%20Hackathon%202026-Robotics%20%26%20Medical-8B5CF6)](#honest-status) [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE)
 
 [**Watch**](#watch) · [**Try it**](#try-it) · [**Evidence**](qnx-evidence.md) · [How it uses QNX](#how-worldfs-uses-qnx) · [Architecture](#architecture) · [Diagrams](#diagrams) · [Quick start](#quick-start) · [Testing](#testing) · [Honest status](#honest-status)
 
@@ -21,7 +21,7 @@ Type `mv /world/shelf/upper/gear /world/orders/1042/` and a simulated robot arm 
 <table>
   <tr>
     <td width="50%"><b>The film</b> (under 3:00). The first ten seconds are the point: a command is typed, the arm moves, the object lands in the tote. Then a refusal and its reason, the emergency stop, the dashboard, the QNX evidence and the order-packing case.</td>
-    <td width="50%"><b>The walkthrough</b> (about 11 minutes). The same system, narrated step by step, including the parts that are not finished yet. The script is <a href="docs/video-script.md">docs/video-script.md</a>.</td>
+    <td width="50%"><b>The walkthrough</b> (about 11 minutes). The same system, narrated step by step, including the parts that are not finished yet. The written version is <a href="docs/walkthrough.md">docs/walkthrough.md</a>.</td>
   </tr>
   <tr>
     <td align="center"><b>YouTube:</b> ⟦awaiting: YouTube link⟧</td>
@@ -353,7 +353,7 @@ The longer, step-by-step version, with what you should see at each step, is [`do
 | Host tests and the fresh-clone run | [`results/host/summary.md`](results/host/summary.md), [`results/judge-run/README-run-2026-12-10.md`](results/judge-run/README-run-2026-12-10.md) |
 | Perception and move-set results on the host | [`results/tests/README.md`](results/tests/README.md) |
 | Security review | [`results/security/review-2026-12-10.md`](results/security/review-2026-12-10.md) |
-| Every bug, open or closed, and every decision | [`docs/bugs.md`](docs/bugs.md), [`docs/decisions.md`](docs/decisions.md) |
+| Every decision, with its reason | [`docs/decisions.md`](docs/decisions.md) |
 
 ## Honest status
 
@@ -378,7 +378,7 @@ Only real runs count as verified. Dates are 2026-12-10 unless stated. The arm an
 - **A full tote.** The beat where a move is refused because the tote is full (`ENOSPC`) was lost after the tote was resized (BUG-073).
 - **Vision.** The answers in these runs are recorded ones (replay mode). Live hosted models are an option with a key; none is needed or used here.
 - **Not certified.** The non-commercial SDP is used. No safety claim is made.
-- **AI-assisted development.** This project was built with AI coding assistants under the author's direction and review. Which model did which part is recorded in [`docs/models.md`](docs/models.md).
+- **AI-assisted development.** This project was built with AI coding assistants under the author's direction and review.
 
 ## Repository layout
 
@@ -394,9 +394,9 @@ Only real runs count as verified. Dates are 2026-12-10 unless stated. The arm an
 | `tests/` | Host and QNX test plans |
 | `tools/` | Build, image, run, trace and check scripts |
 | `results/` | Everything measured, with the raw files |
-| `docs/` | Design, technical, constraint, handover and submission documents |
+| `docs/` | Design, technical, filesystem-contract, testing, performance and constraint documents |
 
-Full layout: [`docs/technical-doc.md`](docs/technical-doc.md). The rules for working on the project are in [`CLAUDE.md`](CLAUDE.md) and [`docs/constraints.md`](docs/constraints.md).
+Full layout: [`docs/technical-doc.md`](docs/technical-doc.md). The invariants the code must keep are in [`docs/constraints.md`](docs/constraints.md).
 
 ## Credits and licences
 

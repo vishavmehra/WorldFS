@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. No prompt here has been run against a model. Expect to revise each after its first real test; record the revision in section 9 |
 | Owner / authority | The user. Runtime prompts are part of the product; a change to one is a behaviour change |
 | Edit policy | Change on request. Every runtime prompt has a version number; bump it on any change, and rebuild the caches |
-| Related | `models.md` (which model, routing), `CLAUDE.md` section 5.1 (model routing rule), `content.md`, `constraints.md`, `assets.md` (caches), `testing.md` |
+| Related | `content.md`, `constraints.md`, `assets.md` (caches), `testing.md` |
 
 ---
 
@@ -731,11 +731,8 @@ The model was allowed to propose it. The filesystem said no. That is the design.
 
 | Document | Why you would open it |
 | --- | --- |
-| `models.md` | Which models, their limits and licences; review lists |
-| `CLAUDE.md` | The routing rule and report formats these prompts implement |
 | `content.md` | Voice and claims rules for content prompts |
 | `constraints.md` | What no prompt may override |
 | `assets.md` | Cache files and their headers |
 | `testing.md` | Where the prompt tests run |
-| `bugs.md` | The entry format the escalation prompt takes |
 | `env.template.md` | Model settings and keys |
