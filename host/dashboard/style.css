@@ -42,8 +42,9 @@ b { font-weight: 700; }
    kinds, told apart by shape and by words and not by colour alone: live (a filled round dot, green edge),
    recorded (a solid bone chip with a square mark: this is not live), none (a dashed edge and a dashed ring:
    nothing is connected, nothing is claimed). */
-#source { display: inline-flex; align-items: center; gap: 0.5rem; max-width: 100%; padding: 0 0.625rem 0 0.5rem;
-          font: 700 var(--f1)/1.5 var(--mono); white-space: nowrap; border: 1px solid var(--muted); border-radius: 2px; }
+#source { display: inline-flex; align-items: center; gap: 0.5rem; max-width: min(100%, 17rem); padding: 0 0.625rem 0 0.5rem;
+          font: 700 var(--f1)/1.4 var(--mono); border: 1px solid var(--muted); border-radius: 2px; text-align: left; text-wrap: balance; }
+#source-label span { display: block; white-space: nowrap; }
 .sdot { flex: none; width: 0.75rem; height: 0.75rem; border-radius: 50%; border: 2px solid var(--muted); }
 #source[data-kind="live"] { border-color: var(--ok); }
 #source[data-kind="live"] .sdot { background: var(--ok); border-color: var(--ok); }
@@ -446,6 +447,9 @@ body.strip #conn { color: var(--warn); font-size: var(--f1); }
 @media (max-width: 1500px) {
   header { gap: 1.25rem; }
   #facts div { padding: 0 1rem; }
+  #facts div { flex: none; }
+  #facts div:nth-child(2) { flex: 0 1 auto; min-width: 0; }
+  #facts div:nth-child(2) dd { white-space: normal; }    /* "0 objects, 15138 s old" may take two lines here, never run over the chip */
   main { grid-template-columns: minmax(0, 1fr) 26rem; }
   .lane { padding: 0 0.5rem; }
   .lane-head { font-size: var(--f1); }

@@ -8,7 +8,7 @@ export const TARGETS = Object.freeze({
   project: 'omnicult-app',
   database: 'worldfs',
   site: 'worldfs-qnx',
-  world: 'demo',
+  world: 'main',
 });
 
 export class CloudError extends Error {

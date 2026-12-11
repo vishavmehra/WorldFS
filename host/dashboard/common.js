@@ -23,6 +23,7 @@ var WFS = (function () {
   var CAPTION_HOST = "Timing run on the host, not on QNX.\nSimulated arm and scene.";
   var CAPTION_NONE = "Simulated arm and scene.";                  // where the timing ran was not reported
   var RECORDED = "Recorded sequence (not live)";                  // the one banner of a recorded sequence, word for word
+  var DATED = /^Recorded \d{4}-\d{2}-\d{2}, [A-Za-z0-9 ,.-]{1,60}$/;   // the one shape of a recording's own label
   var NO_LINK = "QNX: not connected";
   var DASH = "—";                                                 // an empty value: a dash, never a made-up number
   // Fonts: SIL OFL 1.1, files and licences in fonts/. Loaded from bytes so the stylesheet has no
@@ -43,6 +44,15 @@ var WFS = (function () {
   }
   // Set text only when it changed; a number that was showing one value and now shows another
   // gets one short colour tick (class "tk" in the markup opts in).
+  // The source chip's words. A dated recording label breaks after its comma, never inside the date: two short lines.
+  function sourceLabel(el, label) {
+    if (!el || el.dataset.label === label) { return; }
+    el.dataset.label = label;
+    var m = /^(Recorded \d{4}-\d{2}-\d{2},) (.+)$/.exec(label);
+    if (!m) { el.textContent = label; return; }
+    el.replaceChildren(make("span", "", m[1] + " "), make("span", "", m[2]));
+  }
+
   function text(el, s) {
     if (!el || el.textContent === s) { return; }
     var had = el.textContent !== "";
@@ -268,7 +278,11 @@ var WFS = (function () {
   // is ever called live unless the bridge read it just now.
   function sourceOf(s, up) {
     var src = s && s.source;
-    if (s && (s.fake || (src && src.kind === "recorded"))) { return { kind: "recorded", label: RECORDED }; }
+    if (s && (s.fake || (src && src.kind === "recorded"))) {
+      // A recording may carry its own dated label ("Recorded 2026-12-11, QEMU on a laptop"); anything else gets the banner.
+      var own = src && typeof src.label === "string" && DATED.test(src.label) ? src.label : RECORDED;
+      return { kind: "recorded", label: own };
+    }
     if (!up) { return { kind: "none", label: s ? NO_LINK : "waiting for /world" }; }
     if (src && src.kind === "directory") { return { kind: "live", label: "live: /world on this machine" }; }
     return { kind: "live", label: src && src.label ? src.label : "live: /world" };
@@ -288,7 +302,7 @@ var WFS = (function () {
     b.toggle("stale", up && !!s.stale);
     if ($("conn")) { $("conn").hidden = up; }
     document.title = baseTitle + (src.kind === "recorded" ? " (recorded, not live)" : "");
-    if ($("source")) { $("source").dataset.kind = src.kind; text($("source-label"), src.label); }
+    if ($("source")) { $("source").dataset.kind = src.kind; sourceLabel($("source-label"), src.label); }
     if (s) {
       text($("caption"), captionFor(s, src.kind));
       // The label comes from the timing file (`where`), never from a flag. A recorded sequence measured

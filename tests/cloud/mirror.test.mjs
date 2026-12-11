@@ -10,7 +10,7 @@ test('first tick writes the state doc, to the worldfs database only', async () =
   const m = newMirror();
   await m.mirror.tick();
   assert.equal(m.w.patches().length, 1);
-  assert.equal(m.w.patches()[0].url, 'https://firestore.googleapis.com/v1/projects/omnicult-app/databases/worldfs/documents/worlds/demo/state/latest');
+  assert.equal(m.w.patches()[0].url, 'https://firestore.googleapis.com/v1/projects/omnicult-app/databases/worldfs/documents/worlds/main/state/latest');
   const f = stateDoc(m.w.patches()[0]);
   assert.equal(f.mode.stringValue, 'act');
   assert.equal(f.mirror.mapValue.fields.v.integerValue, '1');
@@ -162,7 +162,7 @@ test('events: first look is a baseline; then one doc per new line, ids rise and 
   assert.ok(seqs.every((s, i) => i === 0 || s > seqs[i - 1]), 'seq rises, so a reader can order the ring');
   assert.deepEqual(ids, seqs.map((s) => String(s % 500).padStart(3, '0')));
   assert.deepEqual(docs.map((d) => d.fields.src.stringValue), ['event', 'audit', 'event']);
-  assert.ok(docs[0].name.includes('/databases/worldfs/documents/worlds/demo/events/'));
+  assert.ok(docs[0].name.includes('/databases/worldfs/documents/worlds/main/events/'));
 });
 
 test('SEC-36: event docs form a ring, so no more than MAX_EVENT_DOCS ever exist', async () => {
@@ -195,7 +195,7 @@ test('camera frame: written as a base64 doc at the period, only when it changed,
   await m.mirror.tick();
   assert.equal(m.w.framePatches().length, 1);
   const fp = m.w.framePatches()[0];
-  assert.equal(fp.url, 'https://firestore.googleapis.com/v1/projects/omnicult-app/databases/worldfs/documents/worlds/demo/frame/latest');
+  assert.equal(fp.url, 'https://firestore.googleapis.com/v1/projects/omnicult-app/databases/worldfs/documents/worlds/main/frame/latest');
   const f = stateDoc(fp);
   assert.ok(Buffer.from(f.b64.stringValue, 'base64').equals(jpg), 'the doc holds the JPEG bytes');
   assert.equal(f.bytes.integerValue, String(jpg.length));
@@ -275,8 +275,8 @@ test('dry run sends nothing to the cloud and needs no key', async () => {
   await m.mirror.tick(); m.w.state = bridgeState({ event: '10:00:02 y' }); await tickAt(m, 1000);
   assert.equal(m.w.cloud().length, 0);
   assert.equal(m.w.tokenCalls, 0);
-  assert.ok(m.logs.some((l) => /dry-run: would PATCH worlds\/demo\/state\/latest \(\d+ B\)/.test(l)));
-  assert.ok(m.logs.some((l) => /dry-run: would PATCH worlds\/demo\/frame\/latest \(\d+ B\)/.test(l)));
+  assert.ok(m.logs.some((l) => /dry-run: would PATCH worlds\/main\/state\/latest \(\d+ B\)/.test(l)));
+  assert.ok(m.logs.some((l) => /dry-run: would PATCH worlds\/main\/frame\/latest \(\d+ B\)/.test(l)));
   assert.ok(m.logs.some((l) => /dry-run: would commit 1 event doc/.test(l)));
 });
 
@@ -304,6 +304,23 @@ test('payload: only bridge fields; this machine\'s names and paths outside /worl
   for (const bad of ['fakeuser9', 'FAKEHOST-9', 'C:\\\\Users', '/home/', FAKE_ENV_SECRET, 'secret_extra', 'hostname']) assert.ok(!body.includes(bad), `payload contains ${bad}`);
   assert.ok(body.includes('/world/shelf/gear'), 'paths under /world are kept');
   assert.ok(m.logs.some((l) => /ignoring a bridge field this mirror does not know: secret_extra/.test(l)));
+});
+
+test('the source and the guest status text are mirrored; of the source only kind, label and system leave the machine', async () => {
+  const m = newMirror();
+  m.w.state = bridgeState({
+    source: { kind: 'qnx', label: 'live: QNX 8.0 in QEMU', detail: 'read through wfs-export', system: 'QNX worldfs 8.0.0 2026/10/30-09:10:05EDT x86pc',
+              peer: '127.0.0.1:18766', problem: 'connection refused by 10.0.0.7', extra: 'x' },
+    status_text: ['WorldFS 0.1.0   mode: act   stop: clear', 'queue   0 waiting'], timing: { p99_us: 41 }, measured: 'QEMU' });
+  await m.mirror.tick();
+  const body = JSON.parse(m.w.patches()[0].body);
+  const f = body.fields;
+  assert.deepEqual(Object.keys(f.source.mapValue.fields).sort(), ['kind', 'label', 'system']);
+  assert.equal(f.source.mapValue.fields.label.stringValue, 'live: QNX 8.0 in QEMU');
+  assert.equal(f.status_text.arrayValue.values.length, 2);
+  assert.ok(f.timing && f.measured, 'the timing and its origin go too');
+  for (const bad of ['18766', 'refused', '10.0.0.7', 'read through']) assert.ok(!m.w.patches()[0].body.includes(bad), `payload contains ${bad}`);
+  assert.ok(!m.logs.some((l) => /ignoring a bridge field/.test(l)), m.logs.join(' | '));
 });
 
 test('scrubber leaves ordinary text alone', () => {

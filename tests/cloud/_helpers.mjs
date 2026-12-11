@@ -45,8 +45,8 @@ export function makeWorld() {
     throw new Error(`unexpected request to ${u}`);
   };
   w.cloud = () => w.calls.filter((c) => (c.url.startsWith(EMULATOR_BASE) || !c.url.startsWith('http://127.0.0.1:')) && c.url !== FAKE_SA.token_uri);
-  w.patches = () => w.cloud().filter((c) => c.method === 'PATCH' && c.url.includes('/documents/worlds/demo/state/latest'));
-  w.framePatches = () => w.cloud().filter((c) => c.method === 'PATCH' && c.url.includes('/documents/worlds/demo/frame/latest'));
+  w.patches = () => w.cloud().filter((c) => c.method === 'PATCH' && c.url.includes('/documents/worlds/main/state/latest'));
+  w.framePatches = () => w.cloud().filter((c) => c.method === 'PATCH' && c.url.includes('/documents/worlds/main/frame/latest'));
   w.commits = () => w.cloud().filter((c) => c.url.endsWith(':commit'));
   return w;
 }

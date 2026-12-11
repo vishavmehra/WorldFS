@@ -5,12 +5,12 @@ import { createRedactor } from '../../host/cloud/redact.mjs';
 import { res } from './_helpers.mjs';
 
 test('every URL names the WorldFS database, never another; there is no Storage target at all', () => {
-  const urls = [docUrl('worlds/demo/state/latest'), docUrl('viewers/abc'), commitUrl(), docPath('x')];
+  const urls = [docUrl('worlds/main/state/latest'), docUrl('viewers/abc'), commitUrl(), docPath('x')];
   for (const u of urls) {
     assert.ok(/databases\/worldfs\//.test(u), u);
     assert.ok(!/kalam|\(default\)|omnicult-app-assets|storage/.test(u), u);
   }
-  assert.deepEqual({ ...TARGETS }, { project: 'omnicult-app', database: 'worldfs', site: 'worldfs-qnx', world: 'demo' });
+  assert.deepEqual({ ...TARGETS }, { project: 'omnicult-app', database: 'worldfs', site: 'worldfs-qnx', world: 'main' });
   assert.throws(() => { TARGETS.database = 'kalam'; }, TypeError);
 });
 

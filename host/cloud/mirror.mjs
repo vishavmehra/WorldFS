@@ -38,8 +38,14 @@ const WORLD = `worlds/${TARGETS.world}`;
 const STATE_DOC = `${WORLD}/state/latest`;
 const FRAME_DOC = `${WORLD}/frame/latest`;
 // The fields the bridge sends today (bridge.py Dashboard.state). Anything else is dropped.
-const ALLOWED = ['fake', 'connected', 'clock', 'mode', 'stop', 'scene_age_s', 'stale', 'stale_limit_s',
-  'scene_objects', 'arm', 'loop', 'queue', 'tree', 'last_event', 'event', 'banner', 'processes', 'frame'];
+// `source` says what the page is reading (live QNX guest, recorded, none) and `status_text` is the guest's own
+// status text; both are cleaned text from the bridge and pass the same scrubber as everything else.
+const ALLOWED = ['fake', 'source', 'status_text', 'connected', 'clock', 'mode', 'stop', 'scene_age_s', 'stale', 'stale_limit_s',
+  'scene_objects', 'arm', 'loop', 'queue', 'tree', 'last_event', 'event', 'banner', 'log', 'note', 'timing', 'why', 'lost_s',
+  'measured', 'move_s', 'processes', 'frame'];
+// Of `source` only what the page shows leaves the machine: the kind, the label and the guest's own system line.
+// The peer address and the connection problem text stay here.
+const SOURCE_KEEP = ['kind', 'label', 'system'];
 // These change every poll without the world changing, so they do not count as a change.
 const VOLATILE = [['clock'], ['scene_age_s'], ['frame', 'age_s'], ['banner', 'age_s']];
 
@@ -105,7 +111,10 @@ export function sanitizeState(raw, scrub, onUnknown = () => {}) {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new CloudError('bridge state is not an object');
   const out = {};
   for (const k of Object.keys(raw)) {
-    if (ALLOWED.includes(k)) out[k] = scrub(raw[k]); else onUnknown(k);
+    if (!ALLOWED.includes(k)) { onUnknown(k); continue; }
+    const v = k === 'source' && raw[k] && typeof raw[k] === 'object' && !Array.isArray(raw[k])
+      ? Object.fromEntries(SOURCE_KEEP.filter((f) => f in raw[k]).map((f) => [f, raw[k][f]])) : raw[k];
+    out[k] = scrub(v);
   }
   return out;
 }

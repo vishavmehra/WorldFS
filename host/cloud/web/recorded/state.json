@@ -1,0 +1,99 @@
+{
+  "source": {
+    "kind": "recorded",
+    "label": "Recorded 2026-12-11, QEMU on a laptop",
+    "system": "QNX worldfs 8.0.0 2026/10/30-09:10:05EDT x86pc"
+  },
+  "status_text": [
+    "WorldFS 0.1.0   mode: observe   stop: set",
+    "arm     loop 1000 Hz  worst late 4294967 us  overruns 17889523",
+    "scene   0 objects, 20230.89 s old",
+    "queue   0 waiting",
+    "last    none"
+  ],
+  "connected": true,
+  "clock": "00:40:07",
+  "mode": "observe",
+  "stop": "STOPPED",
+  "scene_age_s": 20230.89,
+  "stale": true,
+  "stale_limit_s": 2,
+  "scene_objects": 0,
+  "arm": "",
+  "loop": {
+    "hz": 1000,
+    "worst_us": 4294967,
+    "overruns": 17889536
+  },
+  "queue": 0,
+  "tree": [
+    {
+      "path": "lost+found",
+      "name": "lost+found",
+      "depth": 0,
+      "kind": "place",
+      "mass": null,
+      "state": null
+    }
+  ],
+  "last_event": "none",
+  "event": null,
+  "banner": null,
+  "log": [],
+  "note": null,
+  "timing": {
+    "p99_us": 4294967,
+    "p999_us": 4294967,
+    "median_us": 4294967,
+    "samples": 17889536,
+    "window_us": null
+  },
+  "why": "",
+  "lost_s": null,
+  "measured": null,
+  "move_s": null,
+  "processes": [
+    {
+      "name": "tree",
+      "state": "unknown"
+    },
+    {
+      "name": "referee",
+      "state": "unknown"
+    },
+    {
+      "name": "plan",
+      "state": "unknown"
+    },
+    {
+      "name": "ctrl",
+      "state": "unknown"
+    },
+    {
+      "name": "armdrv",
+      "state": "unknown"
+    },
+    {
+      "name": "safety",
+      "state": "unknown"
+    },
+    {
+      "name": "scene",
+      "state": "unknown"
+    },
+    {
+      "name": "eyes",
+      "state": "unknown"
+    },
+    {
+      "name": "ask",
+      "state": "unknown"
+    }
+  ],
+  "frame": {
+    "available": true,
+    "age_s": null,
+    "source": "simulated"
+  },
+  "recorded_at": "2026-12-11T01:10:44.020Z"
+}

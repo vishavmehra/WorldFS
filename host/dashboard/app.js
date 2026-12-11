@@ -705,8 +705,9 @@
   var guestSig = "";
 
   function renderGuest(s, up) {
-    // Only a source that was read from a /world shows this: a recorded sequence has no guest to quote.
-    var real = up && s.source && (s.source.kind === "qnx" || s.source.kind === "directory");
+    // Only a source that was read from a /world shows this. A recording of such a run keeps the guest's words;
+    // the recorded sequence of the developer mode has none, so its list is empty and the panel stays hidden.
+    var real = up && s.source && (s.source.kind === "qnx" || s.source.kind === "directory" || s.source.kind === "recorded");
     var lines = real && Array.isArray(s.status_text) ? s.status_text : [];
     var sys = real && s.source.system ? s.source.system : "";
     $("guest").hidden = !lines.length;
