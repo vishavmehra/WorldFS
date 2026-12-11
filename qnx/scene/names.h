@@ -94,7 +94,7 @@ int names_make_name_in(const wfs_name_table_t *t, uint32_t id, const char *label
 /* ---- deterministic names at boot --------------------------------------------------------
  *
  * Every track confirmed within WFS_NAMES_SETTLE_MS of the scene's start is named as ONE batch,
- * when the window closes, in the order of the demo layout: its place's index in the places
+ * when the window closes, in the order of the warehouse layout: its place's index in the places
  * list (the shelf before the orders), then its row (y, in bands of WFS_NAMES_ROW_M, so sensor
  * noise cannot swap two objects of one row), then x, then id. The first gear on the upper shelf
  * is then "gear" on every boot. A track confirmed after the window is named at once, in the

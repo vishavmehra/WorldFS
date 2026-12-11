@@ -90,7 +90,7 @@ __pycache__/
 *.pem
 # data
 data/replay/*
-!data/replay/demo-small/
+!data/replay/warehouse-small/
 # media
 *.mkv
 *.mov
@@ -169,7 +169,7 @@ git branch -d day2/ik
 | After each passing test | A commit |
 | End of each session | Commit; push; entry in `diff.md` |
 | End of each day, after the evening test run | `git tag day<n>-end`; push tags |
-| Before recording | `git tag demo-candidate` |
+| Before recording | `git tag walkthrough-candidate` |
 | The submitted commit | `git tag submission-v1` (never moved) |
 
 Tags are free, permanent bookmarks. With a tag at the end of each day, the worst case is losing a day, never the week.
@@ -459,7 +459,7 @@ Another clone may also hold the old history.
 | --- | --- | --- |
 | Tag the commit to be submitted | `git tag -a submission-v1 -m "QNX Global Hackathon 2026 submission"` | 2026-12-15 morning |
 | Push it | `git push origin submission-v1` | Same |
-| Verify on a clean clone | `git clone <url> /tmp/check && cd /tmp/check && git checkout submission-v1 && make demo` | Before recording |
+| Verify on a clean clone | `git clone <url> /tmp/check && cd /tmp/check && git checkout submission-v1 && make start` | Before recording |
 | Record the hash | In `submission.md` section 13 | After submitting |
 | After the deadline | No force-push. No tag moves. Fixes on a branch | Until results |
 

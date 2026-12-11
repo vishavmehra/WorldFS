@@ -1,4 +1,4 @@
-"""Model the demo scene's visual meshes in Blender and write one OBJ per part into this folder.
+"""Model the warehouse scene's visual meshes in Blender and write one OBJ per part into this folder.
 
     python host/plant/assets/make_assets.py [scene.yaml] [--only name ...]
 
@@ -28,7 +28,7 @@ MAX_BYTES = 1_000_000   # the repo's per-file limit (the pre-commit hook)
 def main(argv):
     only = argv[argv.index("--only") + 1:] if "--only" in argv else []
     args = [a for a in argv[1:argv.index("--only") if "--only" in argv else None]]
-    yaml_path = Path(args[0]) if args else cfg.REPO / "tests" / "scenes" / "demo.yaml"
+    yaml_path = Path(args[0]) if args else cfg.REPO / "tests" / "scenes" / "warehouse.yaml"
     spec = scene.asset_spec(scene.load_yaml(yaml_path))
     with tempfile.TemporaryDirectory() as tmp:
         spec_file = Path(tmp) / "spec.json"

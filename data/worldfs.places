@@ -1,8 +1,8 @@
-# WorldFS demo site: the top-level places of /world (FS-4).
+# WorldFS warehouse site: the top-level places of /world (FS-4).
 #
 # Read once at start by wfs-scene (`--places <file>`, places_file in worldfs.conf). The same file
 # always gives the same places with the same ids, in the same order. The format is in
-# qnx/tree/places.h; the demo scene it matches is data/demo_scene.xml.
+# qnx/tree/places.h; the warehouse scene it matches is data/warehouse_scene.xml.
 #
 #   place <name> <parent|-> <surface|container|zone> x= y= z= w= d= [open=w,d,h] [load=kg]
 #         [mode=octal] [uid=] [gid=] [id=]

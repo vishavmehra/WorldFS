@@ -1,15 +1,15 @@
-"""Runs the dry-run moves of the demo scene and prints the results table.
+"""Runs the dry-run moves of the warehouse scene and prints the results table.
 
     python tests/dry/run_moves.py [--runs 3] [--out DIR] [--only gear]
         [--grip-extra 0.02] [--opt cone=1]
-    python tests/dry/run_moves.py --script demo [--runs 3] [--out DIR]
+    python tests/dry/run_moves.py --script walkthrough [--runs 3] [--out DIR]
     python tests/dry/run_moves.py --noise 20 [--move gear orders/1043] [--out DIR]
 
 Every move is rehearsed from a fresh plant, --runs times. In lock-step the runs must come out
 identical; the last column says whether they did. One JSON file per run goes into --out (a
 temporary folder unless given). Exit status 0 when every move succeeded in physics.
 
---script demo rehearses every command of docs/demo.md against what the script promises (see
+--script walkthrough rehearses every command of docs/walkthrough.md against what the script promises (see
 dry_script.py). --noise N runs the move N times, each with every object's start pose moved by up
 to 2 mm and 2 degrees from the seed 1..N, and counts the successes.
 """
@@ -22,10 +22,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dry_move as dm  # noqa: E402
 import dry_script as ds  # noqa: E402
 
-# (object, destination). The first is the demo's first move. All are moves the referee should
-# accept in the demo scene: shelf to tote, tote to tote, bench to shelf.
+# (object, destination). The first is the warehouse's first move. All are moves the referee should
+# accept in the warehouse scene: shelf to tote, tote to tote, bench to shelf.
 MOVES = [
-    ("gear", "orders/1042"),            # the demo move
+    ("gear", "orders/1042"),            # the walkthrough move
     ("gear.2", "orders/1043"),          # shelf to tote
     ("bracket", "orders/1043"),
     ("sensor-box", "orders/1044"),
@@ -72,9 +72,9 @@ def row(rs):
     return "| " + " | ".join(cells) + " |"
 
 
-# The demo move: scene 3 of docs/demo.md after the ruling of 2026-12-09, and the north-star line
+# The walkthrough move: scene 3 of docs/walkthrough.md after the ruling of 2026-12-09, and the north-star line
 # of CLAUDE.md. Tote 1042 has one cell left, so this gear is what makes scene 4b's "full" true.
-NOISE_MOVES = [dm.DEMO_MOVE]
+NOISE_MOVES = [dm.WALKTHROUGH_MOVE]
 
 
 def noise_report(moves, n, out, grip_extra=0.0, opts=None):
@@ -98,10 +98,10 @@ def noise_report(moves, n, out, grip_extra=0.0, opts=None):
     return all_ok
 
 
-def script_report(name, runs, out, paper_only=False, fake=False):
-    rows = ds.run_script(ds.DEMO, runs=runs, out_dir=out, paper_only=paper_only or fake,
-                         fake=fake)
-    print(ds.paper_table(rows) if paper_only or fake else ds.table(rows))
+def script_report(name, runs, out, paper_only=False, stub=False):
+    rows = ds.run_script(ds.WALKTHROUGH, runs=runs, out_dir=out, paper_only=paper_only or stub,
+                         stub=stub)
+    print(ds.paper_table(rows) if paper_only or stub else ds.table(rows))
     bad = [r["step"].id for r in rows if not r["verdict"].startswith(("PASS", "NOT"))]
     print(f"\n{len(rows) - len(bad)}/{len(rows)} commands as the script promises"
           + (f"; not: {', '.join(bad)}" if bad else ""))
@@ -115,15 +115,15 @@ def main(argv=None):
     ap.add_argument("--only", default=None, help="run only moves of this object")
     ap.add_argument("--grip-extra", type=float, default=0.0,
                     help="experiment: command the closed gripper this much tighter (m)")
-    ap.add_argument("--script", choices=["demo"], help="rehearse the docs/demo.md script")
+    ap.add_argument("--script", choices=["walkthrough"], help="rehearse the docs/walkthrough.md script")
     ap.add_argument("--paper", action="store_true",
                     help="--script: the referee pass only (no planning, no physics)")
-    ap.add_argument("--fake-l7", action="store_true",
+    ap.add_argument("--stub-l7", action="store_true",
                     help="--script: ... on the scene L7 announced (3 gears, solvent 100 mm); "
                     "implies --paper")
     ap.add_argument("--noise", type=int, metavar="N", help="N seeded noise runs of the move")
     ap.add_argument("--move", nargs=2, action="append", metavar=("OBJ", "DST"),
-                    help="the move for --noise (default: the demo move, both totes)")
+                    help="the move for --noise (default: the walkthrough move, both totes)")
     ap.add_argument("--opt", action="append", default=[], metavar="NAME=VALUE",
                     help="experiment: set a MuJoCo option (e.g. cone=1) on the plant's model")
     a = ap.parse_args(argv)
@@ -132,7 +132,7 @@ def main(argv=None):
     out = Path(a.out) if a.out else Path(tempfile.mkdtemp(prefix="wfs_dry_"))
     print(f"results in {out}")
     if a.script:
-        return 0 if script_report(a.script, a.runs, out, a.paper, a.fake_l7) else 1
+        return 0 if script_report(a.script, a.runs, out, a.paper, a.stub_l7) else 1
     if a.noise:
         moves = [tuple(m) for m in a.move] if a.move else NOISE_MOVES
         return 0 if noise_report(moves, a.noise, out, a.grip_extra, opts) else 1

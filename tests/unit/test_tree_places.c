@@ -9,18 +9,18 @@
 #include "../../qnx/tree/places.h"
 #include "ut.h"
 
-/* The demo layout is the shipped file, data/worldfs.places, measured from data/demo_scene.xml.
+/* The warehouse layout is the shipped file, data/worldfs.places, measured from data/warehouse_scene.xml.
  * The tests run from the repository root; build/host is tried too. */
-static char DEMO[4096];
+static char PLACES_TEXT[4096];
 
-static void load_demo(void) {
+static void load_warehouse(void) {
     static const char *const paths[] = { "data/worldfs.places", "../../data/worldfs.places" };
 
     for (size_t i = 0; i < sizeof paths / sizeof paths[0]; i++) {
         FILE *f = fopen(paths[i], "rb");
         if (f != NULL) {
-            size_t n = fread(DEMO, 1, sizeof DEMO - 1, f);
-            DEMO[n] = '\0';
+            size_t n = fread(PLACES_TEXT, 1, sizeof PLACES_TEXT - 1, f);
+            PLACES_TEXT[n] = '\0';
             fclose(f);
             return;
         }
@@ -49,8 +49,8 @@ static const wfs_place_t *find(int n, const char *name) {
     return NULL;
 }
 
-static void test_demo(void) {
-    int n = parse(DEMO);
+static void test_places(void) {
+    int n = parse(PLACES_TEXT);
     CHECK_EQ_INT(n, 10);
     CHECK_EQ_INT(err[0], 0);
     const wfs_place_t *shelf = find(n, "shelf"), *upper = find(n, "upper");
@@ -88,17 +88,17 @@ static void test_stable(void) {          /* FS-4: the same file, the same places
     static wfs_place_t a[WFS_MAX_PLACES], b[WFS_MAX_PLACES];
     memset(a, 0, sizeof a);
     memset(b, 0xFF, sizeof b);
-    int na = places_parse(DEMO, strlen(DEMO), &DEF, a, WFS_MAX_PLACES, NULL, 0);
-    int nb = places_parse(DEMO, strlen(DEMO), &DEF, b, WFS_MAX_PLACES, NULL, 0);
+    int na = places_parse(PLACES_TEXT, strlen(PLACES_TEXT), &DEF, a, WFS_MAX_PLACES, NULL, 0);
+    int nb = places_parse(PLACES_TEXT, strlen(PLACES_TEXT), &DEF, b, WFS_MAX_PLACES, NULL, 0);
     CHECK_EQ_INT(na, 10);
     CHECK_EQ_INT(nb, 10);
     CHECK(na == nb && memcmp(a, b, (size_t)na * sizeof a[0]) == 0);
     /* a text without the last newline, and with Windows line ends, is the same file */
-    static char plain[sizeof DEMO];
+    static char plain[sizeof PLACES_TEXT];
     int w = 0;
-    for (size_t i = 0; DEMO[i] != '\0'; i++) {
-        if (DEMO[i] != '\r') {
-            plain[w++] = DEMO[i];
+    for (size_t i = 0; PLACES_TEXT[i] != '\0'; i++) {
+        if (PLACES_TEXT[i] != '\r') {
+            plain[w++] = PLACES_TEXT[i];
         }
     }
     while (w > 0 && plain[w - 1] == '\n') {
@@ -107,13 +107,13 @@ static void test_stable(void) {          /* FS-4: the same file, the same places
     memset(b, 0, sizeof b);
     CHECK_EQ_INT(places_parse(plain, (size_t)w, &DEF, b, WFS_MAX_PLACES, NULL, 0), 10);
     CHECK(memcmp(a, b, 10 * sizeof a[0]) == 0);
-    static char crlf[2 * sizeof DEMO];                      /* Windows line ends: the same file */
+    static char crlf[2 * sizeof PLACES_TEXT];                      /* Windows line ends: the same file */
     size_t c = 0;
-    for (size_t i = 0; DEMO[i] != '\0'; i++) {
-        if (DEMO[i] == '\n') {
+    for (size_t i = 0; PLACES_TEXT[i] != '\0'; i++) {
+        if (PLACES_TEXT[i] == '\n') {
             crlf[c++] = '\r';
         }
-        crlf[c++] = DEMO[i];
+        crlf[c++] = PLACES_TEXT[i];
     }
     memset(b, 0, sizeof b);
     CHECK_EQ_INT(places_parse(crlf, c, &DEF, b, WFS_MAX_PLACES, NULL, 0), 10);
@@ -243,13 +243,13 @@ static void test_limit(void) {           /* D-125: too many places is refused, n
     snprintf(text + used, sizeof text - used, "place extra - surface " G "\n");
     bad(text, WFS_MAX_PLACES + 1);
     CHECK_EQ_INT(places_parse(text, strlen(text), &DEF, pl, WFS_MAX_PLACES + 4, NULL, 0), -1);
-    CHECK_EQ_INT(places_parse(DEMO, strlen(DEMO), &DEF, pl, 9, NULL, 0), -1);   /* max < count */
+    CHECK_EQ_INT(places_parse(PLACES_TEXT, strlen(PLACES_TEXT), &DEF, pl, 9, NULL, 0), -1);   /* max < count */
 }
 
 static void test_format(void) {          /* the zones survive a restart through this */
     static wfs_place_t a[WFS_MAX_PLACES], b[WFS_MAX_PLACES];
     static char buf[8192];
-    int n = places_parse(DEMO, strlen(DEMO), &DEF, a, WFS_MAX_PLACES, NULL, 0);
+    int n = places_parse(PLACES_TEXT, strlen(PLACES_TEXT), &DEF, a, WFS_MAX_PLACES, NULL, 0);
     CHECK_EQ_INT(n, 10);
     /* a zone made by mkdir: not from the file, with awkward numbers */
     wfs_place_t z;
@@ -295,8 +295,8 @@ static void test_format(void) {          /* the zones survive a restart through 
 }
 
 int main(void) {
-    load_demo();
-    test_demo();
+    load_warehouse();
+    test_places();
     test_stable();
     test_defaults_and_pins();
     test_bad_lines();

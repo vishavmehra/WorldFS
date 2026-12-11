@@ -1,4 +1,4 @@
-// SOURCES: qnx/tree/ctx.c qnx/tree/control.c qnx/tree/stream.c qnx/tree/tl_log.c qnx/tree/tl_adapter.c qnx/tree/tl_queue.c qnx/tree/tl_path.c qnx/tree/control_logic.c qnx/tree/queue_logic.c qnx/tree/events.c qnx/tree/audit.c qnx/tree/links.c qnx/tree/locks.c qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c qnx/tree/views_logic.c qnx/common/logring.c qnx/ctrl/timing.c qnx/eyes/sanitize.c qnx/eyes/color.c qnx/eyes/jpeg.c qnx/eyes/jpeg_huff.c qnx/tree/tl_props.c qnx/tree/props_obj.c qnx/tree/props_place.c qnx/tree/tl_lock.c
+// SOURCES: qnx/tree/ctx.c qnx/tree/control.c qnx/tree/stream.c qnx/tree/tl_log.c qnx/tree/tl_adapter.c qnx/tree/tl_queue.c qnx/tree/tl_path.c qnx/tree/control_logic.c qnx/tree/queue_logic.c qnx/tree/events.c qnx/tree/audit.c qnx/tree/links.c qnx/tree/locks.c qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c qnx/tree/views_logic.c qnx/common/logring.c qnx/ctrl/timing.c qnx/eyes/sanitize.c qnx/eyes/color.c qnx/eyes/jpeg.c qnx/eyes/jpeg_huff.c qnx/tree/tl_props.c qnx/tree/props_obj.c qnx/tree/props_place.c qnx/tree/tl_lock.c qnx/tree/tl_propset.c qnx/tree/props_set.c qnx/tree/tl_zone.c qnx/tree/zones.c
 /* The pure half of wfs-tree's process glue: ctx.c (snapshot, audit file, event ring, why and plan
  * of each caller), control.c (the files of .wfs: what they read and what a write does) and
  * stream.c (the clients parked on a live file). The OS calls they make (clocks, messages to other
@@ -41,8 +41,44 @@ int tree_user_name(uint32_t uid, char *buf, size_t cap) {
     return 0;
 }
 
+static int propset_err, propset_calls;
+static wfs_msg_propset_req_t last_propset;
+static int zone_err, zone_calls, zone_remove_calls;
+static wfs_msg_zone_create_req_t last_zone;
+static wfs_msg_zone_remove_req_t last_zone_remove;
+
 int tree_send(int coid, const void *msg, size_t n, void *rep, size_t rep_cap) {
-    (void)coid; (void)n;
+    (void)coid;
+    if (((const wfs_msg_hdr_t *)msg)->type == WFS_MSG_PROPSET_REQ) {      /* C7: tl_propset.c */
+        CHECK_EQ_INT(n, sizeof last_propset);
+        CHECK(rep_cap >= sizeof(wfs_msg_status_t));
+        memcpy(&last_propset, msg, sizeof last_propset);
+        propset_calls++;
+        wfs_msg_status_t *st = rep;
+        memset(st, 0, sizeof *st);
+        st->err = propset_err;
+        return 0;
+    }
+    if (((const wfs_msg_hdr_t *)msg)->type == WFS_MSG_ZONE_CREATE) {      /* mkdir: tl_zone.c */
+        CHECK_EQ_INT(n, sizeof last_zone);
+        CHECK(rep_cap >= sizeof(wfs_msg_zone_reply_t));
+        memcpy(&last_zone, msg, sizeof last_zone);
+        zone_calls++;
+        wfs_msg_zone_reply_t *zr = rep;
+        memset(zr, 0, sizeof *zr);
+        zr->err = zone_err;
+        zr->id = zone_err == 0 ? 77 : 0;
+        return 0;
+    }
+    if (((const wfs_msg_hdr_t *)msg)->type == WFS_MSG_ZONE_REMOVE) {      /* rmdir: tl_zone.c */
+        CHECK_EQ_INT(n, sizeof last_zone_remove);
+        memcpy(&last_zone_remove, msg, sizeof last_zone_remove);
+        zone_remove_calls++;
+        wfs_msg_status_t *zs = rep;
+        memset(zs, 0, sizeof *zs);
+        zs->err = zone_err;
+        return 0;
+    }
     const wfs_msg_estop_req_t *rq = msg;
     wfs_msg_estop_reply_t *rp = rep;
     CHECK(rep_cap >= sizeof *rp);
@@ -363,6 +399,8 @@ static void test_stream(void) {
 
 #include "tree_glue_props.inc"
 #include "tree_glue_watch.inc"
+#include "tree_glue_propset.inc"
+#include "tree_glue_zone.inc"
 
 int main(void) {
     test_ctx();
@@ -374,5 +412,7 @@ int main(void) {
     test_forget_waits_for_scan();
     test_watch();
     test_locks();
+    test_propset();
+    test_zone();
     return UT_DONE();
 }

@@ -47,8 +47,8 @@ CATCH_M = _H["WFS_IMAGINE_CATCH_M"]
 PORT = _H["WFS_IMAGINE_PORT"]            # the service's UDP port (imagine_link.py)
 IPC_VERSION = _IPC["WFS_IPC_VERSION"]
 MSG_BASE = 0x0400                       # ipc.h: written as 0x0400u, which cfg does not read
-MSG_REQ = MSG_BASE + 0x42
-MSG_REPLY = MSG_BASE + 0x43
+MSG_REQ = MSG_BASE + 0x44
+MSG_REPLY = MSG_BASE + 0x45
 
 SHAPE_BOX, SHAPE_CYLINDER, SHAPE_SPHERE = 0, 1, 2
 

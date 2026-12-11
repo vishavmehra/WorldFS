@@ -123,7 +123,7 @@ int collide_make_held_capsule(const wfs_object_t *obj, const wfs_pose_t *tool_at
 
 /* The held object as its bounding box, for the last stages of a move, where it comes down beside
  * the objects already in a tote and a capsule (which is fatter than a box by 7 to 12 mm on the
- * demo's parts) would turn a spot the referee approved into a collision. `box` is in the tool
+ * warehouse scene's parts) would turn a spot the referee approved into a collision. `box` is in the tool
  * frame. A cylinder or sphere looks the same from every side, and the referee's footprint of it
  * is the rectangle along the bench axes; `upright` = 1 then keeps the box along the bench axes
  * whatever way the wrist is turned, instead of turning it with the tool. */

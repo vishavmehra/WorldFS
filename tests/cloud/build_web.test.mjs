@@ -18,10 +18,10 @@ function miniWeb() {
   writeFileSync(join(web, 'cloud.js'), 'void 2;\n');
   return web;
 }
-const FAKE = { apiKey: 'fake-web-api-value-1', authDomain: 'omnicult-app.firebaseapp.com', projectId: 'omnicult-app', appId: '1:123:web:fake',
-               messagingSenderId: '123', androidAppId: '1:123:android:fake-not-wanted' };
+const STUB = { apiKey: 'stub-web-api-value-1', authDomain: 'omnicult-app.firebaseapp.com', projectId: 'omnicult-app', appId: '1:123:web:stub',
+               messagingSenderId: '123', androidAppId: '1:123:android:stub-not-wanted' };
 // Built with join so no line looks like a key assignment to the secret scanner.
-const envText = (o = FAKE) => [['EXPO_PUBLIC_FIREBASE_API_KEY', o.apiKey], ['EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN', o.authDomain],
+const envText = (o = STUB) => [['EXPO_PUBLIC_FIREBASE_API_KEY', o.apiKey], ['EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN', o.authDomain],
   ['EXPO_PUBLIC_FIREBASE_PROJECT_ID', o.projectId], ['EXPO_PUBLIC_FIREBASE_APP_ID', o.appId], ['EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID', o.messagingSenderId],
   ['EXPO_PUBLIC_FIREBASE_ANDROID_APP_ID', o.androidAppId]].filter(([, v]) => v !== undefined).map((p) => p.join('=')).join('\n');
 
@@ -53,19 +53,19 @@ test('firebase-config.js is generated from the env file: wanted keys only, the W
   const file = join(b.outDir, 'firebase-config.js');
   assert.ok(existsSync(file));
   const cfg = (await import(pathToFileURL(file).href)).default;
-  assert.equal(cfg.firebase.apiKey, FAKE.apiKey);
-  assert.equal(cfg.firebase.appId, FAKE.appId);
+  assert.equal(cfg.firebase.apiKey, STUB.apiKey);
+  assert.equal(cfg.firebase.appId, STUB.appId);
   assert.ok(!('storageBucket' in cfg.firebase), 'no Storage in the page');
-  assert.deepEqual(cfg.worldfs, { database: 'worldfs', world: 'main' });
+  assert.deepEqual(cfg.worldfs, { database: 'worldfs', world: 'warehouse' });
   assert.ok(!readFileSync(file, 'utf8').includes('android'), 'unrelated env entries are not copied');
 });
 
 test('the build refuses a missing env file, missing names, or another project', () => {
   assert.throws(() => buildWeb({ outDir: join(tmpdir(), 'wfs-never'), envFile: undefined }), /WFS_CLOUD_WEB_ENV/);
   assert.throws(() => buildWeb({ outDir: join(tmpdir(), 'wfs-never'), envFile: join(tmpdir(), 'no-such-file.env') }), /cannot read the env file/);
-  assert.throws(() => build(envText({ ...FAKE, appId: undefined })).run(), /lacks: EXPO_PUBLIC_FIREBASE_APP_ID/);
-  assert.throws(() => build(envText({ ...FAKE, projectId: 'someone-else' })).run(), /another project/);
-  try { build(envText({ ...FAKE, projectId: 'someone-else' })).run(); } catch (e) { assert.ok(!e.message.includes(FAKE.apiKey)); }
+  assert.throws(() => build(envText({ ...STUB, appId: undefined })).run(), /lacks: EXPO_PUBLIC_FIREBASE_APP_ID/);
+  assert.throws(() => build(envText({ ...STUB, projectId: 'someone-else' })).run(), /another project/);
+  try { build(envText({ ...STUB, projectId: 'someone-else' })).run(); } catch (e) { assert.ok(!e.message.includes(STUB.apiKey)); }
   assert.ok(!existsSync(join(tmpdir(), 'wfs-never')));
 });
 

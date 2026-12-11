@@ -20,7 +20,7 @@
  * (that address is WSL itself). wfs-start exports WFS_HOST_ADDR from wfs.conf WFS_HOST_IP, and
  * WFS_PLANT_CMD_PORT / WFS_PLANT_STATE_PORT. There is no default address: main.c refuses to
  * start without WFS_HOST_ADDR (a wrong default looks healthy and reaches the wrong machine).
- * The state socket binds INADDR_ANY, and the plant answers to the fixed port 47002 (run_demo.sh
+ * The state socket binds INADDR_ANY, and the plant answers to the fixed port 47002 (run_all.sh
  * adds hostfwd udp::47002-:47002). Wire sizes 88 (cmd) and 192 (state) are pinned in ipc.h. */
 #define WFS_ARM_PLANT_CMD_PORT    47001            /* CONFIG-REQUEST: move to config.h */
 #define WFS_ARM_PLANT_STATE_PORT  47002            /* CONFIG-REQUEST: move to config.h */

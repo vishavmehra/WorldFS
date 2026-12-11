@@ -1,0 +1,4 @@
+uname: QNX worldfs 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+date: Thu Dec 10 14:58:19 UTC 2026
+cpus: CPU:X86_64 Release:8.0.0  FreeMem:865MB/1023MB BootTime:Dec 10 14:57:55 UTC 2026 Processes: 21, Threads: 112 Processor1: 656046 Intel 686 F6M165S2 2339MHz FPU  
+mono_start: 

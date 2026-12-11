@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/bugs.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active log. As of 2026-12-09: BUG-001 to BUG-005 come from tests and lane reports; BUG-024 is reopened (recurred under load, lane L32); BUG-006 to BUG-023 are the security findings of lane L13 (tag `security`); BUG-025 is a tooling incident; BUG-026 is the demo move failing in physics; BUG-027 is a tooling incident (a lane killed every host-test); BUG-028 is a missing event kind; BUG-029 is `.class` serving the shape word. Section 4 holds **anticipated** problems, clearly marked as predictions |
+| Status | Active log. As of 2026-12-10: BUG-045 to BUG-077 are recorded from the orchestrator log of 2026-12-08 to 2026-12-10; the earlier status below is as of 2026-12-09: BUG-001 to BUG-005 come from tests and lane reports; BUG-024 is reopened (recurred under load, lane L32); BUG-006 to BUG-023 are the security findings of lane L13 (tag `security`); BUG-025 is a tooling incident; BUG-026 is the walkthrough move failing in physics; BUG-027 is a tooling incident (a lane killed every host-test); BUG-028 is a missing event kind; BUG-029 is `.class` serving the shape word. Section 4 holds **anticipated** problems, clearly marked as predictions |
 | Owner / authority | Whoever finds a bug logs it. The user sets severity when in doubt |
 | Edit policy | Append-only for entries. Never delete an entry; change its status. Fix the cause, then record what the cause was |
 | Related | `testing.md`, `checklist.md`, `diff.md`, `git-recovery.md`, `handover.md`, `CLAUDE.md` section 5.1 (when to escalate to Opus) |
@@ -41,7 +41,7 @@ In a one-week build with AI agents, the same bug gets "fixed" three times in thr
 
 | Level | Name | Meaning | Response |
 | --- | --- | --- | --- |
-| S0 | Unsafe | The arm moved when it should not have; a stop did not stop; success reported for something that did not happen; a secret leaked | Stop all other work. Tell the user. No demo recording until fixed |
+| S0 | Unsafe | The arm moved when it should not have; a stop did not stop; success reported for something that did not happen; a secret leaked | Stop all other work. Tell the user. No walkthrough recording until fixed |
 | S1 | Blocks the core | `ls` or `mv` does not work; the loop does not hold; a process will not start | Fix before any new feature |
 | S2 | Wrong but workable | A wrong error code; a name that flickers; a slow path | Fix this day if cheap; otherwise before product day |
 | S3 | Cosmetic | Alignment, wording, a log line | Batch at the end |
@@ -63,7 +63,7 @@ Copy this. Fill every field; write "unknown" where you do not know.
 | Found | <date, IST> by <user / Opus / Sonnet / Haiku> |
 | Severity | S0–S4 |
 | Status | open / investigating / fix-pending-review / fixed / wontfix / cannot-reproduce |
-| Area | tree / referee / plan / ctrl / armdrv / safety / scene / eyes / ask / plant / bridge / build / docs / demo |
+| Area | tree / referee / plan / ctrl / armdrv / safety / scene / eyes / ask / plant / bridge / build / docs / walkthrough |
 | Commit seen on | <hash> |
 | Test | <test ID that fails, or "none yet"> |
 
@@ -168,7 +168,7 @@ Do not give Opus the whole repository to read; that is the token cost the routin
 | ANT-12 | Constant lateness near one tick | Timer resolution coarser than the period | The system clock period (U-04) |
 | ANT-13 | The arm oscillates or sags | Gains wrong for the model; gravity not compensated | Start with position targets (`roadmap.md` 9d); lower gains; check units (radians) |
 | ANT-14 | The arm jumps at the start of a move | The trajectory starts from the planned pose, not the measured one | Start every trajectory at the current measured state |
-| ANT-15 | Motion is slow-motion or fast-forward | Plant time and QNX time disagree | Lock-step for tests; for the demo, check the plant runs at real time |
+| ANT-15 | Motion is slow-motion or fast-forward | Plant time and QNX time disagree | Lock-step for tests; for the walkthrough, check the plant runs at real time |
 | ANT-16 | The driver reports link timeouts under load | UDP packets delayed by the host | Raise the timeout slightly in config; check loopback, not a slow virtual network |
 | ANT-17 | Heartbeat false alarms: safety trips while the loop is fine | The pulse is sent after slow work, or the threshold is one tick | Send the pulse at a fixed point; threshold is two missed |
 
@@ -179,7 +179,7 @@ Do not give Opus the whole repository to read; that is the token cost the routin
 | ANT-18 | Depth values are nonsense | The renderer returns a non-linear depth buffer | Convert with the near and far planes; compare one pixel with ground truth |
 | ANT-19 | Everything is offset by a constant | Camera pose or axis convention wrong | Check one known point by hand; watch for the camera looking along −Z |
 | ANT-20 | The bench is not found as a plane | Tolerance too tight for depth noise; too few iterations | Loosen the tolerance; view the inlier count |
-| ANT-21 | Two parts become one object | They are closer than the voxel size allows | Space them in the demo; this is a known limit |
+| ANT-21 | Two parts become one object | They are closer than the voxel size allows | Space them in the walkthrough; this is a known limit |
 | ANT-22 | The arm is seen as an object | The arm mask is missing or misaligned | Mask from forward kinematics with padding; check the timestamp of the joint state used |
 | ANT-23 | Names swap between identical parts | Association by distance alone | Keep identical parts apart; known limit |
 | ANT-24 | Names flicker | A new label is accepted on every frame | Label once per track; change only on re-identification |
@@ -828,7 +828,7 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 
 ---
 
-## BUG-023 — SEC-18: The dashboard keeps bidi and zero-width characters; fake mode raises; no CORP header
+## BUG-023 — SEC-18: The dashboard keeps bidi and zero-width characters; offline mode raises; no CORP header
 
 | Field | Value |
 | --- | --- |
@@ -839,10 +839,10 @@ Lane L13 (Sonnet) reviewed the code read-only overnight and reported 18 findings
 | Commit seen on | not recorded in the L13 report |
 | Test | none yet |
 | Tag | security |
-| File | `host/dashboard/app.js`, `host/dashboard/dash_fake.py`, `host/dashboard/bridge.py` |
+| File | `host/dashboard/app.js`, `host/dashboard/dash_offline.py`, `host/dashboard/bridge.py` |
 | Owner | L15 |
 
-**Actual.** The dashboard does not strip bidi or zero-width characters. Fake mode raises on a non-finite `t`. The server sends no Cross-Origin-Resource-Policy header.
+**Actual.** The dashboard does not strip bidi or zero-width characters. Offline mode raises on a non-finite `t`. The server sends no Cross-Origin-Resource-Policy header.
 
 **Fix.** Assigned to L15, who chooses the fix.
 
@@ -888,6 +888,14 @@ Happens: 3 of 3 runs
 
 **Lesson.** A fixed sleep before measuring is a race on a loaded host. Wait for a real signal.
 
+**Cause found (2026-12-10, lane L32).** The first render after a client connects costs about ten times a steady render: 0.7 to 0.9 s of CPU, and 5 to 13 s of wall time on the loaded host. The frame client's first frames, `(1,0)`, were lost in that render, while the state path stayed within its limit. The fixed waits were not the whole story; the first render was.
+
+**Fix (2026-12-10).** A warm-up render before the plant prints `ready` (lane L32, commit 25d8d78, merged as 3cbf988). A regression test was added. `make py-test-realtime` is the realtime target; `py-test` is unchanged.
+
+**Cost.** The plant starts about 11 s later under heavy load. The 90 s start cap is unchanged. Residual gap and rate failures on a loaded host are the measured noise floor: a control run without rendering gives gaps of 101 to 190 ms and 665 to 768 frames per second.
+
+**Status.** Fixed in 3cbf988. Close the entry when a py-test run under load is recorded in `results/host/`.
+
 ---
 
 ## BUG-025 — The session crashed when VS Code closed, and every lane had to be resumed
@@ -919,20 +927,20 @@ Happens: 3 of 3 runs
 
 ---
 
-## BUG-026 — The demo move fails in physics: the planner refuses it
+## BUG-026 — The walkthrough move fails in physics: the planner refuses it
 
 | Field | Value |
 | --- | --- |
-| Found | 2026-12-09 by lane L16 (Sonnet), host dry run of the demo move |
-| Severity | S1 (the demo's first ten seconds depend on it) |
+| Found | 2026-12-09 by lane L16 (Sonnet), host dry run of the walkthrough move |
+| Severity | S1 (the warehouse's first ten seconds depend on it) |
 | Status | open; cause fixed in the scene by lane L7 (commit ed72c76, on main); closes only on a passing physics run |
 | Area | plan |
 | Commit seen on | 2c56f17 on lane/L16 (the dry-run harness) |
-| Test | `test_demo_move_in_physics` (red) |
+| Test | `test_walkthrough_move_in_physics` (red) |
 
 **Expected.** `mv /world/shelf/upper/gear /world/orders/1042/` (D-114) is planned and executed in the lock-step plant, and the gear ends inside the tote (fixed criteria in the harness).
 
-**Actual.** The planner refuses the demo move on this tree. L16's commit message says the evidence is in the test message and the lane report. No test output is attached to this entry.
+**Actual.** The planner refuses the walkthrough move on this tree. L16's commit message says the evidence is in the test message and the lane report. No test output is attached to this entry.
 
 **Reproduce.** Run the dry-run harness on lane/L16 (`tests/dry/`). Happens: as reported by L16 at 2c56f17. A later L16 commit (9318cdb) rehearses the whole script and adds start-pose noise runs.
 
@@ -943,11 +951,11 @@ Happens: 3 of 3 runs
 | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-12-09 | L7 and L2 | unknown | Fixes are in flight in both lanes; no commit is tied to this entry yet | Not yet merged or re-checked |
 
-**Cause.** The scene. Commit ed72c76 (lane L7) resized the demo scene so a gear fits a tote and a hand fits a gear row.
+**Cause.** The scene. Commit ed72c76 (lane L7) resized the warehouse scene so a gear fits a tote and a hand fits a gear row.
 
 **Fix.** Fixed in the scene by lane L7 (ed72c76). L16 re-runs the harness. This entry must not be closed on a paper rehearsal (D-114): only a passing physics run closes it.
 
-**Guard.** `test_demo_move_in_physics`. It must not be loosened.
+**Guard.** `test_walkthrough_move_in_physics`. It must not be loosened.
 
 **Lesson.** A move that is approved on paper can still fail in physics. Keep the two kinds of result apart.
 
@@ -1321,16 +1329,16 @@ Found by L13 task 7 on the host with gcc 16.1 and UBSan in trap mode, with guard
 
 | Field | Value |
 | --- | --- |
-| Found | 2026-12-09 by lane L2 (demo step 8b) |
+| Found | 2026-12-09 by lane L2 (walkthrough step 8b) |
 | Severity | not rated in the lane report |
-| Status | open; the demo uses another part; the real fix is P1 |
+| Status | open; the walkthrough uses another part; the real fix is P1 |
 | Area | referee |
 | Commit seen on | 3b834c7, 8d6af67 (lane L2) |
 | Test | none yet |
 
-**Actual.** The referee's packing gap ignores gripper finger width, so a packed part may not be pickable again (demo step 8b).
+**Actual.** The referee's packing gap ignores gripper finger width, so a packed part may not be pickable again (walkthrough step 8b).
 
-**Fix.** Not done. The demo uses another part. The real fix is P1.
+**Fix.** Not done. The walkthrough uses another part. The real fix is P1.
 
 **Evidence.** Lane L2 report.
 
@@ -1352,6 +1360,598 @@ Found by L13 task 7 on the host with gcc 16.1 and UBSan in trap mode, with guard
 **Fix.** Closed. The lane report does not record the change.
 
 **Evidence.** Lane L2 report.
+
+---
+
+## BUG-045 — The SDP has no devb-virtio, so the aarch64le image boots from RAM
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 by lane L31 (aarch64le mjtest) |
+| Severity | not rated in the lane report |
+| Status | worked around; open as a gap in the SDP |
+| Area | build (ports/, QEMU image) |
+| Commit seen on | cf95fe8 (lane L31) |
+| Test | the aarch64le guest runs its test from a RAM image |
+
+**Actual.** The QNX SDP 8.0 install has no `devb-virtio`, so a disk-backed aarch64le image cannot be built from it.
+
+**Fix.** Workaround: a RAM image with `io-sock` and `devs-vtnet_mmio`, fixed guest address 10.0.2.15 (lane L31 round 2, 5cb4d8d, approved 2026-12-10 09:20). This does not fix the SDP. The disk path stays open until a driver is found.
+
+**Evidence.** Lane L31 reports. The guest ran a 1000-tick free-space test. These are QEMU numbers, not hardware.
+
+---
+
+## BUG-046 — The QEMU guest start-up deadlocks; plant_probe is the workaround
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 by lane L20 (QEMU bring-up), 05:50 |
+| Severity | not rated in the lane report |
+| Status | open; workaround in use; root cause not recorded |
+| Area | QNX start-up, tree and plant |
+| Commit seen on | draft commits 184bb7e, af759a6 (lane L8d) |
+| Test | the first `mv` run in QEMU |
+
+**Actual.** The first start of the draft processes in the QEMU guest deadlocked during start-up.
+
+**Fix.** Workaround: `plant_probe`, a start-up step that waits for the plant before the tree proceeds. The log does not record a root cause. Re-check on the merged port before the walkthrough.
+
+**Evidence.** Lane L20 report, 2026-12-10 05:50.
+
+---
+
+## BUG-047 — The brake hold re-aims the wrist, and joint 4 sags in QEMU
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 by lane L20 (first `mv` on QEMU) |
+| Severity | S2 (blocks the first real move) |
+| Status | fix in Opus batch OB1 (branch `ai/opus-batch1`, 10:22); confirm it is on main |
+| Area | armdrv (protected) |
+| Commit seen on | the draft armdrv brake code |
+| Test | the QEMU `mv` run; no host test pins the sag |
+
+**Actual.** When the brake is re-aimed, the hold target moves with it, and joint 4 (`q[3]`) sags.
+
+**Fix.** `PROTECTED-armdrv.patch`: the brake hold target is latched at brake onset. Applied by Opus in OB1. Protected file; Opus reviews only.
+
+**Evidence.** Lane L20 report. The patch is `scratchpad/PROTECTED-armdrv.patch`.
+
+---
+
+## BUG-048 — The control loop runs near 750 ticks per second in QEMU, and the watchdog counts ticks
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 by lane L20 (05:50) and by the lane L36 review (06:00) |
+| Severity | S2 |
+| Status | open; configuration request raised; the lateness histogram landed in L36 |
+| Area | ctrl, safety |
+| Commit seen on | the port branch `ai/port-rt` |
+| Test | none on the host; QEMU measurement |
+
+**Actual.** In QEMU, on a loaded laptop, the loop ran at about 750 ticks per second. The safety heartbeat counts ticks, so a slow loop makes the safety monitor latch.
+
+**Fix.** Open. The lateness histogram (L36, approved 06:00) measures the loop. The heartbeat must count time, not ticks. That is a configuration and code change still to make. Measure again on an unloaded host before any claim.
+
+**Evidence.** Lane L20: 621 to 740 ticks per second under load (2026-12-09 21:37). Lane L36 (2026-12-10 06:00).
+
+---
+
+## BUG-049 — Property writes and some queue states return ENOSYS in the draft tree
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 by lane L20 (05:50) |
+| Severity | S2 |
+| Status | open; the port has the read paths; the writes need an IPC message |
+| Area | tree |
+| Commit seen on | draft commits 184bb7e, af759a6 |
+| Test | QEMU run; no host test covers the write path |
+
+**Actual.** Writes to `.class`, `.mass` and `.fragile`, and some queue states, returned `ENOSYS`.
+
+**Fix.** Open. Lane L34 found that the write message for `.class`, `.mass` and `.fragile`, and the zone create and remove messages, need new IPC messages (IPC-REQUEST). Opus decides the message layout.
+
+**Evidence.** Lane L20 and lane L34 reports.
+
+---
+
+## BUG-050 — Process priorities in QEMU do not match prio.h
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 by lane L20 (05:50), from `pidin` |
+| Severity | S3 |
+| Status | open |
+| Area | build, all processes |
+| Commit seen on | the QEMU run on draft commits |
+| Test | none |
+
+**Actual.** `pidin` showed the safety monitor at priority 58, where `qnx/common/prio.h` says 62, and the referee and planner at 10.
+
+**Fix.** Open. Check each process's start priority against `prio.h` after the port.
+
+**Evidence.** Lane L20 report.
+
+---
+
+## BUG-051 — The dashboard bridge started without `--camera`
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 04:52 by the orchestrator, when lane L33 read the start script |
+| Severity | S3 (the dashboard does not start from `make start-host`) |
+| Status | fixed by Opus in batch OB1 (branch `ai/opus-batch1`, 2026-12-10 10:22) |
+| Area | host, tools |
+| Commit seen on | the start script: `tools/start_host.sh` in the 04:52 note; `tools/start_host.sh` by the fix |
+| Test | a smoke test is queued in lane L32's second run |
+
+**Actual.** The start script ran `bridge.py --frames` without a camera option, so the dashboard did not start.
+
+**Fix.** Opus added `--camera simulated` to the bridge line in `tools/start_host.sh` (OB1). Check the OB1 branch is on main before the walkthrough.
+
+**Evidence.** Orchestrator log, 04:52 and 10:22 entries.
+
+---
+
+## BUG-052 — A stale `// SOURCES:` line hid undefined references in four contract tests
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 00:55 by the orchestrator (post-merge host RED). The same cause showed in lane L27 (04:28) and lane L25 (05:08) |
+| Severity | S2 (the host gate was red) |
+| Status | fixed on main (0e13f55) |
+| Area | tests |
+| Commit seen on | the contract tests added in L22 (692cdbb) |
+| Test | the four contract tests; host-test 163/0 after the fix |
+
+**Actual.** The `// SOURCES:` line of four contract tests lacked `rules_form.c`, `upright.c` and `inputs.c`, which the referee had gained. The link failed with `collect2` errors that the harness did not count as a failure. One test also pinned 200, 80 and 70 moves, where main has 209.
+
+**Fix.** One line added to the four `SOURCES` lines. The pins are now 200+9, 80+5 and 70+5, exact. The pins were out of date; the tests were not loosened.
+
+**Guard.** The `SOURCES` lines are checked by `host-test`. A link failure is a failure.
+
+---
+
+## BUG-053 — Imagination tests and the trace test broke after IPC v2
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 09:58 by the orchestrator (post26 py-test RED) |
+| Severity | S3 |
+| Status | fixed on main (e9d6440) |
+| Area | host tests, plant |
+| Commit seen on | the port merge (69f4472) |
+| Test | `tests/py` imagination tests and `test_trace_summary` |
+
+**Actual.** Three imagination tests pinned `IPC_VERSION` 1 after the port brought version 2. The trace test set `WFS_TRACE_SETTLE_S=0`, raced the stop, and passed 2 of 3 runs alone.
+
+**Fix.** The format test pins version 2; the "other version" test sends `IPC_VERSION - 1`, an older peer. The trace test uses the script's default settle time of 1 s (5 of 5 passes). No assertion was weakened.
+
+---
+
+## BUG-054 — The lateness collector test restarted its stand-in too early
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 03:45, py-test under load |
+| Severity | S3 |
+| Status | fixed on main (4d83ff8) |
+| Area | tests, ctrl |
+| Commit seen on | post22b |
+| Test | `test_lateness_collector_fails_on_a_gap_and_on_a_restart` |
+
+**Actual.** The stand-in counter restarted at a fixed tick count, about 1.4 s, before the shell reached its first poll under load.
+
+**Fix.** The restart waits for the collector's first logged poll line. Assertions unchanged. Passed 8 of 8 under load, twice.
+
+---
+
+## BUG-055 — `gen_moves` failed, and committed scenes were stale after the apple friction change
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 05:40, py-test (post22c) |
+| Severity | S3 |
+| Status | fixed on main (e03167d) |
+| Area | tests, scene generator |
+| Commit seen on | L2 `194e22a` |
+| Test | the generator tests (14 pass after the fix) |
+
+**Actual.** `gen_moves` raised `NameError` on `FRUIT_ROLLING_M`: the eval namespace did not hold the constant. The 50 committed scenes were made before the apple friction change.
+
+**Fix.** `gen_moves` passes the constants from `scene.py`. Scenes and `moves_cases.gen.h` regenerated; counts 200 and 9 unchanged.
+
+---
+
+## BUG-056 — Three review findings in the tree port
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 09:25 by Opus, line review of `ai/port-tree` (lane L34) |
+| Severity | S2 (the first two) |
+| Status | fixed (ee44d47, e2c7d6c) |
+| Area | tree |
+| Commit seen on | `ai/port-tree` |
+| Test | host-test 174/0 after the fix; the QNX build is clean |
+
+**Actual.** (1) `tree_conn_unblock` replied `EINTR` even when the request was not queued (judge phase, or already answered). That gives a double reply and can reuse a `rcvid`. (2) `fill_judge` read `c->mode` without the lock. (3) `tl_path_split` returned empty outputs on `EINVAL`, and its callers ignored the result.
+
+**Fix.** (1) Reply only when `tree_move_unblock` found and orphaned the job (ee44d47, one-shot protected allow, revoked). (2) Read under the lock (ee44d47). (3) Outputs cleared on `EINVAL` (e2c7d6c).
+
+---
+
+## BUG-057 — The real-time path in `hw_backend.c` used nanosleep, stdio and snprintf
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 04:28 by the contract `c_rt_forbidden_calls` (lane L30) |
+| Severity | S2 (a rule in the constitution) |
+| Status | fixed (5612943; round 2 in 45aa820) |
+| Area | armdrv hardware link |
+| Commit seen on | L30 hardware link |
+| Test | `c_rt_forbidden_calls`; `tests/py/test_hwemu_stream.py` |
+
+**Actual.** `hw_backend.c` called `nanosleep` twice and `fprintf`; `hw_cal.c` called `snprintf`; the word `nanosleep` in a comment was caught by the scan too.
+
+**Fix.** A timer-pulse bus thread with a one-shot absolute re-arm, no stdio, and a bounded builder in place of `snprintf`.
+
+---
+
+## BUG-058 — Stdio calls on the runtime stop and re-arm paths of the safety monitor
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 22:58 by lane L22 (draft `safety/main.c`) |
+| Severity | S2 |
+| Status | fixed in the port by lane L36 (waiver contract 6f6aaf4); approved 2026-12-10 06:00 |
+| Area | safety, armdrv, ctrl |
+| Commit seen on | the draft `safety/main.c` |
+| Test | `c_rt_forbidden_calls` scans all ctrl, safety and armdrv sources |
+
+**Actual.** `fprintf` ran on the runtime stop and re-arm paths.
+
+**Fix.** Start-up messages stay, under the `rt-startup-only` waiver marker, which applies only in `main()` before the loops. Runtime paths log through slog2 without stdio. The waiver is a contract rule, not a file exclusion.
+
+---
+
+## BUG-059 — The timing ring is too small for a long run
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 22:58 by lane L22 |
+| Severity | S3 |
+| Status | fixed in the port: a counting histogram (lane L36, approved 2026-12-10 06:00) |
+| Area | ctrl (protected) |
+| Commit seen on | the draft timing ring, 65536 samples |
+| Test | the timing contracts (TT-5 to TT-8) |
+
+**Actual.** The ring keeps 65536 samples; a 600k-sample run overflows it.
+
+**Fix.** A single-writer counting histogram with relaxed stores and nearest-rank ceiling ranks. The ring keeps the last 65536 samples by design. The histogram is the source for the summary.
+
+---
+
+## BUG-060 — `timing_summary.py` picked off-by-one percentile ranks
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 22:58 by lane L22 |
+| Severity | S3 |
+| Status | fixed (587ba8d: exact integer ranks, 11 tests) |
+| Area | tests, timing |
+| Commit seen on | L22 |
+| Test | 11 tests added with the fix |
+
+**Actual.** The summary used floating-point ranks and was off by one at some percentiles.
+
+**Fix.** Integer ranks, computed exactly.
+
+---
+
+## BUG-061 — The `c_rt_forbidden_calls` contract passed without `loop.c`
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 16:52 by the orchestrator (gap audit C) |
+| Severity | S2 (a contract that could not fail) |
+| Status | fixed (L22, 692cdbb, approved 22:58) |
+| Area | tests |
+| Commit seen on | main at that time |
+| Test | `c_rt_forbidden_calls` |
+
+**Actual.** The scan ran over no files when `loop.c` was missing, so it passed.
+
+**Fix.** The scan covers every ctrl, safety and armdrv source and fails when it finds none.
+
+---
+
+## BUG-062 — A py-test run crashed in pytest's capture teardown
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 02:05 (post22, under load) |
+| Severity | S4 (environment) |
+| Status | environment; no code change; rerun |
+| Area | tooling |
+| Commit seen on | the merge run |
+| Test | the whole `tests/py` run ("no tests ran") |
+
+**Actual.** `WinError 6` (invalid handle) in pytest's capture teardown; the run counted no tests. A foreground collect of the same tests passed (1771).
+
+**Fix.** Run the suite with stdin from `/dev/null`, and rerun. Not a code fault.
+
+---
+
+## BUG-063 — A failing test passed the merge gate
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 19:30 (post17) |
+| Severity | S2 (the gate said green on a red run) |
+| Status | fixed: the shared `merge_hdr.sh` reads the summary line and checks make's exit status |
+| Area | build, merge scripts |
+| Commit seen on | the merge scripts |
+| Test | the merge scripts' own run |
+
+**Actual.** make's error line was the last line of output, and the check looked at that line only, so a failing realtime test was missed.
+
+**Fix.** The check reads the summary line and make's exit status.
+
+---
+
+## BUG-064 — The `pt` pattern counted `xfailed` as a failure
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 16:05 (post13) |
+| Severity | S4 |
+| Status | fixed |
+| Area | tooling |
+| Commit seen on | the merge scripts |
+| Test | the merge scripts |
+
+**Actual.** The failure pattern matched `xfailed`, an expected failure, as a failure.
+
+**Fix.** The pattern was corrected. The expected-failure marker for PARK stayed until L1 landed it.
+
+---
+
+## BUG-065 — `test_wfs_tools` shared its `/tmp` folders across lanes
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 17:31 (118 errors in one lane's py run) |
+| Severity | S3 |
+| Status | fix assigned to lane L21 (a `mktemp` folder for each run); the 19:45 approval does not confirm it, so re-check |
+| Area | tests, tools |
+| Commit seen on | L21 |
+| Test | `tests/py/test_wfs_tools.py` |
+
+**Actual.** Runs in different lanes wrote to the same `/tmp/wfstools-*` folders and removed each other's files.
+
+**Fix.** A `mktemp` folder for each run. Confirm on main.
+
+---
+
+## BUG-066 — The first QNX build of main and of the draft failed
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 16:46, the first `qcc` build on SDP 8.0 |
+| Severity | S1 (nothing built for QNX) |
+| Status | fixed: all 11 processes build for x86_64 and aarch64le on main (e9d6440) |
+| Area | build, QNX port |
+| Commit seen on | main 9e7f88d (16 errors); draft b005301 (353 errors) |
+| Test | the QNX build, both arches, `errors: 0 warnings: 0` |
+
+**Actual.** On main, 16 errors: `NULL` undeclared (missing `stddef.h`) and return-type errors. On the draft, 353: missing POSIX includes in the glue, struct forward declarations, a nested comment.
+
+**Fix.** Lane L8 fixed the includes and linked the draft. The port (lanes L34 to L37) moved the process glue onto main. Build helper: `scratchpad/qnxmake.sh`; logs in `~/qnxbuild/`.
+
+---
+
+## BUG-067 — A Gemini quota error (HTTP 429) stopped the live vision runs
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 04:00 (429 at the vision API); again on a probe, noted at 06:12 |
+| Severity | S4 (external quota) |
+| Status | worked around: retries after the quota reset; live eval recorded (lane L19, 21 calls, commit 74bc234) |
+| Area | coproc, vision |
+| Commit seen on | lane L19 |
+| Test | `host/coproc/recordings/detect.json` (replay) |
+
+**Actual.** The Gemini API returned 429 on a probe and on a later run.
+
+**Fix.** Calls are capped (25 maximum per run, 6 s apart). Live runs wait for the quota. The replay recording is the test input.
+
+---
+
+## BUG-068 — A push to origin was rejected: origin had a commit we did not have
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 23:05 (post20) |
+| Severity | S4 |
+| Status | fixed: origin merged into local main (466e46f); push succeeded; the merge scripts now fetch and merge before they push |
+| Area | git, merge scripts |
+| Commit seen on | origin: the LICENSE copyright line, changed on GitHub |
+| Test | none |
+
+**Actual.** The user changed the LICENSE copyright line on GitHub. The push was rejected.
+
+**Fix.** Fetch and merge origin before the push. Never force.
+
+---
+
+## BUG-069 — The watchdog judged a restart live only on the old tick
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 04:06, Opus review of lane L6 |
+| Severity | S2 |
+| Status | fixed (ca6966c; line-reviewed OK at 06:12) |
+| Area | ctrl, safety (protected) |
+| Commit seen on | L6 |
+| Test | the watchdog tests in `tests/unit` |
+
+**Actual.** After the watchdog expired, a restart was judged live only on the old tick, so a live restart could be refused.
+
+**Fix.** The watchdog accepts any tick after expiry.
+
+---
+
+## BUG-070 — NaN and inf inputs failed open in the referee and the safety gate
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 14:10 and 14:46, Opus review (lanes L5 and L1) |
+| Severity | S1 (a stop could be missed) |
+| Status | fixed: L1 8137584 (payload; `hold_cmd` returns `int`); L5 ac040a1 and 5b52bf9 (`inputs.c` NaN entry gate) |
+| Area | referee, safety |
+| Commit seen on | L1 and L5 |
+| Test | the NaN tests in `tests/unit`; host-test 127/0 at the merge |
+
+**Actual.** NaN and inf values in the fresh-check, load, grasp and stability checks passed.
+
+**Fix.** NaN and inf fail closed. `hold_cmd` returns `int`; the output is zeroed on refusal.
+
+---
+
+## BUG-071 — The straight-stage check slack refused gear.3 to order 1044
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 19:55 by lane L2 (step 5.4 regression) |
+| Severity | S2 (walkthrough step) |
+| Status | fixed (ab8a860: derived slack; the 15 mm margin unchanged) |
+| Area | plan, referee |
+| Commit seen on | L2 `ce5b276`, then `ab8a860` |
+| Test | the walkthrough move test; it now requires all 10 script steps to plan |
+
+**Actual.** A fixed 3 mm slack in the straight-stage check refused a legal move.
+
+**Fix.** Slack derived from the inter-check displacement bound, plus a 1 kHz re-check over all walkthrough moves (Opus ruling b).
+
+---
+
+## BUG-072 — Walkthrough step 6 (apple to bin) was blocked on main as well as on the branch
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 19:55 (lane L2) |
+| Severity | S2 (walkthrough step) |
+| Status | fixed by the scene and the rulings (5.6 vial first, 8b apple to upper shelf); see BUG-026 |
+| Area | scene, plan |
+| Commit seen on | L2 |
+| Test | the warehouse-scene move tests |
+
+**Actual.** Step 6 was refused on main too, so the fault was not only on the branch.
+
+**Fix.** The root cause was the scene, handled with BUG-026. The order of the vial and oil-bottle steps was ruled by Opus.
+
+---
+
+## BUG-073 — The ENOSPC beat was lost after the tote was resized
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 19:55 (lane L2) |
+| Severity | S3 (walkthrough step 4b) |
+| Status | open; a fix was proposed in the lane report |
+| Area | scene, walkthrough |
+| Commit seen on | L2 |
+| Test | none |
+
+**Actual.** After the tote was resized, the step that shows ENOSPC lost its beat.
+
+**Fix.** Open. Proposed in the L2 report; not yet applied.
+
+---
+
+## BUG-074 — Hardware interface: 7 joints or the 5-joint kit, an open question for the user
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 (lane L30 report) |
+| Severity | not rated |
+| Status | open; the user decides |
+| Area | datasets, hardware |
+| Commit seen on | `docs/datasets.md` |
+| Test | none |
+
+**Actual.** The lane L30 hardware interface is 7-joint. `docs/datasets.md` describes a 5-joint kit.
+
+**Fix.** Open. The user decides which kit to build for.
+
+---
+
+## BUG-075 — Security findings SEC-19 to SEC-30: owned by lanes, recorded here so none is lost
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-08 and 2026-12-09, by the security review lanes (L9b, L17, L6) |
+| Severity | mixed (S2 to S4 in the lane reports) |
+| Status | assigned; the log does not record each fix. Details are in the lane reports |
+| Area | mixed |
+| Commit seen on | the review branches |
+| Test | the lanes' own tests |
+
+**Actual.** The log names these IDs and owners but not their content. Recorded items: SEC-23, the pre-commit secret hook missed `sk-ant` and PEM keys (urgent, 2026-12-09 16:28); lane L18 was to add a BLOCK and WARN pattern set (13:28). SEC-10, 11, 19 to 22 and 30 went to lane L17. SEC-24 to 28 went to lane L9b. SEC-29 went to lane L6.
+
+**Fix.** Not recorded in the log. Check each lane's report before a status is claimed.
+
+---
+
+## BUG-076 — Security findings SEC-46 to SEC-85: status by group, from the log
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-09 and 2026-12-10, in the security review lanes' reports |
+| Severity | mixed |
+| Status | by group, below; the log is the only record |
+| Area | mixed |
+| Commit seen on | the commits named per group |
+| Test | the lanes' tests; see each group |
+
+**Status by group.**
+
+| IDs | Owner | Status in the log |
+| --- | --- | --- |
+| SEC-46 | L4 | done (2026-12-09 04:06) |
+| SEC-47 | L5 | assigned (04:06); not recorded as done |
+| SEC-48 to SEC-56 | L18 (cloud) | assigned (2026-12-09 06:12); the cloud lane's credential scan found none (13:28) |
+| SEC-57 to SEC-62 | see BUG-032 to BUG-034 | BUG-032 to BUG-034 cover SEC-57, 61 and 62 |
+| SEC-63, 64, 65 | L5 | fixed in ac040a1 (2026-12-09 14:10) |
+| SEC-66, 67, 69 | L4 | assigned (13:15); not recorded as done |
+| SEC-68 | L17 | fixed in eb5ba09 (strict class table, 13:31) |
+| SEC-70 to SEC-77 | L17 | fixed in eb5ba09 and 0df7aa7 (13:31, 13:35) |
+| SEC-78 | L5 | fixed in ac040a1 (14:10) |
+| SEC-79, 80, 81, 85 | L6 | fixed in 90f1c99 (13:25; SEC-85 test expectation made stricter) |
+| SEC-82, 83, 84 | not named in the log | not recorded |
+| SEC-86 to SEC-92 | L11, L8, L3, L4 | see BUG-036 to BUG-042 |
+
+**Fix.** Use this table as the index. Confirm each "assigned" line against its lane report before a claim is made.
+
+---
+
+## BUG-077 — The first real `mv` on QEMU was refused with EHOSTUNREACH
+
+| Field | Value |
+| --- | --- |
+| Found | 2026-12-10 05:50 by lane L20 (first real `mv` on QEMU) |
+| Severity | S1 for the walkthrough |
+| Status | open at the log's last entry. L2's planner fixes are in ab8a860 (2026-12-10 00:58); the QEMU run on the merged port is not yet recorded |
+| Area | plan, scene, tree |
+| Commit seen on | the draft planner (before L2) |
+| Test | the walkthrough move tests (host); QEMU run again on the merged port |
+
+**Actual.** The move was refused: "no collision-free path within 0.30 s" (EHOSTUNREACH). The shelf gear was not perceived from the replay labels.
+
+**Fix.** Planner fixes in L2 (ab8a860). Re-run the QEMU move on the merged port. Not confirmed at the log's last entry.
 
 ---
 
@@ -1383,10 +1983,10 @@ Keep this table in step with section 6.
 | BUG-020 | SEC-15: The plant accepts any loopback ArmCmd with no authentication or range check | S4 | open, fix assigned | plant | 2026-12-09 | — |
 | BUG-021 | SEC-16: int overflow at absurd image widths | S4 | open, fix assigned | eyes | 2026-12-09 | — |
 | BUG-022 | SEC-17: Coprocessor labels are untrusted | S4 | open, fix assigned | coproc | 2026-12-09 | — |
-| BUG-023 | SEC-18: The dashboard keeps bidi and zero-width characters; fake mode raises; no CORP header | S4 | open, fix assigned | dashboard | 2026-12-09 | — |
-| BUG-024 | main py-test is red: the frame client gets 0 frames after the render-process merge | S2 | reopened (recurred 3x under load; L32) | plant | 2026-12-09 | 871197f (not sufficient under load) |
+| BUG-023 | SEC-18: The dashboard keeps bidi and zero-width characters; offline mode raises; no CORP header | S4 | open, fix assigned | dashboard | 2026-12-09 | — |
+| BUG-024 | main py-test is red: the frame client gets 0 frames after the render-process merge | S2 | fixed by a warm-up render (L32, 2026-12-10); close after a loaded py-test run is recorded | plant | 2026-12-09 | 3cbf988 (warm-up render; 871197f was not sufficient) |
 | BUG-025 | The session crashed when VS Code closed, and every lane had to be resumed | S4 | fixed | build | 2026-12-09 | — |
-| BUG-026 | The demo move fails in physics: the planner refuses it | S1 | open; cause fixed in the scene (L7, ed72c76); needs a passing physics run | plan | 2026-12-09 | ed72c76 |
+| BUG-026 | The walkthrough move fails in physics: the planner refuses it | S1 | open; cause fixed in the scene (L7, ed72c76); gear to 1042 plans; needs a passing physics run | plan | 2026-12-09 | ed72c76 |
 | BUG-027 | A lane killed every host-test on the machine and broke the merge gate on main | S2 | fixed | build | 2026-12-09 | the no-kill rule in BRIEF-COMMON.md |
 | BUG-028 | The events code has no refused kind, so FS-111 is not met | S2 | open, routed to L6 | tree | 2026-12-09 | — |
 | BUG-029 | `.class` serves the shape word, not the object's class | S2 | open, routed to L6 | tree | 2026-12-09 | — |
@@ -1403,8 +2003,41 @@ Keep this table in step with section 6.
 | BUG-040 | SEC-90: no named record ceiling in framerec | info | open, fix assigned | eyes | 2026-12-09 | — |
 | BUG-041 | SEC-91: a failure partway through a command list leaves earlier commands applied | info | open, fix assigned (L8 glue) | ask | 2026-12-09 | — |
 | BUG-042 | SEC-92: extreme intrinsics and pose are accepted | info | open, optional fix | eyes | 2026-12-09 | — |
-| BUG-043 | The packing gap ignores gripper finger width, so a packed part may not be pickable again | not rated | open; demo uses another part; real fix is P1 | referee | 2026-12-09 | — |
+| BUG-043 | The packing gap ignores gripper finger width, so a packed part may not be pickable again | not rated | open; walkthrough uses another part; real fix is P1 | referee | 2026-12-09 | — |
 | BUG-044 | The dry harness Object mirror was stale, and bench_world.h placed spheres at half height | not rated | closed | dry harness | 2026-12-09 | — |
+| BUG-045 | The SDP has no devb-virtio, so the aarch64le image boots from RAM | not rated | worked around (RAM image) | build | 2026-12-10 | 5cb4d8d (workaround) |
+| BUG-046 | QEMU guest start-up deadlocks; plant_probe is the workaround | not rated | open; workaround in use | tree, plant | 2026-12-10 | — |
+| BUG-047 | Brake hold re-aims the wrist; joint 4 sags in QEMU | S2 | fix in OB1; confirm on main | armdrv | 2026-12-10 | OB1 (ai/opus-batch1) |
+| BUG-048 | Control loop near 750 ticks/s in QEMU; watchdog counts ticks | S2 | open; config request; histogram landed | ctrl, safety | 2026-12-10 | — |
+| BUG-049 | Property writes and some queue states return ENOSYS in the draft tree | S2 | open; IPC-REQUEST | tree | 2026-12-10 | — |
+| BUG-050 | Process priorities in QEMU do not match prio.h | S3 | open | build | 2026-12-10 | — |
+| BUG-051 | Dashboard bridge started without --camera | S3 | fixed (OB1) | host, tools | 2026-12-10 | OB1 (ai/opus-batch1) |
+| BUG-052 | Stale SOURCES line hid undefined references in four contract tests | S2 | fixed | tests | 2026-12-10 | 0e13f55 |
+| BUG-053 | Imagination and trace tests broke after IPC v2 | S3 | fixed | host tests, plant | 2026-12-10 | e9d6440 |
+| BUG-054 | Lateness collector test restarted its stand-in too early | S3 | fixed | tests, ctrl | 2026-12-10 | 4d83ff8 |
+| BUG-055 | gen_moves NameError; committed scenes stale after apple friction change | S3 | fixed | tests, scene | 2026-12-10 | e03167d |
+| BUG-056 | Three review findings in the tree port (EINTR double reply, unlocked read, path split) | S2 | fixed | tree | 2026-12-10 | ee44d47, e2c7d6c |
+| BUG-057 | hw_backend.c used nanosleep, stdio and snprintf on the real-time path | S2 | fixed | armdrv | 2026-12-10 | 5612943, 45aa820 |
+| BUG-058 | Stdio calls on the safety monitor's runtime stop and re-arm paths | S2 | fixed in the port (waiver contract) | safety | 2026-12-09 | 6f6aaf4 |
+| BUG-059 | Timing ring too small for a long run | S3 | fixed (counting histogram) | ctrl | 2026-12-09 | L36 histogram |
+| BUG-060 | timing_summary.py off-by-one percentile ranks | S3 | fixed | timing | 2026-12-09 | 587ba8d |
+| BUG-061 | c_rt_forbidden_calls passed without loop.c | S2 | fixed | tests | 2026-12-09 | 692cdbb |
+| BUG-062 | py-test crashed in pytest capture teardown (WinError 6) | S4 | environment; rerun | tooling | 2026-12-10 | — |
+| BUG-063 | Failing test passed the merge gate (make error line last) | S2 | fixed | build | 2026-12-09 | merge_hdr.sh |
+| BUG-064 | pt pattern counted xfailed as a failure | S4 | fixed | tooling | 2026-12-09 | — |
+| BUG-065 | test_wfs_tools shared /tmp folders across lanes | S3 | fix assigned to L21; re-check | tests | 2026-12-09 | — |
+| BUG-066 | First QNX build of main and the draft failed | S1 | fixed; both arches build | build | 2026-12-09 | e9d6440 |
+| BUG-067 | Gemini quota error (429) stopped live vision runs | S4 | worked around | coproc | 2026-12-09 | 74bc234 |
+| BUG-068 | Push rejected: origin had a commit we did not have | S4 | fixed | git | 2026-12-09 | 466e46f |
+| BUG-069 | Watchdog judged a restart live only on the old tick | S2 | fixed | ctrl, safety | 2026-12-09 | ca6966c |
+| BUG-070 | NaN and inf inputs failed open in referee and safety gate | S1 | fixed | referee, safety | 2026-12-09 | 8137584, ac040a1 |
+| BUG-071 | Straight-stage check slack refused gear.3 to order 1044 | S2 | fixed | plan, referee | 2026-12-09 | ab8a860 |
+| BUG-072 | Walkthrough step 6 (apple to bin) blocked on main as well as the branch | S2 | fixed (scene and rulings) | scene, plan | 2026-12-09 | see BUG-026 |
+| BUG-073 | ENOSPC beat lost after the tote was resized | S3 | open | scene, walkthrough | 2026-12-09 | — |
+| BUG-074 | Hardware interface: 7 joints or the 5-joint kit | not rated | open; user decides | datasets, hardware | 2026-12-10 | — |
+| BUG-075 | Security findings SEC-19 to SEC-30 (owners recorded, content in lane reports) | mixed | assigned | mixed | 2026-12-09 | — |
+| BUG-076 | Security findings SEC-46 to SEC-85: status by group | mixed | by group | mixed | 2026-12-09 | see table |
+| BUG-077 | First real mv on QEMU refused with EHOSTUNREACH | S1 | open; planner fixes in ab8a860 | plan, scene, tree | 2026-12-10 | — |
 
 ---
 
@@ -1414,7 +2047,9 @@ Things that would have been S0 if not caught. Logged even when no code was wrong
 
 | Date | What nearly happened | What caught it | Change made |
 | --- | --- | --- | --- |
-| | | | |
+| 2026-12-10 05:35 | A global `IPC_VERSION` bump to 2 would have broken the plant link: `bridges.py` hard-coded version 1 | Opus review of the judge-request change (commit cb697e0) | `bridges.py` `IPC_VERSION` set to 2; the version test re-pinned, and a version mutation now sends an older peer |
+| 2026-12-10 06:07 | Lane L26's tests failed after the PARK change in lane L2 | The lane merged local main before its own merge | The lane merged local main; host 0 failed |
+| 2026-12-09 21:14 | A re-recorded replay dropped frame 00 recall from 73.7 to 57.9 | Opus review of the re-record (efa613b) | Re-record parked, not merged; a note records that the eval frames predate the mesh change |
 
 ---
 
@@ -1424,7 +2059,8 @@ When three bugs share a cause, write the pattern here and add a check to `checkl
 
 | Pattern | Bugs | Root habit | Prevention |
 | --- | --- | --- | --- |
-| | | | |
+| Race on a fixed wait under load | BUG-024, BUG-053, BUG-054 | A sleep or a settle time stands in for a real signal | Wait for the signal the process prints; never loosen the assertion |
+| Stale file lists hide link or contract failures | BUG-052, BUG-066, BUG-035 | A `SOURCES` line or a build list falls behind a merged change | Each new source file adds itself to every list that links it; `host-test` fails on a link error |
 
 ---
 

@@ -1,0 +1,40 @@
+# window, all processes: python3 tools/trace_summary.py (options in the README), run on the traceprinter text
+TRACE   226830 events, 2 CPUs, 4.042 s from first to last event
+WINDOW  process mv pid 1134621, from its creation to its exit: 30.226 ms
+LOGGER  tracelogger -c -s 60 -f /tmp/evt/wfs_mv.kev -F1 -F2 -A WFS_SCENARIO=mv
+
+PROCESSES that ran in the window, in order of first run
+  pid  name                  runs   cpu ms   first ms    last ms
+    1  proc_pool_thread        265   48.566      0.000     30.226
+65544  fsys_resmgr              50    5.569      0.000     26.438
+1122332  tracelogger              11    0.084      0.029     29.165
+1134621  mv                      136    3.310      0.616     29.997
+49157  devc-ser8250              3    0.071      0.624     21.074
+880660  wfs-safety               53    0.772      0.823     29.978
+847895  wfs-armdrv               42    0.490      0.837     29.970
+1101842  sh                        5    0.028      0.895     30.221
+1134622  pid1134622               22    0.082      0.968     14.268
+901141  wfs-ctrl                 22    0.308      4.458     29.175
+995355  wfs-tree                 34    0.666     19.596     20.646
+163853  resmgr chan 2             3    0.505     28.502     30.090
+  first-run order: proc_pool_thread > fsys_resmgr > tracelogger > mv > devc-ser8250 > wfs-safety > wfs-armdrv > sh > pid1134622 > wfs-ctrl > wfs-tree > resmgr chan 2
+
+TIMELINE of bursts (runs of one process less than 2.0 ms apart)
+  start ms     end ms   runs   cpu ms  process
+  ... 34 more bursts (--max-rows)
+
+MESSAGES sent in the window (sender is the thread running on that CPU)
+  count  sender               receiver              first ms
+      2  mv                   > devc-ser8250             0.623
+     21  mv                   > fsys_resmgr              0.689
+     25  wfs-safety           > wfs-armdrv               0.836
+    103  mv                   > proc_pool_thread         0.885
+     17  pid1134622           > proc_pool_thread         0.970
+      5  pid1134622           > fsys_resmgr              0.978
+      5  proc_pool_thread     > fsys_resmgr              1.040
+     14  wfs-ctrl             > wfs-armdrv               4.605
+      1  tracelogger          > fsys_resmgr             18.284
+      4  mv                   > wfs-tree                19.595
+     15  wfs-tree             > proc_pool_thread        20.275
+     10  wfs-tree             > fsys_resmgr             20.361
+      4  sh                   > proc_pool_thread        30.071

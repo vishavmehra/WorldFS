@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive the QNX guest's serial console through the unix socket that run_demo.sh gives QEMU.
+"""Drive the QNX guest's serial console through the unix socket that run_all.sh gives QEMU.
 
 Linux or WSL only (unix sockets). Standard library only. It times the boot from the serial log,
 then connects to the console socket, types each --cmd and prints the reply. Output is the
@@ -78,10 +78,10 @@ class Console:
 
 
 def watch_log(path, t0, ready, timeout):
-    """Boot timing from the chardev log file that run_demo.sh --headless gives QEMU.
+    """Boot timing from the chardev log file that run_all.sh --headless gives QEMU.
 
     The socket cannot be used for this: QEMU drops what the guest prints while no client is
-    connected, and a client started after `run_demo.sh --headless` returns connects late. The log
+    connected, and a client started after `run_all.sh --headless` returns connects late. The log
     file keeps everything. Polled every 20 ms, so each time is good to about that.
     Returns (times, text); times has first_byte, prompt, ready (seconds after t0) or None."""
     times = {"first_byte": None, "prompt": None, "ready": None}
@@ -120,7 +120,7 @@ def main():
     times = None
     if not a.attach:
         if not a.log:
-            sys.exit("qemu_console: boot timing needs --log (run_demo.sh --console adds it)")
+            sys.exit("qemu_console: boot timing needs --log (run_all.sh --console adds it)")
         times, text = watch_log(a.log, t0, a.ready, a.boot_timeout)
         sys.stdout.write(text.decode("utf-8", "replace").replace(CR, ""))
         if times["prompt"] is None or times["ready"] is None:

@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRedactor } from '../../host/cloud/redact.mjs';
 import { runViewers } from '../../host/cloud/viewers.mjs';
-import { FAKE_ENV_SECRET, FAKE_SA, FAKE_TOKEN, makeClock, makeWorld, res } from './_helpers.mjs';
+import { STUB_ENV_SECRET, STUB_SA, STUB_TOKEN, makeClock, makeWorld, res } from './_helpers.mjs';
 
 async function run(argv, over = {}) {
   const w = makeWorld(), clock = makeClock(), lines = [];
   const file = join(mkdtempSync(join(tmpdir(), 'wfs-viewers-')), 'k.json');   // token.mjs reads the key by path
-  writeFileSync(file, JSON.stringify(FAKE_SA));
+  writeFileSync(file, JSON.stringify(STUB_SA));
   const env = { ...over.env, WFS_CLOUD_SA_FILE: file };
   if (over.firestore) w.firestore = over.firestore;
   const code = await runViewers(argv, { env, fetch: w.fetch, now: clock.now, out: (l) => lines.push(l), redactor: createRedactor(env, () => {}) });
@@ -23,7 +23,7 @@ test('add writes viewers/<uid> in the worldfs database, with the service account
   const c = r.w.cloud()[0];
   assert.equal(c.method, 'PATCH');
   assert.equal(c.url, 'https://firestore.googleapis.com/v1/projects/omnicult-app/databases/worldfs/documents/viewers/abcDEF123');
-  assert.equal(c.headers.authorization, `Bearer ${FAKE_TOKEN}`);
+  assert.equal(c.headers.authorization, `Bearer ${STUB_TOKEN}`);
   assert.match(r.lines[0], /added abcDEF123/);
 });
 
@@ -43,10 +43,10 @@ test('bad input makes no request; a refusal is reported without secrets', async 
     assert.equal(r.code, 64, JSON.stringify(argv));
     assert.equal(r.w.calls.length, 0);
   }
-  const denied = await run(['add', 'abc'], { env: { WFS_X_KEY: FAKE_ENV_SECRET }, firestore: () => res(403, { error: { message: `no ${FAKE_TOKEN}` } }) });
+  const denied = await run(['add', 'abc'], { env: { WFS_X_KEY: STUB_ENV_SECRET }, firestore: () => res(403, { error: { message: `no ${STUB_TOKEN}` } }) });
   assert.equal(denied.code, 2);
   assert.match(denied.lines.at(-1), /failed: HTTP 403/);
-  assert.ok(!denied.lines.join('').includes(FAKE_TOKEN));
+  assert.ok(!denied.lines.join('').includes(STUB_TOKEN));
 });
 
 test('against the emulator: loopback URL, admin token, no key file needed', async () => {

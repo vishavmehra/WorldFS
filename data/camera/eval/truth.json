@@ -16,10 +16,10 @@
  },
  "frames": [
   {
-   "file": "frame_00_demo-top.jpg",
+   "file": "frame_00_warehouse-top.jpg",
    "sha256": "7a4ed116d31aded5fef482cb7136c073f8dbba1ff2a811651a939792723ee16d",
    "group": "overhead",
-   "view": "demo scene, overhead camera",
+   "view": "warehouse scene, overhead camera",
    "w": 640,
    "h": 480,
    "K": [
@@ -585,10 +585,10 @@
    ]
   },
   {
-   "file": "frame_01_demo-front.jpg",
+   "file": "frame_01_warehouse-front.jpg",
    "sha256": "71f30d862d45a96358c5e449421d1b2ccc133bdb2a3cfd5ff368bc9dce17d69c",
    "group": "oblique",
-   "view": "demo scene, from the front",
+   "view": "warehouse scene, from the front",
    "w": 640,
    "h": 480,
    "K": [

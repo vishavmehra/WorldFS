@@ -144,7 +144,7 @@ def test_a_datagram_bigger_than_the_buffer_is_dropped_too(link):
 
 @pytest.mark.parametrize("name,payload", [
     ("other type", pack_request([TABLE], [body(0, (.1, .1, .1), (0, 0, .05))], req_id=21,
-                                type_=0x0443)),
+                                type_=0x0445)),
     ("other version", pack_request([TABLE], [body(0, (.1, .1, .1), (0, 0, .05))], req_id=22,
                                    version=im.IPC_VERSION - 1)),
     ("position nan", pack_request([TABLE], [body(0, (.1, .1, .1), (float("nan"), 0, .05))],

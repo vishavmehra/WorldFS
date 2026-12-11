@@ -1,0 +1,15 @@
+total 7744
+-rw-r--r--  1 root root       0 2026-12-10 16:41 files.txt
+-rw-r--r--  1 root root     327 2026-12-10 16:41 guest_env.txt
+-rw-r--r--  1 root root     184 2026-12-10 16:41 mv_choice.txt
+-rw-r--r--  1 root root   15996 2026-12-10 16:41 pidin_all.txt
+-rw-r--r--  1 root root     321 2026-12-10 16:41 trace_mv_out.txt
+-rw-r--r--  1 root root     487 2026-12-10 16:41 wfs-start.txt
+-rw-r--r--  1 root root       0 2026-12-10 16:41 wfs_events.txt
+-rw-r--r--  1 root root       8 2026-12-10 16:41 wfs_mode.txt
+-rw-r--r--  1 root root 3948311 2026-12-10 16:41 wfs_mv.kev
+-rw-r--r--  1 root root       0 2026-12-10 16:41 wfs_mv.log
+-rw-r--r--  1 root root     163 2026-12-10 16:41 wfs_status.txt
+-rw-r--r--  1 root root     105 2026-12-10 16:41 wfs_timing.txt
+-rw-r--r--  1 root root      78 2026-12-10 16:41 wfs_version.txt
+-rw-r--r--  1 root root      72 2026-12-10 16:41 wfs_why.txt

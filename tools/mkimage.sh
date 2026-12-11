@@ -5,7 +5,7 @@
 #
 #   sh tools/mkimage.sh [--arch x86_64|aarch64le] [--dir DIR] [--no-build] [--require-all]
 #
-#   --arch         x86_64 (default; the QEMU demo target) or aarch64le (the CPU architecture of a
+#   --arch         x86_64 (default; the QEMU target) or aarch64le (the CPU architecture of a
 #                  Raspberry Pi 5; QEMU only, not the board). ARCH in the environment does the same.
 #   --dir          where the image is built, default $HOME/qemu-wfs/wfs-<arch>. Never inside the
 #                  repository: it is about 200 MB and holds no source.
@@ -21,8 +21,8 @@
 #   /system/bin/wfs-start  from tools/wfs-start.sh      /system/bin/qnx_smoke  from tools/qnx_smoke.c
 #   /system/bin/plant_probe  from tools/plant_probe.c (UDP/TCP client of the plant)
 #   /system/bin/wfs-export  from qnx/tools/wfs_export.c: the read-only window on /world that the host
-#              dashboard reads (wfs-start runs it on port 8766; run_demo.sh forwards it, see WFS_HOSTFWD)
-#   /data/wfs/class_properties.csv rules.demo orders.csv  from data/, wfs.conf from tools/wfs.conf
+#              dashboard reads (wfs-start runs it on port 8766; run_all.sh forwards it, see WFS_HOSTFWD)
+#   /data/wfs/class_properties.csv site.rules orders.csv  from data/, wfs.conf from tools/wfs.conf
 #   /data/wfs/tests/<name>  host unit tests built for the target (WFS_GUEST_TESTS lists them)
 # and the image calls wfs-start at the end of its boot.
 set -u
@@ -126,7 +126,7 @@ qcc -V$QTARGET -std=gnu11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O2 \
     -o "$STAGE/bin/wfs-export" "$root/qnx/tools/wfs_export.c" -lsocket || die "wfs-export did not build"
 # Carriage returns are stripped from the text files copied in: a Windows checkout with autocrlf on
 # turns these files into CRLF, and the guest shell would read "vtnet0<CR>" as a value.
-for f in class_properties.csv rules.demo orders.csv; do
+for f in class_properties.csv site.rules orders.csv; do
     [ -f "$root/data/$f" ] || die "data/$f is missing"
     tr -d '\r' < "$root/data/$f" > "$STAGE/data/$f"
 done
@@ -175,7 +175,7 @@ if [ ! -e local/options ]; then
     # Option names are from `mkqnximage --help` (SDP 8.0): --type --arch --ssh-ident --hostname
     # --ram --cpu --users --noprompt. --ssh-ident=none because there is no key to install, and
     # --users=root so the image carries no guessable extra accounts. QEMU user networking is set
-    # up by tools/run_demo.sh, not here.
+    # up by tools/run_all.sh, not here.
     mkqnximage --type=qemu --arch=$ARCH --ssh-ident=none --noprompt --hostname=worldfs \
         --ram=1G --cpu=2 --users=root || { arm_hint; die "mkqnximage could not set the options"; }
 fi
@@ -193,7 +193,7 @@ grep -q "^OPT_ARCH='$ARCH'" local/options || die "$DIR was made for another arch
     done
 } > local/snippets/system_files.custom
 {
-    for f in class_properties.csv rules.demo orders.csv wfs.conf; do
+    for f in class_properties.csv site.rules orders.csv wfs.conf; do
         echo "[uid=0 gid=0 perms=0644 dperms=0755] wfs/$f=$STAGE/data/$f"
     done
     # test_mass_prior opens data/class_properties.csv relative to its working directory (it expects
@@ -205,10 +205,10 @@ grep -q "^OPT_ARCH='$ARCH'" local/options || die "$DIR was made for another arch
 } > local/snippets/data_files.custom
 # Run at the end of post_startup.sh (header of inputs/post_start.custom). PATH has /system/bin.
 echo "wfs-start" > local/snippets/post_start.custom
-echo "$HOST_IP" > local/host_ip    # read by run_demo.sh to warn about a stale address
+echo "$HOST_IP" > local/host_ip    # read by run_all.sh to warn about a stale address
 
 # ---- 4. build ---------------------------------------------------------------------------------
 mkqnximage --build || { arm_hint; die "mkqnximage failed; read the message above"; }
 [ -r output/ifs.bin ] && [ -r output/disk-qemu.vmdk ] || die "no image was produced in $DIR/output"
 echo "mkimage: image ready in $DIR/output ($ARCH, $have of 9 wfs-* binaries, $ntests guest unit tests)"
-echo "mkimage: boot it with: make run ARCH=$ARCH   (or sh tools/run_demo.sh --arch $ARCH)"
+echo "mkimage: boot it with: make run ARCH=$ARCH   (or sh tools/run_all.sh --arch $ARCH)"

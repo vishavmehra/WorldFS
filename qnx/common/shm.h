@@ -19,7 +19,8 @@
 
 /* ---- Scene block (technical-doc 3.1 to 3.3) --------------------------------------------- */
 
-#define WFS_SCENE_VERSION   3   /* 3: WFS_CLASS_LEN 32 -> 36 (cls and shape grew, _pad0 gone);
+#define WFS_SCENE_VERSION   4   /* 4: hand_present and t_hand_ns appended (a hand in the work area);
+                                 * 3: WFS_CLASS_LEN 32 -> 36 (cls and shape grew, _pad0 gone);
                                  * 2: wfs_object_t.height_unknown (was _pad1[0]) */
 #define WFS_MAX_OBJECTS     64
 #define WFS_MAX_PLACES      32
@@ -104,6 +105,9 @@ typedef struct {
     uint32_t  n_objects, n_places;
     wfs_object_t objects[WFS_MAX_OBJECTS];
     wfs_place_t  places[WFS_MAX_PLACES];
+    uint32_t  hand_present;    /* 1: wfs-eyes saw a hand or body in the work area (debounced) */
+    uint32_t  _pad_hand;
+    uint64_t  t_hand_ns;       /* CLOCK_MONOTONIC time of the frame that verdict came from   */
 } wfs_scene_t;
 
 /* ---- Trajectory buffer (technical-doc 4.3: trajectories pass by handle) ------------------ */
@@ -143,7 +147,7 @@ typedef struct {
 _Static_assert(sizeof(wfs_pose_t) == 56, "wfs_pose_t size");
 _Static_assert(sizeof(wfs_object_t) == 256, "wfs_object_t size");
 _Static_assert(sizeof(wfs_place_t) == 184, "wfs_place_t size");
-_Static_assert(sizeof(wfs_scene_t) == 22296, "wfs_scene_t size");
+_Static_assert(sizeof(wfs_scene_t) == 22312, "wfs_scene_t size");
 _Static_assert(sizeof(wfs_traj_sample_t) == 176, "wfs_traj_sample_t size");
 _Static_assert(sizeof(wfs_traj_slot_t) == 7040024, "wfs_traj_slot_t size");
 _Static_assert(sizeof(wfs_traj_buf_t) == 14080056, "wfs_traj_buf_t size");

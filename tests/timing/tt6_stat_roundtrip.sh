@@ -11,7 +11,7 @@
 # holds the 99th percentile that docs/testing.md 9 asks for for this measure; the columns of
 # docs/testing.md 18b have none, see the report of the lane that wrote this).
 #
-# TT6_PATH is the object to stat (default the gear on the upper shelf, docs/demo.md 1.2).
+# TT6_PATH is the object to stat (default the gear on the upper shelf, docs/walkthrough.md 1.2).
 # TT6_SAMPLES overrides the 100,000 (the result is then labelled short).
 # The load (TT_LOAD) is declared by you: start tests/load_l2.sh first for L2.
 D=${0%/*}; [ "$D" = "$0" ] && D=.
@@ -20,7 +20,7 @@ tt_begin tt6_stat_roundtrip
 tt_samples TT6_SAMPLES "$TT6_DOC"
 OBJ=${TT6_PATH:-$G}
 PF stat "$OBJ"
-is_ok || tt_die "the object to measure does not stat: $OBJ gave: $R (load the demo scene, or set TT6_PATH)"
+is_ok || tt_die "the object to measure does not stat: $OBJ gave: $R (load the warehouse scene, or set TT6_PATH)"
 RAW=$RES/raw/tt6_stat_${TT_LOAD}_$STAMP.raw
 rm -f "$RAW"
 echo "$TNAME: $NSAMP stat() calls on $OBJ as $(id -un 2>/dev/null)"

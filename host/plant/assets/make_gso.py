@@ -1,4 +1,4 @@
-"""Turn Google Scanned Objects models into visual meshes for the demo scene. Pure numpy.
+"""Turn Google Scanned Objects models into visual meshes for the warehouse scene. Pure numpy.
 
     python host/plant/assets/make_gso.py <src_dir> [scene.yaml]
 
@@ -229,7 +229,7 @@ def write_obj(path, v, f, name, source):
 
 def main(argv):
     src = Path(argv[1])
-    yaml_path = Path(argv[2]) if len(argv) > 2 else cfg.REPO / "tests" / "scenes" / "demo.yaml"
+    yaml_path = Path(argv[2]) if len(argv) > 2 else cfg.REPO / "tests" / "scenes" / "warehouse.yaml"
     spec = scene.scanned_spec(scene.load_yaml(yaml_path))
     for cls in spec["classes"]:
         model = SOURCES[cls]["model"]

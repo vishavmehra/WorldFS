@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TUNABLES, createLimiter, makeScrubber, sanitizeState, stableKey } from '../../host/cloud/mirror.mjs';
-import { FAKE_ENV_SECRET, FAKE_SA, FAKE_TOKEN, JPEG, bridgeState, newMirror, res, tickAt } from './_helpers.mjs';
+import { STUB_ENV_SECRET, STUB_SA, STUB_TOKEN, JPEG, bridgeState, newMirror, res, tickAt } from './_helpers.mjs';
 
 const stateDoc = (call) => JSON.parse(call.body).fields;
 const eventIds = (m) => m.w.commits().flatMap((c) => JSON.parse(c.body).writes.map((x) => x.update.name.split('/').pop()));
@@ -10,11 +10,11 @@ test('first tick writes the state doc, to the worldfs database only', async () =
   const m = newMirror();
   await m.mirror.tick();
   assert.equal(m.w.patches().length, 1);
-  assert.equal(m.w.patches()[0].url, 'https://firestore.googleapis.com/v1/projects/omnicult-app/databases/worldfs/documents/worlds/main/state/latest');
+  assert.equal(m.w.patches()[0].url, 'https://firestore.googleapis.com/v1/projects/omnicult-app/databases/worldfs/documents/worlds/warehouse/state/latest');
   const f = stateDoc(m.w.patches()[0]);
   assert.equal(f.mode.stringValue, 'act');
   assert.equal(f.mirror.mapValue.fields.v.integerValue, '1');
-  assert.equal(m.w.patches()[0].headers.authorization, `Bearer ${FAKE_TOKEN}`);
+  assert.equal(m.w.patches()[0].headers.authorization, `Bearer ${STUB_TOKEN}`);
 });
 
 test('change detection: no write while only clock and ages move; write on a real change and on the heartbeat', async () => {
@@ -162,7 +162,7 @@ test('events: first look is a baseline; then one doc per new line, ids rise and 
   assert.ok(seqs.every((s, i) => i === 0 || s > seqs[i - 1]), 'seq rises, so a reader can order the ring');
   assert.deepEqual(ids, seqs.map((s) => String(s % 500).padStart(3, '0')));
   assert.deepEqual(docs.map((d) => d.fields.src.stringValue), ['event', 'audit', 'event']);
-  assert.ok(docs[0].name.includes('/databases/worldfs/documents/worlds/main/events/'));
+  assert.ok(docs[0].name.includes('/databases/worldfs/documents/worlds/warehouse/events/'));
 });
 
 test('SEC-36: event docs form a ring, so no more than MAX_EVENT_DOCS ever exist', async () => {
@@ -195,7 +195,7 @@ test('camera frame: written as a base64 doc at the period, only when it changed,
   await m.mirror.tick();
   assert.equal(m.w.framePatches().length, 1);
   const fp = m.w.framePatches()[0];
-  assert.equal(fp.url, 'https://firestore.googleapis.com/v1/projects/omnicult-app/databases/worldfs/documents/worlds/main/frame/latest');
+  assert.equal(fp.url, 'https://firestore.googleapis.com/v1/projects/omnicult-app/databases/worldfs/documents/worlds/warehouse/frame/latest');
   const f = stateDoc(fp);
   assert.ok(Buffer.from(f.b64.stringValue, 'base64').equals(jpg), 'the doc holds the JPEG bytes');
   assert.equal(f.bytes.integerValue, String(jpg.length));
@@ -275,33 +275,33 @@ test('dry run sends nothing to the cloud and needs no key', async () => {
   await m.mirror.tick(); m.w.state = bridgeState({ event: '10:00:02 y' }); await tickAt(m, 1000);
   assert.equal(m.w.cloud().length, 0);
   assert.equal(m.w.tokenCalls, 0);
-  assert.ok(m.logs.some((l) => /dry-run: would PATCH worlds\/main\/state\/latest \(\d+ B\)/.test(l)));
-  assert.ok(m.logs.some((l) => /dry-run: would PATCH worlds\/main\/frame\/latest \(\d+ B\)/.test(l)));
+  assert.ok(m.logs.some((l) => /dry-run: would PATCH worlds\/warehouse\/state\/latest \(\d+ B\)/.test(l)));
+  assert.ok(m.logs.some((l) => /dry-run: would PATCH worlds\/warehouse\/frame\/latest \(\d+ B\)/.test(l)));
   assert.ok(m.logs.some((l) => /dry-run: would commit 1 event doc/.test(l)));
 });
 
-test('redaction: a fake key in the environment and a fake token in a reply never reach a log line', async () => {
-  const m = newMirror({ env: { WFS_FAKE_API_KEY: FAKE_ENV_SECRET } });
-  m.w.firestore = () => res(500, { error: { message: `denied for ${FAKE_TOKEN} and ${FAKE_ENV_SECRET}` } });
+test('redaction: a stub key in the environment and a stub token in a reply never reach a log line', async () => {
+  const m = newMirror({ env: { WFS_STUB_API_KEY: STUB_ENV_SECRET } });
+  m.w.firestore = () => res(500, { error: { message: `denied for ${STUB_TOKEN} and ${STUB_ENV_SECRET}` } });
   await m.mirror.tick();                                        // logs the error, backs off
   m.w.firestore = () => res(200, {});
-  m.w.tokenReply = () => res(400, { error: `bad ${FAKE_SA.private_key.slice(0, 60)} ${FAKE_SA.private_key_id}` });
+  m.w.tokenReply = () => res(400, { error: `bad ${STUB_SA.private_key.slice(0, 60)} ${STUB_SA.private_key_id}` });
   m.tokenSource.invalidate(); await tickAt(m, 5000);            // token endpoint now fails too
   const all = m.logs.join('\n');
   assert.ok(m.logs.length >= 2);
-  for (const secret of [FAKE_TOKEN, FAKE_ENV_SECRET, FAKE_SA.private_key_id, FAKE_SA.private_key.split('\n')[1], 'fake/path/key.json']) {
+  for (const secret of [STUB_TOKEN, STUB_ENV_SECRET, STUB_SA.private_key_id, STUB_SA.private_key.split('\n')[1], 'stub/path/key.json']) {
     assert.ok(!all.includes(secret), `a log line contains ${secret.slice(0, 12)}...`);
   }
   assert.ok(all.includes('<redacted>'));
 });
 
 test('payload: only bridge fields; this machine\'s names and paths outside /world are removed; unknown fields dropped', async () => {
-  const m = newMirror({ env: { WFS_FAKE_API_KEY: FAKE_ENV_SECRET } });
-  m.w.state = bridgeState({ last_event: '09:59:00 ok mv a -> b by fakeuser9 on FAKEHOST-9', arm: 'log at C:\\Users\\fakeuser9\\x.txt and /home/fakeuser9/y and /world/shelf/gear',
-                            secret_extra: FAKE_ENV_SECRET, hostname: 'FAKEHOST-9' });
+  const m = newMirror({ env: { WFS_STUB_API_KEY: STUB_ENV_SECRET } });
+  m.w.state = bridgeState({ last_event: '09:59:00 ok mv a -> b by stubuser9 on STUBHOST-9', arm: 'log at C:\\Users\\stubuser9\\x.txt and /home/stubuser9/y and /world/shelf/gear',
+                            secret_extra: STUB_ENV_SECRET, hostname: 'STUBHOST-9' });
   await m.mirror.tick();
   const body = m.w.patches()[0].body;
-  for (const bad of ['fakeuser9', 'FAKEHOST-9', 'C:\\\\Users', '/home/', FAKE_ENV_SECRET, 'secret_extra', 'hostname']) assert.ok(!body.includes(bad), `payload contains ${bad}`);
+  for (const bad of ['stubuser9', 'STUBHOST-9', 'C:\\\\Users', '/home/', STUB_ENV_SECRET, 'secret_extra', 'hostname']) assert.ok(!body.includes(bad), `payload contains ${bad}`);
   assert.ok(body.includes('/world/shelf/gear'), 'paths under /world are kept');
   assert.ok(m.logs.some((l) => /ignoring a bridge field this mirror does not know: secret_extra/.test(l)));
 });
@@ -324,23 +324,23 @@ test('the source and the guest status text are mirrored; of the source only kind
 });
 
 test('scrubber leaves ordinary text alone', () => {
-  const scrub = makeScrubber({ host: 'FAKEHOST-9', user: 'fakeuser9' });
+  const scrub = makeScrubber({ host: 'STUBHOST-9', user: 'stubuser9' });
   for (const s of ['10:39:02 ok   mv bench/apple -> inbox   5.4 s   by lead', 'mass 3.1 kg / limit 3.0 kg', 'shelf/gear', 'and/or 1/2']) assert.equal(scrub(s), s);
   assert.equal(scrub('/etc/passwd and /worldwide'), '<path> and <path>');
 });
 
 test('SEC-35: only /world/<clean> survives; UNC, backslash, drive, doubled-slash and .. paths are removed, in values and in keys', () => {
-  const scrub = makeScrubber({ host: 'FAKEHOST-9', user: 'fakeuser9' });
+  const scrub = makeScrubber({ host: 'STUBHOST-9', user: 'stubuser9' });
   const keep = ['mv /world/shelf/gear /world/orders/1042/ ok', 'refused: /world/shelf/gear.', '/world', '/world/', '(/world/a_b-c.d/e)', 'x=/world/shelf'];
   for (const s of keep) assert.equal(scrub(s), s, s);
   const gone = {
     '\\\\fileserver\\share\\desk.jpg': '<path>', 'see \\\\fileserver\\share ok': 'see <path> ok', '//fileserver/share/x': '<path>',
-    'C:\\Users\\fakeuser9\\a.txt': '<path>', 'C:/Users/x': '<path>', 'dir\\sub': '<path>', '/home/u/x': '<path>', '/worldly/x': '<path>',
+    'C:\\Users\\stubuser9\\a.txt': '<path>', 'C:/Users/x': '<path>', 'dir\\sub': '<path>', '/home/u/x': '<path>', '/worldly/x': '<path>',
     '/world/../etc/passwd': '<path>', '/world/./x': '<path>', '/world//x': '<path>', '../../etc/passwd': '<path>', 'a/../b': '<path>',
     'file:///etc/passwd': '<path>', 'http://evil.example/x': '<path>', 'path=/etc/shadow': 'path=<path>', 'gone: /tmp/x.': 'gone: <path>.',
   };
   for (const [from, to] of Object.entries(gone)) assert.equal(scrub(from), to, from);
-  assert.deepEqual(scrub({ '\\\\srv\\share': { 'C:\\k': '/tmp/x', ok: 'shelf/gear' }, 'bye FAKEHOST-9': [{ '/x/y': 2 }] }),
+  assert.deepEqual(scrub({ '\\\\srv\\share': { 'C:\\k': '/tmp/x', ok: 'shelf/gear' }, 'bye STUBHOST-9': [{ '/x/y': 2 }] }),
                    { '<path>': { '<path>': '<path>', ok: 'shelf/gear' }, 'bye <redacted>': [{ '<path>': 2 }] });
   assert.deepEqual(Object.keys(scrub({ '/etc/shadow': 1, 'C:\\k': 2, name: 3 })), ['<path>', 'name']);
 });

@@ -42,51 +42,51 @@ before(async () => {
 after(async () => { bridge?.server.close(); await emu?.stop(); });
 
 test('rules: anyone reads state, frame and events; nobody writes; everything else is closed', async () => {
-  await seed('worlds/main/state/latest', { mode: 'act' });
-  await seed('worlds/main/frame/latest', { b64: 'AAAA', bytes: 3 });
-  await seed('worlds/main/events/001', { line: 'e1' });
+  await seed('worlds/warehouse/state/latest', { mode: 'act' });
+  await seed('worlds/warehouse/frame/latest', { b64: 'AAAA', bytes: 3 });
+  await seed('worlds/warehouse/events/001', { line: 'e1' });
   await seed('other/x', { a: 1 });
-  await seed('worlds/main/secret/s', { a: 1 });
+  await seed('worlds/warehouse/secret/s', { a: 1 });
   await seed('worlds/other/state/latest', { mode: 'elsewhere' });
 
   const signedIn = clientToken('some-user');                              // a signed-in user gets nothing more than a stranger
   for (const [who, tok] of [['a stranger with no token', null], ['a signed-in user', signedIn]]) {
-    for (const rel of ['worlds/main/state/latest', 'worlds/main/frame/latest', 'worlds/main/events/001']) {
+    for (const rel of ['worlds/warehouse/state/latest', 'worlds/warehouse/frame/latest', 'worlds/warehouse/events/001']) {
       const r = await rest('GET', rel, tok);
       assert.equal(r.status, 200, `${who} reads ${rel}: ${r.text.slice(0, 200)}`);
     }
     // a list of the events is allowed only as a small page
-    const small = await rest('GET', 'worlds/main/events?pageSize=10', tok);
+    const small = await rest('GET', 'worlds/warehouse/events?pageSize=10', tok);
     assert.equal(small.status, 200, `${who} lists ten events: ${small.text.slice(0, 200)}`);
     assert.equal(small.json.documents.length, 1);
-    denied(await rest('GET', 'worlds/main/events?pageSize=500', tok), `${who} lists 500 events`);
-    denied(await rest('GET', 'worlds/main/events', tok), `${who} lists events with no limit`);
+    denied(await rest('GET', 'worlds/warehouse/events?pageSize=500', tok), `${who} lists 500 events`);
+    denied(await rest('GET', 'worlds/warehouse/events', tok), `${who} lists events with no limit`);
 
     // nothing else can be read, not even a sibling of what is public
-    for (const rel of ['other/x', 'worlds/main/secret/s', 'worlds/other/state/latest', 'worlds/main', 'viewers/x']) {
+    for (const rel of ['other/x', 'worlds/warehouse/secret/s', 'worlds/other/state/latest', 'worlds/warehouse', 'viewers/x']) {
       denied(await rest('GET', rel, tok), `${who} reads ${rel}`);
     }
     denied(await rest('GET', 'worlds', tok), `${who} lists worlds`);
-    denied(await rest('GET', 'worlds/main/state', tok), `${who} lists the state collection`);
-    denied(await rest('GET', 'worlds/main/frame', tok), `${who} lists the frame collection`);
+    denied(await rest('GET', 'worlds/warehouse/state', tok), `${who} lists the state collection`);
+    denied(await rest('GET', 'worlds/warehouse/frame', tok), `${who} lists the frame collection`);
 
     // nobody can write: not the public documents, not a new one, not elsewhere
-    denied(await rest('PATCH', 'worlds/main/state/latest', tok, { fields: encodeFields({ mode: 'hacked' }) }), `${who} overwrites state`);
-    denied(await rest('PATCH', 'worlds/main/frame/latest', tok, { fields: encodeFields({ b64: 'ZZZZ' }) }), `${who} overwrites frame`);
-    denied(await rest('POST', 'worlds/main/events?documentId=099', tok, { fields: encodeFields({ line: 'forged' }) }), `${who} creates an event`);
-    denied(await rest('PATCH', 'worlds/main/events/001', tok, { fields: encodeFields({ line: 'forged' }) }), `${who} edits an event`);
-    denied(await rest('DELETE', 'worlds/main/state/latest', tok), `${who} deletes state`);
+    denied(await rest('PATCH', 'worlds/warehouse/state/latest', tok, { fields: encodeFields({ mode: 'hacked' }) }), `${who} overwrites state`);
+    denied(await rest('PATCH', 'worlds/warehouse/frame/latest', tok, { fields: encodeFields({ b64: 'ZZZZ' }) }), `${who} overwrites frame`);
+    denied(await rest('POST', 'worlds/warehouse/events?documentId=099', tok, { fields: encodeFields({ line: 'forged' }) }), `${who} creates an event`);
+    denied(await rest('PATCH', 'worlds/warehouse/events/001', tok, { fields: encodeFields({ line: 'forged' }) }), `${who} edits an event`);
+    denied(await rest('DELETE', 'worlds/warehouse/state/latest', tok), `${who} deletes state`);
     denied(await rest('PATCH', 'other/y', tok, { fields: encodeFields({ a: 1 }) }), `${who} writes an unrelated collection`);
-    denied(await rest('PATCH', 'worlds/main/secret/t', tok, { fields: encodeFields({ a: 1 }) }), `${who} writes a new collection under worlds/main`);
+    denied(await rest('PATCH', 'worlds/warehouse/secret/t', tok, { fields: encodeFields({ a: 1 }) }), `${who} writes a new collection under worlds/warehouse`);
     const batch = await fetch(`http://${emu.host}/v1/projects/${PROJECT}/databases/worldfs/documents:commit`, {
       method: 'POST', headers: { 'content-type': 'application/json', ...(tok ? { authorization: `Bearer ${tok}` } : {}) },
-      body: JSON.stringify({ writes: [{ update: { name: `projects/${PROJECT}/databases/worldfs/documents/worlds/main/state/latest`, fields: encodeFields({ mode: 'batch' }) } }] }) });
+      body: JSON.stringify({ writes: [{ update: { name: `projects/${PROJECT}/databases/worldfs/documents/worlds/warehouse/state/latest`, fields: encodeFields({ mode: 'batch' }) } }] }) });
     assert.equal(batch.status, 403, `${who} batch write`);
   }
 
   // and none of those attempts changed anything
-  assert.equal((await rest('GET', 'worlds/main/state/latest', ADMIN)).json.fields.mode.stringValue, 'act');
-  assert.equal((await rest('GET', 'worlds/main/events/099', ADMIN)).status, 404);
+  assert.equal((await rest('GET', 'worlds/warehouse/state/latest', ADMIN)).json.fields.mode.stringValue, 'act');
+  assert.equal((await rest('GET', 'worlds/warehouse/events/099', ADMIN)).status, 404);
   assert.equal((await rest('GET', 'other/y', ADMIN)).status, 404);
 });
 
@@ -99,26 +99,26 @@ test('mirror end to end: state, frame and events land in the emulator, scrubbed,
   const tick = async (ms = 1000) => { clock.t += ms; return m.tick(); };
 
   await tick();                                                          // baseline: state and frame
-  const st = await rest('GET', 'worlds/main/state/latest', null);
+  const st = await rest('GET', 'worlds/warehouse/state/latest', null);
   assert.equal(st.status, 200, st.text.slice(0, 300));
   assert.equal(st.json.fields.mode.stringValue, 'act');
   assert.equal(st.json.fields.mirror.mapValue.fields.v.integerValue, '1');
   assert.ok(!/MYBOX|meuser/.test(st.text), 'host and user names are scrubbed out of the state doc');
-  const fr = await rest('GET', 'worlds/main/frame/latest', null);
+  const fr = await rest('GET', 'worlds/warehouse/frame/latest', null);
   assert.equal(fr.status, 200);
   assert.ok(Buffer.from(fr.json.fields.b64.stringValue, 'base64').equals(bridge.frame), 'the frame doc holds the camera JPEG, byte for byte');
   assert.equal(fr.json.fields.bytes.integerValue, String(bridge.frame.length));
 
   bridge.state = bridgeState({ event: '10:00:05 appear shelf/gear2', last_event: '10:00:04 ok   mv gear -> tote   by meuser' });
   await tick();
-  const ev = await rest('GET', 'worlds/main/events?pageSize=50', null);
+  const ev = await rest('GET', 'worlds/warehouse/events?pageSize=50', null);
   assert.equal(ev.status, 200);
   assert.ok(ev.json.documents.some((d) => d.fields.line.stringValue === '10:00:05 appear shelf/gear2'), 'the new event is a doc');
   assert.ok(!/meuser/.test(ev.text));
 
-  const before = (await rest('GET', 'worlds/main/state/latest', null)).json.fields.mirror.mapValue.fields.at_ms.integerValue;
+  const before = (await rest('GET', 'worlds/warehouse/state/latest', null)).json.fields.mirror.mapValue.fields.at_ms.integerValue;
   await tick(11_000);                                                    // quiet bridge: the heartbeat still rewrites the state
-  const after = (await rest('GET', 'worlds/main/state/latest', null)).json.fields.mirror.mapValue.fields.at_ms.integerValue;
+  const after = (await rest('GET', 'worlds/warehouse/state/latest', null)).json.fields.mirror.mapValue.fields.at_ms.integerValue;
   assert.ok(Number(after) > Number(before), 'heartbeat advanced mirror.at_ms');
 
   const off = urls.find((u) => !u.startsWith('http://127.0.0.1:'));

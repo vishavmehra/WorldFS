@@ -2,7 +2,7 @@
  *
  * The 104-byte header is packed here by shifts and memcpy, independently of framerec.c, from a
  * synthetic camera (plane_cam.h), then handed to framerec_parse so the tests use a record the
- * real parser accepted. The JPEG section is 16 dummy bytes: framerec does not look inside it and
+ * real parser accepted. The JPEG section is 16 filler bytes: framerec does not look inside it and
  * frame_rgb never does. Host only. */
 #ifndef WFS_TEST_RGB_REC_H
 #define WFS_TEST_RGB_REC_H

@@ -10,7 +10,7 @@
  * This header holds no OS type, so the pure files (intake.c, detect.c, coproc_client.c,
  * labeler.c, pipeline.c, sockline.c, ask/request.c) include it and compile on the host. The
  * functions below are the glue: io.c implements them on the target, and a host test links a
- * scripted stand-in (tests/unit/eyes_sock_script.h) in its place.
+ * stub (tests/unit/eyes_sock_script.h) in its place.
  */
 #ifndef WFS_EYES_SOCKIO_H
 #define WFS_EYES_SOCKIO_H

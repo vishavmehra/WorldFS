@@ -7,7 +7,7 @@
 | Status | Digest written 2026-12-08 from pages read on 2026-12-07. **Not a substitute for the official rules** |
 | Owner / authority | The official pages win: `qnx.devpost.com`, `qnx.devpost.com/rules`, `qnx.devpost.com/updates`, `qnx.devpost.com/resources` |
 | Edit policy | Change only after re-reading the official page. Note the date of the re-read in section 12 |
-| Related | `submission.md`, `demo.md`, `constraints.md`, `roadmap.md`, `checklist.md`, `assets.md` |
+| Related | `submission.md`, `walkthrough.md`, `constraints.md`, `roadmap.md`, `checklist.md`, `assets.md` |
 
 ---
 
@@ -51,7 +51,7 @@ All official times are US Eastern. India Standard Time is 10.5 hours ahead of Ea
 
 | Date (IST) | Internal deadline |
 | --- | --- |
-| 2026-12-14 23:00 | Every demo scene rehearsed; timing measured |
+| 2026-12-14 23:00 | Every warehouse scene rehearsed; timing measured |
 | 2026-12-15 09:00 | Code freeze; commit tagged |
 | 2026-12-15 16:00 | Video edited and checked |
 | 2026-12-15 18:00 | Video uploaded; Devpost fields drafted |
@@ -85,7 +85,7 @@ All official times are US Eastern. India Standard Time is 10.5 hours ahead of Ea
 | Pick exactly **one** category | Robotics & Medical |
 | The project must be new, or if it existed before, significantly updated during the submission period | New. First commit must be inside the period, and it is (period opened 2026-11-02) |
 | The project must function as shown in the video and described in the text | Tag the submitted commit; show nothing that is not in it |
-| The project must install and run consistently on the platform it is meant for | `make demo` from a clean clone; replay mode needs no key and no GPU |
+| The project must install and run consistently on the platform it is meant for | `make start` from a clean clone; replay mode needs no key and no GPU |
 | Third-party SDKs, APIs and data may be used if the entrant is authorised to use them under their terms | Licence ledger in `assets.md`; model terms in `datasets.md` |
 
 ## 3.1 The five categories
@@ -117,7 +117,7 @@ An update post states that a repository that only mentions QNX in its README doe
 | Text description | Explains features and functionality | From `submission.md` | ⏳ |
 | **Public code repository** | Public, with a detectable open-source licence | GitHub, MIT `LICENSE` at the root | ⏳ |
 | **README** | Must state the QNX version, the target and the toolchain; build and run instructions | First screen of the README | ⏳ |
-| **Demo video** | Under three minutes; shows the project running on the intended device; uploaded publicly to YouTube, Vimeo, Facebook Video or Youku; link provided | 2:50; QNX in QEMU on screen; YouTube | ⏳ |
+| **Walkthrough video** | Under three minutes; shows the project running on the intended device; uploaded publicly to YouTube, Vimeo, Facebook Video or Youku; link provided | 2:50; QNX in QEMU on screen; YouTube | ⏳ |
 | Video content limits | No third-party trademarks; no copyrighted music or other material without permission | Unbranded scene; no brand names shown or spoken; no music or licensed music | ⏳ |
 | Codelab URL | Optional; needed only for the Best Codelab bonus | P1; skip unless ready | ⏳ |
 | Language | **VERIFY**: materials normally must be in English or include a translation | English | ⏳ |
@@ -149,7 +149,7 @@ An update post states that a repository that only mentions QNX in its README doe
 | # | Criterion | The rules' wording, in brief | Our evidence |
 | --- | --- | --- | --- |
 | 1 | **Technological implementation** | Quality of the build; effective, non-trivial use of QNX | Nine QNX processes; two resource managers; 1 kHz loop with measured timing; message passing with priority inheritance; security policy; High Availability Manager; kernel trace |
-| 2 | **Design** | A complete, coherent product rather than a proof of concept | One mount; manual page; helper; modes; dry run; audit log; dashboard; order workflows; `make demo` |
+| 2 | **Design** | A complete, coherent product rather than a proof of concept | One mount; manual page; helper; modes; dry run; audit log; dashboard; order workflows; `make start` |
 | 3 | **Potential impact** | A credible case for a real problem in a market QNX serves; why QNX is the right fit | Integration cost and skills evidence; three first markets; the order-packing scene |
 | 4 | **Innovation and AI creativity** | A creative, non-obvious use of QNX | The resource manager mounting physical reality; AI that names the tree and drives it through shell |
 
@@ -211,9 +211,9 @@ Maximum cash for one project: 10,000 + 3,500 = **13,500**.
 | Guidance (from the hackathon pages and QNX blog posts) | Our response |
 | --- | --- |
 | "Point to the files and functions that show the QNX connection" | `qnx-evidence.md` (R5) |
-| QEMU is a first-class target | The whole demo runs there |
+| QEMU is a first-class target | The whole walkthrough runs there |
 | QNX is promoting "physical AI": AI on top of a deterministic real-time base | Slow AI and a 1 kHz loop on one machine is exactly this story |
-| Past QNX hackathon judges praised completeness and documentation | `make demo`, manual page, this documentation pack |
+| Past QNX hackathon judges praised completeness and documentation | `make start`, manual page, this documentation pack |
 | Past judges praised product and commercial thinking | `business-case.md`; the order scene |
 | Past judges praised real use of thread priorities and QNX interfaces | `prio.h`; priority inheritance shown in a trace (A11) |
 | QNX lists validated ports (for example ONNX Runtime, OpenCV) | P1 on-target vision uses them |
@@ -278,7 +278,7 @@ Score ourselves honestly before submitting. 1 is weak, 5 is strong. A 3 or below
 | Technological implementation | Is the QNX use deep and does it work? | QNX is only the host OS | One real QNX mechanism | Several, each pointed to, with measurements | — |
 | Technological implementation | Does a clean clone run? | No | With manual steps | One command | — |
 | Design | Does it feel finished? | A script | Works with rough edges | Docs, errors, helper, modes | — |
-| Potential impact | Is the problem real and is QNX the right fit? | Asserted | Plausible | Evidenced with sources and shown in the demo | — |
+| Potential impact | Is the problem real and is QNX the right fit? | Asserted | Plausible | Evidenced with sources and shown in the walkthrough | — |
 | Innovation and AI | Is it non-obvious? | A known pattern | A twist | A judge says "I hadn't thought of that" | — |
 | Honesty | Would every claim survive a judge rerunning it? | No | Mostly | Yes | — |
 
@@ -313,12 +313,12 @@ Fill the last column on 2026-12-14.
 | --- | --- | --- |
 | Runs on QNX 8.0 | All of `qnx/` | B1, B8, B9 |
 | Non-trivial QNX use | Resource managers, message passing, pulses, policy, HAM, trace | B1, B8, A1, A11, N10, R1, R3 |
-| Complete product | Helper, modes, docs, demo command | C2, C4, C5, N8, A4 |
+| Complete product | Helper, modes, docs, walkthrough command | C2, C4, C5, N8, A4 |
 | Real problem, QNX market | Business workflows | W1 to W6, N1, N6 |
 | Creative use and AI | The tree; naming; agent | B3, B13, M4 |
-| Installs and runs consistently | Replay mode; `make demo` | R6, C4 |
+| Installs and runs consistently | Replay mode; `make start` | R6, C4 |
 | Points to the QNX connection | Evidence file | R5 |
-| Video shows it running | The demo script | `demo.md` |
+| Video shows it running | The walkthrough script | `walkthrough.md` |
 
 ---
 
@@ -333,7 +333,7 @@ Fill the last column on 2026-12-14.
 | Can one project enter two categories? | No. One category |
 | Can we win a category and a bonus? | Yes: one overall, one bonus, and Community Choice |
 | Can we submit the codelab later? | Assume it must be in by the deadline |
-| What if a judge cannot run it? | Replay mode and `make demo` exist for this. Also the video stands alone |
+| What if a judge cannot run it? | Replay mode and `make start` exist for this. Also the video stands alone |
 | Do we need a Raspberry Pi 5? | No |
 
 ---
@@ -382,7 +382,7 @@ A guess at a judge's path, so each step lands well. Fifteen minutes at most.
 | 7 to 9 | Opens two or three files from the evidence table | The file and line exist; the code is readable; no invented API |
 | 9 to 11 | Skims the folder structure | `qnx/` holds C for nine processes; `host/` is clearly the stand-in world |
 | 11 to 13 | Looks for numbers | `results/` has timing, scene and move results with the command that made them |
-| 13 to 15 | Maybe runs it | `make demo` works in replay mode with no key and no GPU |
+| 13 to 15 | Maybe runs it | `make start` works in replay mode with no key and no GPU |
 
 An automated reader, if used, will mostly see the README, the file tree and the code. The same things help it.
 
@@ -403,7 +403,7 @@ Type `mv /world/shelf/gear /world/orders/1042/` and a robot arm moves the real p
 | Target      | QEMU x86_64 (`mkqnximage`). Builds for aarch64le |
 | Toolchain   | `qcc` from SDP 8.0, GNU make |
 | Category    | Robotics & Medical |
-| Run it      | `make demo` (replay mode: no API key, no GPU) |
+| Run it      | `make start` (replay mode: no API key, no GPU) |
 | QNX usage   | See [qnx-evidence.md](qnx-evidence.md): every QNX mechanism, with file and line |
 | Honest scope| Simulated arm and scene. Timing measured in QEMU. Not safety-certified |
 ```
@@ -496,7 +496,7 @@ The pattern for every doubt: rule, fact, safer alternative, decision, record. Wh
 | Document | Why you would open it |
 | --- | --- |
 | `submission.md` | The Devpost text and final package |
-| `demo.md` | The video that must obey section 4 |
+| `walkthrough.md` | The video that must obey section 4 |
 | `constraints.md` | The honesty rules for public text |
 | `assets.md` | The licence ledger |
 | `roadmap.md` | The dates |

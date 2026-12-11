@@ -21,7 +21,7 @@ NJ = 7
 MAX_OBJECTS, MAX_PLACES, MAX_SAMPLES, N_STAGES, N_GRASPS = 64, 32, 40000, 6, 8
 
 # shm.h: _Static_assert(sizeof(...) == N). The mirrors must agree.
-SHM_SIZES = {"Pose": 56, "Object": 256, "Place": 184, "Scene": 22296, "Sample": 176,
+SHM_SIZES = {"Pose": 56, "Object": 256, "Place": 184, "Scene": 22312, "Sample": 176,
              "Slot": 7040024}
 
 
@@ -52,7 +52,8 @@ class Place(Structure):
 class Scene(Structure):
     _fields_ = [("version", c_uint32), ("seq", c_uint32), ("t_frame_ns", c_uint64),
                 ("n_objects", c_uint32), ("n_places", c_uint32),
-                ("objects", Object * MAX_OBJECTS), ("places", Place * MAX_PLACES)]
+                ("objects", Object * MAX_OBJECTS), ("places", Place * MAX_PLACES),
+                ("hand_present", c_uint32), ("_pad_hand", c_uint32), ("t_hand_ns", c_uint64)]
 
 
 class Sample(Structure):
@@ -180,10 +181,10 @@ def native():
     lib.dry_clearances.argtypes = [POINTER(c_double), c_void_p, POINTER(Pose), c_void_p, c_int,
                                    c_int, POINTER(c_double), POINTER(c_int), POINTER(c_double)]
     lib.now_ms_addr = ctypes.cast(lib.dry_now_ms, c_void_p).value
-    rules = (ROOT / "data" / "rules.demo").read_bytes()    # the demo's site rules, always on
+    rules = (ROOT / "data" / "site.rules").read_bytes()    # the warehouse's site rules, always on
     bad = lib.dry_rules_load(rules, len(rules))
     if bad:
-        raise RuntimeError(f"data/rules.demo: the referee's parser refuses line {bad}")
+        raise RuntimeError(f"data/site.rules: the referee's parser refuses line {bad}")
     return lib
 
 

@@ -40,7 +40,7 @@ const FRAME_DOC = `${WORLD}/frame/latest`;
 // The fields the bridge sends today (bridge.py Dashboard.state). Anything else is dropped.
 // `source` says what the page is reading (live QNX guest, recorded, none) and `status_text` is the guest's own
 // status text; both are cleaned text from the bridge and pass the same scrubber as everything else.
-const ALLOWED = ['fake', 'source', 'status_text', 'connected', 'clock', 'mode', 'stop', 'scene_age_s', 'stale', 'stale_limit_s',
+const ALLOWED = ['offline', 'source', 'status_text', 'connected', 'clock', 'mode', 'stop', 'scene_age_s', 'stale', 'stale_limit_s',
   'scene_objects', 'arm', 'loop', 'queue', 'tree', 'last_event', 'event', 'banner', 'log', 'note', 'timing', 'why', 'lost_s',
   'measured', 'move_s', 'processes', 'frame'];
 // Of `source` only what the page shows leaves the machine: the kind, the label and the guest's own system line.

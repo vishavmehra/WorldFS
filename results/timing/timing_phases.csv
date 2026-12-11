@@ -1,0 +1,4 @@
+phase,ticks,seconds,ticks_per_s,hist_samples,p50_us,p99_us,p999_us,worst_us_run_wide_64bit,ring_limit_us_hit,overruns_over_1ms,ticks_late_over_1ms_ring,work_median_us,work_max_us
+idle,50539,60.115,840.71,50539,>=2000,>=2000,>=2000,11114008.7,1,50539,50539,132.2,43082.3
+load,26413,60.856,434.03,26413,>=2000,>=2000,>=2000,45558923.3,1,26413,26413,40.2,25495.9
+hiload,18747,60.322,310.78,18747,>=2000,>=2000,>=2000,89875195.8,1,18747,18747,38.2,24516.7

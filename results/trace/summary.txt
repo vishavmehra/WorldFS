@@ -1,0 +1,44 @@
+TRACE   226830 events, 2 CPUs, 4.042 s from first to last event
+WINDOW  process mv pid 1134621, from its creation to its exit: 30.226 ms
+LOGGER  tracelogger -c -s 60 -f /tmp/evt/wfs_mv.kev -F1 -F2 -A WFS_SCENARIO=mv
+
+PROCESSES that ran in the window, in order of first run
+  pid  name                  runs   cpu ms   first ms    last ms
+1134621  mv                      136    3.310      0.616     29.997
+880660  wfs-safety               53    0.772      0.823     29.978
+847895  wfs-armdrv               42    0.490      0.837     29.970
+901141  wfs-ctrl                 22    0.308      4.458     29.175
+995355  wfs-tree                 34    0.666     19.596     20.646
+  (359 other runs by 7 other processes hidden; --all shows them, --only picks by name)
+  first-run order: mv > wfs-safety > wfs-armdrv > wfs-ctrl > wfs-tree
+
+TIMELINE of bursts (runs of one process less than 2.0 ms apart)
+  start ms     end ms   runs   cpu ms  process
+     0.616      0.944      7    0.115  mv (pid 1134621)
+     0.823      0.860      3    0.023  wfs-safety (pid 880660)
+     0.837      0.859      2    0.014  wfs-armdrv (pid 847895)
+     4.458      4.645      3    0.160  wfs-ctrl (pid 901141)
+     4.608      5.769      3    0.043  wfs-armdrv (pid 847895)
+     4.645      5.778      3    0.037  wfs-safety (pid 880660)
+     7.938      7.987      2    0.031  wfs-safety (pid 880660)
+     7.960      7.978      1    0.019  wfs-armdrv (pid 847895)
+    11.437     29.978     45    0.682  wfs-safety (pid 880660)
+    11.519     29.970     36    0.414  wfs-armdrv (pid 847895)
+    12.810     12.862      3    0.029  wfs-ctrl (pid 901141)
+    14.272     21.087    127    2.531  mv (pid 1134621)
+    14.928     17.911     10    0.070  wfs-ctrl (pid 901141)
+    19.596     20.646     34    0.666  wfs-tree (pid 995355)
+    26.327     26.352      3    0.015  wfs-ctrl (pid 901141)
+    29.056     29.175      3    0.033  wfs-ctrl (pid 901141)
+    29.165     29.997      2    0.664  mv (pid 1134621)
+
+MESSAGES sent in the window (sender is the thread running on that CPU)
+  count  sender               receiver              first ms
+      2  mv                   > devc-ser8250             0.623
+     21  mv                   > fsys_resmgr              0.689
+     25  wfs-safety           > wfs-armdrv               0.836
+    103  mv                   > proc_pool_thread         0.885
+     14  wfs-ctrl             > wfs-armdrv               4.605
+      4  mv                   > wfs-tree                19.595
+     15  wfs-tree             > proc_pool_thread        20.275
+     10  wfs-tree             > fsys_resmgr             20.361

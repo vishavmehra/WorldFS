@@ -1,6 +1,6 @@
 #!/bin/sh
 # fs_props.sh -- FS-73 to FS-80 of docs/filesystem-spec.md: property files, and streaming reads.
-# Scene: the demo scene (docs/demo.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
+# Scene: the warehouse scene (docs/walkthrough.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
 # Formats are those of docs/content.md section 5 ("Formats are a contract"), which is what
 # qnx/tree/props.c prints; spec 5.2 words some of them differently (.mass in grams with source=,
 # .size as w= d= h=, .fragile as 0/1, .state resting). The report lists each difference.

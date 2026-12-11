@@ -4,7 +4,7 @@
 #   SEC-23  the secret regex blocks every key shape in the list (and not a clean line), and the
 #           hook as a whole blocks a staged key and a staged service-account JSON file
 #   SEC-24  a protected file that is only renamed away is still reported
-# Every fake secret is built here at run time from a prefix and filler, so no key-shaped literal
+# Every test secret is built here at run time from a prefix and filler, so no key-shaped literal
 # is ever committed. A hook run costs about 15 s on the Windows laptop (a dozen process spawns),
 # so the whole-hook probes run in parallel in throwaway repositories.
 cd "$(dirname "$0")/../.." || exit 2
@@ -18,7 +18,7 @@ bad() { echo "FAIL $*"; failed=$((failed + 1)); }
 rep() { i=0; s=""; while [ "$i" -lt "$1" ]; do s="$s$2"; i=$((i + 1)); done; printf '%s' "$s"; }
 stage() { git add "$@" 2>/dev/null; }          # the line-ending warning is noise here
 
-# ---- regex level: every secret pattern line is taken from the hook itself, one grep per fake ----
+# ---- regex level: every secret pattern line is taken from the hook itself, one grep per test secret ----
 for hook in $HOOKS; do
     regexes=""
     while IFS= read -r line; do

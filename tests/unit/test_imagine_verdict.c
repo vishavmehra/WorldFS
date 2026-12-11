@@ -1,4 +1,4 @@
-// SOURCES: qnx/imagine/imagine.c qnx/referee/stability.c
+// SOURCES: qnx/imagine/imagine.c qnx/referee/stability.c qnx/referee/why.c
 /* Imagination, the answering half (P1-5): the host's measurements turned into a verdict. The rule
  * the tests hold: an answer can only add a refusal to an approved placement. Anything unusable is
  * NO_ANSWER, which leaves the geometric verdict alone, and the thresholds are strict ("more than"),

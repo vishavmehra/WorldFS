@@ -1,7 +1,7 @@
 """SEC-70 to SEC-77 from lane L18's review of the coprocessor: what a rejected header does to the
 connection, what an answer may name, how a line is split, what start-up refuses, what a cache file
 may hold, and where a key may be sent. No network and no model: the line server runs in replay
-mode, and the hosted call goes through the faked transport of test_coproc_hosted_fakes.py."""
+mode, and the hosted call goes through the stubbed transport of test_coproc_hosted_stubs.py."""
 import json
 import socket
 import threading
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from test_coproc_hosted_fakes import (CLASSES, ROOT, block_network, claude_ok,  # noqa: F401
+from test_coproc_hosted_stubs import (CLASSES, ROOT, block_network, claude_ok,  # noqa: F401
                                       hosted, make_cfg, make_env, net)
 import replay  # noqa: E402
 import prompts  # noqa: E402
@@ -247,7 +247,7 @@ def test_sec74_ipv6_loopback_is_refused_with_a_message_and_localhost_means_127_0
     assert srv.check_host("127.0.0.2") == ("127.0.0.2", None)
     seen = []
 
-    class Fake:
+    class Stub:
         def __init__(self, addr, *_a, **_k):
             seen.append(addr)
             self.server_address = addr
@@ -260,7 +260,7 @@ def test_sec74_ipv6_loopback_is_refused_with_a_message_and_localhost_means_127_0
 
         def serve_forever(self):
             raise KeyboardInterrupt
-    monkeypatch.setattr(srv, "Server", Fake)
+    monkeypatch.setattr(srv, "Server", Stub)
     assert srv.main(["--cache-dir", str(CACHE_DIR), "--host", "localhost", "--port", "0"]) == 0
     assert seen == [("127.0.0.1", 0)]
 

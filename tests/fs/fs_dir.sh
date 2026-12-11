@@ -1,6 +1,6 @@
 #!/bin/sh
 # fs_dir.sh -- FS-15 to FS-29 of docs/filesystem-spec.md: listing, lookup, mkdir, rmdir.
-# Scene: the demo scene (docs/demo.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
+# Scene: the warehouse scene (docs/walkthrough.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
 D=${0%/*}; [ "$D" = "$0" ] && D=.
 . "$D/lib.sh"
 t_begin 15 29

@@ -402,7 +402,7 @@ li[data-state="dead"] .word { color: var(--stop); font-weight: 700; }
 @keyframes drop { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 @keyframes tick { from { color: var(--accent); } }
 
-/* ============================ the timing strip (the run-of-show doc, section 2) ======================= */
+/* ============================ the timing strip (walkthrough.md section 2) ======================= */
 body.strip { display: grid; height: 100vh; min-height: 96px; background: var(--panel);
              grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-rows: minmax(0, 1fr);
              border-top: 1px solid var(--line); overflow: hidden; }

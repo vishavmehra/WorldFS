@@ -195,7 +195,7 @@ Reason given by the system: {why}
 
 Used by the `DETECT` verb with a real camera. **Input:** one JPEG of the desk. **Output:** a JSON list of boxes the coprocessor converts to pixels and checks (`host/coproc/detect.py`). The model's `label` must be a class of `data/class_properties.csv`. The coprocessor puts one `- name: look` line for each class, `unknown` left out, into `{classes}`, using the looks in the table below, and still maps any other label to `unknown` (and caps its `conf` at 0.3, below `WFS_LABEL_CONF_MIN`, so the QNX side does not apply it). It also drops anything that is the arm, a gripper, a hand, a person or a face, whatever the model says. The version (2) is recorded in `data/cache/detect.json`; it is not in the `PONG` token, whose keys the QNX parser pins.
 
-Version 2 adds the looks. In lane L19's evaluation on 20 rendered frames, version 1 (class names only) read 12 of 16 gears as `ball-bearing` and 7 of 9 solvent bottles as `oil-bottle`. The looks describe the demo scene as rendered; they are `DETECT_LOOKS` in `host/coproc/prompts.py` and a test compares that dict with this table. Change both when the objects on the real desk change.
+Version 2 adds the looks. In lane L19's evaluation on 20 rendered frames, version 1 (class names only) read 12 of 16 gears as `ball-bearing` and 7 of 9 solvent bottles as `oil-bottle`. The looks describe the warehouse scene as rendered; they are `DETECT_LOOKS` in `host/coproc/prompts.py` and a test compares that dict with this table. Change both when the objects on the real desk change.
 
 | Class | Look |
 | --- | --- |
@@ -556,7 +556,7 @@ Anti-patterns: asking Opus to "look over the whole repo"; asking Sonnet to "figu
 | "Skip the review; we are short on time" for a protected file | The review exists for exactly that moment |
 | A model to decide if a move is safe | Models advise; geometry decides |
 | A model to produce results numbers | Numbers come from measurement |
-| A model to write the video's demo output | The demo is real |
+| A model to write the video's walkthrough output | The walkthrough is real |
 | Submission on the user's behalf | Only the user submits |
 
 ---
@@ -680,10 +680,10 @@ A prompt change that fixes one example and is not run on the set is a guess.
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-08 | RP-1/2 | 1 | First draft | — | Not run |
 | 2026-12-08 | RP-3 | 1 | First draft | — | Not run |
-| 2026-12-09 | RP-3 | 1 | SEC-72: the listing is only the lines that are `/world` paths, between `LISTING-BEGIN` and `LISTING-END`, which the system prompt names. The version stays 1: no RP-3 answer was ever recorded (`agent.json` is a stub) and `PONG` pins it | — | Mocked replies only |
+| 2026-12-09 | RP-3 | 1 | SEC-72: the listing is only the lines that are `/world` paths, between `LISTING-BEGIN` and `LISTING-END`, which the system prompt names. The version stays 1: no RP-3 answer was ever recorded (`agent.json` is a stub) and `PONG` pins it | — | Stubbed replies only |
 | 2026-12-08 | RP-4 | 1 | First draft | — | Not run |
-| 2026-12-09 | RP-5 | 1 | First draft: DETECT on a real camera frame, class list in the user turn | Real Gemini boxes came back with free-form labels (`blue-bin`, `robot-arm`) | Mocked replies only; one live run by Opus |
-| 2026-12-09 | RP-5 | 2 | A one-line look per class in the user turn; the system prompt says to judge by shape, colour and size | L19 eval on 20 rendered frames: 12 of 16 gears read as ball-bearing, 7 of 9 solvent bottles as oil-bottle | Mocked replies only; L19 re-runs the eval (at most 25 calls) |
+| 2026-12-09 | RP-5 | 1 | First draft: DETECT on a real camera frame, class list in the user turn | Real Gemini boxes came back with free-form labels (`blue-bin`, `robot-arm`) | Stubbed replies only; one live run by Opus |
+| 2026-12-09 | RP-5 | 2 | A one-line look per class in the user turn; the system prompt says to judge by shape, colour and size | L19 eval on 20 rendered frames: 12 of 16 gears read as ball-bearing, 7 of 9 solvent bottles as oil-bottle | Stubbed replies only; L19 re-runs the eval (at most 25 calls) |
 
 ---
 

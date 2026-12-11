@@ -1,6 +1,6 @@
 """L13's probe rows for lane L17 (l17_probe.py, l17_e2e.py, rec_probe.py) as tests. Each of the
 rows that found a fault (SEC-19 .. SEC-22, SEC-30) fails on the code L13 probed and passes now; the
-rows that found nothing stay as guards. The "upstream" is a fake HTTP server on 127.0.0.1 that the
+rows that found nothing stay as guards. The "upstream" is a stub HTTP server on 127.0.0.1 that the
 test starts itself: nothing leaves the machine, and the keys are made-up strings."""
 import contextlib
 import json
@@ -14,13 +14,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from test_coproc_hosted_fakes import (CLASSES, PNG, ROOT, SIZES, block_network,  # noqa: F401
+from test_coproc_hosted_stubs import (CLASSES, PNG, ROOT, SIZES, block_network,  # noqa: F401
                                       hosted, real_loopback_open)
 import record as rec  # noqa: E402
 import server as srv  # noqa: E402
 
-KEY_V = "FAKE-VLM-KEY-0123456789abcdef"
-KEY_L = "FAKE-LLM-KEY-0123456789abcdef"
+KEY_V = "STUB-VLM-KEY-0123456789abcdef"
+KEY_L = "STUB-LLM-KEY-0123456789abcdef"
 OK_REPLY = {"label": "vial", "conf": 0.9, "fragile": False, "mass_kg": 0.0001}
 
 
@@ -363,10 +363,10 @@ def test_ant_runs_in_a_neutral_folder_never_the_working_directory():
 
     def run(cmd, **kw):
         seen.update(kw, cmd=cmd)
-        return SimpleNamespace(returncode=0, stdout="FAKETOKEN1234567890\n")
+        return SimpleNamespace(returncode=0, stdout="STUBTOKEN1234567890\n")
     cfg = hosted.Config.from_env({"WFS_VLM_API_KEY": KEY_V})
     auth = hosted.claude_auth(cfg, which=lambda name: "C:/tools/ant.exe", run=run)
-    assert auth == {"Authorization": "Bearer FAKETOKEN1234567890"}
+    assert auth == {"Authorization": "Bearer STUBTOKEN1234567890"}
     assert seen["cwd"] == tempfile.gettempdir() and seen["cmd"][1:] == [
         "auth", "print-credentials", "--access-token"]
 
@@ -376,7 +376,7 @@ def test_ant_runs_in_a_neutral_folder_never_the_working_directory():
 def manifest(tmp_path, **doc):
     folder = tmp_path / "m"
     folder.mkdir(exist_ok=True)
-    (tmp_path / "fake_env.txt").write_text("API_SECRET=do-not-send", encoding="utf-8")
+    (tmp_path / "stub_env.txt").write_text("API_SECRET=do-not-send", encoding="utf-8")
     (tmp_path / "outside.png").write_bytes(PNG)
     path = folder / "m.json"
     path.write_text(json.dumps({"v": 1, "objects": [], "asks": [{"sentence": "list the shelf"}],
@@ -384,14 +384,14 @@ def manifest(tmp_path, **doc):
     return path
 
 
-@pytest.mark.parametrize("name", ["../fake_env.txt", "..\\fake_env.txt", "sub/../../fake_env.txt"])
+@pytest.mark.parametrize("name", ["../stub_env.txt", "..\\stub_env.txt", "sub/../../stub_env.txt"])
 def test_sec30_a_listing_file_outside_the_manifest_folder_is_refused(tmp_path, name):
     with pytest.raises(rec.ManifestError, match="inside the manifest folder"):
         rec.load_manifests(manifest(tmp_path, listing_file=name))
 
 
 def test_sec30_an_absolute_listing_file_is_refused(tmp_path):
-    outside = str(tmp_path / "fake_env.txt")
+    outside = str(tmp_path / "stub_env.txt")
     with pytest.raises(rec.ManifestError, match="inside the manifest folder"):
         rec.load_manifests(manifest(tmp_path, listing_file=outside))
 
@@ -406,7 +406,7 @@ def test_sec30_a_link_that_leaves_the_folder_is_refused(tmp_path):
     path = manifest(tmp_path)
     link = path.parent / "list.txt"
     try:
-        link.symlink_to(tmp_path / "fake_env.txt")
+        link.symlink_to(tmp_path / "stub_env.txt")
     except (OSError, NotImplementedError):
         pytest.skip("this machine may not create symbolic links")
     doc = json.loads(path.read_text())

@@ -4,8 +4,8 @@ Creates 2 things in project `omnicult-app`: database `worldfs` and Hosting site 
 Run from the repo root. Each step lists what it creates and how to undo it.
 
 The page is PUBLIC and read only (decision D-101, 2026-12-11): there is no sign-in, no allowlist and no Auth setting to change.
-Anyone with the link reads three things from `worldfs`: `worlds/main/state/latest`, `worlds/main/frame/latest` and the
-event ring `worlds/main/events/NNN` (a list only as a page of 50 or fewer). Nobody can write from a browser. The mirror writes with
+Anyone with the link reads three things from `worldfs`: `worlds/warehouse/state/latest`, `worlds/warehouse/frame/latest` and the
+event ring `worlds/warehouse/events/NNN` (a list only as a page of 50 or fewer). Nobody can write from a browser. The mirror writes with
 its own service account, which is not subject to the rules. Everything else in the database is closed.
 
 1. Dedicated key (you, in the Cloud Console; the mirror refuses a `firebase-adminsdk-*` key).
@@ -32,7 +32,7 @@ its own service account, which is not subject to the rules. Everything else in t
 7. `cd cloud && firebase deploy --project omnicult-app --non-interactive --only "firestore:worldfs,hosting:worldfs-qnx"`
    Puts `firestore.rules` on `worldfs` and the page on `worldfs-qnx`. Undo: the step 3 and step 4 undos remove both.
 8. `node host/cloud/mirror.mjs --dry-run` to see what would be sent, then `node host/cloud/mirror.mjs`. Stop it with Ctrl+C.
-   It writes `worlds/main/state/latest`, `worlds/main/frame/latest` and a ring of 500 `worlds/main/events/NNN` in `worldfs`.
+   It writes `worlds/warehouse/state/latest`, `worlds/warehouse/frame/latest` and a ring of 500 `worlds/warehouse/events/NNN` in `worldfs`.
    Camera frames go only while the bridge state says `frame.source` is `simulated`; otherwise none leave the machine.
    Undo: stop the mirror; step 3 undo removes all of the data.
 9. Open https://worldfs-qnx.web.app. While the mirror runs the live view says "live: QNX 8.0 in QEMU". With the mirror stopped,

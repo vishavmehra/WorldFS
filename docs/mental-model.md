@@ -20,7 +20,7 @@ The design document says what WorldFS does. The technical document says how. Bot
 It exists because:
 
 - A new AI session that understands the idea makes good small decisions by itself. One that only has rules makes rule-shaped mistakes.
-- The demo narration, the README and the Devpost text all need the idea in plain words.
+- The walkthrough narration, the README and the Devpost text all need the idea in plain words.
 - When two parts of the system seem to disagree, the right answer is usually "what would a sensible filesystem do?" and "what would a careful person at a workbench do?". This document teaches both.
 
 ## 0.2 What goes wrong without it
@@ -272,7 +272,7 @@ No code here; just a map from the pictures above to the real parts.
 | The tape measure | `wfs-eyes` (geometry) | `qnx/eyes/` |
 | The memory for faces | `wfs-scene` | `qnx/scene/` |
 | The colleague with the label maker | The vision coprocessor | `host/coproc/` |
-| The supervisor who wakes people up | QNX's High Availability Manager | `qnx/ha/` |
+| The supervisor who wakes people up | QNX's High Availability Manager | `qnx/supervisor/` |
 | The interpreter | `wfs-ask` | `qnx/ask/` |
 | The pretend world | The plant | `host/plant/` |
 
@@ -513,4 +513,4 @@ Copy these when a short explanation is needed. They are checked for accuracy.
 | `flow.md` | The step-by-step flows as diagrams |
 | `glossary.md` | Exact meanings of the terms used here |
 | `filesystem-spec.md` | Precisely what each file operation does |
-| `demo.md` | How these ideas are shown in under three minutes |
+| `walkthrough.md` | How these ideas are shown in under three minutes |

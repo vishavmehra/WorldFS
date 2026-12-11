@@ -201,7 +201,7 @@ def test_a_flood_is_cut_off(guest):
 def test_state_for_a_live_guest_names_its_source(guest):
     g = guest(snapshot())
     st = dash_for(g.port).state()
-    assert st["connected"] is True and st["fake"] is False
+    assert st["connected"] is True and st["offline"] is False
     assert st["source"]["kind"] == "qnx" and st["source"]["label"] == "live: QNX 8.0 in QEMU"
     assert st["source"]["system"] == "QNX worldfs 8.0.0 2026/10/30 x86pc x86_64"
     assert st["source"]["peer"] == "127.0.0.1:%d" % g.port and st["source"]["problem"] is None
@@ -240,7 +240,7 @@ def test_a_directory_is_labelled_as_a_directory(tmp_path):
 
 
 def test_the_recorded_sequence_says_it_is_not_live():
-    st = bridge.Dashboard(fake=True).state(t=6)
+    st = bridge.Dashboard(offline=True).state(t=6)
     assert st["source"]["kind"] == "recorded" and st["source"]["label"] == "Recorded sequence (not live)"
 
 

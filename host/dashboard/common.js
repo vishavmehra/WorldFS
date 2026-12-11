@@ -16,7 +16,7 @@ var WFS = (function () {
   var HALF = Object.assign(Object.create(null), { restarting: 1, starting: 1, degraded: 1 });   // up, not yet ready
   var PROCS = ["tree", "referee", "plan", "ctrl", "armdrv", "safety", "scene", "eyes", "ask"];
   // The caption and the "measured" chip both come from the timing file's `where`, so they cannot disagree
-  // (the run-of-show doc, section 2).
+  // (walkthrough.md section 2).
   // The source chip above them says what is on the other end ("live: QNX 8.0 in QEMU"), so the caption does not
   // repeat it: it says what is simulated, and where the timing ran when that is not QEMU.
   var CAPTION_QEMU = "Simulated arm and scene.";
@@ -278,7 +278,7 @@ var WFS = (function () {
   // is ever called live unless the bridge read it just now.
   function sourceOf(s, up) {
     var src = s && s.source;
-    if (s && (s.fake || (src && src.kind === "recorded"))) {
+    if (s && (s.offline || (src && src.kind === "recorded"))) {
       // A recording may carry its own dated label ("Recorded 2026-12-11, QEMU on a laptop"); anything else gets the banner.
       var own = src && typeof src.label === "string" && DATED.test(src.label) ? src.label : RECORDED;
       return { kind: "recorded", label: own };

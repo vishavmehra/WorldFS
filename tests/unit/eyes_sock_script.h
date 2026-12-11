@@ -1,4 +1,4 @@
-/* tests/unit/eyes_sock_script.h -- a scripted socket and a controllable clock for the wfs-eyes and
+/* tests/unit/eyes_sock_script.h -- a stub socket and a controllable clock for the wfs-eyes and
  * wfs-ask tests (host only).
  *
  * The pure files of wfs-eyes reach the network only through qnx/eyes/sockio.h. On the target

@@ -121,7 +121,7 @@ static void test_the_edge_and_the_margin(void) {
     go();
     FRAGILE_HEAVY("510");                                     /* a guess is refused the same */
     world(0.05, MASS_MEASURED, 1, 0.04);
-    CHECK_EQ_INT(go(), 0);                                    /* the 18 g vial of the demo */
+    CHECK_EQ_INT(go(), 0);                                    /* the 18 g vial of the walkthrough */
 }
 
 /* NaN and infinity are stopped before the payload check now: the referee reads its inputs first

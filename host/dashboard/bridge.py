@@ -3,13 +3,13 @@
 
     python host/dashboard/bridge.py --qnx HOST:PORT [--frames HOST:PORT] [--camera simulated|camera]
     python host/dashboard/bridge.py --world /world [--frames HOST:PORT] [--camera simulated|camera]
-    python host/dashboard/bridge.py --fake              # developers only: a recorded sequence, not live data
+    python host/dashboard/bridge.py --offline              # developers only: an offline stream, not live data
 
 --qnx reads the live /world of a QNX guest through wfs-export (qnx/tools/wfs_export.c, forwarded by QEMU
 to a loopback port); --world reads a /world directory on this machine. The page says which it is.
 
 Pages: / is the full dashboard; /strip.html is the control-loop timing strip, exactly the bottom
-tenth of the 1920x1080 recording (demo.md section 2).
+tenth of the 1920x1080 recording (walkthrough.md section 2).
 
 Standard library only. Listens on 127.0.0.1 and nowhere else; there is no option to change that.
 It only reads: no route writes to the tree, talks to the arm driver, or sends to the plant.
@@ -28,7 +28,7 @@ from urllib.parse import parse_qs, urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import dash_fake                                              # noqa: E402
+import dash_offline                                              # noqa: E402
 from dash_parse import PROCS, clean, parse_events, parse_status, parse_timing, parse_where  # noqa: E402
 from dash_qnx import QnxSource, label_of                      # noqa: E402
 from dash_sources import FrameLink, WorldSource               # noqa: E402
@@ -73,7 +73,7 @@ class RefusalBanner:
     or a new REFUSED event. The first poll only records the starting point, so a refusal that
     happened before the bridge started does not flash up. `why` is per caller (FS-83): the
     bridge only sees its own, so the 'last' line is the fallback text.
-    VERIFY with QNX: whether the bridge's uid is allowed to read the demo user's refusal."""
+    VERIFY with QNX: whether the bridge's uid is allowed to read the warehouse user's refusal."""
 
     def __init__(self, hold_s=HOLD_S):
         self.hold_s, self.primed = hold_s, False
@@ -110,8 +110,8 @@ class RefusalBanner:
 class Dashboard:
     """Turns whatever the source returns into the one JSON object the page polls."""
 
-    def __init__(self, world=None, fake=False, frames=None, stale_s=None, camera="simulated", qnx=None):
-        self.fake = fake
+    def __init__(self, world=None, offline=False, frames=None, stale_s=None, camera="simulated", qnx=None):
+        self.offline = offline
         self.source = QnxSource(qnx) if qnx else WorldSource(world) if world else None
         self.frames = frames
         self.stale_s = stale_s if stale_s is not None else stale_limit_s()
@@ -134,15 +134,15 @@ class Dashboard:
     def state(self, t=None, long=False, cam=False):
         """Never raises: a source or parser fault becomes 'not connected, here is why'. The page
         keeps polling and the connection stays up (SEC-08). `long` is a preview and only acts on the
-        recorded sequence: one object with a very long name."""
+        offline stream: one object with a very long name."""
         with self._lock:
             return self._compute(t, long, cam)
 
     def shared_state(self, t=None, long=False, cam=False):
         """What the HTTP routes call. A real /world is walked at most once per WALK_EVERY_S, and every
         client in that time gets the same answer, so ten tabs cost one walk and not ten (SEC-50). The
-        recorded sequence reads nothing and is a pure function of t, so it is never cached."""
-        if self.fake:
+        offline stream reads nothing and is a pure function of t, so it is never cached."""
+        if self.offline:
             return self.state(t, long, cam)
         with self._lock:
             now = time.monotonic()
@@ -153,7 +153,7 @@ class Dashboard:
     def _compute(self, t, long, cam=False):
         t = self._t(t)
         try:
-            out = self._state(t, bool(long and self.fake), bool(cam and self.fake))
+            out = self._state(t, bool(long and self.offline), bool(cam and self.offline))
         except Exception as e:                       # noqa: BLE001 - the whole point is to not die
             out = self._blank(t, False)
             out["note"] = "parse error: " + type(e).__name__
@@ -165,7 +165,7 @@ class Dashboard:
         src = self.source
         info = {"kind": "none", "label": "QNX side not connected", "detail": "no /world to read",
                 "system": None, "peer": None, "problem": None}
-        if self.fake:
+        if self.offline:
             info.update(kind="recorded", label="Recorded sequence (not live)", detail="")
         elif isinstance(src, QnxSource):
             sysd = src.system if connected else {}
@@ -179,8 +179,8 @@ class Dashboard:
         return {k: clean(v, 160) if isinstance(v, str) else v for k, v in info.items()}
 
     def _blank(self, t, connected, cam=False):
-        clock = dash_fake.clock(t % dash_fake.PERIOD) if self.fake else time.strftime("%H:%M:%S")
-        return {"fake": self.fake, "source": self._source_info(connected), "status_text": [],
+        clock = dash_offline.clock(t % dash_offline.PERIOD) if self.offline else time.strftime("%H:%M:%S")
+        return {"offline": self.offline, "source": self._source_info(connected), "status_text": [],
                 "connected": connected, "clock": clock,
                 "mode": None, "stop": None, "scene_age_s": None, "stale": False,
                 "stale_limit_s": self.stale_s, "scene_objects": None, "arm": None, "loop": None,
@@ -192,12 +192,12 @@ class Dashboard:
 
     def _lost(self, t):
         """Seconds since /world last answered; None if it never has."""
-        if self.fake:
-            return dash_fake.lost_s(t)
+        if self.offline:
+            return dash_offline.lost_s(t)
         return None if self.last_ok is None else round(time.monotonic() - self.last_ok, 1)
 
     def _state(self, t, long=False, cam=False):
-        raw = (dash_fake.scenario(t, long, up=t, cam=cam) if self.fake
+        raw = (dash_offline.scenario(t, long, up=t, cam=cam) if self.offline
                else (self.source.read() if self.source else None))
         out = self._blank(t, raw is not None, cam)
         if raw is None:
@@ -237,11 +237,11 @@ class Dashboard:
             event=events[-1]["line"] if events else None,
             log=log, why=why,
             timing=self._timing(timing, worst),
-            measured=None if self.fake else parse_where(raw.get("timing")),   # the file says; no flag does
+            measured=None if self.offline else parse_where(raw.get("timing")),   # the file says; no flag does
             move_s=self._move_s(t, st["arm"]),
             processes=[{"name": n, "state": st["procs"].get(n, "unknown")} for n in PROCS])
         # The script knows when its refusal happens; a real tree has to be watched for one.
-        out["banner"] = raw.get("banner") if self.fake else self.banner.update(
+        out["banner"] = raw.get("banner") if self.offline else self.banner.update(
             st, raw.get("why"), events, time.monotonic())
         return out
 
@@ -269,8 +269,8 @@ class Dashboard:
     def _move_s(self, t, arm):
         """How long the move now running has been running, or None. The script knows when its move began;
         a real arm line has to be watched for the first poll that shows it."""
-        if self.fake:
-            return dash_fake.move_s(t)
+        if self.offline:
+            return dash_offline.move_s(t)
         if not MOVING.match(arm or ""):
             self._move = None
             return None
@@ -279,16 +279,16 @@ class Dashboard:
         return round(time.monotonic() - self._move[1], 1)
 
     def _frame_info(self, t, connected, cam=False):
-        if self.fake:                    # a stream only when asked for (?cam=1) and rendered frames are installed
-            live = connected and cam and dash_fake.has_stream()
-            return {"available": live, "age_s": dash_fake.frame_age_s(t) if live else None, "source": "simulated"}
+        if self.offline:                    # a stream only when asked for (?cam=1) and rendered frames are installed
+            live = connected and cam and dash_offline.has_stream()
+            return {"available": live, "age_s": dash_offline.frame_age_s(t) if live else None, "source": "simulated"}
         jpeg, age = self.frames.latest() if self.frames else (None, None)
         return {"available": jpeg is not None and age <= FRAME_MAX_AGE_S,
                 "age_s": None if age is None else round(age, 2), "source": self.camera}
 
     def frame(self, t=None):
-        if self.fake:
-            return dash_fake.frame_bytes(self._t(t))
+        if self.offline:
+            return dash_offline.frame_bytes(self._t(t))
         jpeg, age = self.frames.latest() if self.frames else (None, None)
         return jpeg if jpeg is not None and age <= FRAME_MAX_AGE_S else None     # an old frame is not the view now
 
@@ -350,7 +350,7 @@ class Handler(BaseHTTPRequestHandler):
         dash = self.server.dashboard
         qs = parse_qs(url.query)
         try:
-            t = float(qs["t"][0]) if dash.fake else None
+            t = float(qs["t"][0]) if dash.offline else None
             if t is not None and not math.isfinite(t):      # ?t=nan and ?t=inf mean "no ?t"
                 t = None
         except (KeyError, ValueError):
@@ -435,10 +435,10 @@ class Server(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-def make_server(world=None, fake=False, frames=None, port=0, stale_s=None, camera="simulated", qnx=None):
+def make_server(world=None, offline=False, frames=None, port=0, stale_s=None, camera="simulated", qnx=None):
     srv = Server(("127.0.0.1", port), Handler)
     srv.daemon_threads = True
-    srv.dashboard = Dashboard(world, fake, frames, stale_s, camera, qnx)
+    srv.dashboard = Dashboard(world, offline, frames, stale_s, camera, qnx)
     return srv
 
 
@@ -448,7 +448,7 @@ def main(argv=None):
     src.add_argument("--world", metavar="DIR", help="the /world tree (reads DIR/.wfs/*)")
     src.add_argument("--qnx", metavar="HOST:PORT",
                      help="the live /world of a QNX guest, through wfs-export (QEMU forwards its port to this one)")
-    src.add_argument("--fake", action="store_true",
+    src.add_argument("--offline", action="store_true",
                      help="developers only: play a recorded sequence instead of reading /world; the page says it is not live")
     ap.add_argument("--frames", metavar="HOST:PORT", help="plant frame link, for the camera image")
     ap.add_argument("--port", type=int, default=8765)
@@ -470,12 +470,12 @@ def main(argv=None):
         if not host or not port.isdigit() or not 0 < int(port) < 65536:
             ap.error("--qnx needs HOST:PORT, for example 127.0.0.1:18766")
         qnx = (host, int(port))
-    if not (a.world or a.fake or qnx):
-        print("no --qnx, no --world and no --fake: the page will say the QNX side is not connected",
+    if not (a.world or a.offline or qnx):
+        print("no --qnx, no --world and no --offline: the page will say the QNX side is not connected",
               file=sys.stderr)
-    srv = make_server(a.world, a.fake, link, a.port, a.stale_s, a.camera or "simulated", qnx=qnx)
+    srv = make_server(a.world, a.offline, link, a.port, a.stale_s, a.camera or "simulated", qnx=qnx)
     print("dashboard on http://127.0.0.1:%d/%s"
-          % (srv.server_port, "  (recorded sequence, not live)" if a.fake else ""))
+          % (srv.server_port, "  (offline stream, not live)" if a.offline else ""))
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

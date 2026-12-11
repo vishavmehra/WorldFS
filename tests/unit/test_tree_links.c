@@ -76,12 +76,12 @@ static void build(void) {
 static int mk(const char *link_path, const char *target, const wfs_cred_t *c, int *idx) {
     wfs_resolved_t parent;
     char leaf[WFS_NAME_LEN + 16];
-    int dummy = -1;
+    int idx_unused = -1;
     int rc = resolve_split(&sc, link_path, c, &parent, leaf, sizeof leaf);
     if (rc != 0) {
         return rc;
     }
-    return links_create(&sc, &lk, &parent, leaf, link_path, target, c, idx != NULL ? idx : &dummy);
+    return links_create(&sc, &lk, &parent, leaf, link_path, target, c, idx != NULL ? idx : &idx_unused);
 }
 
 static links_res_t r;

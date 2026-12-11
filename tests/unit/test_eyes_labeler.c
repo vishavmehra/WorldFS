@@ -1,6 +1,6 @@
 // SOURCES: qnx/eyes/labeler.c qnx/eyes/label_accept.c qnx/eyes/label_cache.c qnx/eyes/sanitize.c qnx/eyes/coproc_client.c qnx/eyes/coproc_label.c qnx/eyes/coproc_common.c qnx/eyes/sockline.c
 /* tests/unit/test_eyes_labeler.c -- one labeler job: ask about each object, settle every item,
- * hand the mailbox back (labeler.c), over the scripted socket of eyes_sock_script.h.
+ * hand the mailbox back (labeler.c), over the stub socket of eyes_sock_script.h.
  *
  * What matters: every item ends ANSWERED or FAILED (a PENDING entry that is never settled would
  * never be asked again); a refused or missing reply names nothing; the mailbox is released only

@@ -1,9 +1,9 @@
 // SOURCES: qnx/referee/why.c
 /* tests/unit/test_why_wording.c -- the wording audit. docs/content.md wins on wording, so this
- * test READS docs/content.md section 4.2 at run time, fills each row's template with demo values
+ * test READS docs/content.md section 4.2 at run time, fills each row's template with warehouse values
  * and compares the result byte for byte with what the why_format_* function prints. It also
  * checks the row's errno column against errmap.h. test_why_sentences.c keeps the sentences typed
- * out; this one catches a change on either side. A row nobody can find, or a placeholder left
+ * out; this one catches a change on either side. A row nobody can find, or a stand-in left
  * unfilled, is a failure. The sentences that content.md does not have are listed as GAPs on
  * stdout (for L10), never invented here. */
 #include <ctype.h>
@@ -57,20 +57,16 @@ static int find_row(const char *row, char *errno_col, size_t en, char *tmpl, siz
     snprintf(errno_col, en, "%.*s", (int)(s2 - p), p);
     const char *c = s2 + 3;
     const char *b1 = memchr(c, '`', (size_t)(eol - c));
-    const char *b2 = NULL;
-    for (const char *q = c; q < eol; q++) {
-        if (*q == '`') {
-            b2 = q;
-        }
-    }
-    if (b1 == NULL || b2 == NULL || b2 <= b1) {
+    /* The template ends at the next backtick: 4.2.1 rows have a fourth column after it. */
+    const char *b2 = b1 != NULL ? memchr(b1 + 1, '`', (size_t)(eol - b1 - 1)) : NULL;
+    if (b1 == NULL || b2 == NULL) {
         return 0;
     }
     snprintf(tmpl, tn, "%.*s", (int)(b2 - b1 - 1), b1 + 1);
     return 1;
 }
 
-/* tmpl with every {key} replaced; returns 0 if a key has no demo value. */
+/* tmpl with every {key} replaced; returns 0 if a key has no warehouse value. */
 static int fill(const char *tmpl, const kv_t *kv, char *out, size_t n) {
     size_t o = 0;
     for (const char *p = tmpl; *p != '\0'; p++) {
@@ -107,7 +103,7 @@ static int fill(const char *tmpl, const kv_t *kv, char *out, size_t n) {
     return 1;
 }
 
-/* ---- One wrapper per why_format_* call, with its demo values ------------------------------ */
+/* ---- One wrapper per why_format_* call, with its warehouse values ------------------------------ */
 
 static int f_perm_obj(char *b, size_t n) {
     return why_format_perm_object(b, n, "solvent", "stock", "supervisor", 0770, "vishav", "stock");
@@ -180,6 +176,31 @@ static int f_unconfirmed(char *b, size_t n) {
 }
 static int f_lost(char *b, size_t n) { return why_format_lost(b, n, "gear"); }
 static int f_fault(char *b, size_t n) { return why_format_driver_fault(b, n, "10:49:10"); }
+static int f_locked(char *b, size_t n) { return why_format_locked(b, n, "gear", 555); }
+static int f_missing_obj(char *b, size_t n) { return why_format_missing(b, n, "object", 99); }
+static int f_missing_place(char *b, size_t n) { return why_format_missing(b, n, "place", 99); }
+static int f_frag_support(char *b, size_t n) { return why_format_fragile_support(b, n, "vial"); }
+static int f_hu_stack(char *b, size_t n) {
+    return why_format_height_unknown(b, n, "shelf/box", WHY_HU_STACK_ON);
+}
+static int f_hu_place_in(char *b, size_t n) {
+    return why_format_height_unknown(b, n, "shelf/box", WHY_HU_PLACE_IN);
+}
+static int f_hu_fit(char *b, size_t n) {
+    return why_format_height_unknown(b, n, "gear", WHY_HU_FIT);
+}
+static int f_hu_stand(char *b, size_t n) {
+    return why_format_height_unknown(b, n, "gear", WHY_HU_STAND);
+}
+static int f_unsure(char *b, size_t n) {
+    return why_format_rule_unsure(b, n, 1, "deny move class=solvent", "solvent");
+}
+static int f_rules_fail(char *b, size_t n) {
+    return why_format_rules_failed(b, n, "/world/.wfs/rules", 0, "unknown rule word");
+}
+static int f_rules_fail_line(char *b, size_t n) {
+    return why_format_rules_failed(b, n, "/world/.wfs/rules", 2, "unknown rule word");
+}
 
 typedef struct {
     const char *row;               /* first column of the content.md 4.2 table */
@@ -258,6 +279,24 @@ static const wording_t CASES[] = {
       {NULL, NULL}}},
     {"Lost", "EIO", NOCHK, f_lost, {{"obj", "gear"}, {NULL, NULL}}},
     {"Driver fault", "EIO", NOCHK, f_fault, {{"time", "10:49:10"}, {NULL, NULL}}},
+    /* The rows below are in 4.2.1, proposed by the lane that needed the sentence. They moved
+     * here from the list of sentences with no row, as that list's comment said they would. */
+    {"Reserved by another process", "EBUSY", NOCHK, f_locked,
+     {{"obj", "gear"}, {"pid", "555"}, {NULL, NULL}}},
+    {"Gone from the scene: object", "ENOENT", NOCHK, f_missing_obj, {{"id", "99"}, {NULL, NULL}}},
+    {"Gone from the scene: place", "ENOENT", NOCHK, f_missing_place, {{"id", "99"}, {NULL, NULL}}},
+    {"Fragile support", "ENOSPC", NOCHK, f_frag_support, {{"place", "vial"}, {NULL, NULL}}},
+    {"Height unknown: stack", "ENOSPC", NOCHK, f_hu_stack, {{"name", "shelf/box"}, {NULL, NULL}}},
+    {"Height unknown: place in", "ENOSPC", NOCHK, f_hu_place_in,
+     {{"name", "shelf/box"}, {NULL, NULL}}},
+    {"Height unknown: fit", "ENOSPC", NOCHK, f_hu_fit, {{"name", "gear"}, {NULL, NULL}}},
+    {"Height unknown: stand", "ENOSPC", NOCHK, f_hu_stand, {{"name", "gear"}, {NULL, NULL}}},
+    {"Rule, label uncertain", NULL, NOCHK, f_unsure,
+     {{"n", "1"}, {"rule text", "deny move class=solvent"}, {"obj", "solvent"}, {NULL, NULL}}},
+    {"Rules file did not load", "EACCES", NOCHK, f_rules_fail,
+     {{"file", "/world/.wfs/rules"}, {"reason", "unknown rule word"}, {NULL, NULL}}},
+    {"Rules file did not load, at a line", "EACCES", NOCHK, f_rules_fail_line,
+     {{"file", "/world/.wfs/rules"}, {"n", "2"}, {"reason", "unknown rule word"}, {NULL, NULL}}},
 };
 
 static void test_every_row_byte_for_byte(void) {
@@ -274,7 +313,7 @@ static void test_every_row_byte_for_byte(void) {
         if (!fill(tmpl, c->kv, want, sizeof want)) {
             UT_CHECKS++;
             UT_FAIL_HEAD();
-            fprintf(stderr, "row \"%s\": a placeholder has no demo value: %s\n", c->row, tmpl);
+            fprintf(stderr, "row \"%s\": a stand-in has no warehouse value: %s\n", c->row, tmpl);
             continue;
         }
         CHECK(c->fmt(got, sizeof got) > 0);
@@ -332,9 +371,9 @@ static void test_examples_are_in_the_doc(void) {
     }
 }
 
-/* Sentences the code has and content.md does not: PLACEHOLDERs, each one a GAP for L10. They
- * are held to the 4.1 pattern (full stop and newline, no banned opening) and nothing else. */
-static void test_placeholders_and_gaps(void) {
+/* Sentences that began as PLACEHOLDERs in the code. They have proposed rows in content.md 4.2.1
+ * (audited in CASES) and are also pinned here by exact string. */
+static void test_standins_and_gaps(void) {
     char b[W];
     why_format_rule_unsure(b, sizeof b, 1, "deny move class=solvent", "solvent");
     CHECK_STR_EQ(b, "Rule 1 in /world/.wfs/rules: deny move class=solvent. The label of solvent "
@@ -357,19 +396,8 @@ static void test_placeholders_and_gaps(void) {
     CHECK(strstr(b, "so its height is unknown; placing anything in it is refused") != NULL);
     why_format_height_unknown(b, sizeof b, "gear", WHY_HU_STAND);
     CHECK(strstr(b, "so its height is unknown; standing it on a surface is refused") != NULL);
-    /* None of them may have a row yet; when L10 adds one this fails and the case moves up. */
-    CHECK(strstr(g_sec, "is uncertain, so the rule applies") == NULL);
-    CHECK(strstr(g_sec, "did not load") == NULL);
-    CHECK(strstr(g_sec, "is reserved by process") == NULL);
-    CHECK(strstr(g_sec, "is in the scene") == NULL);
-    CHECK(strstr(g_sec, "Nothing can be stacked on it") == NULL);
-    CHECK(strstr(g_sec, "without depth") == NULL);
-    printf("GAP (content.md 4.2 has no sentence, code uses a PLACEHOLDER): label uncertain; "
-           "rules file did not load; reserved by process; no such id; fragile support; height "
-           "unknown (D-117, four actions).\n");
-    printf("GAP (no sentence in content.md or in the code): EEXIST on a destination name that "
-           "exists (FS-53); EROFS for a rename inside a view (D-96): the observe sentence would "
-           "be wrong for it.\n");
+    /* Each of these now has a row in content.md 4.2.1 and is audited byte for byte in CASES.
+     * The exact strings above stay: they pin the code, the rows pin the doc. */
 }
 
 int main(void) {
@@ -382,6 +410,6 @@ int main(void) {
     test_every_row_byte_for_byte();
     test_measured_mass_follows_rule_4_1();
     test_examples_are_in_the_doc();
-    test_placeholders_and_gaps();
+    test_standins_and_gaps();
     return UT_DONE();
 }

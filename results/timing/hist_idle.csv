@@ -1,0 +1,3 @@
+# lateness bucket in whole microseconds (rounded down); the bucket 2000 holds every tick at or above it
+bucket_us,ticks
+2000,50539

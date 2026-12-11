@@ -18,7 +18,7 @@
 WorldFS has settings in several places: the host's environment, files on the QNX image, command-line flags, and compile-time constants. Some are secret (API keys). Without one description:
 
 - A key ends up in the repository, which is public by rule.
-- A judge cannot run the demo because a variable was assumed.
+- A judge cannot run the walkthrough because a variable was assumed.
 - An agent invents a variable name that nothing reads.
 - The same setting gets defined in two places with different values.
 
@@ -57,7 +57,7 @@ WorldFS has settings in several places: the host's environment, files on the QNX
 | `qnx/common/config.h` | Yes | Compile-time constants |
 | `qnx/etc/worldfs.conf` | Yes | Run-time settings copied to the image |
 | `qnx/etc/rules.default` | Yes | Default site rules |
-| `qnx/etc/passwd.add`, `group.add` | Yes | Demo users and groups (no real passwords) |
+| `qnx/etc/passwd.add`, `group.add` | Yes | Warehouse users and groups (no real passwords) |
 
 ---
 
@@ -68,11 +68,11 @@ WorldFS has settings in several places: the host's environment, files on the QNX
 | Variable | Default | Values | Read by | Meaning |
 | --- | --- | --- | --- | --- |
 | `WFS_COPROC_MODE` | `replay` | `replay`, `local`, `hosted` | Coprocessor | Where labels and agent answers come from |
-| `WFS_SCENE` | `tests/scenes/demo.yaml` | A path | Plant | Which scene to load |
-| `WFS_PLANT_REALTIME` | `1` | `0`, `1` | Plant | `1` runs at wall-clock speed (demo); `0` lock-step (tests) |
+| `WFS_SCENE` | `tests/scenes/warehouse.yaml` | A path | Plant | Which scene to load |
+| `WFS_PLANT_REALTIME` | `1` | `0`, `1` | Plant | `1` runs at wall-clock speed (walkthrough); `0` lock-step (tests) |
 | `WFS_PLANT_RENDER` | `1` | `0`, `1` | Plant | Render camera frames; `0` uses ground truth (early days only) |
 | `WFS_CACHE_DIR` | `data/cache` | A path | Coprocessor | Where caches are read and written |
-| `WFS_REPLAY_DIR` | `data/replay/demo-small` | A path | Plant, tests | Recorded frames |
+| `WFS_REPLAY_DIR` | `data/replay/warehouse-small` | A path | Plant, tests | Recorded frames |
 | `WFS_RESULTS_DIR` | `results` | A path | Tests | Where results are written |
 | `WFS_LOG_LEVEL` | `info` | `error`, `warn`, `info`, `debug` | Host programs | Host log detail |
 
@@ -85,6 +85,8 @@ WorldFS has settings in several places: the host's environment, files on the QNX
 | `WFS_PLANT_CMD_PORT` | `47001` | `wfs-armdrv`, plant | UDP: commands to the plant |
 | `WFS_PLANT_STATE_PORT` | `47002` | `wfs-armdrv`, plant | UDP: joint state from the plant |
 | `WFS_CAMERA_PORT` | `47003` | `wfs-eyes`, plant | TCP: camera frames |
+| `WFS_PLANT_ACTUATE_PORT` | `47005` | `wfs-tree` (via the plant actuator hook), `host/plant/actuate_cmd.py` | UDP or loopback: door and power commands to the plant. Loopback by default (D-143, D-148) |
+| `WFS_IMAGINE_PORT` | `47006` | `wfs` imagination client, `host/plant/imagine_link.py` | UDP: the imagination service (what-if verdicts). Overrides the default in `qnx/imagine/imagine.h`; `0` asks for a free port in tests (D-148) |
 | `WFS_COPROC_PORT` | `47004` | `wfs-eyes`, `wfs-ask`, coprocessor | TCP: the coprocessor line protocol |
 | `WFS_DASH_PORT` | `47080` | Dashboard bridge | HTTP on the host, local only |
 | `WFS_SSH_PORT` | `2222` | QEMU forward | Shell into the guest. VERIFY the stock image's method |
@@ -128,11 +130,22 @@ All listeners bind to the loopback interface or the emulator's private network. 
 | `QTARGET` | `gcc_ntox86_64` | Compiler target. VERIFY IN QNX 8.0 |
 | `WFS_BUILD` | `release` | `release` or `debug` |
 
+## 2.5a Real arm link and audit (added 2026-12-10)
+
+| Variable | Default | Read by | Meaning |
+| --- | --- | --- | --- |
+| `WFS_ARM_TTY` | *(empty)* | `wfs-armdrv` with `--hw` | The serial device node of the real arm's link. VERIFY the QNX device name on the chosen board. Lands with the hardware-link batch: on branch `ai/opus-batch1` at 2026-12-10 10:22, not yet confirmed on main |
+| `WFS_ARM_CAL` | *(empty)* | `wfs-armdrv` with `--hw` | The calibration file for the real arm. The image path is `/etc/worldfs-hw.cal` (lane L30). Same status as `WFS_ARM_TTY` |
+| `WFS_AUDIT` | `/var/worldfs/audit.log` | `wfs audit verify` (`qnx/tools/wfs_audit_verify.c`) | The audit log to check |
+| `WFS_AUDIT_KEY` | *(empty)* | `wfs audit verify` | The key file for the signed chain. Without a key only the plain hash chain can be checked |
+
+`WFS_ARM_TTY` and `WFS_ARM_CAL` are not in the host `.env` example: the hardware link is QNX-side only.
+
 ---
 
 # 3. `.env.example`
 
-Copy to `.env`. With nothing changed, `make demo` runs in replay mode.
+Copy to `.env`. With nothing changed, `make start` runs in replay mode.
 
 ```dotenv
 # WorldFS host settings. Copy to .env. Never commit .env.
@@ -140,11 +153,11 @@ Copy to `.env`. With nothing changed, `make demo` runs in replay mode.
 
 # ---- Run mode ----------------------------------------------------------
 WFS_COPROC_MODE=replay            # replay | local | hosted
-WFS_SCENE=tests/scenes/demo.yaml
+WFS_SCENE=tests/scenes/warehouse.yaml
 WFS_PLANT_REALTIME=1
 WFS_PLANT_RENDER=1
 WFS_CACHE_DIR=data/cache
-WFS_REPLAY_DIR=data/replay/demo-small
+WFS_REPLAY_DIR=data/replay/warehouse-small
 WFS_RESULTS_DIR=results
 WFS_LOG_LEVEL=info
 
@@ -155,6 +168,8 @@ WFS_PLANT_CMD_PORT=47001
 WFS_PLANT_STATE_PORT=47002
 WFS_CAMERA_PORT=47003
 WFS_COPROC_PORT=47004
+WFS_PLANT_ACTUATE_PORT=47005
+WFS_IMAGINE_PORT=47006
 WFS_DASH_PORT=47080
 WFS_SSH_PORT=2222
 WFS_NFS_EXPORT=
@@ -238,9 +253,9 @@ places_file      /etc/worldfs.places
 
 Every process accepts `--help` and `--version`.
 
-## 4.3 Demo users and groups
+## 4.3 Warehouse users and groups
 
-| User | Groups | Purpose in the demo |
+| User | Groups | Purpose in the walkthrough |
 | --- | --- | --- |
 | `root` | — | Administration only; not used for moves |
 | `stock` | `stock` | Owns ordinary parts |
@@ -248,7 +263,7 @@ Every process accepts `--help` and `--version`.
 | `lead` | `stock`, `supervisor` | May move controlled items |
 | `agent` | `stock` | The account the AI agent runs as |
 
-No real passwords are committed. The image uses whatever the stock image's login method is; **VERIFY** how users are added with `mkqnximage`. If the operator's name should not appear in the video, use `operator` instead and update `demo.md`.
+No real passwords are committed. The image uses whatever the stock image's login method is; **VERIFY** how users are added with `mkqnximage`. If the operator's name should not appear in the video, use `operator` instead and update `walkthrough.md`.
 
 ---
 
@@ -318,14 +333,14 @@ Ready-made combinations. Each is a few lines changed in `.env`.
 
 | Profile | Changes from default | Used for |
 | --- | --- | --- |
-| `demo` (default) | None | The video; a judge's run |
+| `walkthrough` (default) | None | The video; a judge's run |
 | `test` | `WFS_PLANT_REALTIME=0`, `WFS_LOG_LEVEL=warn` | `make test` |
 | `truth` | `WFS_PLANT_RENDER=0`; `wfs-eyes --truth` | Days one and two, before perception |
 | `record-cache` | `WFS_COPROC_MODE=hosted` (or `local`), `WFS_CACHE_WRITE=1`, keys set | `make cache-labels`, `make cache-agent`; run by the user |
 | `timing` | `WFS_PLANT_RENDER=0`, `WFS_QEMU_CORES` as decided on day one | Timing runs with the least host load |
 | `filemanager` | `WFS_NFS_EXPORT=/world` | Scene 6 |
 
-The test and demo scripts set these themselves; nobody edits `.env` between runs.
+The test and walkthrough scripts set these themselves; nobody edits `.env` between runs.
 
 ---
 
@@ -370,7 +385,7 @@ Compile-time constants in `config.h` are not overridable at run time, on purpose
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| `make demo` says no cache | Fresh clone without the committed cache, or the path changed | Check `WFS_CACHE_DIR`; pull the cache files |
+| `make start` says no cache | Fresh clone without the committed cache, or the path changed | Check `WFS_CACHE_DIR`; pull the cache files |
 | Objects all named `object-<n>` | Coprocessor not reachable, or replay cache misses | Check `WFS_COPROC_PORT`; check the scene matches the cache |
 | The arm does not move; driver reports link timeout | Wrong `WFS_HOST_ADDR` or ports; firewall | From the guest, test reaching the host; on Windows allow the plant through the firewall for local networks |
 | "key rejected" | Wrong or expired key | New key in `.env` |
@@ -492,7 +507,7 @@ The user does this once, on day three, not an agent.
 5. Run `make cache-labels`. The target sets `WFS_COPROC_MODE=hosted` and `WFS_CACHE_WRITE=1` for that run only.
 6. Open `data/cache/labels.json`. Check: labels look right; the `_meta` block names the model and date; **no key, no header, no account ID** anywhere in the file.
 7. Commit the cache. `.env` stays untracked.
-8. Run `make demo` with the default mode. Names appear with no network.
+8. Run `make start` with the default mode. Names appear with no network.
 
 If step 6 shows anything secret, do not commit; fix the cache writer first.
 
@@ -515,7 +530,7 @@ Before recording:
 
 Before submitting:
 
-- [ ] A clean clone with the unmodified `.env.example` copied to `.env` runs `make demo`.
+- [ ] A clean clone with the unmodified `.env.example` copied to `.env` runs `make start`.
 
 ---
 

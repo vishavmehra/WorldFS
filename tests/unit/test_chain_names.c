@@ -9,7 +9,7 @@
  * a gear that comes back is called (the name table is scene-process glue that does not exist yet;
  * chain_common.h keeps the names of lost objects taken). */
 /* Test-side choices (not from a spec): the flat world (shelf and totes left out:
- * test_chain_demo.c shows why), the bracket and motor as their bounding boxes (the renderer
+ * test_chain_warehouse.c shows why), the bracket and motor as their bounding boxes (the renderer
  * draws primitives, not meshes), the stub labeller (the truth object within WFS_VERIFY_TOL_M of a
  * blob names it; no model runs), the arm parked at CH_PARK (not the plant's HOME_Q:
  * chain_common.h says why), the position gate WFS_VERIFY_TOL_M and the size gate
@@ -23,7 +23,7 @@
 #define LOST_FRAMES ((int)(WFS_TRACK_LOST_S * WFS_CAM_FPS))   /* 75 */
 
 static ch_t C;
-static const int GEARS[3] = { 0, 1, 10 };     /* truth indices: gear, gear.2, gear.3 of the demo */
+static const int GEARS[3] = { 0, 1, 10 };     /* truth indices: gear, gear.2, gear.3 of the warehouse */
 
 static void expect_names(const char *a, const char *b, const char *c, int n) {
     const char *want[3] = { a, b, c };

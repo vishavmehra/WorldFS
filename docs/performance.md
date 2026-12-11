@@ -367,7 +367,7 @@ Fixed sizes, so memory is known at start.
 
 # 14. The host side
 
-Not part of the claim, but it can spoil a demo.
+Not part of the claim, but it can spoil a walkthrough.
 
 | Item | Target | If slow |
 | --- | --- | --- |
@@ -526,4 +526,4 @@ That sentence is weaker than "zero overruns" and much stronger than a number nob
 | `constraints.md` | The loop's forbidden list |
 | `qnx-evidence.md` | Where the timer, priorities and pulses are in the code |
 | `handover.md` | U-04 and U-05, the day-one timing questions |
-| `demo.md` | Scene 8, where the numbers are spoken |
+| `walkthrough.md` | Scene 8, where the numbers are spoken |

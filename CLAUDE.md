@@ -52,7 +52,7 @@ Task-specific look-ups:
 | An error that came back | `docs/bugs.md` |
 | Why something is the way it is | `docs/decisions.md` |
 | Hackathon rules, dates, judging | `docs/competition-rules.md` |
-| The video or the Devpost text | `docs/submission.md`, `docs/demo.md` |
+| The video or the Devpost text | `docs/submission.md`, `docs/devpost.md`, `docs/video-script.md`, `docs/walkthrough.md` |
 | Models, datasets, simulator assets | `docs/datasets.md`, `docs/assets.md` |
 | Which feature is P0 or P1 | `docs/features.md`, `docs/roadmap.md` |
 | The dashboard's look | `docs/ui-design.md` |
@@ -105,7 +105,7 @@ If a change does not serve that sentence, or does not serve the judging criteria
 
 ## 3.1 Portability rules
 
-- **Everything under `qnx/` must build for both `x86_64` and `aarch64le`.** Why: QEMU is the demo target, and a Raspberry Pi 5 is the path to real hardware. No inline assembly, no assumptions about pointer size beyond 64-bit.
+- **Everything under `qnx/` must build for both `x86_64` and `aarch64le`.** Why: QEMU is the showcase target, and a Raspberry Pi 5 is the path to real hardware. No inline assembly, no assumptions about pointer size beyond 64-bit.
 - **No Linux-only calls in `qnx/`.** No `epoll`, no `inotify`, no `/proc/self`, no `io_uring`, no `eventfd`. Why: they do not exist on QNX or behave differently.
 - **`host/` may assume Linux.** It never ships on the target.
 - **Pure logic is kept separate from QNX calls.** The referee's checks, the inverse kinematics and the tracker are plain C with no OS calls, so they compile and unit-test on the host. Why: fast tests without booting QEMU.
@@ -121,7 +121,7 @@ If a change does not serve that sentence, or does not serve the judging criteria
 | C standard | C11, `-Wall -Wextra -Werror` | Warnings hide real bugs in pointer-heavy code |
 | Indent | 4 spaces, no tabs | Consistent diffs |
 | Braces | Opening brace on the same line | House style; do not reformat existing files |
-| Line length | 100 columns | Fits a split screen during the demo |
+| Line length | 100 columns | Fits a split screen in the film |
 | Function length | Aim under 60 lines | Reviewable by a human in one screen |
 | File length | Hard limit 500 lines of C | Forces module boundaries; keeps AI diffs small |
 | Globals | Only `static` file-scope, and only in the process's own `main.c` | Hidden shared state breaks crash isolation |
@@ -142,7 +142,7 @@ If a change does not serve that sentence, or does not serve the judging criteria
 | errno mapping | `qnx/referee/why.c` and `docs/filesystem-spec.md` | Ad-hoc returns |
 | User-facing sentences (`why` messages) | `qnx/referee/why.c` | Inline in checks |
 | Class properties (density, fragile, container) | `data/class_properties.csv` | C source |
-| Site rules | `data/rules.demo` | C source |
+| Site rules | `data/site.rules` | C source |
 
 Why: a judge or a new agent must be able to find every number in one place, and the config doc must be able to list them all.
 
@@ -314,7 +314,7 @@ When two good things pull in different directions, the higher row wins.
 | 2 | Safety and core invariants | The control loop never allocates. The safety monitor outranks everything |
 | 3 | A real, non-trivial QNX connection | Prefer a QNX mechanism over a portable shortcut when both work |
 | 4 | Shipping the 15 core features on time | Cut P0 extras before risking the core |
-| 5 | The first ten seconds of the demo | `mv` moving an object must work every single time |
+| 5 | The first ten seconds of the film | `mv` moving an object must work every single time |
 | 6 | Business visibility | The order-packing scene |
 | 7 | Everything else | Polish, extra commands, P1 |
 
@@ -334,7 +334,7 @@ The user has many skills and MCP servers installed. The list below names each on
 | Hallmark | Design-quality checks | Use with Impeccable, not instead of |
 | GSAP Skills | Animation on the dashboard or title cards | Only if plain CSS transitions are not enough |
 | Scroll World | Scroll-driven presentation pages | Only for an optional project landing page |
-| Figma MCP | Reading or producing layout mock-ups | Only if the user shares a Figma file |
+| Figma MCP | Reading or producing layout drafts | Only if the user shares a Figma file |
 
 ## 7.2 Diagrams
 
@@ -435,7 +435,7 @@ Run one security pass before submission on: label sanitising in `wfs-eyes`, the 
 
 | Tool | Use for |
 | --- | --- |
-| n8n | Not used in P0. A possible P1 demo of an order system feeding a CSV |
+| n8n | Not used in P0. A possible P1 showcase of an order system feeding a CSV |
 | Supabase MCP | Not used. There is no database |
 | Vercel MCP | Only if an optional landing page is deployed |
 
@@ -481,10 +481,10 @@ The Gemini **API** is still used by the vision coprocessor (`docs/datasets.md`).
 | `make` | Builds all QNX processes for x86_64 | Repo root |
 | `make image` | Builds the bootable QEMU image | Repo root |
 | `make run` | Boots QNX in QEMU | Repo root |
-| `make demo` | Image, plant, coprocessor (replay), dashboard | Repo root |
+| `make start` | Builds the image and boots QNX in QEMU (start `make start-host` first: plant, coprocessor in replay, dashboard) | Repo root |
 | `make test-host` | Pure-logic unit tests on the host | Repo root |
 | `make test` | Full test plan in QEMU, lock-step | Repo root |
-| `python3 host/plant/plant.py --scene data/demo_scene.xml` | Starts the simulated world | Host |
+| `python3 host/plant/plant.py --scene data/warehouse_scene.xml` | Starts the simulated world | Host |
 | `python3 host/coproc/server.py --mode replay` | Starts the coprocessor | Host |
 | `wfs status` | Health of all processes | QNX console |
 | `wfs why` | Reason for the last refusal | QNX console |
@@ -506,7 +506,7 @@ These targets are the plan. Until the Makefile exists, check `docs/handover.md` 
 | Every tunable number | `qnx/common/config.h` |
 | Message definitions | `qnx/common/ipc.h` |
 | The security policy | `qnx/security/worldfs.secpol` |
-| The demo scene | `data/demo_scene.xml` |
+| The warehouse scene | `data/warehouse_scene.xml` |
 | Recorded model answers | `host/coproc/recordings/` |
 
 ## 8.3 Good versus bad agent behaviour

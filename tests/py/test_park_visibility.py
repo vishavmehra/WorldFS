@@ -1,6 +1,6 @@
-"""At the park pose the arm leaves the overhead camera a clear view of every demo object.
+"""At the park pose the arm leaves the overhead camera a clear view of every warehouse object.
 
-Counted from a real segmentation render of the demo scene (not from capsules), so a change to the
+Counted from a real segmentation render of the warehouse scene (not from capsules), so a change to the
 pose, the camera or the layout that hides something fails here.
 """
 import mujoco
@@ -11,11 +11,11 @@ import camera
 import cfg
 import plant
 
-XML = cfg.REPO / "data" / "demo_scene.xml"
+XML = cfg.REPO / "data" / "warehouse_scene.xml"
 
 # Fewest pixels an object may show at the park pose. The geometry stage drops any cluster under
 # WFS_CLUSTER_MIN_PTS (80) depth points, and silhouette pixels often have no valid depth, so an
-# object that shows less than 1.5 times that can vanish from the world model. The smallest demo
+# object that shows less than 1.5 times that can vanish from the world model. The smallest warehouse
 # object, the vial, shows about 170 pixels in a clear view: 120 passes it while it is at most
 # about 30 percent covered, and fails if the arm hides more.
 MIN_VISIBLE_PX = 120
@@ -71,7 +71,7 @@ def test_the_plant_starts_at_the_park_pose(world):
     assert plant.HOME_Q == plant.PARK_Q
 
 
-def test_every_demo_object_is_clearly_visible_at_park(world):
+def test_every_warehouse_object_is_clearly_visible_at_park(world):
     p, cam = world
     bodies, _ = _bodies_in_view(p, cam, plant.PARK_Q)
     rows, cols = np.indices(bodies.shape)

@@ -7,7 +7,7 @@
 
 static wfs_rules_t g_tab;
 
-static const char DEMO[] =
+static const char SITE_RULES[] =
     "deny   move   class=solvent        unless group=supervisor\n"
     "deny   place  any                  on fragile=1\n"
     "limit  place  on=shelf/upper       load<=2000\n"
@@ -45,7 +45,7 @@ static void load(const char *txt) {
 }
 
 static void test_deny_unless_group(void) {
-    load(DEMO);
+    load(SITE_RULES);
     wfs_rules_effect_t eff;
     wfs_rules_thing_t solvent = thing("solvent", "solvent", "shelf/lower", 0);
     wfs_rules_thing_t tote = thing("", "orders/1042", "orders/1042", 0);
@@ -70,7 +70,7 @@ static void test_deny_unless_group(void) {
 }
 
 static void test_deny_on_fragile_destination(void) {
-    load(DEMO);
+    load(SITE_RULES);
     wfs_rules_effect_t eff;
     wfs_rules_caller_t w = who(1, 20, 0);
     wfs_rules_thing_t gear = thing("gear", "gear", "shelf/upper", 0);
@@ -117,7 +117,7 @@ static void test_uid_exception(void) {
 }
 
 static void test_limit_slow_keep(void) {
-    load(DEMO);
+    load(SITE_RULES);
     wfs_rules_effect_t eff;
     wfs_rules_caller_t w = who(1, 20, 0);
     wfs_rules_thing_t vial = thing("vial", "vial", "shelf/lower", 1);
@@ -150,7 +150,7 @@ static void test_accumulation(void) {
 }
 
 static void test_zone(void) {
-    load(DEMO);
+    load(SITE_RULES);
     wfs_rules_effect_t eff;
     wfs_rules_caller_t w = who(1, 20, 0);
     wfs_rules_thing_t apple = thing("apple", "apple", "bench", 0);
@@ -171,7 +171,7 @@ static void test_zone(void) {
 }
 
 static void test_label_confidence_gate(void) {
-    load(DEMO);
+    load(SITE_RULES);
     wfs_rules_effect_t eff;
     wfs_rules_caller_t w = who(1, 20, 0);
     wfs_rules_thing_t tote = thing("", "orders/1042", "orders/1042", 0);

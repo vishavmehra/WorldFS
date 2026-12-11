@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WorldFS voice</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="voice.css">
+<script src="voice.js" defer></script>
+</head>
+<body class="voice">
+<main>
+  <h1>Speak a request</h1>
+  <p class="lede">Say what you want done in plain words, for example "pack order 1044". The sentence comes back
+    here, checked the way a typed one is, with the line to run. This page changes nothing in the world: you
+    paste the line in the QNX console yourself.</p>
+
+  <div class="row">
+    <button id="listen" type="button">Listen</button>
+    <label><input id="local" type="checkbox" checked> Keep the audio on this computer</label>
+  </div>
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <section aria-labelledby="heard-h">
+    <h2 id="heard-h">Heard</h2>
+    <p id="heard" class="sentence"></p>
+  </section>
+
+  <section aria-labelledby="cmd-h">
+    <h2 id="cmd-h">Run in the QNX console</h2>
+    <pre id="cmd"></pre>
+    <button id="copy" type="button" disabled>Copy</button>
+  </section>
+
+  <details>
+    <summary>Where the audio goes</summary>
+    <p>The browser does the listening, not WorldFS. With the box above ticked, the browser is asked to
+      recognise your voice on this computer; that works only if it has an English speech pack, and if it has
+      not, it says so. Without the tick, Chrome and Edge send the audio over the internet to their maker's
+      speech service, and Safari may use Apple's. Firefox has no speech recognition.</p>
+    <p>WorldFS stores no audio and receives none. This page makes no network request at all: it takes the
+      text the browser returns and nothing else. The sentence reaches the system only when you paste the
+      line in the QNX console, and there <code>wfs ask</code> checks it again, lists the commands, tests them
+      without moving anything, and asks you before it runs them.</p>
+  </details>
+</main>
+</body>
+</html>

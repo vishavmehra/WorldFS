@@ -17,6 +17,7 @@
 
 #include "prio.h"
 #include "scene.h"
+#include "scene_hand.h"
 #include "srv_glue.h"
 #include "../plan/kin.h"
 #include "../safety/status.h"
@@ -26,6 +27,9 @@ typedef union {
     wfs_msg_verify_req_t verify;
     wfs_msg_rename_req_t rename;
     wfs_msg_setattr_req_t setattr;
+    wfs_msg_propset_req_t propset;
+    wfs_msg_zone_create_req_t zone_create;
+    wfs_msg_zone_remove_req_t zone_remove;
 } scene_msg_t;
 
 /* All state is static, file scope, and in this file only (CLAUDE.md 4.1). */
@@ -38,6 +42,8 @@ static const char *names_path = WFS_SCENE_NAMES_PATH;
 static const char *places_path = WFS_SCENE_PLACES_PATH;
 static const char *classes_path = WFS_SCENE_CLASSES_PATH;
 static uint64_t last_save_ns;
+static scene_hand_t hand;                         /* the hand-present flag (scene_hand.h) */
+static const wfs_hand_block_t *hand_blk;          /* written by wfs-eyes; mapped when it exists */
 
 /* ---- the arm ---------------------------------------------------------------------------- */
 
@@ -61,6 +67,14 @@ static int tool_pose(wfs_pose_t *tool) {
 
 /* ---- publishing and names ---------------------------------------------------------------- */
 
+/* wfs-eyes' latest hand verdict, debounced into the flag the next publish carries. */
+static void hand_poll(void) {
+    wfs_hand_block_t b;
+    if (hand_blk == NULL) hand_blk = wfs_shm_map(WFS_HAND_SHM_NAME, sizeof *hand_blk, 0, 0);
+    int ok = hand_blk != NULL && wfs_hand_read(hand_blk, &b) == 0;
+    (void)scene_hand_step(&hand, ok ? &b : NULL, wfs_mono_ns());
+}
+
 static void publish(void) {
     /* -1: the place list was refused. set_places checked it, so this is not expected; the image
      * then has no places and every move is refused, which is the safe state, so it is published
@@ -70,6 +84,7 @@ static void publish(void) {
         fprintf(stderr, "wfs-scene: the place list was refused at build time, publishing a "
                         "scene without places\n");
     }
+    scene_hand_apply(&world.image, &hand);
     // VERIFY IN QNX 8.0: stores to a shm mapping are visible to other processes in order; the
     // sequence lock relies on the release/acquire fences in seqlock.h
     wfs_seqlock_write_scene(scene_shm, &world.image);
@@ -137,6 +152,31 @@ static void on_setattr(int rcvid, const wfs_msg_setattr_req_t *req) {
     wfs_srv_reply_status(rcvid, WFS_MSG_SETATTR_REQ, req->hdr.req_id, err);
 }
 
+static void on_propset(int rcvid, const wfs_msg_propset_req_t *req) {
+    int err = scene_world_propset(&world, req);
+    after_names_change(err);          /* the new value is published at once; the table is saved */
+    wfs_srv_reply_status(rcvid, WFS_MSG_PROPSET_REQ, req->hdr.req_id, err);
+}
+
+static void on_zone_create(int rcvid, const wfs_msg_zone_create_req_t *req) {
+    wfs_msg_zone_reply_t rep;
+    uint32_t id = 0;
+    int err = scene_world_zone_create(&world, req, &id);
+    if (err == 0) publish();                          /* the tree sees the zone on its next look */
+    memset(&rep, 0, sizeof rep);
+    wfs_hdr_init(&rep.hdr, (uint16_t)(WFS_MSG_ZONE_CREATE | WFS_MSG_REPLY_BIT), req->hdr.req_id);
+    rep.err = err;
+    rep.id = id;
+    // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgreply.html): MsgReply() exactly once (I-10)
+    MsgReply(rcvid, EOK, &rep, sizeof rep);
+}
+
+static void on_zone_remove(int rcvid, const wfs_msg_zone_remove_req_t *req) {
+    int err = scene_world_zone_remove(&world, req);
+    if (err == 0) publish();
+    wfs_srv_reply_status(rcvid, WFS_MSG_ZONE_REMOVE, req->hdr.req_id, err);
+}
+
 /* ---- pulses ------------------------------------------------------------------------------ */
 
 static void on_frame(void) {
@@ -155,6 +195,7 @@ static void on_frame(void) {
     }
     if (r != 0) return;
     logged_bad_version = 0;
+    hand_poll();
     wfs_pose_t tool;
     int named = scene_world_frame(&world, &snap, tool_pose(&tool) == 0 ? &tool : NULL,
                                   wfs_mono_ns());
@@ -257,6 +298,12 @@ static void serve(name_attach_t *att) {
             on_rename(rcvid, &msg.rename);
         } else if (type == WFS_MSG_SETATTR_REQ) {
             on_setattr(rcvid, &msg.setattr);
+        } else if (type == WFS_MSG_PROPSET_REQ) {
+            on_propset(rcvid, &msg.propset);
+        } else if (type == WFS_MSG_ZONE_CREATE) {
+            on_zone_create(rcvid, &msg.zone_create);
+        } else if (type == WFS_MSG_ZONE_REMOVE) {
+            on_zone_remove(rcvid, &msg.zone_remove);
         } else {
             // VERIFY IN QNX 8.0 (docs-confirmed: https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgerror.html): MsgError(rcvid, errno) makes the client's MsgSend fail with it
             MsgError(rcvid, ENOSYS);

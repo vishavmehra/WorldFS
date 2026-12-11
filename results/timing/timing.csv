@@ -1,0 +1,9 @@
+# command: sh tools/evidence/run_timing.sh; python3 tools/evidence/timing_report.py results/timing/raw
+# commit: qnx/ unchanged from e9d6440, the base of lane/L43; image built by tools/evidence/build_image.sh
+# every row: measured in QEMU on the laptop (QEMU on the laptop, KVM on); not a QNX guarantee
+# median_us and p999_us: '>=N' means the tick fell in the histogram's top bucket (every tick of these phases did), so only the lower bound N is known
+# max_us: the loop's own run-wide worst lateness (64-bit, never reset) at the end of the phase
+measure,condition,samples,median_us,p999_us,max_us,overruns,host_cpu,qemu_cores,kvm,commit
+loop_lateness_idle,"QEMU on the laptop, KVM on; L0: nothing else running in the guest; 60.1 s",50539,>=2000,>=2000,11114008.7,50539,Intel(R) Core(TM) i7-10875H CPU @ 2.30GHz,2,1,"qnx/ unchanged from e9d6440, the base of lane/L43; image built by tools/evidence/build_image.sh"
+loop_lateness_load,"QEMU on the laptop, KVM on; L2-like: two busy loops, a file-listing loop and an arm-device read loop, all at normal priority 10; 60.9 s",26413,>=2000,>=2000,45558923.3,26413,Intel(R) Core(TM) i7-10875H CPU @ 2.30GHz,2,1,"qnx/ unchanged from e9d6440, the base of lane/L43; image built by tools/evidence/build_image.sh"
+loop_lateness_hiload,"QEMU on the laptop, KVM on; two busy loops at priority 50 (below the loop's 58); 60.3 s",18747,>=2000,>=2000,89875195.8,18747,Intel(R) Core(TM) i7-10875H CPU @ 2.30GHz,2,1,"qnx/ unchanged from e9d6440, the base of lane/L43; image built by tools/evidence/build_image.sh"

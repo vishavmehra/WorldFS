@@ -203,10 +203,11 @@ static int tree_write(resmgr_context_t *ctp, io_write_t *msg, wfs_ocb_t *ocb) {
         err = tree_control_write(c, &o->node, &o->cred, data, n);
     } else if (o->node.kind == TK_PROPERTY && tree_prop_is_ours(&o->node)) {
         err = write_place_prop(c, ocb, data, n);                          /* .picklist, .min */
+    } else if (tree_prop_is_set(&o->node)) {
+        // C7: .class, .mass and .fragile change the scene, so wfs-scene applies them (PROPSET_REQ)
+        err = tree_prop_set(c, &o->node, &o->cred, o->path, data, n);
     } else {
-        // IPC-REQUEST: .class, .mass and .fragile (FS-76, SEC-03) change the scene, and ipc.h has no
-        // message for it (only RENAME_REQ and SETATTR_REQ go to wfs-scene). Refused until it has.
-        err = ENOSYS;
+        err = EACCES;                     /* any other property is read-only (FS-76) */
     }
     free(data);
     if (err) return err;

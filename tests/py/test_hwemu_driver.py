@@ -338,7 +338,7 @@ def test_a_calibration_with_a_missing_joint_does_not_load(truth):
 @pytest.fixture(scope="module")
 def plant():
     import plant as plant_mod
-    return plant_mod.Plant(cfg.REPO / "data" / "demo_scene.xml")
+    return plant_mod.Plant(cfg.REPO / "data" / "warehouse_scene.xml")
 
 
 @pytest.fixture()

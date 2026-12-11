@@ -109,7 +109,7 @@ def test_frame_round_trip_and_length_check():
 
 @pytest.fixture
 def world():
-    p = plant.Plant(cfg.REPO / "data" / "demo_scene.xml", settle_s=0.05)
+    p = plant.Plant(cfg.REPO / "data" / "warehouse_scene.xml", settle_s=0.05)
     client = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     client.bind(("127.0.0.1", 0))
     client.settimeout(2.0)

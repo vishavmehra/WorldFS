@@ -44,7 +44,7 @@ needs_sh = pytest.mark.skipif(SH is None, reason="no sh on PATH")
 needs_gcc = pytest.mark.skipif(GCC is None, reason="gcc is not on PATH")
 
 CONTRACTS = ["c_driver_limits", "c_estop_latch", "c_no_create", "c_perm_creds", "c_refuse_no_motion",
-             "c_stale_refuses", "c_verify_before_ok", "c_demo_offline"]
+             "c_stale_refuses", "c_verify_before_ok", "c_walkthrough_offline"]
 TIMING = ["tt5_stop_latency", "tt6_stat_roundtrip", "tt7_refusal_latency", "tt8_env_record", "tt_loop_lateness"]
 KILL = ["tr_eyes", "tr_scene", "tr_plan", "tr_referee", "tr_tree", "tr_ctrl", "tr_safety"]
 TARGET_SH = ([CT / "lib.sh", CT / "run.sh"] + [CT / f"{c}.sh" for c in CONTRACTS]

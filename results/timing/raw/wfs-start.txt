@@ -1,0 +1,11 @@
+wfs-start: host 192.168.208.1, logs in /data/wfs/log
+wfs-start: vtnet0 has an address after 0 s
+wfs-start: wfs-armdrv up (pid 1667092)
+wfs-start: wfs-safety up (pid 1687573)
+wfs-start: wfs-ctrl up (pid 1708054)
+wfs-start: wfs-scene up (pid 1728535)
+wfs-start: wfs-eyes up (pid 1749016)
+wfs-start: wfs-referee up (pid 1761305)
+wfs-start: wfs-plan up (pid 1781786)
+wfs-start: wfs-tree up (pid 1802267)
+wfs-start: started: armdrv safety ctrl scene eyes referee plan tree skipped: none failed: none

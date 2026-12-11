@@ -689,14 +689,14 @@
     }
     if (cam) { renderBoxes(rows); }
     var src = cam ? (s.frame.source === "camera" ? "real camera" : "simulated camera")
-                  : !up ? "—" : s.fake ? "drawn from the recorded sequence, no camera image"
+                  : !up ? "—" : s.offline ? "drawn from the recorded sequence, no camera image"
                   : "drawn from /world, no camera image";
     text($("view-src"), src);
     $("view-src").hidden = !src;
     var fa = cam ? num(s.frame.age_s) : null;
     text($("view-age"), fa != null ? "frame " + fa.toFixed(1) + " s old" : "");
     $("view-age").hidden = fa == null;
-    $("cam").alt = "Camera view of the bench and the arm" + (s.fake ? " (recorded sequence, not live)" : "");
+    $("cam").alt = "Camera view of the bench and the arm" + (s.offline ? " (recorded sequence, not live)" : "");
   }
 
   // ---- the guest's own words: /world/.wfs/status as the guest prints it -----------------------

@@ -1,0 +1,8 @@
+# tick_probe in the QNX guest, QEMU on the laptop; not a QNX guarantee
+measure,condition,pulses_or_seconds,rate_hz,gap_mean_us,gap_p50_us,gap_p99_us,gap_max_us,gaps_lt1100,gaps_lt1500,gaps_lt2000,gaps_lt3000,gaps_lt5000,gaps_lt10000,gaps_ge10000
+pulse_1000us,idle,21729,362.1,2761.5,1038.2,15745.0,88854.5,12528,1548,2381,1522,554,1100,2095
+pulse_1000us,load,30350,505.8,1977.1,1027.0,11722.5,247605.5,19125,2343,3485,2343,649,1025,1379
+pulse_1000us,hiload,32952,549.2,1820.9,1018.9,11498.5,33147.4,22313,2543,3132,2045,667,1042,1209
+
+stall_test,seconds,jumps_gt5us,gt50us,gt500us,gt1ms,gt4ms,worst_us,stalled_share_pct
+stall_test,30.002,37062,13983,3068,2191,1128,12526.4,48.748

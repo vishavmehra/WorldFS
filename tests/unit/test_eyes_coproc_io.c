@@ -1,6 +1,6 @@
 // SOURCES: qnx/eyes/coproc_client.c qnx/eyes/detect.c qnx/eyes/coproc_detect.c qnx/eyes/coproc_common.c qnx/eyes/coproc_label.c qnx/eyes/sockline.c
 /* tests/unit/test_eyes_coproc_io.c -- the two exchanges wfs-eyes has with the coprocessor, over
- * the scripted socket of eyes_sock_script.h: LABEL's round trip (coproc_client.c) and DETECT
+ * the stub socket of eyes_sock_script.h: LABEL's round trip (coproc_client.c) and DETECT
  * (detect.c). The reply is text from another machine: a short, over-long, mismatched or
  * half-sent reply must end the exchange with -1 or NONE and never hand back a half-filled box. */
 #include <stdint.h>

@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. All strings are proposals until the code that prints them exists |
 | Owner / authority | The user approves voice and any public sentence |
 | Edit policy | Keep in sync. A user-facing string is added here in the same change that adds it to code. `submission.md` sections 2 and 16 must match sections 2 and 3 here word for word |
-| Related | `glossary.md`, `ui-design.md`, `filesystem-spec.md`, `submission.md`, `demo.md`, `constraints.md` (honesty rules), `prompts.md` |
+| Related | `glossary.md`, `ui-design.md`, `filesystem-spec.md`, `submission.md`, `walkthrough.md`, `constraints.md` (honesty rules), `prompts.md` |
 
 ---
 
@@ -163,6 +163,57 @@ Pre-approved. Use verbatim. (Mirrors `submission.md` section 16.)
 | Not confirmed | `EIO` | `The move finished but the camera did not see {obj} in {place} within {t} s. It is now at {where}.` |
 | Lost | `EIO` | `{obj} was not seen after the move. Check the bench.` |
 | Driver fault | `EIO` | `The arm stopped responding at {time}. The arm is holding position.` |
+
+## 4.2.1 Proposed rows (2026-12-10)
+
+These sentences are already in the code, written by the lane that needed them. Each has no row in 4.2, so each is proposed here in the same shape: one or two sentences, a subject, a number where there is one, and a full stop. When a row is accepted it moves into the 4.2 table and the "Proposed" mark leaves the code. Words are the code's, so nothing on the screen changes when a row is accepted. `{…}` are filled at run time.
+
+| Where | errno | Reason template | Lives in |
+| --- | --- | --- | --- |
+| Reserved by another process | `EBUSY` | `{obj} is reserved by process {pid}.` | `why_format_locked` |
+| Gone from the scene: object | `ENOENT` | `No object with id {id} is in the scene.` | `why_format_missing` |
+| Gone from the scene: place | `ENOENT` | `No place with id {id} is in the scene.` | `why_format_missing` |
+| Fragile support | `ENOSPC` | `{place} is fragile. Nothing can be stacked on it.` | `why_format_fragile_support` |
+| Height unknown: stack | `ENOSPC` | `{name} was seen by a camera without depth, so its height is unknown; stacking onto it is refused to be safe.` | `why_format_height_unknown` |
+| Height unknown: place in | `ENOSPC` | `{name} was seen by a camera without depth, so its height is unknown; placing anything in it is refused to be safe.` | `why_format_height_unknown` |
+| Height unknown: fit | `ENOSPC` | `{name} was seen by a camera without depth, so its height is unknown; fitting it into a container is refused to be safe.` | `why_format_height_unknown` |
+| Height unknown: stand | `ENOSPC` | `{name} was seen by a camera without depth, so its height is unknown; standing it on a surface is refused to be safe.` | `why_format_height_unknown` |
+| Rule, label uncertain | `EACCES` or `ENOSPC` per rule | `Rule {n} in /world/.wfs/rules: {rule text}. The label of {obj} is uncertain, so the rule applies to be safe.` | `why_format_rule_unsure` |
+| Rules file did not load | `EACCES` | `The site rules in {file} did not load: {reason}. Every move is refused until the file is fixed.` | `why_format_rules_failed` |
+| Rules file did not load, at a line | `EACCES` | `The site rules in {file} did not load: line {n}, {reason}. Every move is refused until the file is fixed.` | `why_format_rules_failed` |
+| Quota | `EACCES` | `{user} has moved {used} kg in the last hour. The limit is {limit} kg an hour and {obj} adds {mass} kg.` | `why_format_quota` |
+| Quota ledger full | `EACCES` | `The quota ledger holds {n} users who have all moved parts in the last hour. Try again later.` | `why_format_quota_full` |
+| Write into a view | `EROFS` | `Views are read-only. The objects they list are moved by their own path.` | `why_format_view_ro` |
+| New name not valid | `EINVAL` | `The new name is not valid. Names are lower case letters, digits, '-', '_' and '.', and do not start with a dot.` | `why_format_bad_name` |
+| Not an object | `EPERM` | `Only objects can be renamed or moved.` | `why_format_not_object` |
+| Name taken | `EEXIST` | `{path} is already there. Names are not overwritten.` | `why_format_exists` |
+| Name taken, in a what-if or a commit | `EEXIST` | `{place} already has something called {name}.` | `why_format_name_taken` |
+| Name not allowed, in a what-if or a commit | `EINVAL` | `{name} is not a name an object may have.` | `why_format_name_invalid` |
+| Into itself | `EINVAL` | `An object cannot be moved into itself.` | `why_format_into_self` |
+| Referee silent | `EIO` | `A service needed to judge the move did not answer.` | `why_format_judge_silent` |
+| Planner silent | `EIO` | `The planner did not answer.` | `why_format_plan_silent` |
+| Controller refused | `EIO` or `EBUSY` | `The controller did not accept the move.` | `why_format_ctrl_refused` |
+| Mode went to simulate while the move waited | `EROFS` | `The mode is simulate. Nothing moves in simulate mode.` | `why_format_simulate` |
+| Too many obstacles for the planner | `EHOSTUNREACH` in a commit, `ENOSPC` in a plan | `No path was planned: the scene has more obstacles than the planner can hold.` | `why_format_obstacles` |
+| Plan request unreadable | `EINVAL` | `The planner could not read the request to move {obj}. Try the move again.` | `why_format_plan_args` |
+| Motion longer than one plan | `EFBIG` | `The motion for {obj} takes longer than the {max} s one plan can hold.` | `why_format_plan_long` |
+| Door closed | `EBUSY` | `{path} is closed. Open it first.` | `why_format_door_closed` |
+| Door moving | `EBUSY` | `{path} is moving. Try again in a moment.` | `why_format_door_moving` |
+| Switch on | `EBUSY` | `{path} is running. Switch it off first.` | `why_format_switch_on` |
+| Simulated placement: falls | `ENOSPC` | `{obj} would fall off {dst}. A simulated placement dropped it {mm} mm.` | `why_format_imagine_fall` |
+| Simulated placement: tips | `ENOSPC` | `{obj} would tip over on {dst}. A simulated placement tilted it {deg} degrees.` | `why_format_imagine_tip` |
+| Simulated placement: slides | `ENOSPC` | `{obj} would slide off its place on {dst}. A simulated placement moved it {mm} mm.` | `why_format_imagine_slide` |
+| Simulated placement: rolls | `ENOSPC` | `{obj} would keep rolling on {dst}. It was still moving at {mm/s} mm/s after a simulated placement.` | `why_format_imagine_roll` |
+| Simulated placement: disturbs a neighbour | `ENOSPC` | `Placing {obj} on {dst} would disturb {other} in a simulated placement.` | `why_format_imagine_disturb` |
+| Rules checker: shadowed | none (a report line) | `line {n} never decides anything: line {m} comes first and covers every move it covers` | `rules_lint_text` |
+| Rules checker: exemption void | none | `the unless on line {n} exempts nobody: line {m} refuses the same moves to everyone` | `rules_lint_text` |
+| Rules checker: dead | none | `line {n} never applies: line {m} already refuses every move it would apply to` | `rules_lint_text` |
+| Rules checker: redundant | none | `line {n} changes nothing: line {m} already gives the same or a stricter result` | `rules_lint_text` |
+| Rules checker: unknown class | none | `line {n} names the class {class}, which is not in the class table, so it only fires on uncertain labels` | `rules_lint_text` |
+| Rules checker: summary | none | `{file}: no findings` or `{file}: {n} findings, {m} errors` | `rules_lint_report` |
+| Discard with no bin | `EROFS` | `There is no bin in {root}. An object is discarded by moving it into bin.` | `qnx/tools/wfs` (shell) |
+
+The rules checker's lines are printed as `<file>:<line>: warning: <clause>.` so an editor can jump to the line; the clause has no full stop and no newline of its own.
 
 ## 4.3 Examples filled in
 
@@ -434,12 +485,12 @@ echo "mv shelf/gear orders/1042/" > /world/.wfs/plan && cat /world/.wfs/plan
 
 # 11. Video narration rules
 
-The script is in `demo.md`. Rules for its wording:
+The script is in `walkthrough.md`. Rules for its wording:
 
 | Rule | Why |
 | --- | --- |
 | About 140 words per minute; under 400 words in total | Room for the arm to move in silence |
-| Say what is on screen, once, then let it play | The pause is the demo |
+| Say what is on screen, once, then let it play | The pause is the walkthrough |
 | Numbers spoken exactly as in `results/`, with "in QEMU" | Honesty |
 | Say "simulated" in the first 30 seconds | Honesty |
 | No brand names except QNX and WorldFS | Trademark rule |
@@ -544,7 +595,7 @@ From `constraints.md` and `business-case.md` section 16. The short version:
 | `ui-design.md` | Where each string appears and how it looks |
 | `filesystem-spec.md` | The behaviour behind each reason |
 | `submission.md` | Public text built from sections 2 and 3 |
-| `demo.md` | The narration |
+| `walkthrough.md` | The narration |
 | `constraints.md` | Honesty rules |
 | `prompts.md` | Wording given to models, as opposed to people |
 | `user-testing.md` | Whether people understand these strings |

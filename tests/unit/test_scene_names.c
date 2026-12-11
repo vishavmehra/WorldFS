@@ -94,10 +94,10 @@ static void test_unnamed_is_unknown_n(void) {
     check_names_distinct_and_valid(&g_scene);
 }
 
-/* The collision L18 found, in the new scheme: a table name that equals what the placeholder of
- * another object would be. Then the placeholders count up, and each counts as taken for the
+/* The collision L18 found, in the new scheme: a table name that equals what the stand-in of
+ * another object would be. Then the stand-ins count up, and each counts as taken for the
  * ones after it. */
-static void test_placeholder_never_repeats_a_name(void) {
+static void test_standin_never_repeats_a_name(void) {
     wfs_scene_name_t names[2];
     names[0] = entry(FIRST_ID, "unknown.102");      /* 100 is named what 102 would be called */
     names[1] = entry(FIRST_ID + 5, "gear");
@@ -121,7 +121,7 @@ static void test_placeholder_never_repeats_a_name(void) {
     CHECK_STR_EQ(name_of(&g_scene, 103), "unknown.105");
     check_names_distinct_and_valid(&g_scene);
 
-    /* The old placeholder is just another name now: "obj101" in the table is no collision. */
+    /* The old stand-in is just another name now: "obj101" in the table is no collision. */
     names[0] = entry(FIRST_ID, "obj101");
     scene_model_build(&g_scene, &g_tr, NULL, 0, names, 1, NULL, &PRM);
     CHECK_STR_EQ(name_of(&g_scene, 100), "obj101");
@@ -130,7 +130,7 @@ static void test_placeholder_never_repeats_a_name(void) {
 }
 
 /* The same input gives the same names, and naming one object does not rename the others. */
-static void test_placeholders_hold_still(void) {
+static void test_standins_hold_still(void) {
     scene_model_build(&g_scene, &g_tr, NULL, 0, NULL, 0, NULL, &PRM);
     scene_model_build(&g_scene2, &g_tr, NULL, 0, NULL, 0, NULL, &PRM);
     CHECK_EQ_INT(memcmp(g_scene.objects, g_scene2.objects, sizeof g_scene.objects), 0);
@@ -146,7 +146,7 @@ static void test_placeholders_hold_still(void) {
 }
 
 /* Nothing past the NUL of a table name reaches the block, and an entry with no usable name is a
- * placeholder that still takes the entry's owner and mode. */
+ * stand-in that still takes the entry's owner and mode. */
 static void test_name_bytes_are_zero_filled(void) {
     wfs_scene_name_t names[3];
     memset(names, 0, sizeof names);
@@ -181,8 +181,8 @@ static void test_name_bytes_are_zero_filled(void) {
 int main(void) {
     make_objects();
     test_unnamed_is_unknown_n();
-    test_placeholder_never_repeats_a_name();
-    test_placeholders_hold_still();
+    test_standin_never_repeats_a_name();
+    test_standins_hold_still();
     test_name_bytes_are_zero_filled();
     return UT_DONE();
 }

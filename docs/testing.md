@@ -50,7 +50,7 @@ WorldFS makes claims that a judge can check by running the repository: moves suc
 | 5. Move set | Moves and refusals | QNX + plant, lock-step | About 30 minutes | 200 moves | `tests/run.sh moves` |
 | 6. Resilience | Kill each process | QNX + plant | About 20 minutes | 7 processes × 20 | `tests/run.sh kill` |
 | 7. Timing | Loop lateness, stop latency, filesystem round trips | QNX | 25 minutes | 7 measures | `tests/run.sh timing` |
-| 8. Manual | The demo script; tools in section 11 of the spec | QNX | 15 minutes | 9 scenes | By hand, logged |
+| 8. Manual | The walkthrough script; tools in section 11 of the spec | QNX | 15 minutes | 9 scenes | By hand, logged |
 
 `make test` runs levels 1 to 7 and writes `results/summary.md`.
 
@@ -77,7 +77,7 @@ tests/
     c_driver_limits.py          c_estop_latch.sh
     c_reply_once.py             c_perm_creds.sh
     c_stale_refuses.sh          c_version_reject.c
-    c_no_linux_calls.sh         c_demo_offline.sh
+    c_no_linux_calls.sh         c_walkthrough_offline.sh
   fs/
     fs_namespace.sh  fs_dir.sh  fs_stat.sh  fs_rename.sh
     fs_create.sh  fs_links.sh  fs_props.sh  fs_control.sh
@@ -132,7 +132,7 @@ These guard the invariants in `constraints.md` section 3. **They are never remov
 | `c_reply_once` | I-10 | Kills a client mid-`mv`; cancels with a signal; floods 50 concurrent renames | No hung client; no crash; tree process healthy |
 | `c_perm_creds` | I-13 | Two users, three permission patterns | Matches the spec table |
 | `c_stale_refuses` | I-14 | Stops the frame stream | Writes `ESTALE` within the limit plus 0.5 s; reads succeed |
-| `c_demo_offline` | I-16 | Disables the network to the host's outside; runs `make demo` and the first move | Works |
+| `c_walkthrough_offline` | I-16 | Disables the network to the host's outside; runs `make start` and the first move | Works |
 
 ## 3.1 Rules for contract tests
 
@@ -301,10 +301,10 @@ Every timing result records: host CPU, cores given to QEMU, QEMU version, whethe
 
 | Test | Steps | Logged in |
 | --- | --- | --- |
-| Demo scenes 1 to 9 | `demo.md` section 3, five runs each | `demo.md` rehearsal log |
+| Warehouse scenes 1 to 9 | `walkthrough.md` section 3, five runs each | `walkthrough.md` rehearsal log |
 | Tool compatibility | Each tool in `filesystem-spec.md` section 11 | `handover.md` |
 | First ten minutes | `design-doc.md` section 20, following only the README | `user-testing.md` |
-| Fresh clone | A clean directory, `make demo` | `checklist.md` F1 |
+| Fresh clone | A clean directory, then the README's host steps (venv, `make models`, `make host-test`, `make start-host`); `make check-clone` repeats them. The QNX steps (`make start`) need the SDP | `checklist.md` F1; `results/judge-run/README-run-2026-12-10.md` |
 | File manager | Listing, thumbnails, drag | `handover.md` (U-03) |
 
 ---
@@ -316,7 +316,7 @@ Every timing result records: host CPU, cores given to QEMU, QEMU version, whethe
 | "Host green" | `make test-host` exits 0: all unit tests and host-capable contract tests pass |
 | "Target green" | `make test` exits 0: levels 1 to 6 pass their targets, contract tests all pass, timing numbers recorded |
 | "Feature done" | Its acceptance test in `features.md` section 10 passes on the user's machine |
-| "Demo ready" | Every scene 5 of 5 in the rehearsal log |
+| "Walkthrough ready" | Every scene 5 of 5 in the rehearsal log |
 
 A merge needs host green. A merge touching `qnx/` needs the relevant target tests. A milestone needs its sign-off list in `checklist.md` section H.
 
@@ -363,7 +363,7 @@ We do not chase a percentage. We require:
 | Every referee check | At least five should-refuse moves |
 | Every property file | A format test |
 | Every process | A kill test |
-| Every demo scene | Five rehearsals |
+| Every warehouse scene | Five rehearsals |
 
 ---
 

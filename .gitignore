@@ -18,7 +18,7 @@ __pycache__/
 *.pem
 # data
 data/replay/*
-!data/replay/demo-small/
+!data/replay/warehouse-small/
 # media
 *.mkv
 *.mov

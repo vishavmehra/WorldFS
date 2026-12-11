@@ -46,7 +46,7 @@ It compiles both policy files, and proves the compiler can fail (an undeclared t
    `<policy text>` is the image's own policy followed by `worldfs.secpol` and `worldfs-image.secpol`. The package "Security - Security Policy - Support" must be installed.
 2. Start the processes with their types: `on -T wfs_tree_t -u 5000:5000 wfs-tree`, and so on. (`on -T` is documented in `on.html`.) Run one `mv`.
 3. Read `/dev/secpolgenerate/policy` (rules the system needed that the policy lacks), `/dev/secpolgenerate/errors` and `/dev/secpolgenerate/unused` (rules nothing used). Merge what is right; do not apply it blindly.
-4. When `errors` stays empty through a full demo run, build with `--secpol=secure`. A bad policy can leave the image unable to boot, so keep the open-mode image until the secure one has booted once.
+4. When `errors` stays empty through a full walkthrough run, build with `--secpol=secure`. A bad policy can leave the image unable to boot, so keep the open-mode image until the secure one has booted once.
 
 ## Restarting a process under its type (supervisor)
 

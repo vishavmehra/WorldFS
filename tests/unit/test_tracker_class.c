@@ -65,7 +65,7 @@ static void test_layout(void) {
     CHECK_EQ_INT(offsetof(wfs_object_t, shape), 92);
     CHECK_EQ_INT(offsetof(wfs_object_t, size), 96);
     CHECK_EQ_INT(sizeof(wfs_object_t), 256);
-    CHECK_EQ_INT(WFS_SCENE_VERSION, 3);
+    CHECK_EQ_INT(WFS_SCENE_VERSION, 4);
 }
 
 /* The spellings L18 measured against the rules evaluator, plus a few more. */

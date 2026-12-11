@@ -7,10 +7,10 @@ import cfg
 import plant
 import scene
 
-# The demo scene has a realistic look (meshes with a bore in the gear and holes in the bracket).
+# The warehouse scene has a realistic look (meshes with a bore in the gear and holes in the bracket).
 # This file checks the sensor against the physics shapes, so it builds the same scene as plain
 # primitives; test_scene_visuals.py holds the look to the same shapes.
-YAML = cfg.REPO / "tests" / "scenes" / "demo.yaml"
+YAML = cfg.REPO / "tests" / "scenes" / "warehouse.yaml"
 TOL_M = 0.005   # the brief: within 5 mm
 
 # (object, half sizes of its top face in x and y, height of the top above the object centre)
@@ -24,8 +24,8 @@ TOPS = [("sensor-box", (0.025, 0.035), 0.02),   # box 5 x 7 x 4 cm
 def rendered(tmp_path_factory):
     spec = scene.load_yaml(YAML)
     spec.pop("look", None)
-    xml = tmp_path_factory.mktemp("primitives") / "demo_primitives.xml"
-    xml.write_text(scene.build_mjcf(spec, "ARM", name="demo_primitives"), newline="\n")
+    xml = tmp_path_factory.mktemp("primitives") / "primitives_scene.xml"
+    xml.write_text(scene.build_mjcf(spec, "ARM", name="primitives_scene"), newline="\n")
     p = plant.Plant(xml)
     cam = camera.Camera(p.model)
     rgb, depth_mm, pose = cam.render(p.data)

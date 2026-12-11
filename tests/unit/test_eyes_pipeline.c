@@ -1,4 +1,4 @@
-// SOURCES: qnx/eyes/pipeline.c qnx/eyes/thumbpub.c qnx/eyes/thumb.c qnx/eyes/jpeg_enc.c qnx/eyes/jpeg_enc_tab.c qnx/eyes/label_cache.c qnx/eyes/rgbrec.c qnx/eyes/frame_rgb.c qnx/eyes/plane_ray.c qnx/eyes/framerec.c qnx/eyes/sanitize.c qnx/eyes/frame.c qnx/eyes/backproject.c qnx/eyes/armmask.c qnx/eyes/plane.c qnx/eyes/cluster.c qnx/eyes/fit.c qnx/eyes/color.c qnx/eyes/crop.c qnx/eyes/detect.c qnx/eyes/coproc_client.c qnx/eyes/coproc_detect.c qnx/eyes/coproc_common.c qnx/eyes/coproc_label.c qnx/eyes/sockline.c qnx/plan/kin.c qnx/common/math3d.c tests/synth/synth.c tests/synth/scene.c
+// SOURCES: qnx/eyes/pipeline.c qnx/eyes/thumbpub.c qnx/eyes/thumb.c qnx/eyes/jpeg_enc.c qnx/eyes/jpeg_enc_tab.c qnx/eyes/label_cache.c qnx/eyes/rgbrec.c qnx/eyes/frame_rgb.c qnx/eyes/plane_ray.c qnx/eyes/framerec.c qnx/eyes/sanitize.c qnx/eyes/frame.c qnx/eyes/backproject.c qnx/eyes/armmask.c qnx/eyes/plane.c qnx/eyes/cluster.c qnx/eyes/fit.c qnx/eyes/color.c qnx/eyes/crop.c qnx/eyes/detect.c qnx/eyes/coproc_client.c qnx/eyes/coproc_detect.c qnx/eyes/coproc_common.c qnx/eyes/coproc_label.c qnx/eyes/sockline.c qnx/eyes/handpub.c qnx/eyes/hand.c qnx/plan/kin.c qnx/common/math3d.c tests/synth/synth.c tests/synth/scene.c
 /* tests/unit/test_eyes_pipeline.c -- eyes_run_frame (pipeline.c) on a synthetic depth frame, with
  * the OS behind it replaced: the arm pose (loop.c), the pulse to wfs-scene (loop.c), the clock
  * and the socket (eyes_sock_script.h).
@@ -210,7 +210,7 @@ static void test_no_depth_and_no_answer(void) {
     reset();
     g_frame.rec.has_depth = 0;
     g_frame.depth_mm = NULL;
-    g_frame.jpeg = g_rgb;                               /* any bytes: the scripted socket ignores them */
+    g_frame.jpeg = g_rgb;                               /* any bytes: the stub socket ignores them */
     g_frame.jpeg_len = 100;
     g_net.connect_fd = -1;                              /* no coprocessor */
     eyes_run_frame(&g_ctx, &g_frame);

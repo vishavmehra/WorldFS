@@ -1,6 +1,6 @@
 """The golden ASK exchanges in host/coproc/golden/, for the QNX side of wfs-ask (lane L8).
 
-One exchange per `wfs ask "..."` line of docs/demo.md (plus one CANNOT, which is not a demo
+One exchange per `wfs ask "..."` line of docs/walkthrough.md (plus one CANNOT, which is not a walkthrough
 question): the request bytes wfs-ask sends and the reply bytes the coprocessor sends back, recorded
 through the replay cache. These tests replay the stored request over a loopback socket and compare
 the reply byte for byte. No network, no model."""
@@ -8,7 +8,7 @@ import re
 
 import pytest
 
-from test_coproc_hosted_fakes import ROOT, block_network  # noqa: F401
+from test_coproc_hosted_stubs import ROOT, block_network  # noqa: F401
 import golden  # noqa: E402
 import server as srv  # noqa: E402
 import replay  # noqa: E402
@@ -32,18 +32,18 @@ def sentence(req):
     return srv.sentence_of(parts(req)[1])
 
 
-def test_the_golden_questions_are_the_ones_the_demo_script_asks():
-    """Fails when docs/demo.md and golden.DEMO_ASKS disagree: change the one that is wrong, then
+def test_the_golden_questions_are_the_ones_the_walkthrough_script_asks():
+    """Fails when docs/walkthrough.md and golden.WALKTHROUGH_ASKS disagree: change the one that is wrong, then
     run `python host/coproc/golden.py --write`."""
-    assert golden.DEMO_ASKS, "nothing to pin"
-    assert golden.demo_asks() == list(golden.DEMO_ASKS)
-    for s in golden.DEMO_ASKS:
+    assert golden.WALKTHROUGH_ASKS, "nothing to pin"
+    assert golden.walkthrough_asks() == list(golden.WALKTHROUGH_ASKS)
+    for s in golden.WALKTHROUGH_ASKS:
         for ext in ("req", "rep"):
             assert (golden.GOLDEN / f"ask-{golden.slug(s)}.{ext}").is_file(), (s, ext)
 
 
-def test_there_is_no_golden_pair_for_a_question_the_demo_does_not_ask():
-    wanted = {golden.slug(s) for s in golden.DEMO_ASKS + golden.EXTRA_ASKS}
+def test_there_is_no_golden_pair_for_a_question_the_walkthrough_does_not_ask():
+    wanted = {golden.slug(s) for s in golden.WALKTHROUGH_ASKS + golden.EXTRA_ASKS}
     on_disk = {f.name[4:].rsplit(".", 1)[0] for f in golden.GOLDEN.glob("ask-*.*")}
     assert on_disk == wanted
 
@@ -66,7 +66,7 @@ def test_replaying_the_stored_request_gives_the_stored_reply_byte_for_byte(name)
 
 @pytest.mark.parametrize("name", NAMES)
 def test_the_files_are_what_the_generator_writes_now(name):
-    """Fails when data/cache/agent.json, the demo script or the listing changed: run
+    """Fails when data/cache/agent.json, the walkthrough script or the listing changed: run
     `python host/coproc/golden.py --write`, then read the diff before committing it."""
     fresh = {slug: (req, rep) for slug, req, rep in golden.exchanges()}[name[4:]]
     assert fresh == ((golden.GOLDEN / f"{name}.req").read_bytes(),

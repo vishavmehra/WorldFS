@@ -1,6 +1,6 @@
 // SOURCES: qnx/ask/runlist.c
 /* tests/unit/test_ask_runlist.c -- SEC-91: a CMDS list stops at the first failure and says how far
- * it got. The runner is a scripted one that fails on a chosen command and records what it was given. */
+ * it got. The runner is a stub one that fails on a chosen command and records what it was given. */
 #include <string.h>
 
 #include "../../qnx/ask/runlist.h"

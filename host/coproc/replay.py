@@ -11,8 +11,14 @@ stderr; a newer one, or one that is not a whole number, is an error, never a sil
 (docs/prompts.md rule R-7). Nothing is read except these two files.
 
 Lookup keys:
-  label  the sha256 of the crop (docs/assets.md 4.4), else the stub key "<class> <color>" taken
-         from the request line. A hand-written stub has no crop to hash, so it uses the second.
+  label  the sha256 of the crop (docs/assets.md 4.4), else a size key "<class> <color> <a> <b> <c>"
+         (metres, the measured sizes of the request line) whose sizes are within SIZE_TOL_M of the
+         object's, else the stub key "<class> <color>" taken from the request line. A hand-written
+         stub has no crop to hash, so it uses the last two. The size key is what tells two objects
+         of the same shape and colour word apart (a grey bracket and a grey motor are both
+         "box grey"); the live model is given the same sizes. It is used only when the caller
+         passes the sizes; the server does that for a hosted source, and for replay once it
+         hands the sizes of the request line to Cache.label.
   ask    the request sentence, lower-cased, whitespace collapsed.
 """
 import hashlib
@@ -28,6 +34,11 @@ ROOT = Path(__file__).resolve().parents[2]
 CACHE_FORMAT = 1
 
 LABEL_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*\Z")     # the C label grammar: digits too
+# CONFIG-REQUEST: move to config.h. The size tolerance of a size key, metres; the twin of
+# WFS_EYES_CACHE_SIZE_M (qnx/eyes/label_cache.h), the size within which eyes calls two sightings
+# one object.
+SIZE_TOL_M = 0.015
+SHAPE_WORDS = ("box", "cylinder", "sphere", "other")
 MAX_CMD_CHARS = 256          # SEC-76: one command line, in a model's reply and in a cache file
 MAX_REASON_CHARS = 100       # SEC-76: one CANNOT reason, likewise
 # SEC-72: the only lines of a tree listing that count (and that a model is shown): /world paths.
@@ -133,6 +144,24 @@ def _check_agent(path, key, e, max_cmds):
         raise CacheError(f"{path.name}: bad agent entry {key!r}")
 
 
+def size_key(cls, color, sizes):
+    """The key "<class> <color> <a> <b> <c>" for measured sizes in metres, as record.py writes it."""
+    return " ".join([cls, color.lower(), *(f"{float(v):.4f}" for v in sizes)])
+
+
+def parse_size_key(key):
+    """(class, color, sorted sizes) of a size key, else None (any other key). Sorted, so the
+    order of the axes, which turns with the object's yaw, does not matter."""
+    w = key.split(" ")
+    if len(w) != 5 or w[0] not in SHAPE_WORDS:
+        return None
+    try:
+        dims = sorted(float(v) for v in w[2:])
+    except ValueError:
+        return None
+    return (w[0], w[1], tuple(dims)) if all(math.isfinite(v) and v >= 0 for v in dims) else None
+
+
 class Cache:
     def __init__(self, cache_dir):
         d = Path(cache_dir)
@@ -143,10 +172,33 @@ class Cache:
         max_cmds = config_int("WFS_ASK_MAX_CMDS")
         for k, e in self.agent.items():
             _check_agent(d / "agent.json", k, e, max_cmds)
+        self.by_size = [(p, k) for k in self.labels if (p := parse_size_key(k)) is not None]
 
-    def label(self, png, cls, color):
-        """The cached entry for this crop, or None. The crop's hash wins over the stub key."""
+    def label_by_size(self, cls, color, sizes):
+        """The entry of the size key nearest the sizes: the same shape, every sorted axis within
+        SIZE_TOL_M. The nearest wins; for sizes a millimetre apart the same colour word does
+        (light and shading move a colour word, a size does not, so the colour only breaks a tie).
+        None if no key is that close, or if sizes are not three finite numbers."""
+        try:
+            want = sorted(float(v) for v in sizes)
+        except (TypeError, ValueError):
+            return None
+        if len(want) != 3 or not all(math.isfinite(v) for v in want):
+            return None
+        best = None
+        for (c, col, dims), key in self.by_size:
+            gap = max(abs(a - b) for a, b in zip(dims, want))
+            if c == cls and gap <= SIZE_TOL_M:
+                rank = (round(gap, 3), col != color.lower(), gap)
+                if best is None or rank < best[0]:
+                    best = (rank, key)
+        return self.labels[best[1]] if best else None
+
+    def label(self, png, cls, color, sizes=None):
+        """The cached entry for this crop, or None: the crop's hash, else the size key nearest the
+        measured sizes (when given), else the stub key "<class> <color>"."""
         return (self.labels.get(hashlib.sha256(png).hexdigest())
+                or (self.label_by_size(cls, color, sizes) if sizes is not None else None)
                 or self.labels.get(f"{cls} {color}".lower()))
 
     def ask(self, sentence):

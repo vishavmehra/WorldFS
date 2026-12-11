@@ -17,13 +17,13 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 models=${WFS_MODELS_DIR:-$root/host/plant/models/menagerie}
 panda=$models/franka_emika_panda
 
-[ -f "$root/data/demo_scene.xml" ] || { echo "make_bundle: no scene file under $root/data" >&2; exit 1; }
+[ -f "$root/data/warehouse_scene.xml" ] || { echo "make_bundle: no scene file under $root/data" >&2; exit 1; }
 [ -f "$panda/panda.xml" ] || { echo "make_bundle: no $panda/panda.xml; run 'make models' or set WFS_MODELS_DIR" >&2; exit 1; }
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/data" "$stage/host/plant/models/menagerie/franka_emika_panda"
-cp "$root/data/demo_scene.xml" "$stage/data/scene.xml"
+cp "$root/data/warehouse_scene.xml" "$stage/data/scene.xml"
 cp -r "$root/host/plant/assets" "$stage/host/plant/"
 rm -f "$stage/host/plant/assets/make_assets.py" "$stage/host/plant/assets/make_textures.py"
 cp "$panda/panda.xml" "$stage/host/plant/models/menagerie/franka_emika_panda/"

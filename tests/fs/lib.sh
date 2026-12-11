@@ -12,15 +12,15 @@
 # Environment (all optional). A check that needs a hook that is not set prints SKIP.
 #   WFS_ROOT      the mount point (default /world)
 #   FSPROBE       the probe built from tests/fs/fsprobe.c (default: fsprobe on PATH)
-#   WFS_RESET     command: reload the demo scene (testing.md 12: lib/plant.py reset demo)
+#   WFS_RESET     command: reload the warehouse scene (testing.md 12: lib/plant.py reset warehouse)
 #   WFS_PLANT     command prefix of lib/plant.py: perturb <object> <dx> <dy>, drop, freeze_frames,
 #                 joints
 #   WFS_AS_USER   lib/as_user.sh: run as <user> "<command>". Users: alex (mover), sam (mover,
-#                 supervisor), ops (operator) as in docs/demo.md 1.3
+#                 supervisor), ops (operator) as in docs/walkthrough.md 1.3
 #   WFS_PROC      command: <stop|start|restart> <process>, for example restart wfs-scene
 #   WFS_FAR_PLACE a path of a place beyond the arm's reach (FS-99), if the scene has one
 #   WFS_LOG_FAULT command taking on or off: make the audit log unwritable, then writable (FS-123)
-#   WFS_NOBIN_RESET command: load a scene that has no bin place (FS-60); the demo scene has one
+#   WFS_NOBIN_RESET command: load a scene that has no bin place (FS-60); the warehouse scene has one
 #   WFS_PLANT_REMOVE command: take one object out of the camera's view for good (FS-69), for
 #                 example by moving it far away; testing.md 12 has no such helper yet
 #   WFS_FS_SMOKE  any value: sleeps do nothing (the host smoke test; results mean nothing)
@@ -45,7 +45,7 @@ FRAME_MS=$((1000 / CAM_FPS))
 # Numbers from filesystem-spec that are not tunables, so not in config.h.
 LISTING_MAX_US=1000       # spec FS-19: a listing of up to 64 entries in under 1 ms
 STAT_MAX_US=50            # spec FS-33: stat in under 50 microseconds, median
-# Bounds of this harness. One move is about 8 s (demo.md scene 3); the budgets around the arm are
+# Bounds of this harness. One move is about 8 s (walkthrough.md scene 3); the budgets around the arm are
 # PLAN_TIMEOUT_MS + VERIFY_TIMEOUT_MS, so a generous bound is used.
 MOVE_TIMEOUT_S=60
 MOVE_MIN_S=1                                   # a rename that was waiting for the arm takes longer
@@ -53,8 +53,8 @@ RELABEL_MAX_MS=$((REFEREE_TIMEOUT_MS * 10))    # relabel: no referee, no motion 
 READ_MAX_MS=$((REFEREE_TIMEOUT_MS * 5))        # a read during a move must not wait for it (FS-113)
 STALE_WAIT_S=$((STALE_LIMIT_S + 1))            # c_stale_refuses: the limit plus a margin
 RESTART_WAIT_S=30                              # bound for a process to come back
-DROP_AFTER_S=4                                 # the gripper holds the part by then (demo.md 3)
-# The demo tote orders/1043 (tests/scenes/demo.yaml): origin 0.32 0.00, size 0.20 x 0.30 m.
+DROP_AFTER_S=4                                 # the gripper holds the part by then (walkthrough.md 3)
+# The warehouse tote orders/1043 (tests/scenes/warehouse.yaml): origin 0.32 0.00, size 0.20 x 0.30 m.
 TOTE_X_MIN=0.22; TOTE_X_MAX=0.42; TOTE_Y_MIN=-0.15; TOTE_Y_MAX=0.15
 
 # ---- one line per check -----------------------------------------------------------------------

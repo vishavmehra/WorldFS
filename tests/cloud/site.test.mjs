@@ -76,7 +76,7 @@ test('every link goes to the project repository or a page of this site; files na
 
 test('the recorded run is a recording of a real /world, in the shape the page expects, and carries nothing from this machine', () => {
   const rec = JSON.parse(readFileSync(join(WEB, 'recorded', 'state.json'), 'utf8'));
-  assert.ok(!('fake' in rec));
+  assert.ok(!('offline' in rec));
   assert.equal(rec.source.kind, 'recorded');
   assert.match(rec.source.label, /^Recorded \d{4}-\d{2}-\d{2}, (QEMU on a laptop|QNX on a laptop|a \/world directory on a laptop)$/);
   assert.deepEqual(Object.keys(rec.source).sort(), ['kind', 'label', 'system']);
@@ -91,13 +91,13 @@ test('the recorded run is a recording of a real /world, in the shape the page ex
 });
 
 // ---- the capture tool ------------------------------------------------------------------------------------------------
-const scrub = makeScrubber({ host: 'FAKEHOST-9', user: 'fakeuser9' });
+const scrub = makeScrubber({ host: 'STUBHOST-9', user: 'stubuser9' });
 const qnxState = (over = {}) => bridgeState({
   source: { kind: 'qnx', label: 'live: QNX 8.0 in QEMU', detail: 'read through wfs-export', system: 'QNX worldfs 8.0.0 x86pc', peer: '127.0.0.1:18766', problem: null },
   status_text: ['WorldFS 0.1.0   mode: act   stop: clear'], ...over });
 
 test('capture: a real QNX state becomes a dated recording; the values are the bridge\'s own', () => {
-  const rec = buildRecording(qnxState({ arm: 'idle at home on FAKEHOST-9' }), new Date(2026, 11, 11, 9, 0), scrub);
+  const rec = buildRecording(qnxState({ arm: 'idle at home on STUBHOST-9' }), new Date(2026, 11, 11, 9, 0), scrub);
   assert.equal(rec.source.label, 'Recorded 2026-12-11, QEMU on a laptop');
   assert.deepEqual(Object.keys(rec.source), ['kind', 'label', 'system']);
   assert.equal(rec.source.system, 'QNX worldfs 8.0.0 x86pc');
@@ -111,7 +111,7 @@ test('capture: a real QNX state becomes a dated recording; the values are the br
 });
 
 test('capture refuses what is not a real run: a recorded sequence, nothing connected, no /world, and a camera that is not the simulated one', () => {
-  assert.throws(() => buildRecording(qnxState({ fake: true }), new Date(), scrub), /recorded sequence/);
+  assert.throws(() => buildRecording(qnxState({ offline: true }), new Date(), scrub), /recorded sequence/);
   assert.throws(() => buildRecording(qnxState({ source: { kind: 'recorded', label: 'x' } }), new Date(), scrub), /recorded sequence/);
   assert.throws(() => buildRecording(qnxState({ connected: false }), new Date(), scrub), /not connected/);
   assert.throws(() => buildRecording(qnxState({ source: { kind: 'none', label: 'QNX side not connected' } }), new Date(), scrub), /nothing to record/);

@@ -66,27 +66,27 @@ const rules = parseRules(RULES);
 const can = (method, path, ctx = {}) => rules.some((a) => a.methods.includes(method) && matches(a.pattern, path.split('/')) && a.test(ctx));
 
 test('anyone, signed in or not, can get the state, the frame and an event; nothing else', () => {
-  for (const p of ['worlds/main/state/latest', 'worlds/main/frame/latest', 'worlds/main/events/001', 'worlds/main/events/499']) {
+  for (const p of ['worlds/warehouse/state/latest', 'worlds/warehouse/frame/latest', 'worlds/warehouse/events/001', 'worlds/warehouse/events/499']) {
     assert.equal(can('get', p), true, `get ${p}`);
   }
-  for (const p of ['worlds/main/state/other', 'worlds/main/frame/old', 'worlds/main', 'worlds/main/secrets/x', 'worlds/other/state/latest',
-                   'worlds/main/state/latest/sub/doc', 'viewers/someone', 'viewers', 'kalam/x', 'users/u', 'x']) {
+  for (const p of ['worlds/warehouse/state/other', 'worlds/warehouse/frame/old', 'worlds/warehouse', 'worlds/warehouse/secrets/x', 'worlds/other/state/latest',
+                   'worlds/warehouse/state/latest/sub/doc', 'viewers/someone', 'viewers', 'kalam/x', 'users/u', 'x']) {
     assert.equal(can('get', p), false, `get ${p}`);
     assert.equal(can('list', p, { limit: 10 }), false, `list ${p}`);
   }
 });
 
 test('the events ring can be listed only in small pages, and state and frame cannot be listed at all', () => {
-  assert.equal(can('list', 'worlds/main/events/x', { limit: 20 }), true);
-  assert.equal(can('list', 'worlds/main/events/x', { limit: 50 }), true);
-  assert.equal(can('list', 'worlds/main/events/x', { limit: 51 }), false, 'a stranger cannot pull all 500 events in one query');
-  assert.equal(can('list', 'worlds/main/events/x', {}), false, 'a query with no limit is refused');
-  assert.equal(can('list', 'worlds/main/state/latest', { limit: 1 }), false);
-  assert.equal(can('list', 'worlds/main/frame/latest', { limit: 1 }), false);
+  assert.equal(can('list', 'worlds/warehouse/events/x', { limit: 20 }), true);
+  assert.equal(can('list', 'worlds/warehouse/events/x', { limit: 50 }), true);
+  assert.equal(can('list', 'worlds/warehouse/events/x', { limit: 51 }), false, 'a stranger cannot pull all 500 events in one query');
+  assert.equal(can('list', 'worlds/warehouse/events/x', {}), false, 'a query with no limit is refused');
+  assert.equal(can('list', 'worlds/warehouse/state/latest', { limit: 1 }), false);
+  assert.equal(can('list', 'worlds/warehouse/frame/latest', { limit: 1 }), false);
 });
 
 test('nobody can write anything, anywhere', () => {
-  for (const p of ['worlds/main/state/latest', 'worlds/main/frame/latest', 'worlds/main/events/001', 'worlds/main/events/new', 'viewers/x', 'x/y', 'worlds/other/state/latest']) {
+  for (const p of ['worlds/warehouse/state/latest', 'worlds/warehouse/frame/latest', 'worlds/warehouse/events/001', 'worlds/warehouse/events/new', 'viewers/x', 'x/y', 'worlds/other/state/latest']) {
     for (const m of ['create', 'update', 'delete']) assert.equal(can(m, p, { limit: 1 }), false, `${m} ${p}`);
   }
   assert.ok(rules.every((a) => !a.methods.some((m) => METHODS.write.includes(m)) || a.cond === 'false'), 'every write line says `if false`');
@@ -97,11 +97,11 @@ test('no sign-in anywhere: no auth lookup, no viewer list, no wildcard world', (
   assert.ok(!/\/worlds\/\{/.test(RULES), 'the world is pinned, not a wildcard');
   assert.match(RULES, /match \/\{other=\*\*\} \{\s*allow read, write: if false;/, 'everything else is refused for everybody');
   assert.deepEqual(rules.filter((a) => a.cond === 'true').map((a) => a.pattern.slice(3).join('/')),
-    ['worlds/main/state/latest', 'worlds/main/frame/latest', 'worlds/main/events/{slot}'], 'exactly three places are open');
+    ['worlds/warehouse/state/latest', 'worlds/warehouse/frame/latest', 'worlds/warehouse/events/{slot}'], 'exactly three places are open');
 });
 
 test('the world the rules open is the world the mirror writes', async () => {
   const { TARGETS } = await import('../../host/cloud/rest.mjs');
-  assert.equal(TARGETS.world, 'main');
+  assert.equal(TARGETS.world, 'warehouse');
   assert.ok(RULES.includes(`/worlds/${TARGETS.world}/state/latest`));
 });

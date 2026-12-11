@@ -5,24 +5,24 @@ rules_version = '2';
 // service account, which bypasses these rules.
 //
 // Anyone may read exactly three things, all of them already scrubbed of this machine's names and paths by the mirror:
-//   worlds/main/state/latest   the dashboard state
-//   worlds/main/frame/latest   one camera frame, sent only while the camera is the simulated one
-//   worlds/main/events/<slot>  a ring of event lines
+//   worlds/warehouse/state/latest   the dashboard state
+//   worlds/warehouse/frame/latest   one camera frame, sent only while the camera is the simulated one
+//   worlds/warehouse/events/<slot>  a ring of event lines
 // Everything else is refused, for everybody, and no client can write anywhere.
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    match /worlds/main/state/latest {
+    match /worlds/warehouse/state/latest {
       allow get: if true;
     }
 
-    match /worlds/main/frame/latest {
+    match /worlds/warehouse/frame/latest {
       allow get: if true;
     }
 
     // The page does not list the events; a list is allowed only for a small page so that a stranger cannot
     // pull all 500 documents with one query.
-    match /worlds/main/events/{slot} {
+    match /worlds/warehouse/events/{slot} {
       allow get: if true;
       allow list: if request.query.limit <= 50;
     }

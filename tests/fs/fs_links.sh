@@ -1,7 +1,7 @@
 #!/bin/sh
 # fs_links.sh -- FS-67 to FS-72 of docs/filesystem-spec.md: symbolic links to objects, and
 # advisory locks.
-# Scene: the demo scene (docs/demo.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
+# Scene: the warehouse scene (docs/walkthrough.md 1.2). NOT RUN on QNX yet. See lib.sh for the hooks.
 # The locks use fsprobe's "lock" command, which calls flock(); that call is marked
 # "VERIFY IN QNX 8.0" in fsprobe.c. If it is not there, FS-70 to FS-72 print SKIP.
 # The locked object is the motor: its move is refused as over payload (EFBIG) when it is free,

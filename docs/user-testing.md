@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. **No test has been run. Nobody has seen WorldFS.** Every "target" is a target |
 | Owner / authority | The user runs the sessions and owns the results |
 | Edit policy | Add results to section 10 as sessions happen. Never edit a result after the fact; add a note |
-| Related | `business-case.md` (assumptions A2, A3), `ui-design.md` (acceptance checks 1 and 9), `content.md`, `demo.md`, `submission.md`, `checklist.md` |
+| Related | `business-case.md` (assumptions A2, A3), `ui-design.md` (acceptance checks 1 and 9), `content.md`, `walkthrough.md`, `submission.md`, `checklist.md` |
 
 ---
 
@@ -49,13 +49,13 @@ Results are reported as exactly what they are: "we showed it to N people; here i
 
 | # | Test | Question | Needs | When | Time each |
 | --- | --- | --- | --- | --- | --- |
-| T1 | Ten-second test | Do people get the idea from the opening? | The 20-second clip, or even a mock-up | From day 4; mock-up from day 1 | 3 min |
+| T1 | Ten-second test | Do people get the idea from the opening? | The 20-second clip, or even a sketch | From day 4; sketch from day 1 | 3 min |
 | T2 | Read-the-listing test | Can people read `ls -l` of a shelf? | A screenshot or a text paste | From day 1 | 5 min |
 | T3 | Error-message test | Do refusals make sense? | Six refusals as text | From day 1 | 5 min |
-| T4 | Blank-file script test | Can a developer with no robotics background write the order script? | A working system (or a faithful fake) and the manual page | Day 6 | 20 min |
+| T4 | Blank-file script test | Can a developer with no robotics background write the order script? | A working system (or a faithful stand-in) and the manual page | Day 6 | 20 min |
 | T5 | Full-video test | Does the video hold attention and leave the right memory? | A rough cut | Day 7 morning | 10 min |
 
-T1 to T3 need no working code. They can and should start on day one with text and a mock-up, because they test the design, not the build.
+T1 to T3 need no working code. They can and should start on day one with text and a sketch, because they test the design, not the build.
 
 ---
 
@@ -94,11 +94,11 @@ Say this before starting:
 
 ## 4.1 Purpose
 
-The demo's first ten seconds must make a stranger say something close to "the files are real objects".
+The warehouse's first ten seconds must make a stranger say something close to "the files are real objects".
 
 ## 4.2 Material
 
-- **Before the build:** a mock-up. A screenshot of a terminal with `mv /world/shelf/gear /world/orders/1042/` beside a still image of an arm holding a gear. Label it honestly as a mock-up if asked.
+- **Before the build:** a sketch. A screenshot of a terminal with `mv /world/shelf/gear /world/orders/1042/` beside a still image of an arm holding a gear. Label it honestly as a sketch if asked.
 - **From day 4:** the real 20-second clip.
 
 ## 4.3 Script
@@ -226,8 +226,8 @@ A developer comfortable with shell or Python who has never programmed a robot. O
 
 | Item | State |
 | --- | --- |
-| System | Running, in `act` mode, demo scene, reset |
-| If the system is not ready | `simulate` mode, or a fake `/world` directory tree with a script that sleeps and moves directories. **Say so in the result** |
+| System | Running, in `act` mode, warehouse scene, reset |
+| If the system is not ready | `simulate` mode, or a stand-in `/world` directory tree with a script that sleeps and moves directories. **Say so in the result** |
 | Given to them | The manual page; a terminal; `orders.csv`: a header (`order,part`) and three lines, all for order 1043 |
 | Not given | The cookbook; any hint about `mv` |
 
@@ -261,7 +261,7 @@ A developer comfortable with shell or Python who has never programmed a robot. O
 | Result | Sentence allowed in the submission |
 | --- | --- |
 | One person, real system, completed in 11 minutes | "A developer with no robotics experience packed five orders from a CSV in 11 minutes using only the manual page (one informal test)." |
-| Same, on the fake tree | "…against a stand-in tree, before the arm was connected." |
+| Same, on the stand-in tree | "…against a stand-in tree, before the arm was connected." |
 | Did not complete | Nothing. Fix the manual page; note it in section 10 |
 | Not run | Nothing |
 
@@ -318,8 +318,8 @@ One per session. Copy and fill.
 
 Participant: P<n> — <developer / non-developer / robotics / operations>; robotics experience: <none / some / professional>
 Tests run: T1 T2 T3 T4 T5 (circle)
-Material shown: <mock-up / clip at commit … / rough cut v…>
-System state for T4: <real act mode / simulate mode / fake tree / not run>
+Material shown: <sketch / clip at commit … / rough cut v…>
+System state for T4: <real act mode / simulate mode / stand-in tree / not run>
 
 T1  What they said they saw (exact words):
     Outcome: got it / half / missed
@@ -383,7 +383,7 @@ Empty. Fill as sessions happen.
 | Ask "what makes you say that?" | Ask "did you understand that it's a filesystem?" |
 | Thank them for confusion | Defend the design |
 | Stop at fifteen minutes | Keep them until they like it |
-| Test the mock-up on day one | Wait for a finished product |
+| Test the sketch on day one | Wait for a finished product |
 | Change one thing between sessions | Change five and learn nothing |
 
 **Leading questions to avoid:** "Isn't it cool that…", "You can see that the file moved, right?", "Would you use this?" (people say yes to be kind; ask what would stop them).
@@ -395,7 +395,7 @@ Empty. Fill as sessions happen.
 | Day | Test | Material | Minimum |
 | --- | --- | --- | --- |
 | 12-09 | T2, T3 | Text pastes | 2 developers, by message if necessary |
-| 12-09 | T1 | Mock-up | 2 people |
+| 12-09 | T1 | Sketch | 2 people |
 | 12-12 | T1 | Real clip, once `mv` works | 3 people, new ones |
 | 12-13 | T3 again | Real refusals | 1 or 2 |
 | 12-14 | T4 | Real system | 1 developer (3 if possible) |
@@ -476,7 +476,7 @@ b) No free spot for vial on shelf/top: it needs 22 mm from every edge and 10 mm 
 c) solvent belongs to stock:supervisor with mode 0770. You are vishav (groups: stock).
 ```
 
-**T1 by message** (send the clip or mock-up with only this)
+**T1 by message** (send the clip or sketch with only this)
 
 ```
 10 seconds of video. What did you just watch?
@@ -484,18 +484,18 @@ c) solvent belongs to stock:supervisor with mode 0770. You are vishav (groups: s
 
 ---
 
-# 14c. The fake tree for T4
+# 14c. The stand-in tree for T4
 
 If the arm is not ready by day six, T4 can still test the *interface*. A stand-in that behaves like WorldFS from the shell's point of view:
 
 ```sh
 #!/bin/sh
-# tools/fake_world.sh — a stand-in world tree for interface testing only.
+# tools/offline_world.sh — a stand-in world tree for interface testing only.
 # It is NOT WorldFS. Results from it must be labelled "stand-in tree".
-# Source it (. tools/fake_world.sh) to get wmv; running it rebuilds the tree.
+# Source it (. tools/offline_world.sh) to get wmv; running it rebuilds the tree.
 # A private mktemp directory, not a fixed /tmp path another user could pre-create (SEC-28).
 # The path is in $W after sourcing and in the last line printed.
-W=$(mktemp -d) && [ -d "$W" ] || { echo "fake_world: mktemp -d failed" >&2; return 1 2>/dev/null || exit 1; }
+W=$(mktemp -d) && [ -d "$W" ] || { echo "offline_world: mktemp -d failed" >&2; return 1 2>/dev/null || exit 1; }
 mkdir -p "$W/shelf" "$W/bench" "$W/orders/1042" "$W/orders/1043" "$W/.wfs"
 for p in gear bearing vial solvent; do mkdir "$W/shelf/$p"; done
 mkdir "$W/bench/motor"
@@ -539,8 +539,8 @@ The participant is told: "use `wmv` where you would use `mv`; it takes a few sec
 - Do not write any public sentence about user testing unless section 10 supports it, and then only in the forms in sections 7.7 and 13.
 - When the user pastes session notes, file them with the sheet in section 9 and update 10.1. That is Haiku work.
 - When a finding suggests a wording change, propose the change to `content.md` and wait for the user; do not edit fixed strings on your own.
-- Preparing test material (mock-up, text pastes, the fake tree for T4) is Sonnet work. Label every mock-up as a mock-up.
-- An AI model's opinion of the demo is not a user test and is not recorded here.
+- Preparing test material (sketch, text pastes, the stand-in tree for T4) is Sonnet work. Label every sketch as a sketch.
+- An AI model's opinion of the walkthrough is not a user test and is not recorded here.
 
 ---
 
@@ -551,7 +551,7 @@ The participant is told: "use `wmv` where you would use `mv`; it takes a few sec
 | `business-case.md` | Assumptions A2 and A3; the later interview script |
 | `ui-design.md` | The listing and helper formats under test |
 | `content.md` | The reasons under test in T3 |
-| `demo.md` | The video under test in T1 and T5 |
+| `walkthrough.md` | The video under test in T1 and T5 |
 | `submission.md` | Where a result may be cited |
 | `checklist.md` | Recording-day checks |
 | `roadmap.md` | Whether there is time on each day |

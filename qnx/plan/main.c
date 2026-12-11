@@ -99,8 +99,8 @@ static double dist3(const double p[3]) {
 
 /* A WFS_SEG_ERR_* code as an errno value (errmap.h) and the sentence of why.c. The failed stage
  * is not reported by segments.h, so a failed reach names the object or the destination, whichever
- * is further from the arm's base (the arm's base is the origin). PLACEHOLDER: WFS_SEG_ERR_ARGS and
- * WFS_SEG_ERR_TRAJ have no sentence in why.c, so their why stays empty. */
+ * is further from the arm's base (the arm's base is the origin). PLACEHOLDER: the sentences for
+ * WFS_SEG_ERR_ARGS, _TRAJ and _SUPPORT are proposed rows of content.md 4.2.1. */
 static int seg_error(int code, const wfs_object_t *obj, uint32_t dst_id, const wfs_pose_t *dest,
                      char *why, size_t why_len) {
     switch (code) {
@@ -118,7 +118,14 @@ static int seg_error(int code, const wfs_object_t *obj, uint32_t dst_id, const w
         why_format_path(why, why_len, obj->name, name_of(dst_id), WFS_RRT_BUDGET_MS / 1000.0);
         return EHOSTUNREACH;
     case WFS_SEG_ERR_TRAJ:
+        why_format_plan_long(why, why_len, obj->name, WFS_TRAJ_MAX_SAMPLES / 1000.0);
         return EFBIG;
+    case WFS_SEG_ERR_SUPPORT:
+        why_format_height_unknown(why, why_len, name_of(dst_id), WHY_HU_STACK_ON);
+        return ENOSPC;
+    case WFS_SEG_ERR_ARGS:
+        why_format_plan_args(why, why_len, obj->name);
+        return EINVAL;
     default:
         return EINVAL;
     }
@@ -135,7 +142,11 @@ static int plan_move(const wfs_msg_plan_req_t *req, wfs_msg_plan_reply_t *rep) {
                                      obstacles, WFS_SEG_MAX_OBSTACLES, &pick_support,
                                      &place_support);
     if (n_obs < 0) {
-        return n_obs == PLAN_OBS_FULL ? ENOSPC : EINVAL;
+        if (n_obs == PLAN_OBS_FULL) {
+            why_format_obstacles(rep->why, sizeof rep->why);
+            return ENOSPC;
+        }
+        return EINVAL;
     }
     wfs_move_req_t mr;
     memset(&mr, 0, sizeof mr);

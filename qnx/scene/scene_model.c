@@ -66,10 +66,10 @@ static int name_taken(const char *cand, const wfs_scene_name_t *names, uint32_t 
 
 /* FS-11: an object the name table has not named yet appears as unknown.N. N is the object's id,
  * so the name holds still from frame to frame while the others come and go. If that name is
- * taken (by a table entry, or by a placeholder built before this one) N counts up until it is
- * free, which ends: only n_names + n_objs names can be taken. A placeholder is therefore never
+ * taken (by a table entry, or by a stand-in built before this one) N counts up until it is
+ * free, which ends: only n_names + n_objs names can be taken. A stand-in is therefore never
  * a second name for an existing one, and no object becomes unreachable behind another. */
-static void placeholder_name(char out[WFS_NAME_LEN], uint32_t id, const wfs_scene_name_t *names,
+static void standin_name(char out[WFS_NAME_LEN], uint32_t id, const wfs_scene_name_t *names,
                              uint32_t n_names, const wfs_object_t *objs, uint32_t n_objs) {
     for (uint32_t n = id;; n++) {
         memset(out, 0, WFS_NAME_LEN);   /* a shorter try after a longer one leaves no tail */
@@ -102,7 +102,7 @@ static void fill_object(wfs_object_t *o, const wfs_track_t *t, const wfs_scene_n
     }
     o->confidence = t->confidence;
     memcpy(o->color_rgb, t->color_rgb, sizeof o->color_rgb);
-    o->fragile = row.fragile;
+    o->fragile = t->fragile_user != 0 ? t->fragile_user == 2 : row.fragile;
     o->container = row.container;
     o->state = t->state;
     o->uid = nm != NULL ? nm->uid : p->default_uid;
@@ -206,7 +206,7 @@ int scene_model_build(wfs_scene_t *out, const wfs_tracker_t *tr,
         if (nm != NULL && nm->name[0] != '\0') {
             copy_text(o->name, sizeof o->name, nm->name);
         } else {
-            placeholder_name(o->name, o->id, names, n_names, out->objects, i);
+            standin_name(o->name, o->id, names, n_names, out->objects, i);
         }
     }
     relations_assign_parents(out->objects, out->n_objects, out->places, out->n_places);

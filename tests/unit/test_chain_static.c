@@ -1,5 +1,5 @@
 // SOURCES: qnx/eyes/backproject.c qnx/eyes/armmask.c qnx/eyes/plane.c qnx/eyes/cluster.c qnx/eyes/fit.c qnx/eyes/sanitize.c qnx/scene/tracker.c qnx/scene/scene_model.c qnx/scene/relations.c qnx/scene/mass.c qnx/scene/names.c qnx/tree/resolve.c qnx/tree/perm_logic.c qnx/tree/props.c qnx/plan/kin.c qnx/plan/ik.c qnx/common/matn.c qnx/common/math3d.c tests/synth/synth.c qnx/eyes/color.c
-/* Chain test 1: a static scene, 30 frames, noise free. The 15 objects of the demo scene stand on
+/* Chain test 1: a static scene, 30 frames, noise free. The 15 objects of the warehouse scene stand on
  * the open bench (the flat world; chain_common.h says why). For each of them, in every frame from
  * the one that confirms it:
  *   - the scene holds exactly one object near it, with a stable id and a stable name;
@@ -10,7 +10,7 @@
  * Also: the parked arm hides none of them (blocked() is false at each centre and 5 cm round it).
  * Not tested here: that nothing else is in the scene (test_chain_ghosts.c). */
 /* Test-side choices (not from a spec): the flat world (shelf and totes left out:
- * test_chain_demo.c shows why), the bracket and motor as their bounding boxes (the renderer
+ * test_chain_warehouse.c shows why), the bracket and motor as their bounding boxes (the renderer
  * draws primitives, not meshes), the stub labeller (the truth object within WFS_VERIFY_TOL_M of a
  * blob names it; no model runs), the arm parked at CH_PARK (not the plant's HOME_Q:
  * chain_common.h says why), the position gate WFS_VERIFY_TOL_M and the size gate

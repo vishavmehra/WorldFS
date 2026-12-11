@@ -182,7 +182,7 @@ worldfs/
       estop.c                   Latch and re-arm
     ask/
       agent.c
-    ha/
+    supervisor/
       setup.c                   High Availability Manager conditions and actions
     security/
       worldfs.secpol            Security policy source
@@ -209,9 +209,9 @@ worldfs/
       index.html  app.js  style.css
   data/
     class_properties.csv        Density, fragile, container, graspable per class
-    rules.demo                  Demo site rules
-    demo_scene.xml              The kitting bench
-    orders.csv                  The demo order export
+    site.rules                  Site rules
+    warehouse_scene.xml              The kitting bench
+    orders.csv                  The warehouse order export
   tests/
     unit/                       Host unit tests for pure logic
     contracts/                  Protected contract tests
@@ -449,7 +449,7 @@ p_base = T * [x_c, y_c, z_c, 1]
 3. Fit a sphere (least squares) and a vertical cylinder.
 4. Choose the primitive with the lowest mean residual, with a bias toward box.
 
-**Why primitives:** stability, grasp and collision checks are simple and fast on primitives, and the demo objects are well approximated.
+**Why primitives:** stability, grasp and collision checks are simple and fast on primitives, and the warehouse objects are well approximated.
 **Guard:** `test_fit.c` on synthetic point sets for each shape.
 
 ## 5.5 Tracking
@@ -595,7 +595,7 @@ Rules for this loop: no `malloc`, no mutex, no `printf`, no file I/O, no blockin
 
 Rules are parsed once into a table. Matching a request walks the table top to bottom; the first `deny` that matches wins. `limit`, `keep` and `slow` accumulate.
 
-**Guard:** `test_rules.c` with the demo rule file and a malformed file (the old rules stay active and the error line is reported).
+**Guard:** `test_rules.c` with the site rule file and a malformed file (the old rules stay active and the error line is reported).
 
 ## 5.18 Label sanitising
 
@@ -692,7 +692,7 @@ Read-only TCP: the scene snapshot as JSON at 10 Hz, timing statistics at 1 Hz, a
 | `ClockCycles()` | `ctrl/timing.c` | `clock_gettime(CLOCK_MONOTONIC)` |
 | Shared memory | `common/shm.c` | Message passing for scene queries |
 | Name service | all `main.c` | Fixed channel IDs passed at start-up |
-| High Availability Manager | `ha/setup.c` | A parent supervisor process using `waitpid` |
+| High Availability Manager | `supervisor/setup.c` | A parent supervisor process using `waitpid` |
 | Security policy | `security/worldfs.secpol` | `procmgr_ability()` drops at start-up |
 | Kernel tracing | `tools/trace.sh` | Our own timing ring buffer only |
 | Custom boot image | `image/` | Start processes by hand from a script |
@@ -727,7 +727,7 @@ Never fall back silently. A tier change is a decision record and a handover note
 | Harness | What it does | Why |
 | --- | --- | --- |
 | Host unit tests | Compile every `(pure)` file with the host compiler and run tests | Sub-second feedback |
-| Fake arm | `armdrv` with a `--loopback` back end that echoes commands as state | Test `ctrl` with no plant |
+| Stub arm | `armdrv` with a `--loopback` back end that echoes commands as state | Test `ctrl` with no plant |
 | Ground-truth scene | `wfs-scene --truth` reads object poses straight from the plant | Develop motion before perception works |
 | Replay coprocessor | Recorded answers | No key, no GPU, repeatable |
 | Lock-step plant | Advances one step per command | Deterministic tests |
@@ -767,7 +767,7 @@ Full detail: `testing.md`.
 | Move set | 120 should-succeed, 80 should-refuse | QEMU, lock-step |
 | Resilience | Kill each process, 20 trials | QEMU |
 | Timing | 10-minute loop measurement, idle and loaded | QEMU |
-| Manual | The demo script, end to end | QEMU |
+| Manual | The walkthrough script, end to end | QEMU |
 
 ---
 
@@ -791,7 +791,7 @@ Each has an ID used in `handover.md`. Resolve the first five on day one.
 
 | ID | Question | Why it matters | If yes | If no |
 | --- | --- | --- | --- | --- |
-| U-01 | Does QNX 8.0 `mv` send one `rename` for two paths under the same resource manager? | The whole demo | Proceed | Ship `wfs mv` and use programs that call `rename` directly |
+| U-01 | Does QNX 8.0 `mv` send one `rename` for two paths under the same resource manager? | The whole walkthrough | Proceed | Ship `wfs mv` and use programs that call `rename` directly |
 | U-02 | Does a directory resource manager receive `rename` with enough information to identify the source node? | Same | Proceed | Resolve the source by path string |
 | U-03 | What does the Developer Desktop file manager send on drag and drop? | Feature M1 | Use it | Use a terminal file manager or a Python script |
 | U-04 | Can QEMU on this laptop use hardware virtualisation (WSL2 nested, or native Ubuntu)? | Timing numbers | Measure there | Dual-boot Ubuntu, or report honest slower numbers |

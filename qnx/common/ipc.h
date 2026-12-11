@@ -37,6 +37,9 @@ typedef struct {
 #define WFS_MSG_ESTOP         (WFS_MSG_BASE + 0x06u)   /* tree -> safety  */
 #define WFS_MSG_RENAME_REQ    (WFS_MSG_BASE + 0x07u)   /* tree -> scene (architecture 6.1)  */
 #define WFS_MSG_SETATTR_REQ   (WFS_MSG_BASE + 0x08u)   /* tree -> scene; FS-36, FS-39        */
+#define WFS_MSG_PROPSET_REQ   (WFS_MSG_BASE + 0x09u)   /* tree -> scene; .class .mass .fragile, C7 */
+#define WFS_MSG_ZONE_CREATE   (WFS_MSG_BASE + 0x0Au)   /* tree -> scene; mkdir, FS-24         */
+#define WFS_MSG_ZONE_REMOVE   (WFS_MSG_BASE + 0x0Bu)   /* tree -> scene; rmdir, FS-27         */
 #define WFS_MSG_ARM_STATE     (WFS_MSG_BASE + 0x40u)   /* /dev/arm0 read, plant UDP datagram */
 #define WFS_MSG_ARM_CMD       (WFS_MSG_BASE + 0x41u)   /* /dev/arm0 write, plant UDP datagram */
 
@@ -92,6 +95,12 @@ typedef struct {
 #define WFS_ATTR_UID         0x1u
 #define WFS_ATTR_GID         0x2u
 #define WFS_ATTR_MODE        0x4u
+
+/* PROPSET_REQ.which: the property that was written (filesystem-spec 5.2). */
+#define WFS_PROPSET_CLASS    1u
+#define WFS_PROPSET_MASS     2u
+#define WFS_PROPSET_FRAGILE  3u
+#define WFS_PROPSET_F_MEASURED 0x1u   /* mass: an operator's measurement, else an estimate */
 
 /* ---- Generic reply -------------------------------------------------------------------- */
 
@@ -204,6 +213,50 @@ typedef struct {
     uint32_t _pad0;
 } wfs_msg_setattr_req_t;
 
+/* C7, correcting the model: `echo mug > /world/<place>/<obj>/.class`. The tree has checked who may
+ * write and parsed the text; wfs-scene owns the class, mass and fragile of the object, so it applies
+ * them and keeps them against the camera's own labels (technical-doc 5.7). Reply: wfs_msg_status_t,
+ * err 0, ENOENT (no such object), EINVAL (which unknown, or the value is not usable). cls is a
+ * sanitised class word (sanitize_label), NUL-terminated; mass_kg is finite and above 0; fragile is
+ * 0 or 1. Only the field named by `which` is read. */
+typedef struct {
+    wfs_msg_hdr_t hdr;
+    uint32_t object_id;
+    uint32_t which;        /* WFS_PROPSET_* */
+    uint32_t flags;        /* WFS_PROPSET_F_* */
+    uint32_t fragile;      /* 1 yes, 0 no */
+    double   mass_kg;
+    uint32_t uid;          /* who wrote it, for the scene's log */
+    uint32_t _pad0;
+    char     cls[WFS_CLASS_LEN];
+    uint32_t _pad1;
+} wfs_msg_propset_req_t;
+
+/* Zones by mkdir and rmdir (FS-24, FS-27). The tree has judged the request (zones.h) and carries the
+ * zone it worked out: parent_id, name, pose, extent, load limit, owner and mode; id is 0. wfs-scene
+ * checks it again (the parent is a surface, the name is free, the rectangle lies in the parent's and
+ * overlaps no sibling), gives the permanent id (FS-12) and publishes. A zone lives as long as
+ * wfs-scene does: it is not written to a file. Reply: wfs_msg_zone_reply_t, err 0, ENOENT (no such
+ * parent), EPERM (the parent is no surface), EINVAL, EEXIST, ENOSPC (no free slot, or the rectangle
+ * is no longer free); id is the new zone's. Remove: wfs_msg_status_t, err 0, ENOENT, EPERM (a
+ * configured place, which the places file owns), ENOTEMPTY. */
+typedef struct {
+    wfs_msg_hdr_t hdr;
+    wfs_place_t   zone;
+} wfs_msg_zone_create_req_t;
+
+typedef struct {
+    wfs_msg_hdr_t hdr;
+    int32_t  err;
+    uint32_t id;
+} wfs_msg_zone_reply_t;
+
+typedef struct {
+    wfs_msg_hdr_t hdr;
+    uint32_t zone_id;
+    uint32_t uid;          /* who removed it, for the scene's log */
+} wfs_msg_zone_remove_req_t;
+
 /* ---- tree -> safety ------------------------------------------------------------------- */
 
 typedef struct {
@@ -294,6 +347,11 @@ _Static_assert(sizeof(wfs_msg_verify_req_t) == 72, "wfs_msg_verify_req_t size");
 _Static_assert(sizeof(wfs_msg_verify_reply_t) == 72, "wfs_msg_verify_reply_t size");
 _Static_assert(sizeof(wfs_msg_rename_req_t) == 64, "wfs_msg_rename_req_t size");
 _Static_assert(sizeof(wfs_msg_setattr_req_t) == 32, "wfs_msg_setattr_req_t size");
+_Static_assert(sizeof(wfs_msg_propset_req_t) == 80, "wfs_msg_propset_req_t size");
+_Static_assert(sizeof(wfs_msg_zone_create_req_t) == 8 + sizeof(wfs_place_t),
+               "wfs_msg_zone_create_req_t size");
+_Static_assert(sizeof(wfs_msg_zone_reply_t) == 16, "wfs_msg_zone_reply_t size");
+_Static_assert(sizeof(wfs_msg_zone_remove_req_t) == 16, "wfs_msg_zone_remove_req_t size");
 _Static_assert(sizeof(wfs_msg_rules_reload_req_t) == 16, "wfs_msg_rules_reload_req_t size");
 _Static_assert(sizeof(wfs_msg_rules_reload_reply_t) == 24, "wfs_msg_rules_reload_reply_t size");
 _Static_assert(sizeof(wfs_msg_estop_req_t) == 56, "wfs_msg_estop_req_t size");

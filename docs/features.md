@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. Every feature is ⏳ not started |
 | Owner / authority | The user. This is the single list of feature IDs; every other doc refers to these IDs |
 | Edit policy | Keep in sync. Never reuse or renumber an ID. A cut feature keeps its ID and gets 🚫 |
-| Related | `design-doc.md`, `roadmap.md`, `testing.md`, `demo.md`, `handover.md` |
+| Related | `design-doc.md`, `roadmap.md`, `testing.md`, `walkthrough.md`, `handover.md` |
 
 ---
 
@@ -28,7 +28,7 @@ The design doc explains systems. The roadmap explains dates. Neither is a checkl
 | Silent scope creep | An agent adds "voice control" because it seemed natural |
 | Untestable claims | "Permissions work" with no acceptance test |
 | Lost priorities | A P1 item is built while a core item is unfinished |
-| Demo mismatch | The video shows a feature the repo does not have |
+| Walkthrough mismatch | The video shows a feature the repo does not have |
 
 ## 0.3 How to use it
 
@@ -116,7 +116,7 @@ These make the first `mv` possible. Eleven of the thirteen are core.
 | R3 | Kernel trace | A captured trace of one full `mv` | Proof of which process ran when | P0 | B3 | S | ⏳ |
 | R4 | Boots into the world | Custom image ends at a mounted `/world` | Feels like a product | P0 | B1 | S | ⏳ |
 | R5 | Evidence file and docs | `qnx-evidence.md`, README, licence | The organisers require the QNX link be pointed to | P0-core | all core | H | ⏳ |
-| R6 | Replay coprocessor | Demo runs with no key and no GPU | Judges must be able to run it | P0 | B13 | S | ⏳ |
+| R6 | Replay coprocessor | Walkthrough runs with no key and no GPU | Judges must be able to run it | P0 | B13 | S | ⏳ |
 | R7 | Test results in the repo | Scene and move sets with scores | Claims need evidence | P0 | N2 | S | ⏳ |
 
 ---
@@ -150,7 +150,7 @@ These make the first `mv` possible. Eleven of the thirteen are core.
 | C1 | Tab completion | Free, because objects are files | Zero-cost delight | P0 | B1 | — | ⏳ |
 | C2 | `wfs` helper | `status`, `why`, `dry`, `undo`, `stop`, `mode`, `inventory`, `report` | Shortcuts for common reads | P0 | N7, N8 | H | ⏳ |
 | C3 | Undo | Moves the last object back, from `.history` | Forgiving of mistakes | P0 | B3 | S | ⏳ |
-| C4 | One-command start | `make demo` | A judge's first minute | P0 | R4 | H | ⏳ |
+| C4 | One-command start | `make start` | A judge's first minute | P0 | R4 | H | ⏳ |
 | C5 | Manual page | `worldfs(7)` | Feels native | P0 | — | H | ⏳ |
 | C6 | Dashboard | 3D view, tree, timing, log | The video needs it | P0 | B10 | S | ⏳ |
 | C7 | Correct the model | `echo mug > .class` | Vision will be wrong sometimes | P0 | B13 | S | ⏳ |
@@ -187,7 +187,7 @@ These make the first `mv` possible. Eleven of the thirteen are core.
 
 # 8. Signature moments: fun to watch, and why a buyer cares
 
-These are not separate code. Each is a demo beat that depends on features above. They are listed so the demo and the roadmap can refer to them.
+These are not separate code. Each is a walkthrough beat that depends on features above. They are listed so the walkthrough and the roadmap can refer to them.
 
 | ID | Moment | What happens | Why a buyer cares | Depends on | Pri |
 | --- | --- | --- | --- | --- | --- |
@@ -235,7 +235,7 @@ These are not separate code. Each is a demo beat that depends on features above.
 | P1-15 | Hive | Encrypted remote worlds at `/net/<machine>/world` | Multi-site; restores a discontinued QNX capability |
 | P1-16 | Mount it anywhere | `/world` on a Windows, Mac or Linux laptop | Any OS's file manager |
 | P1-17 | On-target vision | A small detector on QNX via ONNX Runtime | No second machine |
-| P1-18 | Plant on QNX | MuJoCo built for QNX | Fully on-target demo; a port to contribute |
+| P1-18 | Plant on QNX | MuJoCo built for QNX | Fully on-target walkthrough; a port to contribute |
 
 ## 9.4 Smarter and safer
 
@@ -302,7 +302,7 @@ One test per P0 feature. IDs `AT-<feature>`. A feature is ✅ only when its test
 | AT-R1 | A stray process opens `/dev/arm0` | Refused by policy |
 | AT-R3 | `tools/trace.sh` | A trace file with our user events |
 | AT-R4 | Cold boot | `/world` is mounted with no manual step |
-| AT-R6 | Run the demo with network off | Works in replay mode |
+| AT-R6 | Run the walkthrough with network off | Works in replay mode |
 | AT-R7 | `make test` | `results/summary.md` written |
 | AT-A1 | `tail -f gear/.pose`; nudge the gear | A new line within 200 ms; no output otherwise |
 | AT-A2 | `tail -f .wfs/events`; move an object | One `moved` line, `moved <src> -> <dst>` |
@@ -321,7 +321,7 @@ One test per P0 feature. IDs `AT-<feature>`. A feature is ✅ only when its test
 | AT-A15 | Close the gripper on air | One retry, then I/O error |
 | AT-C2 | Each `wfs` subcommand | Matches its plain-file equivalent |
 | AT-C3 | Move; `wfs undo` | Object returns |
-| AT-C4 | `make demo` on a clean checkout | Dashboard opens; `/world` mounted |
+| AT-C4 | `make start` on a clean checkout | Dashboard opens; `/world` mounted |
 | AT-C5 | `man worldfs` | Page renders |
 | AT-C6 | Open the dashboard | Four panes live |
 | AT-C7 | `echo cog > gear/.class` | Class persists |
@@ -356,7 +356,7 @@ One test per P0 feature. IDs `AT-<feature>`. A feature is ✅ only when its test
 | 14 | R2 | Timing evidence |
 | 15 | R5 | Evidence file and docs |
 
-**Why these fifteen:** together they give a real resource manager, a measured real-time loop, a refused move, an emergency stop and the evidence file. Those are what the technical criterion scores, and they make the first 45 seconds of the demo.
+**Why these fifteen:** together they give a real resource manager, a measured real-time loop, a refused move, an emergency stop and the evidence file. Those are what the technical criterion scores, and they make the first 45 seconds of the walkthrough.
 
 ---
 
@@ -450,7 +450,7 @@ Features depend on each other. This is the order that never asks for something n
 | 12 | N10, R1, R3, R4 | Restarts, policy, trace, boot image |
 | 13 | A1, A2, A8, A9, C8 | Live files, views, links, thumbnails |
 | 14 | C2, C6, H1 to H7, W4 to W6 | Helper, dashboard, cookbook |
-| 15 | M1 (cut, D-136), M4, A3, A12, A13, A14, A15 | Demo moments and depth |
+| 15 | M1 (cut, D-136), M4, A3, A12, A13, A14, A15 | Walkthrough moments and depth |
 | 16 | R5, R7, C4, C5 | Evidence, results, packaging |
 
 **Why step 4 uses plant truth:** motion can be developed and tested before perception exists. Each half is debugged alone, then joined at step 5.
@@ -483,7 +483,7 @@ Where each feature mainly lives. An agent given a feature ID opens these files a
 | N7 | `qnx/referee/why.c`, `qnx/tree/control.c` |
 | N8, A4 | `qnx/tree/control.c` |
 | N9, A10 | `qnx/tree/queue.c` |
-| N10 | `qnx/ha/setup.c` |
+| N10 | `qnx/supervisor/setup.c` |
 | R1 | `qnx/security/worldfs.secpol` |
 | R3 | `qnx/tools/trace.sh` |
 | R4 | `qnx/image/` |
@@ -522,7 +522,7 @@ Which criterion each group mainly serves. Use it when deciding what to cut: do n
 | `design-doc.md` | What each feature is for, in context |
 | `roadmap.md` | When each feature is scheduled |
 | `testing.md` | How the acceptance tests are run |
-| `demo.md` | Which features appear in the video |
+| `walkthrough.md` | Which features appear in the video |
 | `handover.md` | Current status of each feature |
 | `models.md` | Who implements and who reviews |
 | `decisions.md` | Why features were added, moved or cut |

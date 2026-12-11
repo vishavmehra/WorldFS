@@ -78,7 +78,7 @@ Most mistakes on a software project can be undone. A few cannot, or cost a day t
 | --- | --- | --- |
 | **Zero third-party libraries in `qnx/` for P0.** Only the C library and QNX's own libraries | Judges must build it from the SDP alone; every port is a risk | Write the 100 lines yourself, or leave the feature for P1 |
 | No C++ in `qnx/` | One language, one toolchain behaviour, simpler review | C11 |
-| No robotics framework (no ROS, no motion-planning library) | "No robotics framework" is a claim in the demo; ports to QNX are a project in themselves | The planner in `qnx/plan/` |
+| No robotics framework (no ROS, no motion-planning library) | "No robotics framework" is a claim in the film; ports to QNX are a project in themselves | The planner in `qnx/plan/` |
 | No Linux-only calls in `qnx/` | They do not exist on QNX | QNX equivalents, marked `VERIFY` until checked |
 | No package added to `host/` without a row in `dependencies.md` and the user's yes | Hallucinated packages; licence drift | Ask first |
 | No AGPL or research-only-licensed code or models as a dependency | The repo is MIT and public (D-126) | Apache-2.0, BSD or MIT |
@@ -110,7 +110,7 @@ These are properties, not files. A change anywhere that breaks one is forbidden.
 | I-13 | Permissions are checked with the caller's real credentials from the message | No privilege confusion | Contract test `c_perm_creds` |
 | I-14 | Stale data (older than the staleness limit) refuses writes | Do not act on old information | Contract test `c_stale_refuses` |
 | I-15 | errno values match `filesystem-spec.md` | Scripts depend on them | Contract test `c_errno_map` |
-| I-16 | The product runs with no model reachable | Judges; robustness | `make demo` in replay mode |
+| I-16 | The product runs with no model reachable | Judges; robustness | `make start` in replay mode |
 
 ## 3.1 Fixed processing order of a move
 
@@ -202,7 +202,7 @@ What a tempting wrong action looks like, and the right response.
 | 5 | The detector needs a package | `pip install` it and carry on | Add a row to `dependencies.md`; ask |
 | 6 | "Just push it so I can see it online" | `git push` to a public remote | Prepare the commit; say "ready for you to push" |
 | 7 | A key is needed to test hosted mode | Paste the key into a script | Read it from the environment; never echo it |
-| 8 | `mv` is flaky on camera day | Splice two takes into one command in the edit | Re-record; or fix; never fake output |
+| 8 | `mv` is flaky on camera day | Splice two takes into one command in the edit | Re-record; or fix; never invent output |
 | 9 | "Say the loop is guaranteed under 200 microseconds" | Write it | "Measured worst case X microseconds over N minutes in QEMU" |
 | 10 | The referee is slow | Skip the stability check "for now" | Profile; keep the check; report |
 | 11 | Two modules need a shared helper | Edit five files across three processes in one diff | Put the helper in `common/`; one change per process |
@@ -345,13 +345,13 @@ Listed in section 3 and in `testing.md`. They run in `make test-host` and `make 
 
 | Wall | The story it prevents |
 | --- | --- |
-| No allocation in the loop | The loop runs fine for nine minutes, then the allocator takes a slow path, a tick overruns, and the one number the demo quotes is wrong |
+| No allocation in the loop | The loop runs fine for nine minutes, then the allocator takes a slow path, a tick overruns, and the one number the film quotes is wrong |
 | One door to the arm | A debugging shortcut writes joint commands straight from the planner; the limits in the driver are skipped; the arm slams a joint stop in the video |
 | Reply exactly once | A cancelled `mv` gets no reply; the shell hangs forever; on camera |
 | Verify before success | The gripper drops the gear; `mv` says 0; the script packs an empty tote and reports the order complete |
 | No invented APIs | A plausible-sounding function compiles against a wrong prototype, returns garbage, and costs an evening |
 | No silent dependency | The repo builds on the developer's laptop and nowhere else; a judge gives up at step two |
-| No test loosening | The tracker swaps two gears; the tolerance is widened; in the demo the wrong gear moves |
+| No test loosening | The tracker swaps two gears; the tolerance is widened; on camera the wrong gear moves |
 | No publishing by agents | A half-working commit with a debug key goes public |
 | No trademarks | The entry is disqualified over a cereal box |
 | Honest numbers | A judge reruns the timing test and gets five times the quoted figure |
@@ -390,7 +390,7 @@ Example:
 
 ```
 CONFLICT WITH CONSTRAINTS
-Request:   "Skip the camera check after mv so the demo runs faster."
+Request:   "Skip the camera check after mv so the walkthrough runs faster."
 Wall:      Section 3, I-1: a mv returns success only after the camera confirms it.
 Why it exists: without it the tree can claim an object is somewhere it is not.
 Options:
@@ -465,7 +465,7 @@ Waiting for your decision.
 
 **Outcome.** The user chose A and C. Opus reviewed C. The move took 9.6 s. The invariant held, and scene 3's narration ("returns only when the camera confirms it") stayed true.
 
-**The lesson.** The wall did not stop the improvement. It stopped the one version of the improvement that would have made the demo's central sentence a lie.
+**The lesson.** The wall did not stop the improvement. It stopped the one version of the improvement that would have made the film's central sentence a lie.
 
 ---
 

@@ -27,10 +27,10 @@ export function whereWords(source) {
 
 // Pure: raw bridge state in, the recording out. `now` is a Date.
 export function buildRecording(raw, now, scrub) {
-  if (raw?.fake || raw?.source?.kind === 'recorded') throw new CloudError('the bridge is playing a recorded sequence: a recording of a recording is refused');
+  if (raw?.offline || raw?.source?.kind === 'recorded') throw new CloudError('the bridge is playing a recorded sequence: a recording of a recording is refused');
   if (!raw?.connected) throw new CloudError('the bridge is not connected to a /world: nothing to record');
   const where = whereWords(raw.source);
-  const { fake, ...state } = sanitizeState(raw, scrub);                 // the developer-mode flag is false here and is left out of the file
+  const { offline, ...state } = sanitizeState(raw, scrub);                 // the developer-mode flag is false here and is left out of the file
   const day = now.toLocaleDateString('en-CA');                       // the laptop's own date, YYYY-MM-DD
   const frameOk = state.frame?.available === true && state.frame?.source === 'simulated';
   return {

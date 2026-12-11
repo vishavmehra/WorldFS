@@ -10,7 +10,7 @@ import time
 
 import pytest
 
-from test_coproc_hosted_fakes import ROOT, block_network, hosted  # noqa: F401
+from test_coproc_hosted_stubs import ROOT, block_network, hosted  # noqa: F401
 import replay  # noqa: E402
 import server as srv  # noqa: E402
 from prompts import PROMPT_VERSIONS  # noqa: E402

@@ -18,6 +18,12 @@
 static const double WFS_CTRL_KP[7] = { 600, 600, 600, 600, 250, 150, 50 };
 static const double WFS_CTRL_KD[7] = {  50,  50,  50,  50,  30,  25, 15 };
 
+/* Module tunables (L42, 2026-12-10): same tokens as the module headers; all are targets. */
+/* stack the loop thread touches before its first tick, so no page fault comes later */
+#define WFS_CTRL_STACK_TOUCH_BYTES       65536
+/* lateness above this many us goes into the overflow bucket of the histogram */
+#define WFS_CTRL_HIST_MAX_US             2000
+
 /* ---- 2. Safety monitor ----------------------------------------------- */
 #define WFS_SAFE_MISSED_HEARTBEATS  2
 #define WFS_SAFE_JOINT_MARGIN_RAD   0.05
@@ -33,6 +39,14 @@ static const double WFS_CTRL_KD[7] = {  50,  50,  50,  50,  30,  25, 15 };
 static const double WFS_SAFE_WORKSPACE_MIN[3] = { -0.2, -0.7, 0.0 };
 static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 
+/* Module tunables (L42, 2026-12-10): same tokens as the module headers; all are targets. */
+/* while latched, tell the driver to brake again this often, in case it restarted */
+#define WFS_SAFETY_POLLS_PER_REBRAKE     100u
+/* 4 KB pages of the safety process's log buffer */
+#define WFS_RTLOG_PAGES                  4
+/* tries to get the log buffer before running without it */
+#define WFS_RTLOG_RETRIES                8
+
 /* ---- 3. Arm driver limits (arrays generated from the arm model) ------ */
 #define WFS_ARM_NJOINTS             7
 #define WFS_ARM_GRIP_MAX_M          0.08
@@ -45,6 +59,42 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
  * speed checks. Past it the next command is compared with the measured state. */
 #define WFS_ARMDRV_TICK_GAP_MAX     10
 #include "arm_limits.gen.h"   /* Q_MIN, Q_MAX, QD_MAX, QDD_MAX, TAU_MAX */
+
+/* Module tunables (L42, 2026-12-10): same tokens as the module headers; all are targets. */
+/* the watchdog runs this many times per WFS_SAFE_DRV_SILENCE_MS */
+#define WFS_ARMDRV_WD_DIV                4
+/* servo line speed; about 1 Mbit/s keeps the state fresher than the link timeout */
+#define WFS_HW_BAUD                      1000000
+/* start of one servo bus cycle to the start of the next */
+#define WFS_HW_BUS_PERIOD_US             5000
+/* wait between start-up attempts after a dead servo link */
+#define WFS_HW_RESTART_MS                500
+/* the calibration file must fit this many bytes */
+#define WFS_HW_CAL_MAX_BYTES             4096
+/* one servo reply must start within this long of the request leaving the wire */
+#define WFS_HW_REPLY_TIMEOUT_US          2000
+/* bad bus cycles in a row, for any one servo, before the bus is declared dead */
+#define WFS_HW_FAIL_MAX                  5
+/* start-up accepts a servo this many counts outside its calibrated range */
+#define WFS_HW_START_MARGIN_RAW          60
+/* start-up: a goal register may differ from the position by this many counts */
+#define WFS_HW_GOAL_VERIFY_RAW           3
+/* servo acceleration setting; tune it on hardware */
+#define WFS_HW_ACCEL_RAW                 50
+/* the gripper's rated closing speed (the plant's GRIP_V_MAX) */
+#define WFS_HW_GRIP_V_MAX_M_S            0.10
+/* a stalled gripper reads at least this fraction of its torque limit as load */
+#define WFS_HW_GRIP_CONTACT_LOAD_FRAC    0.25
+/* speed below which a closing gripper counts as stalled */
+#define WFS_HW_GRIP_STALL_SPEED_RAW      15
+/* the gripper counts as closing when its target is this far below its opening */
+#define WFS_HW_GRIP_CLOSE_TOL_M          0.002
+/* highest servo position count (a 12-bit servo) */
+#define WFS_HW_RAW_FULL                  4095
+/* the torque-limit value that means full */
+#define WFS_HW_TORQUE_FULL_RAW           1000
+/* gripper force at the full torque limit; measure it with a scale on hardware */
+#define WFS_HW_GRIP_FORCE_FULL_N         25.0
 
 /* ---- 4. Perception: geometry ----------------------------------------- */
 #define WFS_CAM_W                   640
@@ -158,6 +208,40 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_COLOR_HUE_RED_DEG       345.0    /* red begins (wraps through 0) */
 #define WFS_COLOR_EDGE_DEPTH_M      0.015    /* neighbour depth jump that counts as a depth edge */
 
+/* Module tunables (L42, 2026-12-10): same tokens as the module headers; all are targets. */
+/* one capsule radius for the whole arm: the model has no link radii */
+#define WFS_EYES_ARM_RADIUS_M            0.07
+/* stack of the eyes pipeline thread */
+#define WFS_EYES_STACK_BYTES             (256u * 1024u)
+/* largest PNG crop sent for one object; a bigger object is not asked about */
+#define WFS_EYES_CROP_MAX_BYTES          (128u * 1024u)
+/* answers the label cache keeps */
+#define WFS_EYES_CACHE_SLOTS             64
+/* a cached answer is reused when the object is within this distance */
+#define WFS_EYES_CACHE_POS_M             0.05
+/* a cached answer is reused when each size differs by less than this */
+#define WFS_EYES_CACHE_SIZE_M            0.015
+/* a failed question about an object is asked again after this long */
+#define WFS_EYES_RETRY_S                 30
+/* an arm pose older than this is treated as unknown and the frame is dropped */
+#define WFS_EYES_POSE_MAX_AGE_NS         1000000000ULL
+/* height of the desk plane in the bench frame; calibrate with the camera set up */
+#define WFS_EYES_DESK_Z_M                0.0
+/* desk rectangle, x low edge, bench frame; a box outside it is dropped */
+#define WFS_EYES_DESK_X0_M               0.20
+/* desk rectangle, y low edge, bench frame */
+#define WFS_EYES_DESK_Y0_M               (-0.30)
+/* desk rectangle, x high edge, bench frame */
+#define WFS_EYES_DESK_X1_M               0.70
+/* desk rectangle, y high edge, bench frame */
+#define WFS_EYES_DESK_Y1_M               0.30
+/* longest wait for a connection to the camera or coprocessor to be made */
+#define WFS_EYES_CONNECT_TIMEOUT_MS      3000
+/* longest a camera frame may take, and longest the stream may be silent */
+#define WFS_EYES_FRAME_TIMEOUT_MS        10000
+/* how far a known footprint's far edges may stand off its fitted plane to count as level */
+#define WFS_KNOWN_LEVEL_M                (0.5 * WFS_PLANE_TOL_M)
+
 /* ---- 5. Tracking and relations --------------------------------------- */
 #define WFS_TRACK_GATE_M            0.08
 #define WFS_TRACK_W_DIST            1.0
@@ -191,6 +275,32 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_NAMES_ROW_M             0.02     /* y band of one row in the boot-name order, so
                                               * sub-centimetre jitter does not reorder two
                                               * neighbours (qnx/scene/names.h) */
+
+/* Module tunables (L42, 2026-12-10): same tokens as the module headers; all are targets. */
+/* a centre beyond this is a fault upstream, not an object; keeps products finite */
+#define WFS_TRACK_CENTRE_MAX_M           10.0
+/* a size beyond this is a fault upstream, not an object */
+#define WFS_TRACK_SIZE_MAX_M             (4.0 * WFS_OBJ_MAX_M)
+/* the scene process's housekeeping tick */
+#define WFS_SCENE_TICK_MS                100
+/* verify requests parked until the camera confirms the object */
+#define WFS_SCENE_PENDING_MAX            4
+/* objects let go of by the arm and still awaiting verification */
+#define WFS_SCENE_RELEASES_MAX           4
+/* bytes of the class table file that are read */
+#define WFS_SCENE_CLASSES_MAX            8192
+/* bytes of the places file that are read */
+#define WFS_SCENE_PLACES_MAX_BYTES       8192
+/* an arm pose older than this is treated as unknown */
+#define WFS_SCENE_POSE_MAX_AGE_NS        1000000000ULL
+/* owner a new object gets (the example row of names.h) */
+#define WFS_SCENE_OBJ_UID                1001
+/* group a new object gets */
+#define WFS_SCENE_OBJ_GID                100
+/* mode a new object gets */
+#define WFS_SCENE_OBJ_MODE               0664
+/* mode a place gets, as the tree sees it; the group is WFS_GID_OPERATOR */
+#define WFS_SCENE_PLACE_MODE             0775
 
 /* ---- 6. Referee ------------------------------------------------------ */
 #define WFS_STALE_LIMIT_NS          2000000000ULL
@@ -240,6 +350,32 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_VERIFY_TOL_M            0.02
 #define WFS_VERIFY_FRAMES           1
 #define WFS_VERIFY_TIMEOUT_MS       1500
+
+/* Module tunables (L42, 2026-12-10): same tokens as the module headers; all are targets. */
+/* entries of one door and switch table (actuate.h calls it ACTUATE_MAX) */
+#define WFS_ACTUATE_MAX                  32
+/* parents followed upward when the door check looks for a closed door */
+#define WFS_ACTUATE_DEPTH_MAX            8
+/* the quota window: one hour */
+#define WFS_QUOTA_WINDOW_S               3600
+/* one quota bucket; the window must be a whole number of buckets */
+#define WFS_QUOTA_BUCKET_S               60
+/* users with a charge in the window or their own limit at once */
+#define WFS_QUOTA_USERS_MAX              16
+/* blockers shifted before the requested move, at most */
+#define WFS_REARRANGE_DEPTH_MAX          2
+/* blockers tried on each level of the rearrange search */
+#define WFS_REARRANGE_BLOCKERS_MAX       4
+/* places tried for each blocker */
+#define WFS_REARRANGE_PARKS_MAX          4
+/* referee_judge() calls in one rearrange search */
+#define WFS_REARRANGE_JUDGES_MAX         300
+/* findings the rules checker keeps */
+#define WFS_LINT_MAX                     128
+/* classes the rules checker reads from its -c table */
+#define WFS_LINT_CLASSES_MAX             64
+/* bytes of the -c table the rules checker reads */
+#define WFS_LINT_CSV_MAX                 8192
 
 /* ---- 7. Planner ------------------------------------------------------ */
 #define WFS_IK_LAMBDA               0.05
@@ -297,7 +433,7 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
                                               * closes; PLACEHOLDER, not measured */
 /* The arm's rest pose between moves, rad (PARK_A of lane L7's search, an Opus decision):
  * inverse kinematics for the tool at (0, -0.30, 0.30) in the bench frame, pointing down. From
- * there the arm is out of the camera's view of the bench: 0 of 15 demo objects are hidden by it,
+ * there the arm is out of the camera's view of the bench: 0 of 15 warehouse objects are hidden by it,
  * against 12 of 15 at the plant's start pose (HOME_Q). Its closest pair of links (link2 and
  * link5) is 22.55 mm apart on the host, against the 20 mm that WFS_COLLISION_MARGIN_M plus 5 mm
  * of slack asks for, so a move can be planned back to it. The pose it replaces had link1 and
@@ -306,6 +442,74 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 static const double WFS_ARM_PARK_Q[WFS_ARM_NJOINTS] = {
     -1.636, -0.804, 0.063, -2.823, 0.050, 2.021, -0.067
 };
+
+/* Module tunables (L42, 2026-12-10): same tokens as the module headers; all are targets. */
+/* how far above the surface the fingertips must stay beside it */
+#define WFS_GRASP_FINGER_CLEAR_M         0.003
+/* how much higher a second pinch of a box or cylinder is */
+#define WFS_GRASP_RAISE_M                0.012
+/* least depth of the object between the finger pads, from its top */
+#define WFS_GRASP_MIN_DEPTH_M            0.004
+/* the arm's reach, written into the sentence of a failed reach; no check uses it */
+#define WFS_PLAN_REACH_M                 0.855
+/* thickness of the slab under a place's top surface (the scene gives none) */
+#define WFS_PLAN_SLAB_THICK_M            0.03
+/* height of the volume over a keep-out place that the caller may not enter */
+#define WFS_PLAN_KEEPOUT_H_M             0.40
+/* rooms in the table */
+#define WFS_ROOMS_MAX                    8
+/* parents followed from an object up to its room */
+#define WFS_ROOMS_DEPTH_MAX              8
+/* a dock may lie within this distance of the origin */
+#define WFS_ROOMS_COORD_MAX_M            50.0
+/* base driving speed between docks */
+#define WFS_ROOMS_BASE_SPEED_MPS         0.25
+/* base turning speed */
+#define WFS_ROOMS_BASE_TURN_RAD_S        0.6
+/* tray centre, forward of the arm base, arm frame */
+#define WFS_ROOMS_TRAY_X_M               0.45
+/* tray centre, to the left of the arm base */
+#define WFS_ROOMS_TRAY_Y_M               0.0
+/* tray half-width and half-depth */
+#define WFS_ROOMS_TRAY_HALF_M            0.10
+/* tray surface height above the base */
+#define WFS_ROOMS_TRAY_TOP_M             0.02
+/* the base backs out of, and creeps into, a dock this far */
+#define WFS_ROOMS_DOCK_CLEAR_M           0.80
+/* place yaws tried for an object that looks the same from every side */
+#define WFS_SEG_PLACE_YAWS               6
+/* IK seeds tried for a stage that may end anywhere */
+#define WFS_SEG_IK_SEEDS                 24
+/* RRT runs one request may spend over all its grasps and place yaws */
+#define WFS_SEG_RRT_RUNS                 6
+/* obstacles are checked this much bigger on stages that are not fine straight lines */
+#define WFS_SEG_CHECK_SLACK_M            0.003
+/* no point of the arm moves more than this between two samples of a straight stage */
+#define WFS_SEG_STRAIGHT_STEP_M          0.002
+/* most samples of one straight line */
+#define WFS_SEG_STRAIGHT_MAX_STEPS       2000
+/* times the sampling is made finer while the step is above its limit */
+#define WFS_SEG_STRAIGHT_REFINES         8
+/* clearance on the last two straight stages: lowering onto the place, and the retreat */
+#define WFS_SEG_PLACE_MARGIN_M           0.005
+/* hover heights tried above the place, the first being the usual one */
+#define WFS_SEG_PLACE_HOVERS             3
+/* each further hover is this much higher */
+#define WFS_SEG_HOVER_STEP_M             0.03
+/* blended segments run at this fraction of the speed limit; a heuristic */
+#define WFS_TRAJ_BLEND_SPEED_FRAC        0.8
+/* via velocity multiplier after a segment fails; a heuristic */
+#define WFS_TRAJ_VIA_VEL_SCALE           0.5
+/* a via velocity at most this fraction of the speed limit drops to zero */
+#define WFS_TRAJ_VIA_ZERO_FRAC           0.1
+/* largest joint speed at which a sample counts as holding still */
+#define WFS_WEIGH_QD_MAX_RAD_S           0.02
+/* still samples needed before a mass estimate is made */
+#define WFS_WEIGH_MIN_SAMPLES            5
+/* least torque sensitivity of a pose to a payload for a weighing */
+#define WFS_WEIGH_SENS_MIN_NM_KG         2.0
+/* a mass counts as measured only if its standard error is at most this */
+#define WFS_WEIGH_SIGMA_MAX_KG           0.10
 
 /* ---- 8. Tree and queue ----------------------------------------------- */
 #define WFS_TREE_THREADS_MIN        4
@@ -345,6 +549,38 @@ static const double WFS_ARM_PARK_Q[WFS_ARM_NJOINTS] = {
 #define WFS_CTL_PATH_MAX            256      /* bytes of one plan path, NUL included */
 #define WFS_CTL_PLAN_TEXT_MAX       768      /* bytes of one stored plan result, NUL included */
 
+/* Module tunables (L42, 2026-12-10): same tokens as the module headers; all are targets. */
+/* tree thread pool, low water mark (see the decision table: MIN/MAX also exist) */
+#define WFS_TREE_THREADS_LO              4
+/* tree thread pool, high water mark: a blocked rename holds one thread */
+#define WFS_TREE_THREADS_HI              16
+/* streaming files with a poll()er at once */
+#define WFS_TREE_WATCHES                 16
+/* how often the watcher looks for changes */
+#define WFS_TREE_STREAM_MS               50
+/* moves waiting before the queue-full sentence (see the decision table: WFS_QUEUE_MAX) */
+#define WFS_TREE_QUEUE_MAX_WAITING       8
+/* time allowed beyond the planned duration before an execution is given up */
+#define WFS_TREE_EXEC_SLACK_S            10.0
+/* stream ticks between looks for wfs-eyes's thumbnail block */
+#define WFS_TREE_THUMB_RETRY             20
+/* entries in the whole access table: 96 nodes at one grant each, room for more */
+#define WFS_ACL_MAX_ENTRIES              128
+/* user links at once */
+#define WFS_LINKS_MAX                    32
+/* links one path may pass */
+#define WFS_LINKS_HOP_MAX                8
+/* longest absolute path */
+#define WFS_LINKS_PATH_MAX               512
+/* open locks held at once */
+#define WFS_LOCKS_MAX                    64
+/* longest line of the places file */
+#define WFS_PLACES_LINE_MAX              512
+/* largest audit log verified whole; a longer one goes a segment at a time */
+#define WFS_AUDIT_VERIFY_MAX_BYTES       (4u * 1024u * 1024u)
+/* largest audit key file */
+#define WFS_AUDIT_KEY_MAX                256u
+
 /* ---- 9. Coprocessor and agent ---------------------------------------- */
 #define WFS_COPROC_TIMEOUT_MS       5000
 #define WFS_COPROC_MAX_PER_MIN      20
@@ -366,11 +602,147 @@ static const double WFS_ARM_PARK_Q[WFS_ARM_NJOINTS] = {
                                               * MAX_REASON_CHARS) */
 #define WFS_ASK_TIMEOUT_MS          20000
 
+/* Module tunables (L42, 2026-12-10): same tokens as the module headers; all are targets. */
+/* bytes of the /world listing sent to the language model */
+#define WFS_ASK_LISTING_MAX_BYTES        (12 * 1024)
+/* levels of the /world listing: places, objects, one more */
+#define WFS_ASK_LIST_DEPTH_MAX           3
+/* longest request sentence wfs-ask accepts */
+#define WFS_ASK_SENTENCE_MAX_BYTES       400
+
 /* ---- 10. Shared memory ------------------------------------------------ */
 /* Readers of a seqlock block (qnx/common/seqlock.h). */
 #define WFS_SEQLOCK_MAX_RETRIES     100000   /* reads of one block before giving up: the writer
                                               * died mid-write or was preempted inside it */
 #define WFS_SCENE_RETRY_MS          1000     /* after a wrong scene version a reader looks
                                               * again only this often (technical-doc 3.4) */
+
+/* ---- 11. Process start-up and supervision ---------------------------------- */
+/* Module tunables (L42, 2026-12-10): same tokens as the module headers; all are targets. */
+/* tries to find a server by name at start-up (shared glue) */
+#define WFS_SRV_CONNECT_TRIES            60
+/* wait between those tries */
+#define WFS_SRV_CONNECT_WAIT_S           1
+/* wfs-ctrl: wait between tries to find armdrv and safety */
+#define WFS_CTRL_CONNECT_RETRY_S         1
+/* wfs-ctrl: tries to find armdrv and safety */
+#define WFS_CTRL_CONNECT_TRIES           30
+/* wfs-safety: wait between tries to find armdrv */
+#define WFS_SAFETY_CONNECT_RETRY_S       1
+/* wfs-safety: tries to find armdrv */
+#define WFS_SAFETY_CONNECT_TRIES         30
+/* wfs-tree: tries to find its servers at start-up */
+#define WFS_TREE_WAIT_TRIES              60
+/* wfs-tree: wait between those tries */
+#define WFS_TREE_WAIT_S                  1
+/* wfs-eyes: wait between connection attempts */
+#define WFS_EYES_RECONNECT_S             2
+/* supervisor: seconds to wait for a process to report ready */
+#define WFS_HA_READY_TRIES               30
+/* restarts of one process inside the window before the supervisor gives up on it */
+#define WFS_SUP_RESTARTS_MAX             5
+/* the window those restarts are counted in */
+#define WFS_SUP_WINDOW_S                 60
+/* delay before a restart grows by this much for each recent restart */
+#define WFS_SUP_DELAY_STEP_MS            500
+/* longest delay before a restart */
+#define WFS_SUP_DELAY_MAX_MS             4000
+
+/* ---- 12. What-if, past, commit and imagination ----------------------------- */
+/* Module tunables (L42, 2026-12-10): same tokens as the module headers; all are targets. */
+/* one path of a commit plan, NUL included */
+#define WFS_COMMIT_PATH_MAX              192
+/* bytes of the plan text a read of .wfs/commit may return */
+#define WFS_COMMIT_TEXT_MAX              8192
+/* thickness of the planner's box for a tote floor; the plant's FLOOR_T */
+#define WFS_COMMIT_FLOOR_M               0.01
+/* wall of the tote boxes the planner is given (scene.py) */
+#define WFS_COMMIT_WALL_M                0.01
+/* the arm's reach, in the sentence for a step the planner could not reach */
+#define WFS_COMMIT_REACH_M               0.85
+/* snapshots kept for /past */
+#define WFS_PAST_MAX                     128
+/* what-if overlays, one per user, at once */
+#define WFS_WHATIF_USERS                 4
+/* static boxes in an imagination request: a tote's floor and four walls, one over */
+#define WFS_IMAGINE_MAX_STATIC           6
+/* bodies in an imagination request: the object and up to eight neighbours */
+#define WFS_IMAGINE_MAX_BODIES           9
+/* neighbours farther than this from the object are left out of the run */
+#define WFS_IMAGINE_RADIUS_M             0.30
+/* seconds simulated after the object is set down */
+#define WFS_IMAGINE_SIM_S                1.5
+/* sliding friction; the plant's own (scene.py FRICTION) */
+#define WFS_IMAGINE_FRICTION             0.9
+/* thickness of the slab a surface's top stands for */
+#define WFS_IMAGINE_SLAB_M               0.02
+/* a tote's floor, as the plant builds it */
+#define WFS_IMAGINE_FLOOR_M              0.01
+/* a tote's walls, as the plant builds them */
+#define WFS_IMAGINE_WALL_M               0.01
+/* neighbours rest this long first (host side) */
+#define WFS_IMAGINE_SETTLE_S             0.3
+/* the longest run a request may ask for (host side) */
+#define WFS_IMAGINE_SIM_MAX_S            5.0
+/* a catch plane this far under the lowest support (host side) */
+#define WFS_IMAGINE_CATCH_M              0.30
+/* the asker waits this long, then approves as it was */
+#define WFS_IMAGINE_WAIT_MS              2000
+/* risk: height over the narrower side of the footprint */
+#define WFS_IMAGINE_ASPECT               2.0
+/* risk: the geometric margin is under this times what it needs */
+#define WFS_IMAGINE_EDGE_FACTOR          3.0
+/* verdict: the object slid more than this */
+#define WFS_IMAGINE_MOVED_M              0.02
+/* verdict: it ended tilted more than this (10 degrees) */
+#define WFS_IMAGINE_TILT_RAD             0.175
+/* verdict: it ended lower than it started by more than this */
+#define WFS_IMAGINE_DROP_M               0.03
+/* verdict: it was still moving at this speed when the run ended */
+#define WFS_IMAGINE_SPEED_MPS            0.05
+/* verdict: a neighbour slid more than this */
+#define WFS_IMAGINE_NEIGHBOUR_M          0.01
+/* verdict: a neighbour tilted more than this */
+#define WFS_IMAGINE_NEIGHBOUR_RAD        0.10
+
+/* ---- 13. Network ports, host defaults and default paths -------------------- */
+/* Port map. UDP: 47001 plant commands, 47002 plant state, 47005 door and switch commands,
+ * 47006 imagination. TCP: 47003 camera frames, 47004 coprocessor. 47080 is the dashboard,
+ * host only. A new port takes the next number and a row here. */
+/* Module tunables (L42, 2026-12-10): same tokens as the module headers; all are targets. */
+/* UDP port of the plant's command socket */
+#define WFS_ARM_PLANT_CMD_PORT           47001
+/* UDP port the driver listens on for the plant's state replies */
+#define WFS_ARM_PLANT_STATE_PORT         47002
+/* UDP port of the imagination service on the host */
+#define WFS_IMAGINE_PORT                 47006
+/* TCP port of the plant's frame server (env.template camera_port) */
+#define WFS_EYES_CAMERA_PORT_DEFAULT     47003
+/* TCP port of the coprocessor (env.template coproc_port) */
+#define WFS_EYES_COPROC_PORT_DEFAULT     47004
+/* TCP port of the coprocessor, as wfs-ask asks it (env.template coproc_port) */
+#define WFS_ASK_PORT_DEFAULT             47004
+/* host address the QEMU guest reaches the laptop on (env.template host_addr) */
+#define WFS_EYES_HOST_DEFAULT            "10.0.2.2"
+/* same host address, as wfs-ask asks for it (env.template host_addr) */
+#define WFS_ASK_HOST_DEFAULT             "10.0.2.2"
+/* name table file (env.template 4.1) */
+#define WFS_SCENE_NAMES_PATH             "/var/worldfs/names"
+/* places file (env.template 4.1) */
+#define WFS_SCENE_PLACES_PATH            "/etc/worldfs.places"
+/* class table file (the csv) */
+#define WFS_SCENE_CLASSES_PATH           "/etc/worldfs.classes"
+/* rules file the referee loads (env.template 4.1) */
+#define WFS_REFEREE_RULES_FILE_DEFAULT   "/var/worldfs/rules"
+/* audit log the tree writes by default */
+#define WFS_TREE_AUDIT_DEFAULT           "/var/log/worldfs.log"
+/* servo serial device a runbook may override */
+#define WFS_HW_TTY_DEFAULT               "/dev/ser1"
+/* servo calibration file a runbook may override */
+#define WFS_HW_CAL_DEFAULT               "/etc/worldfs-hw.cal"
+/* where the image puts the wfs programs */
+#define WFS_HA_BIN_DIR_DEFAULT           "/usr/local/bin"
+/* UDP port of the plant's door and switch socket */
+#define WFS_PLANT_ACTUATE_PORT           47005
 
 #endif /* WFS_CONFIG_H */

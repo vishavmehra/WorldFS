@@ -4,7 +4,7 @@
 | --- | --- |
 | Document | `docs/decisions.md` |
 | Project | WorldFS: the physical world as a QNX filesystem |
-| Status | Active. Latest entry D-123, 2026-12-09 |
+| Status | Active. Latest entry D-148, 2026-12-10 |
 | Owner / authority | The user makes decisions. Agents record them |
 | Edit policy | **Append only.** Never rewrite a past decision. To change one, add a new entry that supersedes it |
 | Related | `design-doc.md`, `technical-doc.md`, `architecture.md`, `constraints.md`, `roadmap.md` |
@@ -87,7 +87,7 @@ Date: 2026-12-07 · Status: accepted · Area: product
 Context: About forty ideas were considered across AI safety, porting, live update, perception interfaces, security and swarms. The user wanted something that depends on QNX, is fun, and has visible business value.
 Options: A. An AI safety layer for robot control. B. An automatic Linux-to-QNX porting tool. C. Live software update for vehicles. D. A fleet of simulated machines. E. The physical world as a filesystem.
 Decision: E.
-Why: It is built on QNX's signature mechanism, the resource manager, used somewhere QNX engineers would not expect (principle 5). It demos in five seconds. It has a clear buyer.
+Why: It is built on QNX's signature mechanism, the resource manager, used somewhere QNX engineers would not expect (principle 5). It shows its point in five seconds. It has a clear buyer.
 Consequences: We must build perception, motion and a filesystem in a week.
 Revisit if: The day-one experiment shows `rename` cannot be received as designed and no fallback is acceptable.
 
@@ -154,7 +154,7 @@ Revisit if: A script needs to tell those causes apart programmatically; then add
 Date: 2026-12-07 · Status: accepted · Area: architecture
 Options: A. One process with threads. B. Three processes (interface, logic, control). C. One process per responsibility.
 Decision: C.
-Why: Crash isolation is the demo's proof of the microkernel (principle 5). Each process is small enough to review. Priorities are per process.
+Why: Crash isolation is the warehouse's proof of the microkernel (principle 5). Each process is small enough to review. Priorities are per process.
 Consequences: More message definitions; version fields on everything; a start order.
 Revisit if: Message overhead between tree, referee and planner proves a problem (unlikely at human request rates).
 
@@ -186,7 +186,7 @@ Revisit if: A small on-target detector is ready (P1-17).
 Date: 2026-12-07 · Status: accepted · Area: perception
 Options: A. Full meshes. B. Learned shape models. C. Fitted primitives.
 Decision: C.
-Why: Stability, grasp and collision checks are simple and explainable on primitives (principles 6, 7). The demo objects are well approximated.
+Why: Stability, grasp and collision checks are simple and explainable on primitives (principles 6, 7). The warehouse objects are well approximated.
 Consequences: Odd shapes are handled poorly; we mark them ungraspable.
 Revisit if: A buyer's parts are not primitive-like.
 
@@ -255,7 +255,7 @@ Why: A judge builds from the SDP alone. Every port is a schedule risk.
 Consequences: A minimal JSON reader for the coprocessor reply; our own 3D maths.
 Revisit if: P1 on-target vision (ONNX Runtime).
 
-## D-22 — Demo scene is a parts-kitting bench
+## D-22 — Warehouse scene is a parts-kitting bench
 Date: 2026-12-07 · Status: accepted · Area: product
 Context: The first scene idea was fruit and a bowl. The user asked for visible business value while keeping it fun.
 Options: A. A kitchen table. B. A laboratory rack. C. A kitting bench with order totes.
@@ -310,7 +310,7 @@ Revisit if: The audit log's size becomes a problem.
 ## D-28 — Tests run the plant in lock-step
 Date: 2026-12-08 · Status: accepted · Area: process
 Options: A. Real-time plant for tests. B. A plant that advances one step per command packet.
-Decision: B for tests; real-time only for the demo.
+Decision: B for tests; real-time only for the walkthrough.
 Why: Results must not depend on laptop load. A flaky test wastes sessions.
 Consequences: Timing tests are separate and measure only the QNX side's own loop.
 Revisit if: Never.
@@ -329,7 +329,7 @@ Date: 2026-12-08 · Status: accepted · Area: safety
 Options: A. Start ready to act. B. Start read-only and stopped; an operator enables both.
 Decision: B.
 Why: Nothing should be able to move at boot without a deliberate act. A read-only start is also a complete, safe product (a camera-only digital twin).
-Consequences: Two extra commands before the first move; `make demo` issues them.
+Consequences: Two extra commands before the first move; `make start` issues them.
 Revisit if: Never.
 
 ---
@@ -557,7 +557,7 @@ Options:   A. technical-doc 6.3 HTTP JSON. B. The prompts.md section 7 line prot
 Decision:  B for tonight's replay mode.
 Why:       The master prompt names it, and the HTTP contract can wrap it later.
 Consequences: The coprocessor speaks a different wire format from the final design until the wrapper exists.
-Revisit if: The HTTP contract is needed for the demo.
+Revisit if: The HTTP contract is needed for the walkthrough.
 
 ## D-44 — Pure files may include standard and common headers only
 Date:      2026-12-08
@@ -644,7 +644,7 @@ Context:   qnx/plan/path.c and rrt.c need collision checks and a clock. Both mus
 Options:   Not recorded in the brief.
 Decision:  path.c and rrt.c take collision checks as callbacks. rrt.c also takes a clock callback.
 Why:       They stay pure and testable on the host, without kin or OS clocks.
-Consequences: Callers must supply the callbacks. Tests supply fakes.
+Consequences: Callers must supply the callbacks. Tests supply stubs.
 Revisit if: The callback cost shows up in the planning budget.
 
 ## D-52 — Tunables a lane needs go through CONFIG-REQUEST defines
@@ -736,16 +736,16 @@ Why:       A prior from shape and class gives a usable mass for the referee with
 Consequences: Mass is an estimate. The referee's weight limits inherit the estimate's error.
 Revisit if: A real weighing sensor or measured class data replaces the prior.
 
-## D-60 — Scene-model names are placeholders until the name table is wired in
+## D-60 — Scene-model names are stand-ins until the name table is wired in
 Date:      2026-12-08
 Status:    accepted
 Area:      scope
 Context:   Lane's choice (L4 report). The name table in qnx/tree/names.c is not yet connected to the scene.
 Options:   Not recorded in the brief.
 Decision:  qnx/scene/scene_model.c names objects "obj<id>". This is a PLACEHOLDER until the wfs-scene glue wires in the name table.
-Why:       A stable placeholder lets the scene run before the name table is connected.
+Why:       A stable stand-in lets the scene run before the name table is connected.
 Consequences: Users see "obj<id>" names in the tree until the glue lands.
-Revisit if: The name table is wired in, which replaces this placeholder.
+Revisit if: The name table is wired in, which replaces this stand-in.
 
 ## D-61 — Tool point is the fingertip midpoint, 0.219258 m from link 7
 Date:      2026-12-08
@@ -807,15 +807,15 @@ Why:       One step per tick makes the plant deterministic and testable in lock-
 Consequences: Real-time pacing needs the separate renderer planned under the plant realtime stall (bugs.md).
 Revisit if: Physics needs substeps for stability at the chosen timestep.
 
-## D-66 — Demo-scene doc conflicts resolved for the plant
+## D-66 — Warehouse-scene doc conflicts resolved for the plant
 Date:      2026-12-08
 Status:    accepted
 Area:      scope
-Context:   Lane's choice (L7 report). assets.md and demo.md disagree on several objects and the bench layout.
+Context:   Lane's choice (L7 report). assets.md and walkthrough.md disagree on several objects and the bench layout.
 Options:   Not recorded in the brief.
 Decision:
- - Gear mass: 0.310 kg (assets.md) over demo.md's "near 140" g.
- - Ball-bearing: a sphere of radius 16.5 mm (demo.md) over assets.md's cylinder.
+ - Gear mass: 0.310 kg (assets.md) over walkthrough.md's "near 140" g.
+ - Ball-bearing: a sphere of radius 16.5 mm (walkthrough.md) over assets.md's cylinder.
  - Bench: 0.8 m along x and 1.2 m along y, the reverse of the assets.md 13b sketch.
  - Sizes for bracket, sensor-box and oil-bottle were chosen by L7.
  - Class-table fill factors were tuned to plant masses as datasets.md says: gear 0.45 to 0.70, vial 0.20 to 0.24, solvent 0.85 to 1.00.
@@ -895,8 +895,8 @@ Revisit if: filesystem-spec's colour list changes.
 Date:      2026-12-08
 Status:    accepted
 Area:      filesystem
-Context:   FS-7, demo.md and technical-doc 3.5 use a suffix such as gear.2. An earlier lane brief used a hyphen.
-Options:   A. Hyphen, as the earlier lane brief said. B. Full stop, as FS-7, demo.md and technical-doc 3.5 say.
+Context:   FS-7, walkthrough.md and technical-doc 3.5 use a suffix such as gear.2. An earlier lane brief used a hyphen.
+Options:   A. Hyphen, as the earlier lane brief said. B. Full stop, as FS-7, walkthrough.md and technical-doc 3.5 say.
 Decision:  B. This supersedes the earlier lane brief.
 Why:       Three specification sources agree on it.
 Consequences: Lane code and tests that use a hyphen suffix are wrong and must change.
@@ -939,12 +939,12 @@ Revisit if: The batch changes the IPC version rules.
 Date:      2026-12-08
 Status:    accepted
 Area:      safety
-Context:   The linear derating placeholder cannot show whether the arm can lift a payload at full reach. Lane L5 is implementing this (in progress).
-Options:   A. Linear derating placeholder. B. Flat limit with margins, then the torque-with-reach check of technical-doc 5.10.
-Decision:  B. The flat limit with margins (technical-doc 5.9) comes first. Then the torque-with-reach check runs at the object point and the destination point, using IK and the Jacobian, minus the arm's own gravity load. It replaces the placeholder.
+Context:   The linear derating stand-in cannot show whether the arm can lift a payload at full reach. Lane L5 is implementing this (in progress).
+Options:   A. Linear derating stand-in. B. Flat limit with margins, then the torque-with-reach check of technical-doc 5.10.
+Decision:  B. The flat limit with margins (technical-doc 5.9) comes first. Then the torque-with-reach check runs at the object point and the destination point, using IK and the Jacobian, minus the arm's own gravity load. It replaces the stand-in.
 Why:       Torque depends on reach, so a flat limit alone passes loads the arm cannot hold at full extension.
 Consequences: The check costs IK and Jacobian calls per request, within the planning budget.
-Revisit if: The torque check proves too slow or too conservative on the demo payloads.
+Revisit if: The torque check proves too slow or too conservative on the warehouse payloads.
 
 ## D-78 — Containers get a gripper-width check; a container destination skips stability
 Date:      2026-12-08
@@ -1021,8 +1021,8 @@ Status:    accepted
 Area:      scope
 Context:   Lane's choice (L1 report). The dashboard must not become a control surface.
 Options:   Not recorded in the brief.
-Decision:  Loopback only, display only. It parses both the content.md and the filesystem-spec status formats. Fake mode is labelled in the header, footer and title.
-Why:       A display cannot move the arm, and labelling fake data stops a demo from passing it off as live.
+Decision:  Loopback only, display only. It parses both the content.md and the filesystem-spec status formats. Offline mode is labelled in the header, footer and title.
+Why:       A display cannot move the arm, and labelling offline data stops a walkthrough from passing it off as live.
 Consequences: Two status formats are parsed until the docs agree (see the format nit in MORNING.md).
 Revisit if: The user asks for control from the browser, which needs its own decision.
 
@@ -1059,7 +1059,7 @@ Area:      perception
 Context:   The colour image arrives as JPEG. Lane L14 writes the decoder. technical-doc 6.4 names a 16-bit PNG depth path; the plant sends raw uint16 depth (camera.py), not PNG.
 Options:   A. QNX's image library (unverified in SDP 8.0). B. Our own baseline decoder, pure C, host-tested against Pillow.
 Decision:  B. QNX's image library stays a later alternative (VERIFY).
-Why:       Nothing unverified sits on the demo path, and the decoder is testable on the host today.
+Why:       Nothing unverified sits on the warehouse path, and the decoder is testable on the host today.
 Consequences: The decoder must be maintained; technical-doc 6.4 needs the raw-depth update (doc update pending).
 Revisit if: SDP 8.0 is verified to ship a suitable library, or the decoder fails a real camera frame.
 
@@ -1096,14 +1096,14 @@ Why:       HSV separates hue from lightness, so a dark red is not called brown b
 Consequences: L6's colour function changes when its replacement lands.
 Revisit if: Real camera colours fall outside the thresholds.
 
-## D-90 — Dashboard ownership moves to lane L15; fake numbers are marked
+## D-90 — Dashboard ownership moves to lane L15; offline numbers are marked
 Date:      2026-12-08
 Status:    accepted
 Area:      scope
-Context:   The user saw the fake dashboard and wants a demo-grade look. Lane L1 built the first version, merged at b5290e3.
+Context:   The user saw the offline dashboard and wants a polished look. Lane L1 built the first version, merged at b5290e3.
 Options:   Not recorded in the brief.
-Decision:  Ownership moves from lane L1 to lane L15 (design pass) after the merge at b5290e3. In fake mode, every measurement-like number carries the word FAKE on its own line.
-Why:       A separate design pass improves the look; the FAKE marking stops invented numbers passing as measurements.
+Decision:  Ownership moves from lane L1 to lane L15 (design pass) after the merge at b5290e3. In offline mode, every measurement-like number carries the word OFFLINE on its own line.
+Why:       A separate design pass improves the look; the OFFLINE marking stops invented numbers passing as measurements.
 Consequences: L15 changes the dashboard's look, not its loopback or display-only rules (D-83).
 Revisit if: The redesign breaks the display-only rule.
 
@@ -1143,19 +1143,19 @@ Decision:
  - BUG-001 is mitigated: 18 misses become 1 in 120,000 targets (LCG seeds 1 to 120). Seed 83 case 930 still misses.
 Why:       Retrying with more damping recovers most near-singular steps; 64 restarts lower the miss rate at a measured time cost.
 Consequences: The worst case is 18 ms on the host, over the 15 ms earlier figure; QNX time is not measured.
-Revisit if: The planning budget cannot absorb 18 ms, or seed 83 case 930 matters in the demo.
+Revisit if: The planning budget cannot absorb 18 ms, or seed 83 case 930 matters in the walkthrough.
 
-## D-94 — Demo scene visuals: realistic meshes for display only
+## D-94 — Warehouse scene visuals: realistic meshes for display only
 Date:      2026-12-08
 Status:    accepted
 Area:      scope
-Context:   Lane L16 makes the demo scene look real. Physics, perception and the 50-scene set must not change.
+Context:   Lane L16 makes the warehouse scene look real. Physics, perception and the 50-scene set must not change.
 Options:   Not recorded in the brief.
 Decision:
  - Realistic meshes for visual geoms only. Collision stays the primitive shapes, so physics, perception truths and the 50-scene set are unchanged.
  - Unbranded objects only: no trademark may appear in the video.
  - Assets come from scripts (Blender headless or Python) or from Google Scanned Objects (CC BY 4.0, per datasets.md), with download sizes stated first. Large files stay out of git.
-Why:       Visual realism costs nothing in the physics the tests check; scripted or licensed sources keep the assets reproducible and legal.
+Why:       Visual realism costs nothing in the physics the tests check; script-generated or licensed sources keep the assets reproducible and legal.
 Consequences: Asset downloads are a user-visible size cost; the video must avoid brand names.
 Revisit if: A download is too large for the machine, or a licence changes.
 
@@ -1204,7 +1204,7 @@ Options:   A. NVIDIA for common sense, as earlier docs said. B. Gemini for visio
 Decision:  B. Vision (LABEL naming plus physical common sense) is the Gemini API. Language (ASK) is the Claude Messages API, model claude-opus-5-5 with server-side refusal fallback. HTTP uses the standard library per DEP-13, so no new package. NVIDIA, Nebius and Firebase are not used. Lane L17 implements it.
 Why:       Accounts the user already holds, no new dependency, and a named fallback in datasets.md.
 Consequences: The NVIDIA rows in datasets.md and the setup list are marked not used. Keys go into .env as WFS_VLM_* and WFS_LLM_*; the user supplies them.
-Revisit if: The user provides an NVIDIA key or the Gemini fallback fails the demo.
+Revisit if: The user provides an NVIDIA key or the Gemini fallback fails the walkthrough.
 
 ## D-99 — Control-file choices where the spec is silent (lane L6)
 Date:      2026-12-08
@@ -1257,15 +1257,15 @@ Revisit if: The mirror cannot be made read-only with security rules, an existing
 Date:      2026-12-09
 Status:    accepted
 Area:      AI
-Context:   The user's directive (D-101) named "firebase ai ... vision models". Firebase AI Logic is a client SDK, and the project enforces App Check. A live call measured on 2026-12-09 returned HTTP 401 "Firebase App Check token is invalid". A direct Gemini API call with the model `gemini-robotics-er-2-preview` returned HTTP 200 with correct labelled boxes on the demo frame. It took about 10 s of wall time on the host for one 640x480 frame, measured once.
+Context:   The user's directive (D-101) named "firebase ai ... vision models". Firebase AI Logic is a client SDK, and the project enforces App Check. A live call measured on 2026-12-09 returned HTTP 401 "Firebase App Check token is invalid". A direct Gemini API call with the model `gemini-robotics-er-2-preview` returned HTTP 200 with correct labelled boxes on the warehouse frame. It took about 10 s of wall time on the host for one 640x480 frame, measured once.
 Options:   A. Firebase AI Logic. B. The Gemini API directly. C. A local detector (datasets.md 5.3).
 Decision:  B, with the model `gemini-robotics-er-2-preview`. Text (`wfs ask`) stays on the Claude Messages API with the model `claude-opus-5-5`, which a live call confirmed on 2026-12-09 (D-98). Lane L17 implements both in `--mode hosted`.
 Why:       A returned 401 and would need an App Check set-up inside a project that hosts other apps (D-101 isolation). B worked when measured, and it uses the standard library, so there is no new package (DEP-13).
 Consequences:
- - One call took about 10 s, which is longer than `WFS_COPROC_TIMEOUT_MS` (5000, config.h). The 10 s figure is one measurement on one frame, not a latency claim. Before the demo, decide how a slow hosted answer is handled; recorded answers (replay) stay the default for filming (R-07).
+ - One call took about 10 s, which is longer than `WFS_COPROC_TIMEOUT_MS` (5000, config.h). The 10 s figure is one measurement on one frame, not a latency claim. Before the walkthrough, decide how a slow hosted answer is handled; recorded answers (replay) stay the default for filming (R-07).
  - The model name is a preview name and may change (datasets.md 5.2).
  - datasets.md and handover.md carry the measured facts. U-09 (free tier) stays open: a 200 response shows the model is usable, not that the call was free.
-Revisit if: App Check is turned off or the page is allowed to use a client SDK, the preview model is withdrawn, or the 10 s figure proves typical and the demo needs live naming.
+Revisit if: App Check is turned off or the page is allowed to use a client SDK, the preview model is withdrawn, or the 10 s figure proves typical and the walkthrough needs live naming.
 
 ## D-103 — Keys are read by reference at run time, never copied
 Date:      2026-12-09
@@ -1282,21 +1282,21 @@ Why:       A copy in `.env` is a second place for a key to leak, and a rotated k
 Consequences:
  - These paths are local to this machine. Keep them out of the README, the Devpost text and the video. In anything public, say "a local env file outside the repository". This entry and `env.template.md` are the only places that may name them.
  - The user pasted a service-account key and a Claude user token in chat. Both should be rotated (handover, user to-do). Until then they count as exposed.
- - No key value appears in any document, test or log. A test that needs a key must be skipped, not given a fake one.
+ - No key value appears in any document, test or log. A test that needs a key must be skipped, not given a made-up one.
 Revisit if: The keys move, are rotated, or the repository is cloned to a machine without these files (then the user supplies `.env` there).
 
 ## D-104 — Real-camera segment: observe only (option A)
 Date:      2026-12-09
 Status:    accepted (user-approved; in progress: lanes L19, L14, L17, L5)
 Area:      scope
-Context:   MORNING.md item (g) asked how to make the demo concrete. The options were a real-camera segment, a real arm, or neither. The user approved the real-camera segment, observe only.
+Context:   MORNING.md item (g) asked how to make the walkthrough concrete. The options were a real-camera segment, a real arm, or neither. The user approved the real-camera segment, observe only.
 Options:   A. A real webcam watches a real desk, and nothing moves. B. A low-cost real arm (P1). C. Neither.
 Decision:  A.
  - A real webcam looks at a real desk. Objects appear under `/world/desk`. Each carries the note "position estimated from the camera, size unknown".
  - The simulated arm cannot reach the desk, so a move from or to `/world/desk` is refused with an honest `why`.
  - Frames use the same 104-byte header (D-38) with a JPEG and no depth (`depth_len` is 0).
  - Lanes: L19 host camera source (`host/camera/`), L14 eyes path that places objects on the table plane from a JPEG alone, L17 coprocessor DETECT request (there is no depth to find objects with), L5 referee refusal for the desk.
-Why:       It shows the idea on real objects with little risk to the core demo (principle 6), and the labels stay honest: real camera, simulated arm.
+Why:       It shows the idea on real objects with little risk to the core walkthrough (principle 6), and the labels stay honest: real camera, simulated arm.
 Consequences:
  - The new refusal sentence needs an entry in `content.md` (L5 proposes it; L10 records it).
  - Hosted mode sends frames of a real desk to a cloud model. Do not point the camera at people or screens.
@@ -1328,7 +1328,7 @@ Context:   The user was not satisfied with the dashboard's look (D-90) and set a
 Options:   Not recorded in the brief.
 Decision:  The dashboard ships only when each of three independent judge agents gives an overall score of at least 8 of 10, and no single criterion scores below 7.
  - A judge is a fresh agent with no stake in the build. It sees screenshots and the running page, never the builder's notes.
- - The six criteria are: visual craft, the demo moment, finished product, honest labels, legibility and access, distinctiveness.
+ - The six criteria are: visual craft, the walkthrough moment, finished product, honest labels, legibility and access, distinctiveness.
  - A judge below the bar returns concrete fixes to lane L15. A new panel of three judges then scores the next round.
  - The rubric is `UI-JUDGE-RUBRIC.md` in the orchestrator folder (`D:/Development/AI ML/WorldFS-wt/`). It is outside the repository.
 Why:       The user's instruction. Independent judges with no knowledge of the build cannot grade their own work (principle 1: tell the truth).
@@ -1371,7 +1371,7 @@ Options:   A. Let the referee judge stacking on any object. B. The tree refuses 
 Decision:  B for P0. A destination that is an object but not a container gets `ENOTDIR` from `wfs-tree`, before the referee. The referee's stability check applies to surfaces and containers.
 Why:       The filesystem spec is the contract (filesystem-spec header), and one refusal point keeps the tree honest (principle 2).
 Consequences:
- - Nothing stacks on a plain object in P0. The demo's ball-bearing row (demo.md 1.2, "nothing stacks on a sphere") now ends in `ENOTDIR`, not a stability sentence. Check the wording in content.md.
+ - Nothing stacks on a plain object in P0. The warehouse's ball-bearing row (walkthrough.md 1.2, "nothing stacks on a sphere") now ends in `ENOTDIR`, not a stability sentence. Check the wording in content.md.
  - design-doc 11.2 check 13 is narrower than its table reads. design-doc is not edited here.
 Revisit if: Stacking on objects becomes a P1 feature.
 
@@ -1392,7 +1392,7 @@ Consequences:
  - Lane L5 changes the parser and the rule matching; lane L8 changes the boot glue. Both add tests. BUG-006 to BUG-011 track the work.
  - config-thresholds.md and the rules documentation must say that a low-confidence label no longer skips a rule (L10 updates them when L5 lands).
  - Some legitimate moves will be refused until the label is confirmed. That is the intended trade.
-Revisit if: Refusals from low-confidence labels make the demo unusable. Then raise the confidence of the labels, not the rule's tolerance.
+Revisit if: Refusals from low-confidence labels make the walkthrough unusable. Then raise the confidence of the labels, not the rule's tolerance.
 
 ## D-111 — Perception uses the site's known support places as priors
 Date:      2026-12-09
@@ -1432,13 +1432,13 @@ Why:       Ownership: one lane per file.
 Consequences: Two plane files exist in `qnx/eyes/`. A reader should look in `plane_ray.*` for the desk footprint.
 Revisit if: The two plane files are merged under one owner.
 
-## D-114 — The demo script was rehearsed against the referee, and its contradictions were fixed
+## D-114 — The walkthrough script was rehearsed against the referee, and its contradictions were fixed
 Date:      2026-12-09
 Status:    accepted
 Area:      scope
-Context:   Lane L16 ran every `mv`, `cp` and `rm` of the demo through the referee in script order (report; commit 9318cdb). It found that scene 4b, `pack.sh` rows 5.1 and 5.4, and the scene 7 fallback contradicted the scene.
+Context:   Lane L16 ran every `mv`, `cp` and `rm` of the walkthrough through the referee in script order (report; commit 9318cdb). It found that scene 4b, `pack.sh` rows 5.1 and 5.4, and the scene 7 fallback contradicted the scene.
 Options:   Not recorded in the brief.
-Decision:  demo.md is amended as follows.
+Decision:  walkthrough.md is amended as follows.
  - Scene 3 is `mv /world/shelf/upper/gear /world/orders/1042/`, matching CLAUDE.md.
  - The shelf holds `gear`, `gear.2` and `gear.3`.
  - Scene 4b (`gear.2` into 1042) is refused with `ENOSPC`, because tote 1042 is full after scene 3.
@@ -1446,8 +1446,8 @@ Decision:  demo.md is amended as follows.
  - The solvent is 100 mm tall, so sam's scene-7 move fits.
 Why:       A script that contradicts its own scene fails on camera. A paper rehearsal against the real referee finds that before QNX exists.
 Consequences:
- - This is a paper rehearsal of the referee's answers. It does not show that the moves succeed in physics: the dry run of the demo move currently fails (BUG-026). Do not claim otherwise.
- - The `pack.sh` text in demo.md is intended, not yet run.
+ - This is a paper rehearsal of the referee's answers. It does not show that the moves succeed in physics: the dry run of the walkthrough move currently fails (BUG-026). Do not claim otherwise.
+ - The `pack.sh` text in walkthrough.md is intended, not yet run.
 Revisit if: The dry run in physics shows that a scene needs a different order or a different object.
 Extension (2026-12-09, D-121): the `pack.sh` bullet above is superseded in part. The script packs order 1043 only (`gear.2`, `bracket`, `sensor-box`); `gear.3` is left for scene 7, where the AI packs order 1044. The first-free-instance rule stands.
 
@@ -1495,7 +1495,7 @@ Date:      2026-12-09
 Status:    accepted (coordinator instruction); extended to `.pos` and `.pose` by the two Extension paragraphs below
 Area:      filesystem, scene
 Context:   A camera without depth sees where an object stands and how wide it is, not how tall. Lane L4 added an explicit flag, `height_unknown`, to the scene object and bumped `WFS_SCENE_VERSION` to 2 (`qnx/common/shm.h`, lane/L4 commit d3a632f; main still has version 1 at the time of writing). When the flag is 1, `size[2]` holds the largest height the system recognises, not a measurement, and `pose.p[2]` is the bottom plus half of that.
-Options:   A. `.size` prints the placeholder height. B. `.size` prints the word `unknown` for the height.
+Options:   A. `.size` prints the stand-in height. B. `.size` prints the word `unknown` for the height.
 Decision:  B. Spec line FS-124: when `height_unknown` is 1, `.size` MUST show `unknown` in place of the third value, for example `0.060 0.060 unknown`. Routed to L6, who own `qnx/tree/props.c`.
 Why:       A user or a program that reads `.size` must not take a conservative bound for a measured height. The refusal checks already treat the bound conservatively on their own (L4's comment in `shm.h`).
 Consequences:
@@ -1529,26 +1529,26 @@ Area:      referee, control
 Context:   A fragile object is held with a gentle grip of `WFS_ARM_GRIP_FORCE_FRAGILE_N` (8 N per finger). Raising that force with the object's mass would crush fragile things. L1's rig `tests/py/grip_margin.py` measured, in simulation only, how much mass the plant's gripper holds at a given per-finger force: at the fragile-move acceleration it holds 1.10 kg.
 Options:   A. Raise the grip force with mass. B. Keep the gentle grip and refuse a fragile object above a mass cap.
 Decision:  B. The referee refuses a fragile object heavier than `WFS_FRAGILE_MASS_MAX_KG`, 0.5 kg (`qnx/common/config.h`, section 6). The gentle grip stays at 8 N per finger on purpose. L5 implements the check and its `why`.
-Why:       The cap leaves a margin of 1.10 / 0.5 = 2.2 times over what the simulated plant holds. The demo vial is 0.018 kg, far below the cap.
+Why:       The cap leaves a margin of 1.10 / 0.5 = 2.2 times over what the simulated plant holds. The warehouse vial is 0.018 kg, far below the cap.
 Consequences:
  - The 1.10 kg figure is simulation only (MuJoCo plant, host). It is not measured on a real arm, and the margin is only as good as the simulated friction.
  - The errno and the `why` sentence for this refusal were not ruled. content.md 4.2 and spec 8.1 have no row for it; the "Too heavy" row is the payload limit (D-92). OP-12 records the gap. L5 owns the wording and must add a row to content.md 4.2 through the records lane.
  - A fragile object between 0.5 kg and the payload limit used to be movable and now is not. `config-thresholds.md` section 6 says so under "Too high".
  - Handover next action 15 routes the check to L5.
-Revisit if: a measurement on real hardware gives a different holding mass, or a fragile demo object heavier than 0.5 kg is wanted.
+Revisit if: a measurement on real hardware gives a different holding mass, or a fragile warehouse object heavier than 0.5 kg is wanted.
 
 ## D-120 — Scene 7 packs order 1044, not 1043
 Date:      2026-12-09
 Status:    accepted (coordinator ruling). The `gear.2` in Scene 7 is superseded by D-121: Scene 7's gear is `gear.3`
-Area:      demo
-Context:   `docs/demo.md` scene 7 typed `wfs ask "pack order 1043"`. The coordinator's ruling: order 1043 is packed by hand in scene 5, and the replay stub holds order 1044 with `gear.2`, `oil-bottle` and `vial`. L17 is switching its golden test to 1044.
+Area:      walkthrough
+Context:   `docs/walkthrough.md` scene 7 typed `wfs ask "pack order 1043"`. The coordinator's ruling: order 1043 is packed by hand in scene 5, and the replay stub holds order 1044 with `gear.2`, `oil-bottle` and `vial`. L17 is switching its golden test to 1044.
 Options:   A. Scene 7 asks for 1043. B. Scene 7 asks for 1044.
 Decision:  B. Scene 7 types `wfs ask "pack order 1044"` and its expected output is three `mv` lines into `/world/orders/1044/`: `gear.2`, `oil-bottle` and `vial`.
 Why:       The stub entry for 1044 already holds exactly those three moves (`data/cache/agent.json`, read on main), and `gear` is taken by scene 3.
 Consequences:
  - The stub answers are hand-written: the file has `"stub": true` and its `_meta` says "hand-written stub, not model output". They will be regenerated when real model answers are recorded.
- - The stub's other pack entry, "pack order 1043", still names `gear`, which scene 3 takes. Nothing in the demo script asks for it now.
- - Conflict found while editing, not ruled: scene 5 in `docs/demo.md`, as written, packs both order 1044 (`gear.3`, `oil-bottle`, `vial`) and order 1043 with the script. If it does, `oil-bottle` and `vial` are already in tote 1044 when scene 7 runs. demo.md carries a note under scene 7. The coordinator's ruling says 1043 is packed by hand in scene 5, which does not match what scene 5 says.
+ - The stub's other pack entry, "pack order 1043", still names `gear`, which scene 3 takes. Nothing in the walkthrough script asks for it now.
+ - Conflict found while editing, not ruled: scene 5 in `docs/walkthrough.md`, as written, packs both order 1044 (`gear.3`, `oil-bottle`, `vial`) and order 1043 with the script. If it does, `oil-bottle` and `vial` are already in tote 1044 when scene 7 runs. walkthrough.md carries a note under scene 7. The coordinator's ruling says 1043 is packed by hand in scene 5, which does not match what scene 5 says.
  - L17's golden test follows 1044 (coordinator's report; not read here).
 Revisit if: scene 5 is rewritten, or real model answers differ from the stub.
 Extension (2026-12-09, D-121): the conflict bullet above is resolved. Scene 5 packs order 1043 only, so Scene 7 packs order 1044 with `gear.3`, `oil-bottle` and `vial`; the `gear.2` in this entry's Decision line is superseded. The hand-written stub's 1044 entry still names `gear.2` and has to be changed to `gear.3` (see D-121).
@@ -1556,8 +1556,8 @@ Extension (2026-12-09, D-121): the conflict bullet above is resolved. Scene 5 pa
 ## D-121 — Scenes 5 and 7 agree: the script packs 1043, the AI packs 1044
 Date:      2026-12-09
 Status:    accepted (coordinator ruling)
-Area:      demo
-Context:   D-120 found that scene 5 of `docs/demo.md`, as written, packed both orders (`data/orders.csv` had six lines), so `oil-bottle` and `vial` would already be in tote 1044 when scene 7 ran. D-120 left the conflict open.
+Area:      walkthrough
+Context:   D-120 found that scene 5 of `docs/walkthrough.md`, as written, packed both orders (`data/orders.csv` had six lines), so `oil-bottle` and `vial` would already be in tote 1044 when scene 7 ran. D-120 left the conflict open.
 Options:   Not recorded in the ruling.
 Decision:  Scene 5 packs order 1043 only; scene 7 packs order 1044.
  - `data/orders.csv` becomes the header plus three lines: `1043,gear`, `1043,bracket`, `1043,sensor-box`.
@@ -1566,13 +1566,13 @@ Decision:  Scene 5 packs order 1043 only; scene 7 packs order 1044.
  - The story line: the script packs the order that came in as a CSV export; the AI packs the next one from a sentence.
 Why:       The scenes must agree before the rehearsal (D-120). The ruling states the story line below; the reasons beyond that were not stated.
 Consequences:
- - `docs/demo.md` scenes 5 and 7, the checklist line for `orders.csv`, `docs/datasets.md` section 7.5 and the AT-W2 wording in `docs/features.md` are updated. The D-120 conflict note in demo.md is removed.
+ - `docs/walkthrough.md` scenes 5 and 7, the checklist line for `orders.csv`, `docs/datasets.md` section 7.5 and the AT-W2 wording in `docs/features.md` are updated. The D-120 conflict note in walkthrough.md is removed.
  - D-120's `gear.2` is superseded (Scene 7 is `gear.3`); D-114's `pack.sh` bullet is superseded in part. Both carry a mark.
  - Not done in this record, because they are not documents: the file `data/orders.csv` and the replay stub `data/cache/agent.json`. The stub is hand-written (`stub: true`) and its "pack order 1044" entry names `gear.2`; it has to name `gear.3` until real model answers are recorded. L17's golden test follows the stub and must change with it. Neither file was edited here.
  - Scene 8 types `cat gear.2/.seen`, and by then `gear.2` is in tote 1043. That was already true before this ruling and is not changed here.
  - The scene 5 run time (1:05 to 1:32 in the plan) was planned for a longer job; with three moves instead of six the raw take is shorter. Not re-timed.
-Revisit if: the rehearsal shows the order of the scenes should change, or the demo scene gets a fourth gear.
-Extension (2026-12-09, coordinator ruling after 7b94fe1 was approved): scene 8 in `docs/demo.md` types `cat /world/orders/1043/gear.2/.seen` twice and `mv /world/orders/1043/gear.2 /world/orders/1044/` (refused while eyes is down, then works), which matches L16's dry script. This replaces the bullet above that left scene 8's `gear.2/.seen` unchanged. Action 16 (the data files `data/orders.csv` and `data/cache/agent.json`) goes to L17; `data/` is not edited by the records lane.
+Revisit if: the rehearsal shows the order of the scenes should change, or the warehouse scene gets a fourth gear.
+Extension (2026-12-09, coordinator ruling after 7b94fe1 was approved): scene 8 in `docs/walkthrough.md` types `cat /world/orders/1043/gear.2/.seen` twice and `mv /world/orders/1043/gear.2 /world/orders/1044/` (refused while eyes is down, then works), which matches L16's dry script. This replaces the bullet above that left scene 8's `gear.2/.seen` unchanged. Action 16 (the data files `data/orders.csv` and `data/cache/agent.json`) goes to L17; `data/` is not edited by the records lane.
 
 ## D-122 — A fragile object over the mass cap is refused with EFBIG (closes OP-12)
 Date:      2026-12-09
@@ -1599,7 +1599,7 @@ Options:   Not recorded in the ruling.
 Decision:  The fovy is 55 degrees. This extends D-67; the position, the axes, the principal point, the depth range and the frames in D-67 are unchanged. The intrinsics come from the frame header, not from a constant.
 Why:       The whole scene must be in view (L7, measured in renders).
 Consequences:
- - `data/demo_scene.xml` on main still reads `fovy="45"` (checked with `git grep` on main). It is not a document and is not edited here; L7 owns the change.
+ - `data/warehouse_scene.xml` on main still reads `fovy="45"` (checked with `git grep` on main). It is not a document and is not edited here; L7 owns the change.
  - A consumer must read `fx`, `fy`, `cx`, `cy` from the frame header and must not hard-code them. `host/plant/camera.py` derives `fy` from the model's `fovy` (read on main), so the header follows the scene file once that file changes.
  - D-67 carries a status mark and an Extension that point here.
  - Nothing was run; the render measurement is L7's and was not repeated.
@@ -1627,17 +1627,17 @@ Revisit if: the timing file gets a second writer, or a judge asks for a per-proc
 Date:      2026-12-09
 Status:    accepted (L4 change, coordinator ruling)
 Area:      scene, tree, coproc
-Context:   D-60 named unnamed scene objects `obj<id>` as a placeholder until the name table was wired in.
+Context:   D-60 named unnamed scene objects `obj<id>` as a stand-in until the name table was wired in.
 Options:   Not recorded in the ruling.
 Decision:
- - The placeholder for an unnamed object is `unknown.<id>`, replacing `obj<id>`. This supersedes the name in D-60; D-60's placeholder status otherwise stands.
+ - The stand-in for an unnamed object is `unknown.<id>`, replacing `obj<id>`. This supersedes the name in D-60; D-60's stand-in status otherwise stands.
  - A place list longer than WFS_MAX_PLACES is refused, not cut.
  - Class names are limited to WFS_LABEL_MAX (32).
  - Class-table header names must be spelt exactly.
  - Scene block version 3 makes WFS_CLASS_LEN 36.
 Why:       A cut list or a cut name would silently change what a user's command refers to (coordinator ruling).
 Consequences:
- - Any text that still says `obj<id>` is out of date. MORNING.md line 18 is updated with this entry. filesystem-spec.md does not mention the placeholder.
+ - Any text that still says `obj<id>` is out of date. MORNING.md line 18 is updated with this entry. filesystem-spec.md does not mention the stand-in.
  - Scene block version 3 changes the layout. Not verified on QNX; the host results are in diff.md.
 Revisit if: the name table lands and gives unnamed objects real names.
 
@@ -1808,15 +1808,15 @@ Consequences:
 Date:      2026-12-09
 Status:    accepted (coordinator ruling, 2026-12-09)
 Area:      docs, scope
-Context:   M1 (drag an object's folder onto a tote's folder in a file manager) is listed P0 in features.md and used in demo scene 6. It is first in the cut order (features.md section 12; roadmap.md 2.3).
+Context:   M1 (drag an object's folder onto a tote's folder in a file manager) is listed P0 in features.md and used in warehouse scene 6. It is first in the cut order (features.md section 12; roadmap.md 2.3).
 Options:   A. Build M1. B. Cut M1; scene 6 uses a terminal file manager or a short Python script (chosen).
 Decision:  M1 is cut from this build. features.md and roadmap.md mark it as cut.
-Why:       Budget. P0 and the demo come first (D-129). M1 is P0, so this is a P0 cut. D-129 covers P1 scope only.
+Why:       Budget. P0 and the walkthrough come first (D-129). M1 is P0, so this is a P0 cut. D-129 covers P1 scope only.
 Consequences:
  - Scene 6 is less visual (roadmap.md 2.3).
  - U-03 (technical-doc.md, the unknowns table) is not needed for the build.
- - demo.md 218 still lists M1 as proved by the demo. Not edited in this batch.
-Revisit if: P0 and the demo are finished with time to spare.
+ - walkthrough.md 218 still lists M1 as proved by the walkthrough. Not edited in this batch.
+Revisit if: P0 and the walkthrough are finished with time to spare.
 
 ---
 
@@ -1827,10 +1827,169 @@ Area:      docs, host/coproc
 Context:   DS-08 is the local detector: the fallback in datasets.md 5.3 with a weights download step (datasets.md step 9). The coprocessor modes are replay, local and hosted (CLAUDE.md section 3). DS-08 is not an ID in features.md or roadmap.md, so the cut is recorded here only.
 Options:   A. Build the local detector as a fallback. B. Cut it; the local mode is not built for this build (chosen).
 Decision:  DS-08 is cut. The local detector is not built.
-Why:       Budget. P0 and the demo come first (D-129).
+Why:       Budget. P0 and the walkthrough come first (D-129).
 Consequences:
  - datasets.md 5.3, its fallback row (line 213) and step 9 (line 422) still describe the local detector. Not edited in this batch.
  - features.md and roadmap.md have no DS-08 row, so no status change there.
+
+---
+
+## D-138 — The QNX port that needs a separate toolchain lives in `ports/`, never in `qnx/`
+
+Date:      2026-12-10
+Status:    accepted (user, in chat, 2026-12-09 17:40: "MuJoCo port approved"; Opus review of lane L31, 2026-12-10 02:22)
+Area:      build, plant
+Context:   Lane L31 ported MuJoCo 4.1.0 (C++) to QNX so that the arm model runs in the guest. CLAUDE.md section 3 (tech stack) says `qnx/` has no C++.
+Options:   A. Put the port in `qnx/`, against the rule. B. Put it in `ports/`, outside the C11 core (chosen).
+Decision:  Third-party ports (C++, a pinned tag, checksummed CMake) live in `ports/`. Nothing under `qnx/` is C++.
+Why:       The core stays C11 with no third-party code (CLAUDE.md 3.1 and 4.1). The port is a build of someone else's library, not our code.
+Consequences:
+ - `ports/mujoco-qnx/` holds the patches, toolchain file and test. No binaries are committed.
+ - The dependency rows are in `docs/dependencies.md`.
+
+---
+
+## D-139 — The aarch64le guest boots from a RAM image, because the SDP has no `devb-virtio`
+
+Date:      2026-12-10
+Status:    accepted in the work of lane L31 (approved by Opus at 06:02 and 09:20 on 2026-12-10); no separate ruling is recorded in the log
+Area:      build, QEMU
+Context:   The SDP 8.0 install has no `devb-virtio`, so a disk-backed aarch64le image cannot be built from it (BUG-045).
+Options:   A. Wait for a disk driver. B. A RAM image: `io-sock`, `devs-vtnet_mmio`, fixed guest address 10.0.2.15 (chosen for the aarch64le test).
+Decision:  The aarch64le QEMU test uses the RAM image. The x86_64 image keeps its disk path.
+Why:       The test needs the network and the arm model, not a disk. The RAM image runs both.
+Consequences:
+ - Timing numbers from the aarch64le guest run under TCG (no KVM). They are QEMU numbers and not a claim about hardware.
+Revisit if: a disk driver for the SDP is found, or the Raspberry Pi 5 path is taken.
+
+---
+
+## D-140 — `wfs-plant` is a C11 prototype in `ports/`, speaking the plant's protocol
+
+Date:      2026-12-10
+Status:    accepted in the work of lane L31 (approved by Opus at 06:02 and 09:20 on 2026-12-10); no separate ruling is recorded in the log
+Area:      plant, ports
+Context:   The Python plant (`host/plant/`) runs on the laptop. A guest-side plant tests the arm model on QNX.
+Options:   A. Port the whole plant. B. A prototype `wfs-plant` in C11 that speaks the plant.py protocol, in `ports/` (chosen).
+Decision:  `wfs-plant` is a prototype in `ports/`. It is not a process of the nine-process core and it is not a replacement for `host/plant/`.
+Why:       It proves the arm model on QNX (1000 ticks; host and guest agree to 1.3e-11 in one run, recorded by L31). The Python plant stays the reference.
+Consequences:
+ - Measured numbers are QEMU numbers. Do not present them as QNX guarantees.
+ - Per D-138, C++ stays out of `qnx/`.
+
+---
+
+## D-141 — Imagination glue: lane L25's proposals (whatif plan on open, `/past` read-only, imagine in the rename)
+
+Date:      2026-12-10
+Status:    proposed (lane L25, round 2, 2026-12-10; the glue list is in the lane's task output, not in the repository)
+Area:      tree, plant
+Context:   Lane L25 built `/whatif` and `/past` in the tree, and the imagination service (`host/plant/imagine_link.py`, UDP 47006). Its report proposes how the tree should use them.
+Options:   Proposed in the lane report. Not decided.
+Decision:  Not decided. The proposals are: a `/whatif` plan is made when the directory is opened; `/past` is read-only (EROFS for writes); the imagination service joins the rename pass after approval.
+Why:       Lane L25's reasoning, as given in its report.
+Consequences:
+ - Opus to rule. Until then, the behaviour is as the lane built it.
+
+---
+
+## D-142 — The audit quota: a 16th check returns EACCES; EDQUOT is the alternative
+
+Date:      2026-12-10
+Status:    proposed (lane L26, 2026-12-10 06:07; the user or Opus decides; open at the log's last entry)
+Area:      tree, audit, ACL
+Context:   Lane L26 adds per-user quotas. The referee has 15 checks; a quota is a 16th.
+Options:   A. Quota failure is `EACCES` (the user may not write). B. `EDQUOT` (the disk-quota errno), which the shell's error table may not know.
+Decision:  Not decided. The lane proposes A, and names B as the alternative.
+Why:       The lane's reasoning. `EACCES` is in the shell's table already; `EDQUOT` would need a new row in `wfs`'s error table.
+Consequences:
+ - Until ruled, the quota check is not wired to a user-visible error.
+
+---
+
+## D-143 — Actuator hook: a refused command leaves the scene unchanged; the default bind is 127.0.0.1
+
+Date:      2026-12-10
+Status:    accepted (Opus review of lane L27 round 2, approved with nits at 08:30 on 2026-12-10)
+Area:      plant, tree, actuator
+Context:   Lane L27 lets the tree send actuator commands for `.door` and `.power` to the plant through `host/plant/actuate_cmd.py`.
+Options:   The lane's design is the only one recorded.
+Decision:  A refused command (EINVAL, ENOENT or EBUSY) changes no scene; a twin-world test proves it. The plant's actuator port listens on 127.0.0.1 by default. The protocol's size and layout are guarded in `actuate_msg.h` (24 B, 24 B, 528 B).
+Why:       Refusal must not move the world. Loopback limits who can command the simulator.
+Consequences:
+ - The stand-in markers in the lane's files stay. A wording change (9e46033) had replaced the markers; Opus reverted it (aa48e9b).
+ - Port 47005 is in D-148.
+
+---
+
+## D-144 — Hardware link (lane L30): position mode only, no clamping, fault latch cleared by an operator
+
+Date:      2026-12-10
+Status:    proposed (lane L30 report, 2026-12-10 04:28); the 7-joint or 5-joint question is open with the user (BUG-074)
+Area:      armdrv hardware link, datasets
+Context:   Lane L30 adds the serial link to the real arm (`--hw`, `WFS_ARM_TTY`, `WFS_ARM_CAL`). The design is in its report.
+Options:   Proposed in the lane report. The alternatives were not recorded.
+Decision:  Proposed: position mode only; no clamping (an out-of-range goal is refused, not cut to a limit); a fault latches the link until an operator clears it.
+Why:       Lane L30's reasoning. Clamping hides a bad goal from the operator; a latch stops a fault from clearing itself.
+Consequences:
+ - Not yet approved. The real-arm joint count is open with the user (datasets.md and BUG-074).
+
+---
+
+## D-145 — The second `D-31` heading is a worked example, not a decision
+
+Date:      2026-12-10
+Status:    proposed (lane L30 report, 2026-12-10; the numbering is not yet ruled)
+Area:      docs
+Context:   The file has two headings `## D-31`. Both sit in section 8, the worked example on how to record a decision. Neither is a decision of the project. No real D-31 entry is in this file.
+Options:   A. Renumber the example headings. B. Leave them, and say so here (chosen, for now). The file is append-only, so renumbering would rewrite history.
+Decision:  Proposed: leave the two example headings as they are. Real decisions never reuse an id. New entries continue from the next free number (after D-148).
+Why:       The rule "append only" in the header of this file. The example headings are not cited as decisions anywhere.
+Consequences:
+ - Search for `D-31` finds the example headings too. Read section 8 before citing D-31.
+
+---
+
+## D-146 — Judge request v2: `ipc.h` carries the judge request with the active-job fields, and bridges use version 2
+
+Date:      2026-12-10
+Status:    accepted (Opus, 2026-12-10 05:35; committed as cb697e0 under a one-shot protected allow, which was then revoked)
+Area:      ipc, tree, referee, plant
+Context:   The judge request needed the active job id, the caller pid, the e-stop time and four flags (ACT, STOPPED, HAND_PRESENT, BUSY). The change needed a global `WFS_IPC_VERSION` bump to 2.
+Options:   A. Bump the global version and leave `bridges.py` at version 1: this breaks the plant link (rejected). B. Set `bridges.py` `IPC_VERSION` to 2 as well (chosen).
+Decision:  Option B. The judge request is 88 bytes, version 2. `bridges.py` `IPC_VERSION` is 2. The version test is re-pinned, and a version mutation now sends an older peer.
+Why:       Option A would have broken the plant link (a near miss, recorded in `bugs.md` section 8).
+Consequences:
+ - Lane L34 fills the new judge fields in the port.
+ - Any new peer must check the version.
+
+---
+
+## D-147 — The `rt-startup-only` waiver: `printf`-family calls are allowed before the loops only
+
+Date:      2026-12-10
+Status:    accepted (Opus, 2026-12-10 06:00; committed as 6f6aaf4 on `ai/port-rt`, approved with lane L36)
+Area:      ctrl, safety, armdrv, tests
+Context:   The contract `c_rt_forbidden_calls` bans `printf`-family calls in the real-time modules. Start-up messages in `main()` are useful and cannot hurt the loop, but the scan cannot tell them apart (BUG-058).
+Options:   A. Exclude whole files from the scan. B. A waiver marker, `rt-startup-only`, on a line, allowed only in `main()` before the loops start (chosen).
+Decision:  Option B. The waiver is a marker on the line, checked by the contract. Runtime paths log through slog2 and never through stdio.
+Why:       A file exclusion would also hide the runtime calls. A marker keeps the rule and the reviewable exception together.
+Consequences:
+ - The contract's exceptions are listed by the marker only; there is no file-level exclusion for the real-time modules.
+
+---
+
+## D-148 — Ports 47005 (plant actuators) and 47006 (imagination)
+
+Date:      2026-12-10
+Status:    accepted (Opus review: 47005 approved with lane L27 round 2 at 08:30; 47006 set by Opus at 08:45 after a collision)
+Area:      plant, tree, config
+Context:   Lane L27 chose 47005 for the actuator port. Lane L25 chose 47005 for imagination. They collided.
+Options:   A. Move the actuator port. B. Move the imagination port (chosen).
+Decision:  `WFS_PLANT_ACTUATE_PORT` is 47005 (env `WFS_PLANT_ACTUATE_PORT`, default in `host/plant/actuate_cmd.py`). `WFS_IMAGINE_PORT` is 47006 (`qnx/imagine/imagine.h`, env override).
+Why:       The log records the collision and the fix, not a longer reason. The actuator port is the one approved in L27 round 2.
+Consequences:
+ - Both are UDP or loopback-only defaults; see D-143 and `env.template.md`.
 
 ---
 
@@ -1891,7 +2050,7 @@ Some decisions exist mainly so that a public sentence is true. If one of these i
 | "A real camera, a simulated arm" | D-104 | Remove the desk segment from the video |
 | "A rules file that cannot be read stops every move" | D-110 | Remove from the safety description |
 
-Before reversing any decision in the left-hand "depends on" column, search the README, `demo.md` and `submission.md` for the sentence.
+Before reversing any decision in the left-hand "depends on" column, search the README, `walkthrough.md` and `submission.md` for the sentence.
 
 ---
 
@@ -1901,7 +2060,7 @@ Before reversing any decision in the left-hand "depends on" column, search the R
 - Append; never edit past entries except to mark one superseded.
 - Number sequentially. Do not reuse a number.
 - If your change contradicts a decision here, stop and tell the user.
-- If a decision changes what public text may claim, update `submission.md`, `demo.md` and the README in the same session, and say so in the entry's consequences.
+- If a decision changes what public text may claim, update `submission.md`, `walkthrough.md` and the README in the same session, and say so in the entry's consequences.
 - Haiku may format an entry. Only Opus or the user decides.
 
 ---

@@ -83,7 +83,7 @@ def self_clearance(model, data, q, qadr, caps_check=None):
 
 def main(argv):
     q = tuple(float(v) for v in argv) if argv else cfg.get_array("WFS_ARM_PARK_Q")
-    p = plant.Plant(cfg.REPO / "data" / "demo_scene.xml")
+    p = plant.Plant(cfg.REPO / "data" / "warehouse_scene.xml")
     best, pair = self_clearance(p.model, p.data, q, p.qadr)
     lo, hi = p.model.jnt_range[p.qadr, 0], p.model.jnt_range[p.qadr, 1]
     margin = float(np.min(np.minimum(np.asarray(q) - lo, hi - np.asarray(q))))

@@ -1,6 +1,6 @@
 // SOURCES: qnx/plan/path.c qnx/plan/rrt.c
 /* RRT-Connect in a toy world: boxes blocked in (q0, q1) space, every other joint free.
- * Collision checking and the clock are fakes, so every run is deterministic. */
+ * Collision checking and the clock are stubs, so every run is deterministic. */
 #include <stdint.h>
 #include <string.h>
 
@@ -28,10 +28,10 @@ static int toy_free(const double q[WFS_ARM_NJOINTS], void *ctx) {
 }
 
 /* A clock that moves forward a fixed amount at every read. */
-typedef struct { double t, step_ms; long reads; } clock_t_fake;
+typedef struct { double t, step_ms; long reads; } clock_t_stub;
 
-static double fake_now(void *ctx) {
-    clock_t_fake *c = ctx;
+static double stub_now(void *ctx) {
+    clock_t_stub *c = ctx;
     double v = c->t;
     c->t += c->step_ms;
     c->reads++;
@@ -41,8 +41,8 @@ static double fake_now(void *ctx) {
 static wfs_rrt_node_t g_pool_a[WFS_RRT_MAX_NODES], g_pool_b[WFS_RRT_MAX_NODES];
 static double g_path[WFS_RRT_MAX_PATH][WFS_ARM_NJOINTS];
 
-static wfs_rrt_ctx_t make_ctx(toy_t *toy, clock_t_fake *clk, uint32_t seed) {
-    wfs_rrt_ctx_t c = {toy_free, toy, fake_now, clk, seed, g_pool_a, g_pool_b};
+static wfs_rrt_ctx_t make_ctx(toy_t *toy, clock_t_stub *clk, uint32_t seed) {
+    wfs_rrt_ctx_t c = {toy_free, toy, stub_now, clk, seed, g_pool_a, g_pool_b};
     return c;
 }
 
@@ -88,7 +88,7 @@ static int path_ok(int n, toy_t *toy, const double s[7], const double g[7]) {
 
 static void test_straight_line(void) {
     toy_t w = {1, {{5, 6, 5, 6}}, 0};                  /* a box nowhere near */
-    clock_t_fake clk = {0, 0.001, 0};
+    clock_t_stub clk = {0, 0.001, 0};
     wfs_rrt_ctx_t c = make_ctx(&w, &clk, 1);
     int n = rrt_plan(&c, START, GOAL, g_path, WFS_RRT_MAX_PATH);
     CHECK_EQ_INT(n, 2);
@@ -98,7 +98,7 @@ static void test_straight_line(void) {
 
 static void test_path_around_wall(void) {
     toy_t w = wall_world();
-    clock_t_fake clk = {0, 0.01, 0};
+    clock_t_stub clk = {0, 0.01, 0};
     wfs_rrt_ctx_t c = make_ctx(&w, &clk, 12345);
     CHECK_EQ_INT(path_check_segment(START, GOAL, toy_free, &w), 0);   /* straight is blocked */
     int n = rrt_plan(&c, START, GOAL, g_path, WFS_RRT_MAX_PATH);
@@ -122,14 +122,14 @@ static void test_deterministic_seed(void) {
     int n1, n2, n3;
     {
         toy_t w = wall_world();
-        clock_t_fake clk = {0, 0.01, 0};
+        clock_t_stub clk = {0, 0.01, 0};
         wfs_rrt_ctx_t c = make_ctx(&w, &clk, 777);
         n1 = rrt_plan(&c, START, GOAL, g_path, WFS_RRT_MAX_PATH);
         memcpy(first, g_path, sizeof first);
     }
     {
         toy_t w = wall_world();
-        clock_t_fake clk = {0, 0.01, 0};
+        clock_t_stub clk = {0, 0.01, 0};
         wfs_rrt_ctx_t c = make_ctx(&w, &clk, 777);
         n2 = rrt_plan(&c, START, GOAL, g_path, WFS_RRT_MAX_PATH);
     }
@@ -139,7 +139,7 @@ static void test_deterministic_seed(void) {
     /* other seeds also succeed (and may differ) */
     for (uint32_t seed = 1; seed <= 8; seed++) {
         toy_t w = wall_world();
-        clock_t_fake clk = {0, 0.01, 0};
+        clock_t_stub clk = {0, 0.01, 0};
         wfs_rrt_ctx_t c = make_ctx(&w, &clk, seed);
         n3 = rrt_plan(&c, START, GOAL, g_path, WFS_RRT_MAX_PATH);
         CHECK(n3 >= 3);
@@ -157,7 +157,7 @@ static toy_t sealed_world(void) {
 
 static void test_sealed_goal_times_out(void) {
     toy_t w = sealed_world();
-    clock_t_fake clk = {0, 1.0, 0};                    /* 1 ms per read: 300 iterations */
+    clock_t_stub clk = {0, 1.0, 0};                    /* 1 ms per read: 300 iterations */
     wfs_rrt_ctx_t c = make_ctx(&w, &clk, 99);
     CHECK_EQ_INT(rrt_plan(&c, START, GOAL, g_path, WFS_RRT_MAX_PATH), WFS_RRT_ERR_BUDGET);
     CHECK(clk.reads >= WFS_RRT_BUDGET_MS);             /* it ran until the clock said stop */
@@ -166,7 +166,7 @@ static void test_sealed_goal_times_out(void) {
 
 static void test_expired_clock(void) {
     toy_t w = wall_world();
-    clock_t_fake clk = {0, 1000.0, 0};                 /* each read is a second later */
+    clock_t_stub clk = {0, 1000.0, 0};                 /* each read is a second later */
     wfs_rrt_ctx_t c = make_ctx(&w, &clk, 5);
     long before = w.calls;
     CHECK_EQ_INT(rrt_plan(&c, START, GOAL, g_path, WFS_RRT_MAX_PATH), WFS_RRT_ERR_BUDGET);
@@ -176,14 +176,14 @@ static void test_expired_clock(void) {
 
 static void test_tree_fills(void) {
     toy_t w = sealed_world();
-    clock_t_fake clk = {0, 0.0, 0};                    /* a clock that never moves */
+    clock_t_stub clk = {0, 0.0, 0};                    /* a clock that never moves */
     wfs_rrt_ctx_t c = make_ctx(&w, &clk, 99);
     CHECK_EQ_INT(rrt_plan(&c, START, GOAL, g_path, WFS_RRT_MAX_PATH), WFS_RRT_ERR_NODES);
 }
 
 static void test_bad_inputs(void) {
     toy_t w = wall_world();
-    clock_t_fake clk = {0, 0.01, 0};
+    clock_t_stub clk = {0, 0.01, 0};
     wfs_rrt_ctx_t c = make_ctx(&w, &clk, 1);
     double blocked[7] = {0.0, 0.0, 0.0, -1.5, 0.0, 1.5, 0.5};        /* inside the wall */
     double outside[7] = {9.0, 0.0, 0.0, -1.5, 0.0, 1.5, 0.5};        /* beyond joint 1's limit */

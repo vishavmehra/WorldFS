@@ -80,8 +80,8 @@ const shot = async (name, width, height, full = false) => {
 };
 
 test('fresh data from the mirror shows as live, with the camera, and follows a change', async () => {
-  docs.set('worlds/main/state/latest', liveState());
-  docs.set('worlds/main/frame/latest', { b64: FRAME.toString('base64'), bytes: FRAME.length, at_ms: Date.now() });
+  docs.set('worlds/warehouse/state/latest', liveState());
+  docs.set('worlds/warehouse/frame/latest', { b64: FRAME.toString('base64'), bytes: FRAME.length, at_ms: Date.now() });
   await tab.send('Page.navigate', { url: `${base}/live.html` });
   await waitFor(async () => (await src()).kind === 'live', 20000, 'the live source chip');
   assert.equal((await src()).label, 'live: QNX 8.0 in QEMU');
@@ -90,12 +90,12 @@ test('fresh data from the mirror shows as live, with the camera, and follows a c
   assert.match(await $(`document.getElementById('guest-lines').textContent`), /mode: act/, 'the guest\'s own status text');
   await waitFor(() => $(`(() => { const i = document.getElementById('cam'); return !i.hidden && i.naturalWidth > 0; })()`), 20000, 'the camera image from the frame doc');
   await shot('cloud_live_1920.png', 1920, 1080);
-  docs.set('worlds/main/state/latest', liveState({ mode: 'plan', arm: 'moving' }));
+  docs.set('worlds/warehouse/state/latest', liveState({ mode: 'plan', arm: 'moving' }));
   await waitFor(() => $(`document.getElementById('mode').textContent === 'plan' || /plan/.test(document.getElementById('mode').textContent)`), 20000, 'a change without a reload');
 });
 
 test('data older than 60 seconds is not shown as live: the page shows the last recorded run, labelled, with its camera', async () => {
-  docs.set('worlds/main/state/latest', liveState({}, 61000));
+  docs.set('worlds/warehouse/state/latest', liveState({}, 61000));
   await waitFor(async () => (await src()).kind === 'recorded', 20000, 'the recorded chip');
   const s = await src();
   assert.match(s.label, /^Recorded \d{4}-\d{2}-\d{2}, (QEMU on a laptop|QNX on a laptop|a \/world directory on a laptop)$/);
@@ -107,16 +107,16 @@ test('data older than 60 seconds is not shown as live: the page shows the last r
 });
 
 test('a data point just under 60 seconds old is still live; the boundary is the page\'s, not the mirror\'s', async () => {
-  docs.set('worlds/main/state/latest', liveState({}, 50000));
+  docs.set('worlds/warehouse/state/latest', liveState({}, 50000));
   await waitFor(async () => (await src()).kind === 'live', 20000, 'live again at 50 s');
 });
 
 test('no document, a refused read and a missing database all fall back to the recorded run', async () => {
-  docs.delete('worlds/main/state/latest');
+  docs.delete('worlds/warehouse/state/latest');
   await waitFor(async () => (await src()).kind === 'recorded', 20000, 'recorded when the document is gone');
-  docs.set('worlds/main/state/latest', liveState());
+  docs.set('worlds/warehouse/state/latest', liveState());
   await waitFor(async () => (await src()).kind === 'live', 20000, 'live again');
-  docs.set('worlds/main/state/latest', 'denied');
+  docs.set('worlds/warehouse/state/latest', 'denied');
   await waitFor(async () => (await src()).kind === 'recorded', 20000, 'recorded when the read is refused');
 });
 

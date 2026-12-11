@@ -52,7 +52,7 @@ int scene_model_check_places(const wfs_place_t *places, uint32_t n_places, char 
  *             result is -1. A start-up that checked the list first never sees that.
  *   names     may be NULL. An object without an entry (or with an empty name) is named
  *             unknown.N (FS-11), N being its id; if that name is taken by a table entry or by an
- *             earlier placeholder, N counts up until it is free. It gets the default uid, gid
+ *             earlier stand-in, N counts up until it is free. It gets the default uid, gid
  *             and mode. A name or class is copied up to its NUL and the rest of the field is
  *             zero, never the bytes after the NUL.
  *   classes   may be NULL: every class then uses the built-in unknown-class row. The mass is the

@@ -72,10 +72,17 @@
 
 /* ---- The messages --------------------------------------------------------------------------- */
 
+/* 0x42 and 0x43 are the actuate messages (actuate_msg.h), so these two start at 0x44. */
 #ifndef WFS_MSG_IMAGINE_REQ
-#define WFS_MSG_IMAGINE_REQ    (WFS_MSG_BASE + 0x42u)   /* IPC-REQUEST: referee/tree -> plant */
-#define WFS_MSG_IMAGINE_REPLY  (WFS_MSG_BASE + 0x43u)   /* IPC-REQUEST: plant -> referee/tree */
+#define WFS_MSG_IMAGINE_REQ    (WFS_MSG_BASE + 0x44u)   /* IPC-REQUEST: referee/tree -> plant */
+#define WFS_MSG_IMAGINE_REPLY  (WFS_MSG_BASE + 0x45u)   /* IPC-REQUEST: plant -> referee/tree */
 #endif
+
+/* The five structs below drop out when ipc.h takes them over: it defines WFS_IPC_IMAGINE_DEFINED
+ * after its own copy (and the two type codes above, which the #ifndef already covers). The size
+ * pins after them stay, so ipc.h's copy is held to the same numbers. */
+#ifndef WFS_IPC_IMAGINE_DEFINED
+#define WFS_IPC_IMAGINE_DEFINED
 
 /* A fixed box: the support. Python struct format '<10d'. */
 typedef struct {
@@ -129,6 +136,8 @@ typedef struct {
     double               t_sim_s;    /* simulated seconds */
     wfs_imagine_result_t res[WFS_IMAGINE_MAX_BODIES];
 } wfs_msg_imagine_reply_t;
+
+#endif /* WFS_IPC_IMAGINE_DEFINED */
 
 _Static_assert(sizeof(wfs_imagine_box_t) == 80, "wfs_imagine_box_t size");
 _Static_assert(sizeof(wfs_imagine_body_t) == 96, "wfs_imagine_body_t size");

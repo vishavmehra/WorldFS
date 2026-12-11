@@ -15,6 +15,7 @@
 
 #include "eyes_priv.h"
 #include "frame.h"
+#include "handpub.h"
 #include "rgbrec.h"
 #include "sockio.h"
 #include "thumbpub.h"
@@ -26,9 +27,32 @@
 static wfs_frame_scratch_t g_scratch;
 static wfs_frame_out_t g_out;
 static wfs_cluster_rec_t recs[WFS_MAX_OBJECTS];
+/* The site's place table as wfs-scene last published it (places_refresh). */
+static wfs_place_t g_places[WFS_MAX_PLACES];
+static uint32_t g_nplaces;
 
 static void log_once(int *flag, const char *msg) {
     if (!*flag) { *flag = 1; fprintf(stderr, "wfs-eyes: %s\n", msg); }
+}
+
+/* The places of the site (shelf boards, totes, bench), from wfs-scene's block, for the frame's
+ * supports (frame.h, plane_find_supports_known). They are fixtures: configuration, not something
+ * the camera finds. A shelf board 12 cm wide is far narrower than the 35 cm plane_find_supports
+ * needs to tell a support from an object's top, so without the table the objects standing on it
+ * are measured against the wrong plane (a gear then fits a sphere) or are lost altogether.
+ * A read that fails keeps the last good table; no block, or none that has places, gives 0 and the
+ * supports are only discovered, as before. */
+static uint32_t places_refresh(eyes_ctx_t *c) {
+    int log_now = 0;
+    if (c->scene == NULL) return g_nplaces;
+    if (wfs_seqlock_read_checked(&c->scene_gate, c->scene, &c->scene_copy, eyes_now_ns(),
+                                 &log_now) == 0) {
+        g_nplaces = c->scene_copy.n_places < WFS_MAX_PLACES ? c->scene_copy.n_places
+                                                            : WFS_MAX_PLACES;
+        memcpy(g_places, c->scene_copy.places, g_nplaces * sizeof g_places[0]);
+    }
+    if (log_now) fprintf(stderr, "wfs-eyes: the scene block has another version, no places\n");
+    return g_nplaces;
 }
 
 /* The arm's joint angles, 0, or -1 when they are unknown (the frame is dropped). */
@@ -177,9 +201,10 @@ static int find_objects(eyes_ctx_t *c, const eyes_frame_t *f) {
     in.k.cy = hd->cy;
     in.cam_to_bench = hd->cam_pose;
     in.arm_q = q;
-    in.places = NULL;                               /* supports are discovered, not looked up: */
-    in.n_places = 0;                                /* eyes does not read the scene block */
+    in.n_places = places_refresh(c);                /* 0: the supports are only discovered */
+    in.places = in.n_places > 0 ? g_places : NULL;
     in.seed = hd->seq;
+    eyes_hand_frame(&in, eyes_now_ns());            /* a hand in view: the verdict of this frame */
     if (frame_find_objects(&in, &g_scratch, &g_out) != WFS_FRAME_OK) {
         log_once(&logged_chain, "geometry refused the frame (voxel table full or bad size)");
         return -1;

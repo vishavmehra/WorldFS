@@ -7,7 +7,7 @@
  * of its top face. All work is in a plane frame: x, y along the plane, h the height above it.
  *
  * Box yaw: the technical doc suggests a 2-D PCA of the top face. PCA has no answer for a
- * square top (equal eigenvalues), and a cube is a likely demo object, so the yaw here is the
+ * square top (equal eigenvalues), and a cube is a likely warehouse object, so the yaw here is the
  * one that gives the smallest bounding rectangle of the top's outline. For a rectangle that
  * is the same axis PCA finds; for a square it is still well defined. */
 #include "geom.h"
@@ -335,6 +335,19 @@ static int plausible(double size) {
     return size >= 0.5 * WFS_OBJ_MIN_M && size <= WFS_OBJ_MAX_M;
 }
 
+/* A ball stands on its support, so the lowest point of a sphere is on the plane: the height of its
+ * centre is its radius. How far off it may be, metres. CONFIG-REQUEST: move to config.h; 2.5
+ * times WFS_PLANE_TOL_M, which is what a plane's own points are trusted to. */
+#define WFS_FIT_SPHERE_REST_M  0.01
+
+/* The sphere fit is free to put its centre anywhere, and the top of a flat object (a gear 2 cm
+ * tall, 4 cm across) is a cap that a sphere of the same width fits about as well as a
+ * cylinder does, with its centre sunk below the very plane the object stands on. That is not an
+ * object that can exist, so it is not a candidate: the cylinder is judged instead. */
+static int sphere_rests(const sph_t *s) {
+    return fabs(s->c[2] - s->r) <= WFS_FIT_SPHERE_REST_M;
+}
+
 typedef struct {
     box_t box; cyl_t cyl; sph_t sph;
     int   have_box, have_cyl, have_sph;       /* the fit exists and is a plausible object */
@@ -398,7 +411,8 @@ static void fit_all(const wfs_pt_t *pts, uint32_t n, const frame_t *f, shapes_t 
                   plausible(s->box.w) && plausible(s->box.d) && plausible(s->box.h);
     s->have_cyl = top.nt >= 8 && fit_cylinder(pts, n, f, &top, &rim, &s->cyl) == 0 &&
                   plausible(2.0 * s->cyl.r) && plausible(s->cyl.h);
-    s->have_sph = fit_sphere(pts, n, f, &s->sph) == 0 && plausible(2.0 * s->sph.r);
+    s->have_sph = fit_sphere(pts, n, f, &s->sph) == 0 && plausible(2.0 * s->sph.r) &&
+                  sphere_rests(&s->sph);
     s->noise = top.sigma;
     s->rim_circ = s->rim_rect = INFINITY;
     if (rim.n >= WFS_FIT_RIM_MIN) {

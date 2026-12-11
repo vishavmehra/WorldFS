@@ -1,4 +1,4 @@
-"""Golden ASK exchanges: the exact bytes on the wire for each question the demo asks.
+"""Golden ASK exchanges: the exact bytes on the wire for each question the walkthrough asks.
 
 For the QNX side of wfs-ask (lane L8), which sends ASK and parses CMDS or CANNOT. Each exchange is
 two files in host/coproc/golden/, raw bytes, never converted (the folder's .gitattributes says so):
@@ -9,8 +9,8 @@ two files in host/coproc/golden/, raw bytes, never converted (the folder's .gita
   ask-<slug>.rep   what the coprocessor sends back, recorded through the replay cache, no model:
                    CMDS <k>\\n and k command lines, or CANNOT <reason>\\n
 
-The questions are DEMO_ASKS, the `wfs ask "..."` lines of docs/demo.md (the test fails if the
-script says otherwise), plus EXTRA_ASKS, which are not demo questions: they give the other reply
+The questions are WALKTHROUGH_ASKS, the `wfs ask "..."` lines of docs/walkthrough.md (the test fails if the
+script says otherwise), plus EXTRA_ASKS, which are not walkthrough questions: they give the other reply
 shape. The listing (golden/listing-after-scene-5.txt) is the world as D-121 leaves it after Scene 5,
 which is what wfs-ask sees at Scene 7. Its contract (SEC-71, matching qnx/ask): one absolute path
 per line; a place ends with "/", an object does not. A mv source must be a listed object and its
@@ -33,16 +33,16 @@ from replay import ROOT, Cache
 
 HERE = Path(__file__).resolve().parent
 GOLDEN = HERE / "golden"
-DEMO_MD = ROOT / "docs" / "demo.md"
+WALKTHROUGH_MD = ROOT / "docs" / "walkthrough.md"
 LISTING = GOLDEN / "listing-after-scene-5.txt"
 CACHE_DIR = ROOT / "data" / "cache"
-USER, GROUPS = "alex", "mover"          # docs/demo.md 1.3: most commands
-DEMO_ASKS = ("pack order 1044",)        # D-120: Scene 7 of docs/demo.md
-EXTRA_ASKS = ("delete the apple",)      # the CANNOT shape; not a demo question
+USER, GROUPS = "alex", "mover"          # docs/walkthrough.md 1.3: most commands
+WALKTHROUGH_ASKS = ("pack order 1044",)        # D-120: Scene 7 of docs/walkthrough.md
+EXTRA_ASKS = ("delete the apple",)      # the CANNOT shape; not a walkthrough question
 
 
-def demo_asks(path=DEMO_MD):
-    """The sentences of every `wfs ask "..."` in the demo script, in order, without repeats."""
+def walkthrough_asks(path=WALKTHROUGH_MD):
+    """The sentences of every `wfs ask "..."` in the walkthrough script, in order, without repeats."""
     found = re.findall(r'`wfs ask "([^"]+)"`', Path(path).read_text(encoding="utf-8"))
     return list(dict.fromkeys(found))
 
@@ -80,9 +80,9 @@ def replay(req, cache_dir=CACHE_DIR):
 
 
 def exchanges(asks=None):
-    """[(slug, request bytes, reply bytes)] for the demo questions and EXTRA_ASKS."""
+    """[(slug, request bytes, reply bytes)] for the walkthrough questions and EXTRA_ASKS."""
     out = []
-    for sentence in DEMO_ASKS + EXTRA_ASKS if asks is None else asks:
+    for sentence in WALKTHROUGH_ASKS + EXTRA_ASKS if asks is None else asks:
         req = request(sentence)
         out.append((slug(sentence), req, replay(req)))
     return out

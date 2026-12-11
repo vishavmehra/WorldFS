@@ -188,13 +188,13 @@ def test_jpeg_size_treats_d0_and_01_as_standalone_markers():
         assert sources.jpeg_size(j) == (640, 480)
 
 
-def test_jpeg_size_cannot_be_steered_by_a_fake_sof_behind_an_rst_marker():
-    real, fake = sof(7000, 5000), sof(640, 480)
+def test_jpeg_size_cannot_be_steered_by_a_stub_sof_behind_an_rst_marker():
+    real, stub = sof(7000, 5000), sof(640, 480)
     head = b"\xff\xd8\xff\xd0" + real
     # the old code read the FFC0 after the D0 as a length and landed at index 65476
     pad = 65476 - len(head) - 4
-    j = head + b"\xff\xef" + (pad + 2).to_bytes(2, "big") + bytes(pad) + fake + b"\xff\xd9"
-    assert j.index(fake) == 65476 and sources.JpegSplitter().feed(j) == [j]
+    j = head + b"\xff\xef" + (pad + 2).to_bytes(2, "big") + bytes(pad) + stub + b"\xff\xd9"
+    assert j.index(stub) == 65476 and sources.JpegSplitter().feed(j) == [j]
     with pytest.raises(ValueError, match="more than one"):
         sources.jpeg_size(j)
 
@@ -221,21 +221,7 @@ def test_jpeg_size_caps_the_pixel_count_at_16_mp():
 
 # ---- folder -------------------------------------------------------------------------------
 
-def test_folder_order_and_rate(tmp_path):
-    names = ["b.jpg", "a.jpeg", "c.JPG", "d.jpg"]
-    for i, n in enumerate(names):
-        (tmp_path / n).write_bytes(IMGS[i])
-    (tmp_path / "notes.txt").write_text("ignored")
-    expect = [IMGS[1], IMGS[0], IMGS[2], IMGS[3]]                  # sorted: a, b, c, d
-    src = sources.FolderSource(tmp_path, fps=20)
-    got = list(itertools.islice(src.frames(), 9))                  # two and a bit loops
-    assert [g[0] for g in got] == (expect * 3)[:9]
-    span_s = (got[-1][1] - got[0][1]) / 1e9
-    # never faster than the rate; the upper bound is loose because the machine may be busy
-    assert 0.8 * 0.4 < span_s < 2.5 * 0.4, f"8 intervals at 20 fps took {span_s:.3f} s"
-    assert all(b[1] >= a[1] for a, b in zip(got, got[1:]))
-    src.close()
-
+# test_folder_order_and_rate times the host's scheduling: it lives in test_camera_realtime.py.
 
 def test_folder_skips_files_that_are_not_whole_jpegs(tmp_path):
     (tmp_path / "a.jpg").write_bytes(IMGS[0])
@@ -264,7 +250,7 @@ NEW_FORMAT = r'''[dshow @ 000001] "Integrated Camera" (video)
 [dshow @ 000001]   Alternative name "@device_cm_{33D9A762}\wave_{1B2C}"
 [dshow @ 000001] "OBS Virtual Camera" (none)
 [dshow @ 000001] "USB Webcam" (video)
-dummy: Immediate exit requested
+unused: Immediate exit requested
 '''
 OLD_FORMAT = r'''[dshow @ 0000] DirectShow video devices (some may be both video and audio devices)
 [dshow @ 0000]  "USB Camera"
@@ -281,10 +267,10 @@ def test_parse_device_list_both_formats():
 
 
 def test_find_ffmpeg_env_beats_path_and_missing_is_an_error(tmp_path, monkeypatch):
-    fake = tmp_path / "ffmpeg.exe"
-    fake.write_bytes(b"")
-    monkeypatch.setenv("WFS_FFMPEG", str(fake))
-    assert sources.find_ffmpeg() == str(fake)
+    stub = tmp_path / "ffmpeg.exe"
+    stub.write_bytes(b"")
+    monkeypatch.setenv("WFS_FFMPEG", str(stub))
+    assert sources.find_ffmpeg() == str(stub)
     monkeypatch.setenv("WFS_FFMPEG", str(tmp_path / "nope.exe"))
     with pytest.raises(sources.SourceError, match="WFS_FFMPEG"):
         sources.find_ffmpeg()
@@ -305,11 +291,11 @@ def test_find_ffmpeg_falls_back_to_the_winget_folder(tmp_path, monkeypatch):
 
 
 def test_ffmpeg_command_line(tmp_path, monkeypatch):
-    fake = tmp_path / "ffmpeg.exe"
-    fake.write_bytes(b"")
-    monkeypatch.setenv("WFS_FFMPEG", str(fake))
+    stub = tmp_path / "ffmpeg.exe"
+    stub.write_bytes(b"")
+    monkeypatch.setenv("WFS_FFMPEG", str(stub))
     cmd = sources.FfmpegSource("Integrated Camera", fps=5).cmd
-    assert cmd[0] == str(fake)
+    assert cmd[0] == str(stub)
     assert cmd[cmd.index("-i") + 1] == "video=Integrated Camera"
     assert cmd[cmd.index("-vf") + 1] == "scale=640:480,fps=5"
     assert cmd[-5:] == ["-f", "mjpeg", "-q:v", "5", "-"]
@@ -323,7 +309,7 @@ def test_ffmpeg_source_reads_a_pipe_in_ragged_chunks(tmp_path, monkeypatch):
     """A stand-in for ffmpeg: a Python script that writes the images in ragged pieces."""
     data = tmp_path / "stream.bin"
     data.write_bytes(b"".join(IMGS[:3]))
-    script = tmp_path / "fake_ffmpeg.py"
+    script = tmp_path / "stub_ffmpeg.py"
     script.write_text("import sys, time\n"
                       f"d = open({str(data)!r}, 'rb').read()\n"
                       "for i in range(0, len(d), 97):\n"
@@ -432,25 +418,25 @@ def test_url_refuses_redirects_and_wrong_content(http_server):
         next(sources.UrlSource(http_server + "/text", fps=10).frames())
 
 
-def fake_dns(monkeypatch, answers):
+def stub_dns(monkeypatch, answers):
     """socket.getaddrinfo for one made-up name: answers[n] is the address for the nth lookup of
     it (the last one repeats). Returns the list of lookups made."""
     real, calls = socket.getaddrinfo, []
 
-    def fake(host, port, *a, **kw):
+    def stub(host, port, *a, **kw):
         if host != "cam.lan.example":
             return real(host, port, *a, **kw)
         calls.append(host)
         ips = answers[min(len(calls), len(answers)) - 1]
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in ips]
 
-    monkeypatch.setattr(socket, "getaddrinfo", fake)
+    monkeypatch.setattr(socket, "getaddrinfo", stub)
     return calls
 
 
 def test_url_resolves_once_and_keeps_connecting_to_the_checked_address(http_server, monkeypatch):
     # SEC-42: the second lookup (a DNS rebind) would send every later open to 127.0.0.2
-    calls = fake_dns(monkeypatch, [["127.0.0.1"], ["127.0.0.2"]])
+    calls = stub_dns(monkeypatch, [["127.0.0.1"], ["127.0.0.2"]])
     port = http_server.rsplit(":", 1)[1]
     src = sources.UrlSource(f"http://cam.lan.example:{port}/still.jpg", fps=50)
     got = [g[0] for g in itertools.islice(src.frames(), 3)]
@@ -461,10 +447,10 @@ def test_url_resolves_once_and_keeps_connecting_to_the_checked_address(http_serv
 
 
 def test_url_refuses_a_name_with_any_address_off_the_lan(monkeypatch):
-    fake_dns(monkeypatch, [["127.0.0.1", "8.8.8.8"]])
+    stub_dns(monkeypatch, [["127.0.0.1", "8.8.8.8"]])
     with pytest.raises(sources.SourceError, match="8.8.8.8"):
         sources.UrlSource("http://cam.lan.example:8080/x")
-    fake_dns(monkeypatch, [["169.254.7.7"]])
+    stub_dns(monkeypatch, [["169.254.7.7"]])
     with pytest.raises(sources.SourceError, match="169.254.7.7"):
         sources.UrlSource("http://cam.lan.example:8080/x")
 

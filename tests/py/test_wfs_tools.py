@@ -3,7 +3,7 @@
 What is checked, and where it ran:
   1. The tools as text: strict POSIX sh, no printf, no function name that is a ksh alias, only the
      utilities the brief allows (the scan is the one tests/py/test_fs_scripts.py uses on tests/fs).
-  2. The tools run against a fake /world made of plain directories, with a stub mv that plays the
+  2. The tools run against a stub /world made of plain directories, with a stub mv that plays the
      tree's rules (refuse, fail mid-motion, succeed). The same cases run under each shell found:
      the sh on PATH (MinGW or Git), bash --posix, and dash inside WSL Ubuntu-24.04. A shell that is
      not there is skipped, with the reason.
@@ -94,17 +94,18 @@ def test_wfs_help_is_the_text_of_ui_design_2_6():
     assert m, "docs/ui-design.md has no section 2.6 with a code block"
     mine = re.search(r"<<'EOF'\n(.*?)\nEOF\n", text_of("wfs"), re.S)
     assert mine
-    # wfs lists rm (D-116), ask, dry, undo, inventory and report; docs/ui-design.md 2.6 does not yet,
-    # so compare without those lines, and check each of them is there (a wrong one now fails).
-    added = ("  rm <object>", "  ask <sentence>", "  dry mv|rm <args>", "  undo ", "  inventory ", "  report today")
-    kept = [ln for ln in mine.group(1).split("\n") if not ln.startswith(added)]
-    assert "\n".join(kept) + "\n" == m.group(1) or mine.group(1) + "\n" == m.group(1)
-    assert "  rm <object>            discard an object: a move to the bin" in mine.group(1)
-    assert "  ask <sentence>         ask in plain words; the same rules apply" in mine.group(1)
-    for line in ("  dry mv|rm <args>       the same, as a command: dry mv <object> <place>, dry rm <object>",
+    # The whole help text, every line: docs/ui-design.md 2.6 is the same text as wfs help.
+    assert mine.group(1) + "\n" == m.group(1)
+    for line in ("  rm <object>            discard an object: a move to the bin",
+                 "  ask <sentence>         ask in plain words; the same rules apply",
+                 "  dry mv|rm <args>       the same, as a command: dry mv <object> <place>, dry rm <object>",
                  "  undo                   move the last object back, from its .history",
                  "  inventory              every object as CSV, mass in grams",
-                 "  report today           moves, refusals and finished orders per user, from the log"):
+                 "  report today           moves, refusals and finished orders per user, from the log",
+                 "  commit [-n]            make /world match /whatif; -n prints the plan and moves nothing",
+                 "  restore [-n] <time>    make /world match what /past/<time> shows",
+                 "  lint rules [file]      check a site rules file before it is loaded",
+                 "  audit verify [file]    check the audit chain of the log; with a key, the signatures too"):
         assert line in mine.group(1).split("\n")
 
 
@@ -117,7 +118,7 @@ def test_every_marker_for_an_unchecked_qnx_call_is_present():
     assert "that /proc/boot is on the PATH" in t
 
 
-# ---- 2. the fake /world and the stubs ----------------------------------------------------------
+# ---- 2. the stub /world and the stubs ----------------------------------------------------------
 
 MV_STUB = r"""#!/bin/sh
 # stub mv for the tests: the tree's rename rules from $WFS_ROOT/.wfs/refuse, else a real mv.
@@ -408,11 +409,11 @@ EOT
 run pk_header pk "$CSV"; snap pk_header
 
 # data/orders.csv as shipped (copied into the kit): pack.sh and the cookbook's pack_orders.sh
-mkworld; run pk_demo_csv pk "$B/demo_orders.csv"; snap pk_demo_csv
+mkworld; run pk_orders_csv pk "$B/orders_copy.csv"; snap pk_orders_csv
 mkworld; mkdir "$W/shelf/gear" "$W/shelf/bracket" "$W/shelf/sensor-box"
 sed "s|/world|$W|g" "$B/tools/pack_orders.sh" > "$B/pack_orders_here.sh"
-( cd "$B" && cp "$B/demo_orders.csv" orders.csv && run po_demo $SUT "$B/pack_orders_here.sh" )
-ls "$W/orders/1043" > "$OUT/po_demo.tote"
+( cd "$B" && cp "$B/orders_copy.csv" orders.csv && run po_orders $SUT "$B/pack_orders_here.sh" )
+ls "$W/orders/1043" > "$OUT/po_orders.tote"
 
 mkworld; run pk_noargs pk
 mkworld; run pk_nofile pk "$B/no-such-file.csv"
@@ -469,7 +470,7 @@ def write_kit(d, sut, b):
     (d / "out").mkdir()
     for name in ("wfs", "pack.sh", "cookbook/pack_orders.sh"):
         (d / "tools" / Path(name).name).write_bytes((TOOLS / name).read_bytes())
-    (d / "demo_orders.csv").write_bytes((ROOT / "data" / "orders.csv").read_bytes())
+    (d / "orders_copy.csv").write_bytes((ROOT / "data" / "orders.csv").read_bytes())
     (d / "bin" / "mv").write_bytes(MV_STUB.encode())
     (d / "bin" / "wfs").write_bytes(WFS_WRAPPER.encode())
     (d / "askbin").mkdir()
@@ -953,19 +954,19 @@ def test_the_shipped_order_file_has_the_spec_header_and_one_part_per_line():
 
 
 def test_pack_sh_packs_the_lines_of_the_shipped_order_file_and_skips_its_header(res):
-    assert res.rc("pk_demo_csv") == 0
-    assert picks(res, "pk_demo_csv") == ["1043 gear: packed shelf/upper/gear",
+    assert res.rc("pk_orders_csv") == 0
+    assert picks(res, "pk_orders_csv") == ["1043 gear: packed shelf/upper/gear",
                                          "1043 bracket: packed shelf/upper/bracket",
                                          "1043 sensor-box: packed shelf/upper/sensor-box"]
 
 
 def test_the_cookbook_script_skips_the_header_of_the_shipped_order_file(res):
-    # Run with /world swapped for the fake one. Without the skip, the header line would be tried as a
+    # Run with /world swapped for the stub one. Without the skip, the header line would be tried as a
     # move of shelf/part into orders/order and print a "not packed" line.
-    assert res.rc("po_demo") == 0
-    assert res.out("po_demo") == ""
-    assert res.err("po_demo") == ""
-    assert sorted(res.text("po_demo.tote").split()) == ["bracket", "gear", "sensor-box"]
+    assert res.rc("po_orders") == 0
+    assert res.out("po_orders") == ""
+    assert res.err("po_orders") == ""
+    assert sorted(res.text("po_orders.tote").split()) == ["bracket", "gear", "sensor-box"]
 
 
 def test_pack_a_line_with_no_class_is_one_failed_row(res):

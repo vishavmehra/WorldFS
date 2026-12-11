@@ -1,7 +1,7 @@
 """The plant's gripper is force-limited and speed-limited, as a real hand is.
 
 The fingers are driven by a PD law through qfrc_applied (plant.py). Three things matter to the
-demo: the force a command asks for is the force the pad applies (a fragile part gets 8 N, not
+walkthrough: the force a command asks for is the force the pad applies (a fragile part gets 8 N, not
 20), a zero force moves nothing, and the closing speed is rated, because a finger that reaches
 metres per second slams into an 18 g vial and shoves it off the pad.
 """
@@ -12,7 +12,7 @@ import bridges
 import cfg
 import plant
 
-XML = cfg.REPO / "data" / "demo_scene.xml"
+XML = cfg.REPO / "data" / "warehouse_scene.xml"
 OPEN_M = cfg.get("WFS_ARM_GRIP_MAX_M")
 
 

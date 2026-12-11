@@ -212,7 +212,7 @@ static void apply_detection(wfs_tracker_t *tr, wfs_track_t *t, const wfs_detecti
     t->shape = d->shape;
     t->height_unknown = d->height_unknown;
     char cls[WFS_CLASS_LEN] = {0};   /* all of it is copied: no stack bytes after the NUL */
-    if (sanitize_class(cls, d->label) > 0
+    if (!t->cls_user && sanitize_class(cls, d->label) > 0
         && (t->cls[0] == '\0' || d->confidence >= t->confidence)) {
         memcpy(t->cls, cls, sizeof t->cls);
         t->confidence = d->confidence;
@@ -473,6 +473,28 @@ int tracker_set_mass(wfs_tracker_t *tr, uint32_t id, double kg, uint32_t mass_sr
     t->mass_kg = kg;
     t->mass_src = mass_src;
     t->mass_set = 1;
+    return 0;
+}
+
+int tracker_set_class(wfs_tracker_t *tr, uint32_t id, const char *cls) {
+    wfs_track_t *t = find_confirmed(tr, id);
+    size_t n = cls == NULL ? 0 : strnlen(cls, WFS_CLASS_LEN);
+    if (t == NULL || n == 0 || n >= WFS_CLASS_LEN) {
+        return -1;
+    }
+    memset(t->cls, 0, sizeof t->cls);
+    memcpy(t->cls, cls, n);
+    t->confidence = 1.0f;
+    t->cls_user = 1;
+    return 0;
+}
+
+int tracker_set_fragile(wfs_tracker_t *tr, uint32_t id, int fragile) {
+    wfs_track_t *t = find_confirmed(tr, id);
+    if (t == NULL) {
+        return -1;
+    }
+    t->fragile_user = fragile ? 2 : 1;
     return 0;
 }
 

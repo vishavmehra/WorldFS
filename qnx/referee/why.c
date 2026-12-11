@@ -182,6 +182,116 @@ int why_format_rules_failed(char *buf, size_t len, const char *file, unsigned li
                    ". Every move is refused until the file is fixed.\n");
 }
 
+/* ---- Sentences that had no row in content.md 4.2 (L42). The rows are proposed in 4.2.1. -------
+ * Each is the wording its caller used before, moved here word for word; the three the queue
+ * wrote without a newline now end in one, as content.md 4.1 asks. */
+
+int why_format_view_ro(char *buf, size_t len) {
+    return OUT("Views are read-only. The objects they list are moved by their own path.\n");
+}
+
+int why_format_bad_name(char *buf, size_t len) {
+    return OUT("The new name is not valid. Names are lower case letters, digits, '-', '_' and "
+               "'.', and do not start with a dot.\n");
+}
+
+int why_format_not_object(char *buf, size_t len) {
+    return OUT("Only objects can be renamed or moved.\n");
+}
+
+int why_format_exists(char *buf, size_t len, const char *path) {
+    return OUT("%.100s is already there. Names are not overwritten.\n", path != NULL ? path : "");
+}
+
+int why_format_into_self(char *buf, size_t len) {
+    return OUT("An object cannot be moved into itself.\n");
+}
+
+int why_format_judge_silent(char *buf, size_t len) {
+    return OUT("A service needed to judge the move did not answer.\n");
+}
+
+int why_format_plan_silent(char *buf, size_t len) {
+    return OUT("The planner did not answer.\n");
+}
+
+int why_format_ctrl_refused(char *buf, size_t len) {
+    return OUT("The controller did not accept the move.\n");
+}
+
+int why_format_simulate(char *buf, size_t len) {
+    return OUT("The mode is simulate. Nothing moves in simulate mode.\n");
+}
+
+int why_format_name_taken(char *buf, size_t len, const char *place, const char *name) {
+    return OUT("%.120s already has something called %.47s.\n", place != NULL ? place : "",
+               name != NULL ? name : "");
+}
+
+int why_format_name_invalid(char *buf, size_t len, const char *name) {
+    return OUT("%.47s is not a name an object may have.\n", name != NULL ? name : "");
+}
+
+int why_format_obstacles(char *buf, size_t len) {
+    return OUT("No path was planned: the scene has more obstacles than the planner can hold.\n");
+}
+
+int why_format_plan_args(char *buf, size_t len, const char *obj) {
+    return OUT("The planner could not read the request to move %.47s. Try the move again.\n",
+               obj != NULL ? obj : "");
+}
+
+int why_format_plan_long(char *buf, size_t len, const char *obj, double max_s) {
+    return OUT("The motion for %.47s takes longer than the %s s one plan can hold.\n",
+               obj != NULL ? obj : "", num(max_s).s);
+}
+
+/* The actuate sentences read "<path> <tail>.": the path is the place or object with the door or
+ * the switch, by its tree name. */
+int why_format_door_closed(char *buf, size_t len, const char *path) {
+    return OUT("%.192s is closed. Open it first.\n", path != NULL ? path : "");
+}
+
+int why_format_door_moving(char *buf, size_t len, const char *path) {
+    return OUT("%.192s is moving. Try again in a moment.\n", path != NULL ? path : "");
+}
+
+int why_format_switch_on(char *buf, size_t len, const char *path) {
+    return OUT("%.192s is running. Switch it off first.\n", path != NULL ? path : "");
+}
+
+/* The imagination verdicts. Each says what a simulated placement did; the numbers are what it
+ * measured, in the unit the sentence names. */
+int why_format_imagine_fall(char *buf, size_t len, const char *obj, const char *dst,
+                            double drop_m) {
+    return OUT("%.40s would fall off %.40s. A simulated placement dropped it %.0f mm.\n",
+               obj, dst, drop_m * 1000.0);
+}
+
+int why_format_imagine_tip(char *buf, size_t len, const char *obj, const char *dst,
+                           double tilt_deg) {
+    return OUT("%.40s would tip over on %.40s. A simulated placement tilted it %.0f degrees.\n",
+               obj, dst, tilt_deg);
+}
+
+int why_format_imagine_slide(char *buf, size_t len, const char *obj, const char *dst,
+                             double moved_m) {
+    return OUT("%.40s would slide off its place on %.40s. A simulated placement moved it "
+               "%.0f mm.\n", obj, dst, moved_m * 1000.0);
+}
+
+int why_format_imagine_roll(char *buf, size_t len, const char *obj, const char *dst,
+                            double speed_mps) {
+    return OUT("%.40s would keep rolling on %.40s. It was still moving at %.0f mm/s after a "
+               "simulated placement.\n", obj, dst, speed_mps * 1000.0);
+}
+
+int why_format_imagine_disturb(char *buf, size_t len, const char *obj, const char *dst,
+                               const char *other) {
+    return OUT("Placing %.40s on %.40s would disturb %.40s in a simulated placement.\n",
+               obj, dst, other);
+}
+
 int why_format_perm_object(char *buf, size_t len, const char *obj, const char *owner,
                            const char *group, unsigned mode, const char *user,
                            const char *groups) {

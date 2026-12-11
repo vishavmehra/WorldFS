@@ -6,8 +6,8 @@
 | Project | WorldFS: the physical world as a QNX filesystem |
 | Status | Draft 1, 2026-12-08. All text is draft. Every `[MEASURED: …]` slot must be filled from `results/` or the sentence removed |
 | Owner / authority | The user. Only the user submits |
-| Edit policy | Keep in sync with `demo.md`, `business-case.md` and `results/`. Text here is copied to Devpost and the README, so it must obey `constraints.md` honesty rules |
-| Related | `competition-rules.md`, `demo.md`, `business-case.md`, `content.md`, `qnx-evidence.md`, `checklist.md` section F |
+| Edit policy | Keep in sync with `walkthrough.md`, `business-case.md` and `results/`. Text here is copied to Devpost and the README, so it must obey `constraints.md` honesty rules |
+| Related | `competition-rules.md`, `walkthrough.md`, `business-case.md`, `content.md`, `qnx-evidence.md`, `checklist.md` section F |
 
 ---
 
@@ -219,8 +219,8 @@ The README is the judge's second stop. It is short; detail lives in linked files
 | 1 | Opening block | 10 lines | `competition-rules.md` 16c |
 | 2 | A short animated clip of `mv` and the arm | 1 image | `assets.md` |
 | 3 | What it is | 3 sentences | Section 2 here, 50 words |
-| 4 | Run it | 5 lines | `make demo` and requirements |
-| 5 | Try these commands | 10 lines | `demo.md` cookbook |
+| 4 | Run it | 5 lines | `make start` and requirements |
+| 5 | Try these commands | 10 lines | `walkthrough.md` cookbook |
 | 6 | How QNX is used | A 6-row table and a link | `qnx-evidence.md` |
 | 7 | Architecture | One diagram and a link | `architecture.md` |
 | 8 | Results | A small table | `results/summary.md` |
@@ -231,23 +231,27 @@ The README is the judge's second stop. It is short; detail lives in linked files
 
 ## 5.1 "Run it" block
 
+The README's block (two terminals; the simulated world is `make start-host`, not part of `make start`):
+
 ```sh
-# Requirements: QNX SDP 8.0 (free non-commercial licence), QEMU, Python 3.10+
-git clone [LINK: repo] && cd worldfs
-source ~/qnx800/qnxsdp-env.sh        # your SDP path
-make demo                            # builds, boots QNX in QEMU, starts the plant
+# Requirements: QNX SDP 8.0 (free non-commercial licence), QEMU, Python 3.12, the host set-up
+git clone https://github.com/vishavmehra/WorldFS.git && cd WorldFS
+make start-host                       # terminal 1: simulated arm, coprocessor in replay mode, dashboard
+source ~/qnx800/qnxsdp-env.sh        # terminal 2, your SDP path
+make start                            # builds the image, boots QNX in QEMU
 # then, in the QNX shell:
-ls -l /world/shelf
-mv /world/shelf/gear /world/orders/1042/
+wfs mode act ; wfs clear
+ls -l /world/shelf/upper
+mv /world/shelf/upper/gear /world/orders/1042/
 ```
 
-**Check on a clean clone before submitting.** A run block that fails is worse than none.
+**Check on a clean clone before submitting.** A run block that fails is worse than none. The host half was run from a fresh clone on 2026-12-10 (`results/judge-run/README-run-2026-12-10.md`); the QNX half was checked by reading only.
 
 ## 5.2 "Try these" block
 
 ```sh
-cat /world/shelf/gear/.pos                 # where is it?
-mv /world/bench/motor /world/shelf/top/    # too heavy: File too large
+cat /world/shelf/upper/gear/.pose          # where is it?
+mv /world/shelf/lower/motor /world/orders/1043/   # too heavy: File too large
 cat /world/.wfs/why                        # the reason, in a sentence
 echo simulate > /world/.wfs/mode           # dry-run everything
 tail -f /world/.wfs/events                 # watch the world change
@@ -257,7 +261,7 @@ tail -f /world/.wfs/events                 # watch the world change
 
 # 6. Video
 
-The script, timings and fallbacks are in `demo.md`. This section holds only what the form needs.
+The script, timings and fallbacks are in `walkthrough.md`. This section holds only what the form needs.
 
 | Item | Value |
 | --- | --- |
@@ -361,7 +365,7 @@ Times are IST on 2026-12-15. The official deadline is 2026-12-16 00:30 IST.
 | Time | Step | Done |
 | --- | --- | --- |
 | 09:00 | Tag the commit. `make test`. Commit `results/` | ☐ |
-| 09:30 | Clean-clone check: `make demo` on a fresh clone | ☐ |
+| 09:30 | Clean-clone check: `make start` on a fresh clone | ☐ |
 | 10:00 | Record (see `checklist.md` O4) | ☐ |
 | 14:00 | Edit to under 3:00. Export. Watch once muted, once with sound | ☐ |
 | 15:30 | Upload the video. Set public. Open it in a private window | ☐ |
@@ -376,7 +380,7 @@ Times are IST on 2026-12-15. The official deadline is 2026-12-16 00:30 IST.
 | 20:15 | Screenshot the confirmation. Record links in section 13 | ☐ |
 | 21:00 | Own deadline. Nothing changes after this except typos | ☐ |
 
-**If something breaks after 18:00:** submit what works. A complete submission of a smaller demo beats an incomplete one of a larger demo.
+**If something breaks after 18:00:** submit what works. A complete submission of a smaller walkthrough beats an incomplete one of a larger walkthrough.
 
 ---
 
@@ -497,7 +501,7 @@ A smaller true story is always available. Never describe a milestone that was no
 | Document | Why you would open it |
 | --- | --- |
 | `competition-rules.md` | What is required and forbidden |
-| `demo.md` | The video script |
+| `walkthrough.md` | The video script |
 | `business-case.md` | Sources for the impact text |
 | `content.md` | Voice and shared wording |
 | `assets.md` | Where images and clips live |

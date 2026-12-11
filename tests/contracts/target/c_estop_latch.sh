@@ -17,7 +17,7 @@ tc_need_var WFS_RESET "put the scene back after a stopped move"
 tc_need_var WFS_PROC "restart wfs-tree: the latch must outlive it"
 tc_need_cmd wfs "the helper qnx/tools/wfs: it sets the mode and clears the stop"
 set_act
-[ -d "$G" ] || tc_die "the demo scene is not loaded: $G is not a directory"
+[ -d "$G" ] || tc_die "the warehouse scene is not loaded: $G is not a directory"
 READ_MAX_MS=500           # five referee timeouts (config.h WFS_REFEREE_TIMEOUT_MS = 100), as tests/fs
 
 stopped() { [ "$(cat "$W/.wfs/estop" 2>/dev/null)" = 1 ]; }
