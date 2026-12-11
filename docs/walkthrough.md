@@ -385,6 +385,18 @@ sh /path/to/pack.sh /path/to/orders.csv      # qnx/tools/pack.sh and data/orders
 
 **Checked.** The script is about 50 lines and was read, not run in the guest. ⟦awaiting: orders.csv and pack.sh placed on the QEMU image⟧
 
+### B14b. Ask in plain English
+
+```sh
+wfs ask "pack order 1044"
+```
+
+**You should see.** After `wfs ask "pack order 1044"`, the language helper turns the sentence into `mv` commands over the real `/world` listing, prints them, and runs them only after you confirm; the arm then packs the order. A request that names something not in the listing is answered `CANNOT` with the reason.
+
+**What it shows.** A language model never moves the arm: it only writes `mv` lines, and the same resource manager, referee and safety monitor judge them like any other `mv`.
+
+**Checked.** On the laptop (2026-12-11), the hosted language model turned "put the gear in order 1042" into `mv /world/shelf/upper/gear /world/orders/1042/` in 2.5 s (`results/ai/hosted-smoke-2026-12-10.md`). The recorded answer for "pack order 1044" is in `host/coproc/golden/`. ⟦awaiting: QEMU mv run (lane L38)⟧
+
 ### B15. A kernel trace of a `mv`
 
 **Do.** As root in the guest, `tools/trace_mv.sh`; then on the host `python3 tools/trace_summary.py <name>.txt`.
