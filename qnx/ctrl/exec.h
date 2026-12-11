@@ -25,6 +25,11 @@ typedef struct {
                                         * gives law_compute the held object's mass */
     wfs_traj_sample_t hold;            /* what to command while idle */
     int have_hold;                     /* 0 until a state with finite numbers has been seen */
+    int hold_unfit;                    /* the hold was taken from a braked or faulted state: take
+                                        * it again from the first state that is neither */
+    wfs_traj_sample_t out;             /* the sample returned while running: want, slewed */
+    double prev_q[WFS_ARM_NJOINTS];    /* what the last tick commanded: the slew starts here */
+    int have_prev;
 } exec_t;
 
 /* What happened on this tick. finished: send WFS_PULSE_EXEC_DONE with result. hold_pulse: if

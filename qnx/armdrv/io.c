@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "armdrv.h"
+#include "silence.h"
 
 /* True when every number the driver would copy into a hold command is finite (the same fields
  * as law_state_finite in ctrl/law.c, kept here so the driver does not link the controller). */
@@ -175,7 +176,12 @@ void armdrv_watchdog_tick(armdrv_ctx_t *ctx) {
 
     /* The monitor is only enforced once it has been heard (start-up order: driver first). */
     if (ctx->last_ping_ns != 0) {
-        uint64_t silent = sim_backend_now_ns() - ctx->last_ping_ns;
+        /* A check that comes half the window late is the driver's own stall: its queue holds the
+         * keep-alives. The window starts again instead of braking (silence.h). */
+        uint64_t now = sim_backend_now_ns();
+        ctx->last_ping_ns = armdrv_silence_base(now, ctx->last_check_ns, ctx->last_ping_ns);
+        ctx->last_check_ns = now;
+        uint64_t silent = now - ctx->last_ping_ns;
         if (silent > (uint64_t)WFS_SAFE_DRV_SILENCE_MS * 1000000ULL) ctx->braked = 1;
     }
     if (!ctx->braked) ctx->brake_hold_valid = 0;   /* the next brake takes a new target */

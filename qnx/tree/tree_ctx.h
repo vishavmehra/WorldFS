@@ -42,7 +42,6 @@
 #define WFS_TREE_WATCHES      16       /* CONFIG-REQUEST: streaming files with a poll()er at once */
 #define WFS_TREE_STREAM_MS    50       /* how often the watcher looks for changes, CONFIG-REQUEST */
 #define WFS_TREE_QUEUE_MAX_WAITING 8   /* CONFIG-REQUEST: content.md "Queue full ... limit {max}" */
-#define WFS_TREE_EXEC_SLACK_S 10.0     /* CONFIG-REQUEST: time allowed beyond the planned duration */
 #define WFS_TREE_AUDIT_PATH_MAX 128
 
 enum { TREE_MODE_OBSERVE = 0, TREE_MODE_SIMULATE = 1, TREE_MODE_ACT = 2 };

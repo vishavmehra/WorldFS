@@ -56,7 +56,7 @@ This file lists every tunable number with its value, safe range, what it control
 | `WFS_CTRL_OVERRUN_US` | 1000 | = period | When a tick counts as overrun | Overruns hidden | False overruns |
 | `WFS_CTRL_KP[7]` | 600, 600, 600, 600, 250, 150, 50 | ×0.3 to ×2 | Position stiffness per joint | Oscillation, buzzing | Lag; droop under load |
 | `WFS_CTRL_KD[7]` | 50, 50, 50, 50, 30, 25, 15 | ×0.3 to ×2 | Damping per joint | Sluggish; noise amplified | Overshoot, ringing |
-| `WFS_CTRL_TRACK_ERR_RAD` | 0.035 (2°) | 0.017 to 0.087 | Tracking error that triggers a controlled stop | Bad tracking tolerated | Nuisance stops |
+| `WFS_CTRL_TRACK_ERR_RAD` | 0.087 (5°, top of the range) in QEMU on the laptop, where the simulated servo lags the command by about 0.1 s so the error is about 0.1 times the joint speed. Hardware design value 0.035 (2°) | 0.017 to 0.087 | Tracking error that triggers a controlled stop | Bad tracking tolerated | Nuisance stops |
 | `WFS_CTRL_SETTLE_MS` | 150 | 50 to 500 | Time at the final pose before "done" | Slow moves | Verification sees a still-moving arm |
 | `WFS_CTRL_HEARTBEAT_TICKS` | 1 | 1 to 5 | Ticks between heartbeats | Slower detection of a hung loop | — |
 | `WFS_CTRL_TIMING_RING` | 65536 | 4096 to 1,048,576 | Lateness samples kept | Memory | Short history |
@@ -87,6 +87,7 @@ If the platform cannot hold 1 kHz (U-05), run at 500 Hz, say so, and change `WFS
 | `WFS_SAFE_PAUSE_DIST_M` | 0.10 | 0.05 to 0.25 | Distance at which motion pauses | Frequent pauses | Too close |
 | `WFS_SAFE_INTRUDER_MIN_PTS` | 1500 | 500 to 5000 | Blob size that counts as an intruder | Small hands missed | Objects trigger it |
 | `WFS_SAFE_DRV_SILENCE_MS` | 100 (QEMU on the laptop, top of the range). Hardware design value 20 | 5 to 100 | Driver brakes if it hears no monitor for this long | Late braking if the monitor dies | Nuisance braking |
+| `WFS_SAFE_STALL_MS` | 10 (the same on hardware) | 5 to 50 | A monitor poll later than this after the previous one means wfs-safety or the whole machine was not running, so the heartbeat window is given the stalled time back instead of stopping the arm. A dead controller is still stopped, one window later. QEMU on the laptop stalls for 50 ms to about 1 s when the host is at full load | A real controller hang of up to this long is not counted | Stalls are forgiven too eagerly or too rarely |
 | `WFS_SAFE_STOP_BUDGET_US` | 2000 | — | Target: stop request to brake command | (a target, not a control) | — |
 
 The intruder behaviour is a heuristic, not a safety function. Say so wherever it is described.
@@ -268,7 +269,7 @@ The class table's fill factors are tuned to within about 20% on known demo objec
 | `WFS_RRT_BUDGET_MS` | 300 | 50 to 2000 | Search time | Slow refusals | Paths missed |
 | `WFS_RRT_STEP_RAD` | 0.15 | 0.05 to 0.4 | Tree extension step | Misses narrow gaps | Slow |
 | `WFS_RRT_SMOOTH_ITERS` | 50 | 0 to 300 | Shortcut attempts | Slow | Jerky paths |
-| `WFS_TRAJ_SPEED_FRAC` | 0.6 | 0.2 to 1.0 | Normal fraction of joint speed limits | Less margin; slips | Slow demo |
+| `WFS_TRAJ_SPEED_FRAC` | 0.2 (bottom of the range) in QEMU on the laptop, where the 1 kHz loop ran at about 0.67 of real time. Hardware design value 0.6 | 0.2 to 1.0 | Normal fraction of joint speed limits | Less margin; slips | Slow demo |
 | `WFS_TRAJ_ACC_FRAC` | 0.5 | 0.2 to 1.0 | Fraction of acceleration limits | Jerky | Slow |
 | `WFS_PLAN_BUDGET_MS` | 2000 | 500 to 5000 | Total planning time before `EIO` | Long waits | Spurious failures |
 | `WFS_GRASP_CANDIDATES` | 8 | 2 to 32 | Grasps tried | Slow | Misses a workable grasp |
@@ -300,6 +301,7 @@ The first `mv` in the demo should take about eight seconds: long enough to watch
 | Name | Value | Safe range | Controls | Too high → | Too low → |
 | --- | --- | --- | --- | --- | --- |
 | `WFS_TREE_THREADS_MIN`, `_MAX` | 4, 8 | 2 to 32 | Thread pool | Memory | `ls` waits behind other requests |
+| `WFS_TREE_EXEC_SLACK_S` | 30 (QEMU on the laptop). Hardware design value 10 | 5 to 60 | Time `wfs-tree` waits beyond the planned duration for the controller to report the move done | A slow controller is called a driver fault (`EIO`) | A real stall is noticed late |
 | `WFS_QUEUE_MAX` | 32 | 4 to 256 | Waiting moves | Long silent waits | `EAGAIN` under bursts |
 | `WFS_PARKED_MAX` | 128 | 16 to 1024 | Blocked stream readers | Memory | `tail -f` refused |
 | `WFS_REFEREE_TIMEOUT_MS` | 100 | 50 to 1000 | Tree waits this long for the referee | Hung threads | Spurious `EIO` |

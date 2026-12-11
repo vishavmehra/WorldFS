@@ -48,4 +48,10 @@ uint32_t watchdog_missed(const watchdog_t *w, uint64_t now_ns);
 /* 1 when WFS_SAFE_MISSED_HEARTBEATS or more are missing. */
 int watchdog_expired(const watchdog_t *w, uint64_t now_ns);
 
+/* Take stalled_ns out of the silence: the window start moves forward by that, never past now_ns
+ * (the tick value is kept). For the time the monitor itself was not running and so could not
+ * have seen a beat (core.h, safety_note_poll). Only the time the monitor ran counts towards
+ * the expiry. Does nothing while not armed or when now_ns is not after the last beat. */
+void watchdog_credit(watchdog_t *w, uint64_t stalled_ns, uint64_t now_ns);
+
 #endif /* WFS_SAFETY_WATCHDOG_H */

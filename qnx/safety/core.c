@@ -47,11 +47,33 @@ int safety_poll(safety_core_t *c, const wfs_arm_state_t *st, uint64_t now_ns) {
     if (why == ESTOP_NONE && (c->lapse || watchdog_expired(&c->wd, now_ns))) {
         why = ESTOP_HEARTBEAT;
     }
+    /* The driver braked itself (no keep-alive in time) while no stop is set: nothing would ever
+     * release that brake, and wfs-ctrl's moves would end with a stop that is not recorded. Set
+     * the stop, so it is seen and one wfs clear releases the brake again. Not in check_arm: a
+     * re-arm happens while the driver is braked. */
+    if (why == ESTOP_NONE && st != NULL && (st->flags & WFS_ARM_F_BRAKED) != 0) {
+        why = ESTOP_DRIVER;
+    }
     c->lapse = 0;                       /* this poll has seen it: a stop, or one already set */
     if (why == ESTOP_NONE) {
         return 0;
     }
     return estop_set(&c->estop, why, now_ns);
+}
+
+int safety_note_poll(safety_core_t *c, uint64_t now_ns) {
+    uint64_t prev = c->last_poll_ns;
+    c->last_poll_ns = now_ns;
+    if (prev == 0 || now_ns <= prev ||
+        now_ns - prev < (uint64_t)WFS_SAFE_STALL_MS * 1000000ULL) {
+        return 0;
+    }
+    uint64_t nominal = (uint64_t)WFS_CTRL_PERIOD_US * 1000ULL;
+    watchdog_credit(&c->wd, now_ns - prev - nominal, now_ns);
+    if (!watchdog_expired(&c->wd, now_ns)) {
+        c->lapse = 0;
+    }
+    return 1;
 }
 
 int safety_user_stop(safety_core_t *c, uint64_t now_ns) {

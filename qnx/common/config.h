@@ -8,7 +8,7 @@
 /* ---- 1. Control loop ------------------------------------------------- */
 #define WFS_CTRL_PERIOD_US          1000
 #define WFS_CTRL_OVERRUN_US         1000
-#define WFS_CTRL_TRACK_ERR_RAD      0.035
+#define WFS_CTRL_TRACK_ERR_RAD      0.087    /* QEMU on the laptop; hardware design value 0.035 */
 #define WFS_CTRL_SETTLE_MS          150
 #define WFS_CTRL_HEARTBEAT_TICKS    1
 #define WFS_CTRL_TIMING_RING        65536
@@ -42,6 +42,12 @@ static const double WFS_CTRL_KD[7] = {  50,  50,  50,  50,  30,  25, 15 };
 /* The driver brakes after this long without a keep-alive. 20 ms is the hardware design value;
  * 100 ms for QEMU on the laptop, where wfs-safety's own poll stalled for tens of ms (above). */
 #define WFS_SAFE_DRV_SILENCE_MS     100
+/* A monitor poll that comes this much later than it should is not evidence about wfs-ctrl:
+ * wfs-safety itself, or the whole machine, was not running (QEMU on the laptop stalls for 50 to
+ * 900 ms when the host is at full load, measured 2026-12-10). The watchdog then starts its window
+ * again instead of stopping the arm. A dead controller is still stopped, one window later.
+ * CONFIG-REQUEST: WFS_SAFE_STALL_MS (range 5 to 50; the same 10 on hardware). */
+#define WFS_SAFE_STALL_MS           10
 #define WFS_GID_OPERATOR            100      /* group id of "operator", which may re-arm the stop
                                               * (qnx/safety/estop.h). PLACEHOLDER: the real id
                                               * comes from the image's /etc/group */
@@ -420,7 +426,7 @@ static const double WFS_SAFE_WORKSPACE_MAX[3] = {  0.9,  0.7, 0.9 };
 #define WFS_RRT_BUDGET_MS           300
 #define WFS_RRT_STEP_RAD            0.15
 #define WFS_RRT_SMOOTH_ITERS        50
-#define WFS_TRAJ_SPEED_FRAC         0.6
+#define WFS_TRAJ_SPEED_FRAC         0.2      /* QEMU on the laptop; the plant servo lags 0.1 s, see TRACK_ERR */
 #define WFS_TRAJ_ACC_FRAC           0.5
 #define WFS_PLAN_BUDGET_MS          2000
 #define WFS_GRASP_CANDIDATES        8
@@ -575,7 +581,8 @@ static const double WFS_ARM_PARK_Q[WFS_ARM_NJOINTS] = {
 /* moves waiting before the queue-full sentence (see the decision table: WFS_QUEUE_MAX) */
 #define WFS_TREE_QUEUE_MAX_WAITING       8
 /* time allowed beyond the planned duration before an execution is given up */
-#define WFS_TREE_EXEC_SLACK_S            10.0
+#define WFS_TREE_EXEC_SLACK_S            30.0    /* QEMU on the laptop: the 1 kHz loop ran at about
+                                                  * 0.67 of real time there; hardware design value 10.0 */
 /* stream ticks between looks for wfs-eyes's thumbnail block */
 #define WFS_TREE_THUMB_RETRY             20
 /* entries in the whole access table: 96 nodes at one grant each, room for more */
