@@ -151,7 +151,7 @@ Python 3.12 environment, Windows x86_64 wheel). The model is the WorldFS arm sce
 its gripper, the places and the objects on them): nq=142, nv=123, nu=8, 40 bodies, 171 geoms,
 94 meshes, dt=0.001.
 
-Guest: the stock QNX 8.0.0 x86_64 QEMU image that `tools/run_demo.sh` boots (`QNX noname 8.0.0
+Guest: the stock QNX 8.0.0 x86_64 QEMU image that `tools/run_all.sh` boots (`QNX noname 8.0.0
 2026/10/30-09:10:05EDT x86pc x86_64`), 2 CPUs, 1 GB, KVM. Files reach the guest over the QEMU
 user-mode network with the guest's own `curl`. The guest's `/data` disk is 128 MB and frees
 deleted blocks only a few seconds after a `sync`: extract the bundle only after `sync; sleep 15`
@@ -164,7 +164,7 @@ sh ports/mujoco-qnx/make_bundle.sh $HOME/ports/serve/bundle.tar     # WFS_MODELS
 cp $HOME/ports/out-x86_64/lib/libmujoco.so.4.1.0 $HOME/ports/out-x86_64/bin/mjtest $HOME/ports/serve/
 (cd $HOME/ports/serve && python3 -m http.server 8931 --bind 127.0.0.1) &
 
-# guest console (sh tools/run_demo.sh --headless, then --console --cmd '...')
+# guest console (sh tools/run_all.sh --headless, then --console --cmd '...')
 mkdir -p /data/mj/lib /data/mj/bin && cd /data/mj
 curl -s -o lib/libmujoco.so.4.1.0 http://10.0.2.2:8931/libmujoco.so.4.1.0
 curl -s -o bin/mjtest http://10.0.2.2:8931/mjtest && chmod +x bin/mjtest

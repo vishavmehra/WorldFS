@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. Evidence gathered by web research on 2026-12-07 and 2026-12-08. No customer has been interviewed. No price has been tested |
 | Owner / authority | The user |
 | Edit policy | Keep in sync. Every external number carries a source. Anything we believe but have not checked is labelled "assumption" |
-| Related | `design-doc.md` section 5, `demo.md` scene 5, `submission.md`, `competition-rules.md` (criterion 3), `features.md` (W1 to W6) |
+| Related | `design-doc.md` section 5, `walkthrough.md` scene 5, `submission.md`, `competition-rules.md` (criterion 3), `features.md` (W1 to W6) |
 
 ---
 
@@ -17,7 +17,7 @@
 
 One of the four judging criteria is potential impact: a credible case for a real problem in a market QNX serves, and why QNX is the right fit. The user also wants WorldFS to be fun **and** visibly commercial. Without a written case:
 
-- The demo reads as a clever trick.
+- The walkthrough reads as a clever trick.
 - The Devpost text makes claims nobody can source.
 - Features get built that delight engineers and mean nothing to a buyer.
 
@@ -26,7 +26,7 @@ One of the four judging criteria is potential impact: a credible case for a real
 | It is | It is not |
 | --- | --- |
 | The argument that the problem is real and paid for today | A business plan |
-| A map from each demo moment to a buyer's reason to care | A market-size forecast (we give none) |
+| A map from each walkthrough moment to a buyer's reason to care | A market-size forecast (we give none) |
 | A list of what we assume and how to test it | Evidence that anyone will buy |
 
 ## 0.3 Honesty rules for this document
@@ -112,7 +112,7 @@ That is the whole idea. The technology (a QNX resource manager, perception, a pl
 
 # 4. What changes for a buyer
 
-| Job | Today | With WorldFS | Demo moment |
+| Job | Today | With WorldFS | Walkthrough moment |
 | --- | --- | --- | --- |
 | Teach a new task | An integrator or robot programmer writes and tests a program | A staff member writes a few lines of shell, or edits a spreadsheet a script reads | Scene 5 |
 | Connect to business software | A custom interface for each order or stock system | Anything that can export a file or run a script | Scene 5 |
@@ -151,7 +151,7 @@ That is the whole idea. The technology (a QNX resource manager, perception, a pl
 
 ## 5.3 The economic buyer versus the champion
 
-**Assumption:** the champion is a technical lead who sees the demo and understands it in seconds; the economic buyer is an owner or operations manager who cares about changeover time and not hiring a specialist. The pitch to the first is the `mv` clip. The pitch to the second is scene 5.
+**Assumption:** the champion is a technical lead who sees the walkthrough and understands it in seconds; the economic buyer is an owner or operations manager who cares about changeover time and not hiring a specialist. The pitch to the first is the `mv` clip. The pitch to the second is scene 5.
 
 ---
 
@@ -166,7 +166,7 @@ That is the whole idea. The technology (a QNX resource manager, perception, a pl
 | What exists today | Manual picking; pick-to-light; large automated systems out of reach for small sites |
 | Why us | Works from the order export the business already has |
 | Hard part | Real bins hold many loose, touching parts; our perception handles separated parts only |
-| Demo | The kitting bench |
+| Walkthrough | The kitting bench |
 
 ## 6.2 Laboratory handling
 
@@ -177,7 +177,7 @@ That is the whole idea. The technology (a QNX resource manager, perception, a pl
 | What exists today | Dedicated liquid-handling and track systems; much manual work |
 | Why us | Access control and traceability are built in, and QNX already serves medical devices |
 | Hard part | Small tubes, tight racks, transparent labware; regulatory validation |
-| Demo | Not shown; described |
+| Walkthrough | Not shown; described |
 
 ## 6.3 Machine tending and sorting
 
@@ -188,7 +188,7 @@ That is the whole idea. The technology (a QNX resource manager, perception, a pl
 | What exists today | Custom cells per machine |
 | Why us | An event-driven script is a few lines |
 | Hard part | Cycle time; machine interfacing (P1-7) |
-| Demo | The inbox watcher in the cookbook |
+| Walkthrough | The inbox watcher in the cookbook |
 
 ## 6.4 Which first
 
@@ -337,7 +337,7 @@ Criterion 3 asks for a credible case for a real problem in a market QNX serves, 
 | A market QNX serves | Sections 5, 6 | Robotics and medical are named QNX markets; laboratory handling sits beside medical devices |
 | A credible case | Sections 4, 9 | A job-by-job table; stated assumptions with tests |
 | Why QNX fits | Section 11 | Six requirements, each tied to a QNX mechanism |
-| Shown, not only told | `demo.md` scene 5 | A CSV becoming a packed, checked, logged tote |
+| Shown, not only told | `walkthrough.md` scene 5 | A CSV becoming a packed, checked, logged tote |
 
 ---
 
@@ -371,7 +371,7 @@ Criterion 3 asks for a credible case for a real problem in a market QNX serves, 
 
 # 17b. Six short stories
 
-Illustrations, not case studies. Nobody in them is real. They exist so a reader can picture the product in use, and so the demo's lines have somewhere to come from.
+Illustrations, not case studies. Nobody in them is real. They exist so a reader can picture the product in use, and so the warehouse's lines have somewhere to come from.
 
 ## Story 1: the gearbox shop
 
@@ -441,7 +441,7 @@ We give no numbers. This is the shape of the comparison a buyer would make, so t
 | "A filesystem is a toy interface for a robot" | For free-form manipulation, yes. For moving named things between named places, it is exactly as expressive as the job | It does not cover assembly, insertion, or anything needing force control |
 | "My operators do not use a shell" | They use a file manager, or a spreadsheet a script reads, or an assistant | The scripts still need someone to write them once |
 | "What if the camera is wrong?" | The command only succeeds after the camera confirms the result; rules use zones and owners, not only names | A wrong name on an uncontrolled part can still cause a wrong pick |
-| "Is it safe around people?" | The demo is simulated and uncertified. A real cell would be fenced or use assessed safety functions | A long road |
+| "Is it safe around people?" | The walkthrough is simulated and uncertified. A real cell would be fenced or use assessed safety functions | A long road |
 | "Why not do this on a general-purpose OS?" | You can mount a user-space filesystem there. You do not get the control loop, fault isolation and priority behaviour on the same machine | A determined team could get close with a separate real-time controller |
 | "It is slow" | It is careful. It suits jobs where changing the job often matters more than seconds per pick | True for high-volume lines |
 | "What stops a vendor copying it?" | Nothing secret. Semantics, tool compatibility and industry packs take time | Section 12 |
@@ -480,7 +480,7 @@ A business case should say what would end it.
 | Quality leads reject file permissions outright | The lab market is closed without much more work |
 | Arm makers already ship an equivalent | No channel |
 
-Two or more of these, after ten conversations, means WorldFS stays a good demo and a good codelab, which is still a fine outcome for a hackathon project.
+Two or more of these, after ten conversations, means WorldFS stays a good walkthrough and a good codelab, which is still a fine outcome for a hackathon project.
 
 ---
 
@@ -500,7 +500,7 @@ Two or more of these, after ten conversations, means WorldFS stays a good demo a
 | Document | Why you would open it |
 | --- | --- |
 | `design-doc.md` | The product this case is for |
-| `demo.md` | Scene 5, where the case is shown |
+| `walkthrough.md` | Scene 5, where the case is shown |
 | `submission.md` | The public text built from this |
 | `features.md` | W1 to W6, the business workflow features |
 | `competition-rules.md` | Criterion 3 |

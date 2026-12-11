@@ -58,7 +58,7 @@ If a memory tool (Mem0, mempalace, Cognee, Agent memory, Beads) disagrees with t
 | MuJoCo installed on host | 🟡 | In the shared `.venv` (mujoco 4.1.0). The plant and its tests have run there on Windows |
 | Any code | 🟡 | Main e9d6440 (2026-12-10 10:20): host-test 227 passed, 0 failed; py-test 2120 passed, 7 environment skips. On main: the pure logic, host glue, dashboard, coprocessor, camera tools and the QNX port of all 11 programs (ai/port-tree, 69f4472) |
 | Merged lanes | 🟡 | The QNX port (L34 tree, L35 eyes, scene and ask, L36 ctrl, safety, armdrv and supervisor, L37 plan and referee), L25 (`/whatif`, `/past`, commit, restore), L26 (audit seal, ACLs, lint, weigh), L27 (door and power), L30 (hardware link, emulated), L31 (MuJoCo port, `wfs-plant`), L32 (warm-up render, BUG-024), L17, L19, L21 to L24 |
-| Open | 🟡 | S1: BUG-026 (demo move in physics; scene cause fixed), BUG-077 (first QEMU `mv` refused; planner fixes in ab8a860, QEMU rerun pending), BUG-002 (plant stall, under investigation). Others in `bugs.md` section 7; the list for today is section 1.2 below |
+| Open | 🟡 | S1: BUG-026 (walkthrough move in physics; scene cause fixed), BUG-077 (first QEMU `mv` refused; planner fixes in ab8a860, QEMU rerun pending), BUG-002 (plant stall, under investigation). Others in `bugs.md` section 7; the list for today is section 1.2 below |
 | Rulings 2026-12-09 17:26 IST (user) | 🟡 | Licence is MIT (D-126; constraints.md amended in d9c8a14). All P1 features are in scope (D-129), with P0 merged first. The cloud mirror is allowed one way, read-only, under seven conditions (D-130). Nothing is deployed. CLAUDE.md is still awaiting the user's edit |
 | Any feature | ⏳ | Not recounted in this refresh. No end-to-end `mv` has passed on QNX yet |
 | API keys | 🟡 | The Gemini key, the Claude key and a Firebase service account exist in local files outside the repo and are read by reference (D-103). None is in `.env`. Two were pasted in chat and must be rotated (section 5, user to-do) |
@@ -84,8 +84,8 @@ Opus merges; no lane pushes. Sonnet implements (D-107). The orchestrator log (`O
 | L29 | `lane/L29` | Integration: hive, mount anywhere, REST and ROS 2, reconciliation, packaging, codelab | Running |
 | L30 | `lane/L30` | Hardware link on the real arm: `--hw`, `WFS_ARM_TTY`, `WFS_ARM_CAL`, timer-pulse bus thread (5612943). Round 3: `wfs-start --hw` and the emulated serial path | Running (round 3) |
 | L31 | `lane/L31` | MuJoCo port on QNX (`ports/`, D-138), `wfs-plant` prototype (D-140), RAM image for aarch64le (D-139). Round 3: the cause of the torque-step divergence between platforms (in L31's report; not yet a `bugs.md` entry) and a second object | Running (round 3) |
-| L32 | `lane/L32` | BUG-024 fixed (warm-up render, 3cbf988). New run: `test_folder_order_and_rate` load debug and a `demo_host.sh` smoke test | Running (new run) |
-| L33 | `lane/L33` | Scripted walkthrough (`make start`, `warehouse_scene.xml`, `site.rules`, `walkthrough.md`), the visible-wording rename | Done (1d5dc6c); rename pass waits for Opus batch OB1 |
+| L32 | `lane/L32` | BUG-024 fixed (warm-up render, 3cbf988). New run: `test_folder_order_and_rate` load debug and a `start_host.sh` smoke test | Running (new run) |
+| L33 | `lane/L33` | Walkthrough (`make start`, `warehouse_scene.xml`, `site.rules`, `walkthrough.md`), the visible-wording rename | Done (1d5dc6c); rename pass waits for Opus batch OB1 |
 | L34 | `ai/port-tree` | Tree port: judge request v2 filled, connect and queue fixes (ee44d47, e2c7d6c) | Done; on main via the port |
 | L35 | `ai/port-vision` | Eyes, scene and ask port (53a0ebe) | Done; on main via the port |
 | L36 | `ai/port-rt` | Ctrl, safety, armdrv and supervisor port: lateness histogram, slog2, `rt-startup-only` waiver (D-147) | Done; on main via the port |
@@ -101,7 +101,7 @@ Opus batch OB1 (branch `ai/opus-batch1`, 10:22): the brake hold fix (BUG-047), t
 4. Rulings: D-142 (quota errno, EACCES or EDQUOT), D-141 (imagination glue), D-144 (position mode, no clamping; BUG-074: 7 or 5 joints, the user's decision).
 5. The SDP has no `devb-virtio` (BUG-045). The RAM image is the workaround.
 6. Lane L31's torque-step divergence between platforms (cause unknown) and BUG-046 (start-up deadlock, `plant_probe`).
-7. Demo: step 4b ENOSPC beat (BUG-073), and the physics run of the demo move (BUG-026).
+7. Walkthrough: step 4b ENOSPC beat (BUG-073), and the physics run of the walkthrough move (BUG-026).
 8. Record each QEMU number as QEMU, with the load it was taken under.
 9. Firebase: Auth authorised domains are a user step; the hosting deploy waits for the user's yes.
 
@@ -120,7 +120,7 @@ Deadline: **2026-12-15 14:00 US Eastern = 2026-12-16 00:30 IST.** Our target: su
 | 2026-12-11 | Perception | — |
 | 2026-12-12 | `mv` end to end | — |
 | 2026-12-13 | Trust features | — |
-| 2026-12-14 | Demo moments and evidence | — |
+| 2026-12-14 | Walkthrough moments and evidence | — |
 | 2026-12-15 | Record and submit by 21:00 | — |
 
 **Consequence of the lost day:** 2026-12-09 must cover both toolchain set-up and the driver and loop skeletons. If set-up takes more than half a day, apply the cut order in `features.md` section 12 at once rather than hoping to catch up.
@@ -197,16 +197,16 @@ In order. Do not skip ahead. Rows 1 to 3 are the user's.
 | 6 | Pass the dashboard judge gate (D-106): three independent judges, each 8 of 10 or better, none below 7 on any criterion | Sonnet (L15); Opus runs the panel | Three judge reports, all with `Pass: yes` |
 | 7 | Close the security findings. SEC-01, 02, 04, 05, 06 are merged (50045e0). SEC-03 (D-105) and the rest are open, with the owner lanes in `bugs.md` | Sonnet by owner lane; Opus reviews every protected-file change | BUG-006 to BUG-023 each have a fix commit and a test |
 | 8 | Batch the CONFIG-REQUEST defines into `qnx/common/config.h`. Done for 44 defines (d4726df). Three requests are still open (`config-thresholds.md` 9c); `WFS_RULE_TEXT_LEN` is now 256 in `rules.h` (50045e0) but not in `config.h` | Opus plans; Sonnet | Every define is in config.h and `make host-test` still passes |
-| 9 | Dry move in physics: one `mv` through the plant with no arm hardware (lane L16). FAILS today (BUG-026): the planner refuses the demo move. Fixes in flight in L7 and L2 | Sonnet | Object reaches the destination in the plant; no stop |
+| 9 | Dry move in physics: one `mv` through the plant with no arm hardware (lane L16). FAILS today (BUG-026): the planner refuses the walkthrough move. Fixes in flight in L7 and L2 | Sonnet | Object reaches the destination in the plant; no stop |
 | 10 | Finish the real-camera segment (D-104). Host side merged: L19, L14, L17 (hosted DETECT, 5905d34). Open: the desk refusal (L5), a live capture | Sonnet; Opus reviews | Objects on a real desk appear under `/world/desk`; a move is refused with an honest `why` |
 | 11 | Verify the glue on QNX: build with `qcc`, check every VERIFY marker, boot QEMU | Opus | A QNX shell prompt and each VERIFY marker answered |
 | 12 | Add the `refused` event kind to `qnx/tree/events.h` and `events.c` with a host test (BUG-028, FS-111). Line format: content.md 7.1, `refused bench/motor EFBIG` | Sonnet (lane L6); Opus reviews | `refused` is in `event_kind_e` and a host test formats that line |
-| 13 | Make `.class` print the object's `cls`, not the shape word, and change `tests/unit/test_tree_props.c` to match (BUG-029) | Sonnet (lane L6); Opus reviews | `.class` of the demo gear reads `gear` in the host test |
+| 13 | Make `.class` print the object's `cls`, not the shape word, and change `tests/unit/test_tree_props.c` to match (BUG-029) | Sonnet (lane L6); Opus reviews | `.class` of the warehouse gear reads `gear` in the host test |
 | 14 | When the scene object's `height_unknown` is 1 (scene block version 2, merged as 2b6c475), make `.size` show `unknown` for the height, and `.pos` and `.pose` show `unknown` for the centre z (FS-124, D-117 and its two extensions), with a host test. The orientation fields do not change. L11 adds `wfs rm` (D-116) | Sonnet (lane L6; `wfs rm` is L11); Opus reviews | `.size` reads `0.060 0.060 unknown`, `.pos` reads `x y unknown` and `.pose` has `z=unknown` for such an object in the host test |
 | 15 | Refuse a fragile object heavier than `WFS_FRAGILE_MASS_MAX_KG` (0.5 kg) in the referee, with a `why` (D-119). The errno is `EFBIG` and the sentence is in content.md 4.2 (D-122, FS-126; OP-12 closed). The check comes immediately after the payload-limit check (D-122 extension, FS-110); `docs/constraints.md` 3.1 step 4 does not say so yet and is not edited by the records lane | Sonnet (lane L5); Opus reviews | A host test refuses a 0.6 kg fragile object and moves the 0.018 kg vial |
-| 16 | Make the demo data agree with D-121: `data/orders.csv` to the header plus the three 1043 lines; the "pack order 1044" entry of `data/cache/agent.json` (hand-written, `stub: true`) to `gear.3`, `oil-bottle`, `vial`; L17's Scene 7 golden test with it | Sonnet (lane L17: the stub, its golden test and `orders.csv`, per the coordinator) | `data/orders.csv` has four lines, and the golden ASK for "pack order 1044" names `gear.3` |
+| 16 | Make the warehouse data agree with D-121: `data/orders.csv` to the header plus the three 1043 lines; the "pack order 1044" entry of `data/cache/agent.json` (hand-written, `stub: true`) to `gear.3`, `oil-bottle`, `vial`; L17's Scene 7 golden test with it | Sonnet (lane L17: the stub, its golden test and `orders.csv`, per the coordinator) | `data/orders.csv` has four lines, and the golden ASK for "pack order 1044" names `gear.3` |
 
-**If action 9 answers "no":** stop and tell the user before anything else. The fallback is `wfs mv` plus programs that call `rename` directly, and the demo script changes.
+**If action 9 answers "no":** stop and tell the user before anything else. The fallback is `wfs mv` plus programs that call `rename` directly, and the walkthrough script changes.
 
 ## 5.1 User to-do
 
@@ -288,7 +288,7 @@ Core slice, one line each:
 | `docs/features.md` | Feature catalogue | Any feature | ✅ |
 | `docs/datasets.md` | Models and data sources | Assets, keys | ✅ |
 | `docs/models.md` | AI routing and log | Every task | ✅ |
-| `docs/demo.md` | The video plan | Demo work | ✅ |
+| `docs/walkthrough.md` | The video plan | Walkthrough work | ✅ |
 | `docs/roadmap.md` | Day-by-day plan | Planning | ✅ |
 | `docs/competition-rules.md` | Rules digest | Submission | ✅ |
 | `docs/decisions.md` | Decision log | "Why is it like this?" | ✅ |
@@ -350,7 +350,7 @@ So nothing is re-asked.
 | What machine? | Windows laptop, RTX 2060 6 GB, 32 GB RAM. Linux via WSL2 or native Ubuntu (undecided) |
 | Raspberry Pi 5? | Not owned as far as known. Not planned |
 | Preferred language for docs? | Plain English, short sentences |
-| What does the user care about most? | Winning; a demo that is fun and also shows business value; honest claims; maximum use of the token budget |
+| What does the user care about most? | Winning; a walkthrough that is fun and also shows business value; honest claims; maximum use of the token budget |
 | Which model does what? | Opus plans and reviews; Sonnet implements; Haiku small tasks. `models.md` |
 | What must never be claimed? | Certified; guaranteed timing; a real robot; "first ever" |
 | What is the product's old name? | "Poltergeist" for a few hours on 2026-12-07. Dropped. Do not use it |
@@ -399,14 +399,14 @@ Current half-done tasks: none.
 | `common/` | ✅ | ⏳ | — | ✅ | Headers, math, matrices. Layout test and the contracts run in host-test (83 passed, 0 failed at c4b5db0). Not built for QNX: no `qcc` |
 | `wfs-tree` | 🟡 | ⏳ | ⏳ | 🟡 | Pure logic only: sanitize, perm, props, resolve, queue, events, audit, names, conf, logring. No resource-manager `main.c` on main |
 | `wfs-referee` | 🟡 | ⏳ | ⏳ | 🟡 | The 15 checks, payload, rules (fail closed, D-110), placement, stability, `why`. 200-entry move set |
-| `wfs-plan` | 🟡 | ⏳ | ⏳ | 🟡 | Collision, RRT-Connect, quintic, grasp, IK. The demo move fails in physics (BUG-026) |
+| `wfs-plan` | 🟡 | ⏳ | ⏳ | 🟡 | Collision, RRT-Connect, quintic, grasp, IK. The walkthrough move fails in physics (BUG-026) |
 | `wfs-ctrl` | 🟡 | ⏳ | ⏳ | 🟡 | Pure control core (law, exec, timing, grip). No loop `main.c`. Protected |
 | `wfs-armdrv` | 🟡 | ⏳ | ⏳ | 🟡 | Command limits only. Protected |
 | `wfs-safety` | ⏳ | ⏳ | ⏳ | ⏳ | Nothing on main; the pure core is on lane/L6 |
 | `wfs-scene` | 🟡 | ⏳ | ⏳ | 🟡 | Tracker, relations, scene model, seqlock and version gate, held objects |
 | `wfs-eyes` | 🟡 | ⏳ | ⏳ | 🟡 | Geometry, colour names, JPEG decoder, frame records, `frame_find_objects`, coprocessor line protocol with DETECT |
 | `wfs-ask` | ⏳ | ⏳ | ⏳ | — | Not started |
-| Plant | 🟡 | — | — | 🟡 | Host only. Plant, render process, demo scene |
+| Plant | 🟡 | — | — | 🟡 | Host only. Plant, render process, warehouse scene |
 | Coprocessor | 🟡 | — | — | 🟡 | Host only. Replay and hosted modes on main (hosted merged as 5905d34); no live model call is recorded in this file |
 | Dashboard | 🟡 | — | — | — | Host only. v1 on main; the remake is on lane/L15 |
 | Camera (host) | 🟡 | — | — | 🟡 | Host only. Sources, calibration, frame server; no live capture |
@@ -483,11 +483,11 @@ Newest first. One entry per session.
 | --- | --- | --- | --- | --- |
 | 2026-12-09 12:10 (restart) | Haiku (lane L10, respawned) | The session restarted at about 12:10 IST. Every lane agent was respawned from its history (its brief and the messages from Opus), in its own worktree. Records pass in progress on lane L10 | Lanes resumed from their transcripts and briefs. Batch 9 merged by 12:25 IST: L9 (a60e3e3), L14 (42636f8), L8-ask (bb2e54f), L11 (2b652e0), and the L10 records commit 4147b4a (a981852). Records added: D-124, BUG-035, diff entries | Lanes that were mid-task may repeat work; check each lane's branch before merging |
 | 2026-12-09 04:12 | Sonnet (lane L10) | Records pass for the night: D-116 to D-118, OP-10 and OP-11 closed, handover, attribution rows, merge entries | D-116 (`rmdir` on an object is EPERM), D-117 (`height_unknown`, `.size` `.pos` `.pose`), D-118 (`EHOSTUNREACH`); FS-124 and FS-125; features B6, DEP-23, user-testing 14c; this file brought up to date with main ae5e7f9; models rows for L1 to L19; `diff.md` entries for each merge since c5298da | Nothing was run. No result file covers the merges after c4b5db0 |
-| 2026-12-09 05:11 | Sonnet (lane L10) | Rulings D-121 (scenes 5 and 7 agree) and D-122 (`EFBIG` for a fragile object over the cap, closes OP-12); accepted residuals BUG-030 (SEC-20) and BUG-031 (SEC-49); merge entries for e46b50c, 5905d34, 788a68e and e9a6c05; this file brought up to date with main e9a6c05 | FS-126; content.md 4.2 row; demo.md scenes 5 and 7, datasets.md 7.5, AT-W2 wording; BUG-015 to 017 marked fixed | Nothing was run. No result file covers the merges after c4b5db0 |
-| 2026-12-09 05:19 | Sonnet (lane L10) | Follow-ups to 7b94fe1: `{limit_g}` confirmed; the fragile-mass check goes immediately after the payload-limit check (FS-110, D-122 extension); scene 8 uses `/world/orders/1043/gear.2` (D-121 extension); action 16 goes to L17 | D-121 and D-122 extensions; FS-110; demo.md scene 8; action 15 and 16 text | Nothing was run. `docs/constraints.md` 3.1 still shows the old step 4 |
-| 2026-12-09 05:27 | Sonnet (lane L10) | Records: OP-13 (eyes detections not clamped to the safe workspace box), BUG-032 to BUG-034 (SEC-57, 61, 62), user to-do 7 (one line in `docs/constraints.md` 3.1), merge entries for a697d3e, bfc9b10 and d9e6302 | OP-13; BUG-032 to 034; MORNING.md to-do (7) | Nothing was run. SEC-58 to SEC-60 are placeholder lines: their text was not relayed |
-| 2026-12-09 05:38 | Sonnet (lane L10) | Records: text for SEC-58 to SEC-60 and the `wfs_plane_t` padding (BUG-033), D-123 (fovy 55), `devctl.h` and `sys/poll.h` rows in dependencies.md 2.1, the revert of L12's merge (5b1ec08) and the L4 merge d4600df | D-123 and D-67 extension; BUG-032 to 034; DEP 2.1; L12 row | Nothing was run. `data/demo_scene.xml` still says fovy 45 |
-| 2026-12-09 02:40 | Sonnet (lane L10) | Records batch 4 and its additions | Decisions D-101 to D-115; BUG-006 to BUG-028; spec 5.2 amended (D-105) and reconciled with content.md (D-115); prompts 7 gains DETECT; technical-doc 3.6, 6.3 and 6.4; DEP-20 to DEP-22; datasets facts; demo.md (D-114); this file; MORNING.md; models rows; `diff.md` entry | Nothing in `results/host/` for the merges since c5298da. L11's list of ten conflicts not seen. No tests run by L10 (documentation only) |
+| 2026-12-09 05:11 | Sonnet (lane L10) | Rulings D-121 (scenes 5 and 7 agree) and D-122 (`EFBIG` for a fragile object over the cap, closes OP-12); accepted residuals BUG-030 (SEC-20) and BUG-031 (SEC-49); merge entries for e46b50c, 5905d34, 788a68e and e9a6c05; this file brought up to date with main e9a6c05 | FS-126; content.md 4.2 row; walkthrough.md scenes 5 and 7, datasets.md 7.5, AT-W2 wording; BUG-015 to 017 marked fixed | Nothing was run. No result file covers the merges after c4b5db0 |
+| 2026-12-09 05:19 | Sonnet (lane L10) | Follow-ups to 7b94fe1: `{limit_g}` confirmed; the fragile-mass check goes immediately after the payload-limit check (FS-110, D-122 extension); scene 8 uses `/world/orders/1043/gear.2` (D-121 extension); action 16 goes to L17 | D-121 and D-122 extensions; FS-110; walkthrough.md scene 8; action 15 and 16 text | Nothing was run. `docs/constraints.md` 3.1 still shows the old step 4 |
+| 2026-12-09 05:27 | Sonnet (lane L10) | Records: OP-13 (eyes detections not clamped to the safe workspace box), BUG-032 to BUG-034 (SEC-57, 61, 62), user to-do 7 (one line in `docs/constraints.md` 3.1), merge entries for a697d3e, bfc9b10 and d9e6302 | OP-13; BUG-032 to 034; MORNING.md to-do (7) | Nothing was run. SEC-58 to SEC-60 are stand-in lines: their text was not relayed |
+| 2026-12-09 05:38 | Sonnet (lane L10) | Records: text for SEC-58 to SEC-60 and the `wfs_plane_t` padding (BUG-033), D-123 (fovy 55), `devctl.h` and `sys/poll.h` rows in dependencies.md 2.1, the revert of L12's merge (5b1ec08) and the L4 merge d4600df | D-123 and D-67 extension; BUG-032 to 034; DEP 2.1; L12 row | Nothing was run. `data/warehouse_scene.xml` still says fovy 45 |
+| 2026-12-09 02:40 | Sonnet (lane L10) | Records batch 4 and its additions | Decisions D-101 to D-115; BUG-006 to BUG-028; spec 5.2 amended (D-105) and reconciled with content.md (D-115); prompts 7 gains DETECT; technical-doc 3.6, 6.3 and 6.4; DEP-20 to DEP-22; datasets facts; walkthrough.md (D-114); this file; MORNING.md; models rows; `diff.md` entry | Nothing in `results/host/` for the merges since c5298da. L11's list of ten conflicts not seen. No tests run by L10 (documentation only) |
 | 2026-12-08 (second session) | Opus | Documentation pack, batches 2 to 4 | 21 more files written: roadmap, competition-rules, decisions, checklist, testing, config-thresholds, business-case, submission, ui-design, assets, performance, dependencies, env.template, bugs, diff, git-recovery, glossary, content, prompts, user-testing, and `qnx-evidence.md`. All 34 files are in the project folder, each at least 500 lines | No code. No `git init`. Nothing technical verified. Section 17 questions unanswered |
 | 2026-12-08 20:45 | Opus | Documentation pack, batch 1 | 13 files written to the project folder | 21 files; no code |
 | 2026-12-07 23:50 | Opus | Idea search; design and technical doc | WorldFS chosen; online doc written; renamed from an earlier working name; business case added | Everything else |
@@ -521,7 +521,7 @@ These three small programs answer the unknowns that can change the plan. Each is
 
 | Item | Detail |
 | --- | --- |
-| Build | A resource manager of about 60 lines that attaches at `/probe` as a directory, serves two fake sub-directories `a` and `b` each holding one fake entry, and logs every connect and I/O message type it receives with its path fields |
+| Build | A resource manager of about 60 lines that attaches at `/probe` as a directory, serves two stand-in sub-directories `a` and `b` each holding one stand-in entry, and logs every connect and I/O message type it receives with its path fields |
 | Run | `mv /probe/a/x /probe/b/`, `mv /probe/a/x /probe/a/y`, `rm -r /probe/a/x`, `cp -r /probe/a/x /probe/b/`, `ls -l /probe/a`, `touch /probe/a/x`, `ln -s /probe/a/x /probe/b/l` |
 | Record | For each command: the ordered list of messages received |
 | Pass | `mv` across directories produces exactly one rename message that identifies both source and destination |
@@ -536,7 +536,7 @@ These three small programs answer the unknowns that can change the plan. Each is
 | Run | Three times: idle; with a CPU-bound loop at low priority; with QEMU started with and without hardware virtualisation |
 | Record | The nine sets of numbers, with the QEMU command line used |
 | Pass | Worst lateness under 200 microseconds with virtualisation on |
-| If fail | Try native Ubuntu instead of WSL2; pin QEMU to cores; otherwise report honest numbers and soften the wording in `demo.md` |
+| If fail | Try native Ubuntu instead of WSL2; pin QEMU to cores; otherwise report honest numbers and soften the wording in `walkthrough.md` |
 
 ## 18.3 Experiment C: can the plant render? (U-14)
 
@@ -560,7 +560,7 @@ Use this shape. Say it early; never bury it in a long report.
 PROBLEM
 What:      <one sentence>
 Evidence:  <the output or number>
-Impact:    <which feature or demo scene is affected>
+Impact:    <which feature or warehouse scene is affected>
 Options:   A. <...>   B. <...>
 Recommend: <A or B, and why in one sentence>
 Need from you: <a decision / nothing>
@@ -572,7 +572,7 @@ Example:
 PROBLEM
 What:      QEMU has no hardware virtualisation under WSL2 on this laptop.
 Evidence:  Timer test: worst lateness 4,100 microseconds (target 200).
-Impact:    The timing claim in demo scene 8.
+Impact:    The timing claim in warehouse scene 8.
 Options:   A. Boot native Ubuntu from a USB drive for timing runs and recording.
            B. Keep WSL2; report the slower numbers honestly; drop "never noticed".
 Recommend: A. It costs about an hour and keeps the strongest scene.

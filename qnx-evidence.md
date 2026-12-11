@@ -237,7 +237,7 @@ Ten steps, about fifteen minutes. Requires QNX SDP 8.0 with a (free) licence, QE
 
 | # | Do | Expect | Shows |
 | --- | --- | --- | --- |
-| 1 | `source <sdp>/qnxsdp-env.sh && make demo` | A QNX shell prompt; a simulator window with an arm and a bench | It builds with `qcc` and boots on QNX 8.0 |
+| 1 | `source <sdp>/qnxsdp-env.sh && make start` | A QNX shell prompt; a simulator window with an arm and a bench | It builds with `qcc` and boots on QNX 8.0 |
 | 2 | `pidin \| grep wfs-` | Nine processes | E-12, E-16 |
 | 3 | `ls -l /world/shelf` | Objects, with mass as size | E-01, E-04 |
 | 4 | `mv /world/shelf/gear /world/orders/1042/` | The prompt waits about 8 s while the arm moves the gear; then returns; `ls /world/orders/1042` shows `gear` | E-02, E-03 |
@@ -404,7 +404,7 @@ For every row: the quickest way a reader can confirm it, the test that covers it
 | E-19 | Timestamps are monotonic in the event log | Unit test | Resolved: the loop uses `ClockCycles()`; `CLOCK_MONOTONIC` resolution 1,000,000 ns in QEMU (`results/timing/`) |
 | E-20 | A rogue test process cannot open `/dev/arm0` | `c_single_door` | Whether security policies are available and enforceable in the free SDP and the stock image |
 | E-21 | A trace file exists and shows the loop pre-empting perception | `AT-R3` | Tracing is available: `procnto-smp-instr`, `tracelogger` and `traceprinter` 1.02 of SDP 8.0 worked (`results/trace/`) |
-| E-22 | The image boots to a running WorldFS | `make demo` | `mkqnximage` options for extra files, users and start-up scripts |
+| E-22 | The image boots to a running WorldFS | `make start` | `mkqnximage` options for extra files, users and start-up scripts |
 
 This table is the honest centre of the file today: it says exactly what we still have to learn. It is deleted from the published version once every cell in the last column is resolved, or kept with the resolutions if they are interesting.
 
@@ -437,7 +437,7 @@ Which product features rest on which rows, so a judge who liked something in the
 | "Is this just a program that runs on QNX?" | No. Two resource managers, deferred replies, pulses, a timer-driven loop, shared memory, supervised isolated processes | E-01 to E-17 |
 | "Would it work the same if QNX were swapped out?" | The tree could be imitated elsewhere. The combination on one machine (loop timing, isolation, priority behaviour, a filesystem as a plain process) is what QNX gives directly | Section 8 |
 | "Is the real-time claim real?" | It is a measured distribution in an emulator, stated as such | Section 2.2, 7 |
-| "Did you use the resource-manager library properly, or fake a filesystem with a script?" | Unmodified `ls`, `stat`, `cat`, `mv` and a graphical file manager work against it | Section 6 |
+| "Did you use the resource-manager library properly, or imitate a filesystem with a script?" | Unmodified `ls`, `stat`, `cat`, `mv` and a graphical file manager work against it | Section 6 |
 | "Where does the AI run?" | Outside QNX. It only names things and writes shell commands | Section 5 |
 | "What is yours and what is a library?" | Everything in `qnx/` is ours; the include check proves it | Section 5 |
 | "What would you need for real hardware?" | One new driver back end | Section 5 |
@@ -491,7 +491,7 @@ The full glossary is `docs/glossary.md`.
 - Never replace "pending" with a location you have not opened and checked on the current commit.
 - Never invent a line number, a function name or a result.
 - When you add or move code that a row cites, update the row in the same commit.
-- If a mechanism is cut, delete its row, and remove the matching sentence from `docs/submission.md` section 8 and from the narration in `docs/demo.md`.
+- If a mechanism is cut, delete its row, and remove the matching sentence from `docs/submission.md` section 8 and from the narration in `docs/walkthrough.md`.
 - Code sketches in section 2 are replaced by short real excerpts (under 15 lines each) once the code exists, or removed.
 - Do not strengthen any wording in sections 8 and 9.
 - Filling rows is Haiku work once the code exists; the pre-submission review of this file is Opus work.

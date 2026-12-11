@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. Nothing here is built yet |
 | Owner / authority | The user. Visual choices are the user's |
 | Edit policy | Keep in sync with `filesystem-spec.md` (the tree is the interface) and `content.md` (every word shown) |
-| Related | `filesystem-spec.md`, `content.md`, `demo.md`, `assets.md`, `features.md` (H group), `CLAUDE.md` section 7 (design tools) |
+| Related | `filesystem-spec.md`, `content.md`, `walkthrough.md`, `assets.md`, `features.md` (H group), `CLAUDE.md` section 7 (design tools) |
 
 ---
 
@@ -31,7 +31,7 @@ Without this file, each of those gets decided ad hoc by whichever agent touches 
 | 1 | The tree itself, through ordinary tools | Everyone | The resource manager | P0 |
 | 2 | The `wfs` helper command | Operators, scripts | C, on QNX | P0 |
 | 3 | The dashboard | Viewers, the video | One HTML file, plain JS | P0 (minimal), P1 (full) |
-| 4 | A file manager on the host | The demo; non-technical users | An existing file manager over a network mount | P0 if U-01 and the mount work; else cut |
+| 4 | A file manager on the host | The walkthrough; non-technical users | An existing file manager over a network mount | P0 if U-01 and the mount work; else cut |
 
 ## 0.3 Design principles
 
@@ -421,7 +421,7 @@ Fixed vocabulary: `ok`, `refused`, `failed`, `stopped`, `visible`, `occluded`, `
 | Design work | None in the file manager itself; it is unmodified. Our work is making the tree behave well under it |
 | Risk | File managers probe: they read thumbnails, write hidden files, `stat` constantly. See `filesystem-spec.md` on refusing stray creates quietly |
 | On screen | Crop to the window's content area so no third-party logo shows |
-| Fallback | If the mount misbehaves, cut the scene; do not fake it |
+| Fallback | If the mount misbehaves, cut the scene; do not stage it |
 
 ## 6.1 What the user should experience
 
@@ -475,7 +475,7 @@ Failure is most of what a user sees in a physical system. Each failure has a des
 | A mobile view | Nobody needs it this week |
 | Themes | One theme, chosen for video |
 | Sounds | None |
-| An installer or setup wizard | `make demo` |
+| An installer or setup wizard | `make start` |
 | A logo | The name in monospace is the mark |
 
 ---
@@ -500,7 +500,7 @@ A design skill's suggestion never overrides sections 1 and 2: the text formats a
 | # | Check | How |
 | --- | --- | --- |
 | 1 | A stranger shown `ls -l /world/shelf` for 10 s can say what the size column is, once told "it's a robot's shelf" | `user-testing.md` |
-| 2 | Every refusal in the demo has a `why` sentence matching section 5.1's pattern | Read each |
+| 2 | Every refusal in the walkthrough has a `why` sentence matching section 5.1's pattern | Read each |
 | 3 | `wfs status` fits 80 columns and six lines | Run in an 80×24 terminal |
 | 4 | The dashboard is legible when scaled to 640 px wide | Screenshot and shrink |
 | 5 | No colour is the only carrier of a state | Greyscale screenshot |
@@ -544,7 +544,7 @@ Record answers in `decisions.md`.
 | --- | --- |
 | `filesystem-spec.md` | The exact behaviour behind section 1 |
 | `content.md` | Every word shown to a user |
-| `demo.md` | Where each surface appears in the video |
+| `walkthrough.md` | Where each surface appears in the video |
 | `assets.md` | Where captures and diagrams live |
 | `features.md` | H group: helper, dashboard, documentation features |
 | `glossary.md` | The fixed vocabulary |

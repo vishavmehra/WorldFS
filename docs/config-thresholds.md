@@ -33,7 +33,7 @@ This file lists every tunable number with its value, safe range, what it control
 | A value stays inside its safe range unless the user widens the range | The range is the tested region |
 | Changing a value in the **protected** tables (control, safety, driver) needs an Opus review | They hold the safety and timing claims |
 | Tests use the constants, not copies of the numbers | A change propagates |
-| Site policy is not here | It belongs in the rules file (`data/rules.demo`) |
+| Site policy is not here | It belongs in the rules file (`data/site.rules`) |
 
 ## 0.3 How to read the tables
 
@@ -68,7 +68,7 @@ Gains are the simulator model's suggested values as a starting point; they must 
 
 One kilohertz is the conventional rate for arm joint control: fast enough that a human sees smooth motion and that contact events are caught within a millimetre at typical speeds. It is also a round, checkable claim. At 0.5 m/s, one tick is 0.5 mm of travel.
 
-If the platform cannot hold 1 kHz (U-05), run at 500 Hz, say so, and change `WFS_CTRL_PERIOD_US` here with a decision record. Do not fake the rate.
+If the platform cannot hold 1 kHz (U-05), run at 500 Hz, say so, and change `WFS_CTRL_PERIOD_US` here with a decision record. Do not misreport the rate.
 
 ---
 
@@ -115,7 +115,7 @@ Copied from the arm model by `tests/gen_kin.py`, then reduced by the margins abo
 
 | If a limit is… | Then |
 | --- | --- |
-| Looser than the model | The simulated arm may do what a real one cannot; the demo misleads |
+| Looser than the model | The simulated arm may do what a real one cannot; the walkthrough misleads |
 | Tighter than needed | Legitimate moves are refused or slow |
 
 ---
@@ -163,7 +163,7 @@ Copied from the arm model by `tests/gen_kin.py`, then reduced by the margins abo
 
 ## 4.1 Reasoning: voxel size and separation
 
-Two objects are separate clusters only if there is a gap of more than about one voxel diagonal between them: with 5 mm voxels and 26-neighbour connectivity, roughly 9 mm. That is why the demo scene keeps parts at least 2 cm apart, and why "touching objects merge" is a stated limit.
+Two objects are separate clusters only if there is a gap of more than about one voxel diagonal between them: with 5 mm voxels and 26-neighbour connectivity, roughly 9 mm. That is why the warehouse scene keeps parts at least 2 cm apart, and why "touching objects merge" is a stated limit.
 
 Halving the voxel to 2.5 mm would separate closer objects but quadruples the occupied cells in each layer and can fragment sparse surfaces at 640 × 480. Change it only with the scene set's detection and false-object rates measured before and after.
 
@@ -190,7 +190,7 @@ Halving the voxel to 2.5 mm would separate closer objects but quadruples the occ
 
 ## 5.1 Reasoning: the gate
 
-A nudge by a person moves an object a few centimetres between frames at most. Eight centimetres covers that. The demo parts are at least 6 cm across and 2 cm apart, so centres are at least 8 cm apart: the gate just avoids reaching a neighbour's centre. If parts were placed closer, the gate would need to shrink or the size and colour weights would need to rise. This coupling between scene layout and gate is why the scene file states a minimum spacing.
+A nudge by a person moves an object a few centimetres between frames at most. Eight centimetres covers that. The warehouse parts are at least 6 cm across and 2 cm apart, so centres are at least 8 cm apart: the gate just avoids reaching a neighbour's centre. If parts were placed closer, the gate would need to shrink or the size and colour weights would need to rise. This coupling between scene layout and gate is why the scene file states a minimum spacing.
 
 ---
 
@@ -230,15 +230,15 @@ A nudge by a person moves an object a few centimetres between frames at most. Ei
 | `WFS_MASS_HEADER_MAX_FIELDS` | 16 | not measured | Columns of a class table's header that are read. A wider header is refused, because the reader would never see some columns (SEC-69) | Columns silently ignored | Real tables refused |
 | `WFS_RULE_TEXT_LEN` | 256 | not measured | Bytes of one site rule's text, kept for the sentence that quotes it (D-110). `WFS_RULE_LINE_MAX` is 255 | A longer line would be cut in the sentence | Long rules cut short |
 
-**Low-confidence labels (D-110, security finding SEC-01).** Until now a `class=` rule skipped an object whose label confidence was below `WFS_LABEL_CONF_MIN`, so a solvent with a low-confidence label escaped "deny move class=solvent". D-110 reverses that: an uncertain or NaN label fails closed for deny, limit and slow rules. The change is in lane L5 (BUG-006); `qnx/referee/rules.c` on main still skips the rule (line 404 at d4726df). Expect some legitimate moves to be refused until the label is confirmed; that is the intended trade. If refusals make the demo unusable, raise the label's confidence, not the rule's tolerance.
+**Low-confidence labels (D-110, security finding SEC-01).** Until now a `class=` rule skipped an object whose label confidence was below `WFS_LABEL_CONF_MIN`, so a solvent with a low-confidence label escaped "deny move class=solvent". D-110 reverses that: an uncertain or NaN label fails closed for deny, limit and slow rules. The change is in lane L5 (BUG-006); `qnx/referee/rules.c` on main still skips the rule (line 404 at d4726df). Expect some legitimate moves to be refused until the label is confirmed; that is the intended trade. If refusals make the walkthrough unusable, raise the label's confidence, not the rule's tolerance.
 
 ## 6.1 Reasoning: the two-second staleness limit
 
-At 15 frames per second, two seconds is 30 missed frames: clearly a fault, not a hiccup. A person can move an object a long way in two seconds, so acting on older data is unsafe. Shorter than about half a second would refuse writes whenever the laptop stutters. Two seconds is also long enough to see `.seen` climbing in the demo before the refusal.
+At 15 frames per second, two seconds is 30 missed frames: clearly a fault, not a hiccup. A person can move an object a long way in two seconds, so acting on older data is unsafe. Shorter than about half a second would refuse writes whenever the laptop stutters. Two seconds is also long enough to see `.seen` climbing in the walkthrough before the refusal.
 
 ## 6.2 Reasoning: the estimated-mass margin
 
-The class table's fill factors are tuned to within about 20% on known demo objects. Unknown objects, or a wrong label, can be off by much more. A 1.5 margin means an object estimated at 2.0 kg is treated as 3.0 kg: at the rated payload. Worked example:
+The class table's fill factors are tuned to within about 20% on known warehouse objects. Unknown objects, or a wrong label, can be off by much more. A 1.5 margin means an object estimated at 2.0 kg is treated as 3.0 kg: at the rated payload. Worked example:
 
 | Object | Estimate | Source | Margin | Treated as | Limit at reach | Verdict |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -266,7 +266,7 @@ The class table's fill factors are tuned to within about 20% on known demo objec
 | `WFS_RRT_BUDGET_MS` | 300 | 50 to 2000 | Search time | Slow refusals | Paths missed |
 | `WFS_RRT_STEP_RAD` | 0.15 | 0.05 to 0.4 | Tree extension step | Misses narrow gaps | Slow |
 | `WFS_RRT_SMOOTH_ITERS` | 50 | 0 to 300 | Shortcut attempts | Slow | Jerky paths |
-| `WFS_TRAJ_SPEED_FRAC` | 0.6 | 0.2 to 1.0 | Normal fraction of joint speed limits | Less margin; slips | Slow demo |
+| `WFS_TRAJ_SPEED_FRAC` | 0.6 | 0.2 to 1.0 | Normal fraction of joint speed limits | Less margin; slips | Slow walkthrough |
 | `WFS_TRAJ_ACC_FRAC` | 0.5 | 0.2 to 1.0 | Fraction of acceleration limits | Jerky | Slow |
 | `WFS_PLAN_BUDGET_MS` | 2000 | 500 to 5000 | Total planning time before `EIO` | Long waits | Spurious failures |
 | `WFS_GRASP_CANDIDATES` | 8 | 2 to 32 | Grasps tried | Slow | Misses a workable grasp |
@@ -285,11 +285,11 @@ The class table's fill factors are tuned to within about 20% on known demo objec
 | `WFS_SEG_GRIP_SQUEEZE_M` | 0.010 | not measured | How much narrower than the object the gripper is told to close. Large enough that a force-limited gripper saturates at its limit while it holds, and a missed grasp shows as an opening below width minus tolerance (L2; was 0.002). PLACEHOLDER | — | — |
 | `WFS_SEG_LOCAL_MAX_RAD` | 0.6 | not measured | Largest change of one joint in a straight stage; more means the IK jumped to another arm configuration | — | — |
 | `WFS_TRAJ_GRIP_DWELL_MS` | 400 | not measured | How long the arm stands still while the gripper opens or closes. PLACEHOLDER, not measured | — | — |
-| `WFS_ARM_PARK_Q` | PARK_A: -1.636, -0.804, 0.063, -2.823, 0.050, 2.021, -0.067 rad | 22.55 mm (host): closest link pair (link2, link5), against a 20 mm margin plus 5 mm slack. The old pose was 1.6 mm, inside the margin (PARK 1.57 mm) | The arm's rest pose between moves: IK for the tool at (0, -0.30, 0.30) in the bench frame, pointing down. 0 of 15 demo objects are hidden from the camera there, against 12 of 15 at HOME_Q (L12). Inside every joint limit by 0.1 rad or more (`test_arm_park_pose.c`, `tests/py/test_park_clearance.py`). Replaces the earlier pose (D-127 notes the change) | — | — |
+| `WFS_ARM_PARK_Q` | PARK_A: -1.636, -0.804, 0.063, -2.823, 0.050, 2.021, -0.067 rad | 22.55 mm (host): closest link pair (link2, link5), against a 20 mm margin plus 5 mm slack. The old pose was 1.6 mm, inside the margin (PARK 1.57 mm) | The arm's rest pose between moves: IK for the tool at (0, -0.30, 0.30) in the bench frame, pointing down. 0 of 15 warehouse objects are hidden from the camera there, against 12 of 15 at HOME_Q (L12). Inside every joint limit by 0.1 rad or more (`test_arm_park_pose.c`, `tests/py/test_park_clearance.py`). Replaces the earlier pose (D-127 notes the change) | — | — |
 
 ## 7.1 Reasoning: speed fraction and the first move
 
-The first `mv` in the demo should take about eight seconds: long enough to watch, short enough not to bore. With waypoints roughly 0.9 m of total travel and 0.6 of the speed limits, the estimate is 6 to 10 s including settle and verification. If rehearsal shows slips, lower `WFS_TRAJ_SPEED_FRAC` first (to 0.4), before touching grasp force.
+The first `mv` in the walkthrough should take about eight seconds: long enough to watch, short enough not to bore. With waypoints roughly 0.9 m of total travel and 0.6 of the speed limits, the estimate is 6 to 10 s including settle and verification. If rehearsal shows slips, lower `WFS_TRAJ_SPEED_FRAC` first (to 0.4), before touching grasp force.
 
 ---
 
@@ -619,7 +619,7 @@ Before changing any value above, run the listed test and record the result. Afte
 
 | If you change a value in | Run | Must not get worse |
 | --- | --- | --- |
-| Control loop | Timing test (60 s minimum); a scripted move | Worst lateness; overruns; tracking error |
+| Control loop | Timing test (60 s minimum); a fixed-sequence move | Worst lateness; overruns; tracking error |
 | Safety | Contract tests `c_estop_latch`, resilience tests for `ctrl` and `safety` | Stop latency; no unsafe motion |
 | Driver limits | `c_driver_limits`; the move set | Zero rejected commands on valid moves |
 | Geometry | Scene set | Detection, false objects, position error |
@@ -874,7 +874,7 @@ At 15 frames per second that is about 22 missed frames. Scene age reaches 1.5 s,
 
 ## Scenario 3: two gears 3 cm apart, one is nudged 5 cm toward the other
 
-Centres start 9 cm apart (6 cm gears, 3 cm gap). After the nudge they are 4 cm apart, which is less than a gear's width, so they overlap in the image and their clusters merge: one blob. The tracker now has two tracks and one cluster. The nearer track matches; the other goes "occluded". When someone separates them, both tracks are within the 8 cm gate of both clusters, and the size and colour costs are identical, so identities are assigned by distance alone and may swap. This is the known limit behind "do not put identical parts close together in the demo".
+Centres start 9 cm apart (6 cm gears, 3 cm gap). After the nudge they are 4 cm apart, which is less than a gear's width, so they overlap in the image and their clusters merge: one blob. The tracker now has two tracks and one cluster. The nearer track matches; the other goes "occluded". When someone separates them, both tracks are within the 8 cm gate of both clusters, and the size and colour costs are identical, so identities are assigned by distance alone and may swap. This is the known limit behind "do not put identical parts close together in the walkthrough".
 
 ---
 

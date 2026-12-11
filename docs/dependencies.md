@@ -19,7 +19,7 @@ Dependencies are where a one-week project quietly fails:
 
 - An agent adds a library to save an hour; it does not build for QNX; a day is lost.
 - A licence turns out to forbid redistribution; the repository must be public.
-- A judge runs `make demo`; an unpinned package has changed; it breaks.
+- A judge runs `make start`; an unpinned package has changed; it breaks.
 - The claim "no robotics framework, no third-party library on the QNX side" is made in the video, and one stray include makes it false.
 
 This file lists everything WorldFS depends on, why, under what licence, and what would replace it.
@@ -40,7 +40,7 @@ This file lists everything WorldFS depends on, why, under what licence, and what
 2. Can the standard library do it in under 50 lines? Then do that.
 3. Is the licence permissive (Apache-2.0, MIT, BSD, similar)?
 4. Is it maintained and pinnable?
-5. Does `make demo` still work without network after the first install?
+5. Does `make start` still work without network after the first install?
 6. The user approves. A row is added here. Then it is installed.
 
 ---
@@ -74,7 +74,7 @@ This file lists everything WorldFS depends on, why, under what licence, and what
 | DEP-24 | Blender 5.2 (headless, a tool run, not linked or shipped) | Host, only for generating the procedural meshes and renders | Headless asset generation (`host/plant/assets/`, `host/plant/assets/blender/`). Scripts run from the command line | Optional. The repository's OBJ files are committed, so the simulator runs without it | GPL-3.0 (VERIFY on the install). Installed at `C:/Program Files/Blender Foundation/Blender 5.2` |
 | DEP-25 | Google Chrome 158.0.8127.109 (headless, for screenshots; a tool run) | Host, only for the browser checks | Screenshots and console checks of the dashboard | Optional | Chrome is proprietary; the headless run is a tool, not shipped (VERIFY) |
 | DEP-26 | firebase-tools 15.36.0 (npm global, a CLI) | Host, `host/cloud/` deploy and emulator steps only | Firebase emulator and project commands for the cloud mirror (L18). Nothing is deployed by this row | Optional. Needs the user's yes before any cloud write | MIT (VERIFY) |
-| DEP-23 | Java 21 or newer (a runtime, not a package) | Host, `tests/cloud/emu/` only | The Firestore emulator rehearsals of the cloud mirror (L18). Point `WFS_EMU_JAVA` at the `java` binary if the one on PATH is older | Optional. The plant, the coprocessor and `make demo` run without it | Depends on the distribution installed: VERIFY. Not installed by this change |
+| DEP-23 | Java 21 or newer (a runtime, not a package) | Host, `tests/cloud/emu/` only | The Firestore emulator rehearsals of the cloud mirror (L18). Point `WFS_EMU_JAVA` at the `java` binary if the one on PATH is older | Optional. The plant, the coprocessor and `make start` run without it | Depends on the distribution installed: VERIFY. Not installed by this change |
 | DEP-27 | CMake 4.5.1 | Dev (WSL) | Build of the MuJoCo port in `ports/mujoco-qnx/` | Dev only | BSD-3-Clause. VERIFY |
 | DEP-28 | MuJoCo 4.1.0 C++ source, pinned tag, for QNX | Dev (WSL), built into the guest | The arm model on QNX (`ports/`, never `qnx/`; D-138) | Dev only for the build; the guest runs it | Apache-2.0. VERIFY on the pinned tag |
 | DEP-29 | libccd | Dev (WSL), part of the MuJoCo build | Collision detection in MuJoCo | Dev only | BSD-3-Clause. VERIFY |
@@ -209,7 +209,7 @@ Note (D-98): the standard library was chosen for both hosted providers: the Gemi
 | Why this one | The cloud mirror (D-101) is user-directed, and its writer is a small host program in `host/cloud/` |
 | Rule | Built-in modules only. No npm package, no `node_modules`, no `package.json` dependency list. A package needs its own row here first |
 | Used for | Copying `/world` state one way to Firestore (no Storage bucket, D-112). It never reads anything back into the tree |
-| Not used on | QNX, the plant, the coprocessor, or the local dashboard. `make demo` does not need it |
+| Not used on | QNX, the plant, the coprocessor, or the local dashboard. `make start` does not need it |
 | Version | 20 or newer. Record the exact version in section 10 on the day it is first run |
 | Fallback | The Python standard library can do the same job if Node is unavailable |
 
@@ -220,7 +220,7 @@ Note (D-98): the standard library was chosen for both hosted providers: the Gemi
 | Why this one | Sign-in and the read-only view of the mirror in the hosted page (D-101) |
 | Where | One `import` from the gstatic CDN in the hosted page. Never in `host/dashboard/`: the local dashboard stays plain HTML, CSS and JavaScript |
 | Pin | Version 13.4.0. The import URL in `host/cloud/web/cloud.js` on lane/L18 names it exactly (`https://www.gstatic.com/firebasejs/13.4.0/`). Change it on purpose, and record the change in section 10 |
-| Network | The hosted page needs the network by design. The local dashboard and `make demo` do not |
+| Network | The hosted page needs the network by design. The local dashboard and `make start` do not |
 | Conflict | constraints.md section 2 says "No framework or build step for the dashboard". The user must amend that row (D-101) |
 | Risk | A CDN script runs with the page's rights. Keep the hosted page display-only, and put no secret in it. The Firebase web configuration is public by design; access is enforced by sign-in and security rules |
 
@@ -230,7 +230,7 @@ Note (D-98): the standard library was chosen for both hosted providers: the Gemi
 | --- | --- |
 | Why this one | It captures from a webcam and writes JPEG, which is all the observe-only camera segment needs (D-104). `host/camera/sources.py` runs it as a subprocess to read a DirectShow webcam as an MJPEG pipe and to list device names |
 | Rule | An external program on the user's PATH, started by `host/camera/` only when the real camera is chosen. Not linked, not shipped, not required |
-| Not needed by | The plant, replay mode, the tests, or `make demo` |
+| Not needed by | The plant, replay mode, the tests, or `make start` |
 | Licence | The installed build is Gyan "full" 9.0.2, configured with `--enable-gpl --enable-version3`, so GPL-3.0 (VERIFY: read it on the build's page and record it in section 10; the build details are from L19). We run it as a separate program and never link or ship it. VERIFY that this keeps its licence out of this repository (Apache-2.0) |
 | Privacy | Frames show a real desk. In hosted mode they go to a cloud model (D-104) |
 | Fallback | Recorded frames from an earlier run, or another capture tool that writes JPEG |
@@ -242,7 +242,7 @@ Note (D-98): the standard library was chosen for both hosted providers: the Gemi
 | --- | --- |
 | Why this one | The Firestore emulator is a Java program. L18's rehearsals of the mirror and the hosted page run against it instead of the real database (D-101) |
 | Rule | Version 21 or newer; the harness refuses an older one. `WFS_EMU_JAVA` names the `java` binary; `WFS_EMU_JAR` names the emulator jar if it is not in the harness's default cache folder (`tests/cloud/emu/harness.mjs` on lane/L18) |
-| Not used on | QNX, the plant, the coprocessor or the local dashboard. `make demo` and `make test-host` do not need it. Whether other files in `tests/cloud/` need it was not checked |
+| Not used on | QNX, the plant, the coprocessor or the local dashboard. `make start` and `make test-host` do not need it. Whether other files in `tests/cloud/` need it was not checked |
 | Licence | Depends on the distribution of Java and on the emulator jar: VERIFY both before anyone installs them. Nothing is installed or shipped by this change |
 | Fallback | Skip the rehearsals in `tests/cloud/emu/`. No other row in this file uses Java |
 
@@ -335,7 +335,7 @@ The QNX SDP is used under its own non-commercial terms; nothing from it is redis
 
 | Goal | How |
 | --- | --- |
-| A judge can build | README lists the SDP version, how to source its environment, and `make demo` |
+| A judge can build | README lists the SDP version, how to source its environment, and `make start` |
 | A judge can run without keys | Replay is the default mode |
 | A judge can run without a GPU | Replay; the plant renders on CPU if needed. VERIFY software rendering works |
 | Same results on rerun | Fixed seeds; lock-step plant in tests (D-28) |
@@ -447,7 +447,7 @@ Add a row whenever something is installed, upgraded or removed.
 - [ ] The standard library cannot do it in under 50 lines.
 - [ ] Its licence is permissive and has been read on its own page.
 - [ ] It can be pinned.
-- [ ] `make demo` works offline after install.
+- [ ] `make start` works offline after install.
 - [ ] It does not appear in the video.
 - [ ] The user approved.
 - [ ] A row is in section 1 and section 10.
@@ -470,7 +470,7 @@ The order to install things on day one. Commands are indicative; paths depend on
 | 7 | `pip install -r host/requirements.txt` | `python -c "import mujoco, numpy, yaml, PIL"` |
 | 8 | Fetch the arm model | `make models` loads it |
 | 9 | Freeze versions into `requirements.txt` and section 10 | `make versions` |
-| 10 | Copy `.env.example` to `.env`; leave keys empty for replay | `make demo` starts in replay mode |
+| 10 | Copy `.env.example` to `.env`; leave keys empty for replay | `make start` starts in replay mode |
 
 ```sh
 # Host shell, indicative
@@ -529,8 +529,8 @@ build/wfs-%: $(wildcard qnx/%/*.c) $(wildcard qnx/common/*.c)
 image: all
 	tools/mkimage.sh               # wraps mkqnximage; adds our binaries and users
 
-demo: image
-	tools/run_demo.sh              # boots QEMU, starts the plant, replay mode
+start: image
+	tools/run_all.sh              # boots QEMU, starts the plant, replay mode
 
 test: all
 	tools/check_includes.sh
@@ -539,7 +539,7 @@ test: all
 versions:
 	tools/versions.sh | tee results/versions.txt
 
-.PHONY: all image demo test versions
+.PHONY: all image start test versions
 ```
 
 No step downloads anything. No step needs a key.

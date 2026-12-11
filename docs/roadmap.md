@@ -7,7 +7,7 @@
 | Status | Draft 1, 2026-12-08. No milestone reached |
 | Owner / authority | The user. `handover.md` reports progress against this plan |
 | Edit policy | Update when plans change. Record why in `decisions.md`. Never quietly move a date |
-| Related | `features.md`, `handover.md`, `models.md`, `demo.md`, `competition-rules.md`, `checklist.md` |
+| Related | `features.md`, `handover.md`, `models.md`, `walkthrough.md`, `competition-rules.md`, `checklist.md` |
 
 ---
 
@@ -52,7 +52,7 @@ Seven days, one developer, seventy-five features. Without a plan that says what 
 | MS-3 | 2026-12-11 | The system can see | Tree filled from the camera with stable, named objects |
 | MS-4 | 2026-12-12 | The headline works | `mv` end to end with verification and correct errors, at least 4 of 5 |
 | MS-5 | 2026-12-13 | It can be trusted | Permissions, emergency stop, staleness, restart; first move 5 of 5 |
-| MS-6 | 2026-12-14 | It is a product | Order script, demo scenes rehearsed, timing measured, README and evidence file |
+| MS-6 | 2026-12-14 | It is a product | Order script, warehouse scenes rehearsed, timing measured, README and evidence file |
 | MS-7 | 2026-12-15 21:00 | Submitted | Video public; Devpost form complete; commit tagged |
 | MS-8 | 2027-01-14 | Ready for judging | Full P0, if the rules allow changes (U-11); otherwise frozen at MS-7 |
 
@@ -60,7 +60,7 @@ Seven days, one developer, seventy-five features. Without a plan that says what 
 
 - The deadline is 2026-12-16 00:30 IST. Our target is 21:00 the evening before: **3.5 hours of buffer.**
 - The buffer is for upload failures and form problems. It is not development time.
-- Code freeze: 2026-12-15 09:00 IST. After that, only fixes for something that breaks the demo.
+- Code freeze: 2026-12-15 09:00 IST. After that, only fixes for something that breaks the walkthrough.
 
 ---
 
@@ -92,10 +92,10 @@ Build from the top as time allows. This is also the reverse of the cut order.
 
 | Rank | IDs | Why this rank |
 | --- | --- | --- |
-| 1 | N3 (verify), N7 (`why`), reduced N2 (payload, capacity, reach) | They make scene 4 of the demo and uphold "the tree never lies" |
+| 1 | N3 (verify), N7 (`why`), reduced N2 (payload, capacity, reach) | They make scene 4 of the walkthrough and uphold "the tree never lies" |
 | 2 | A5 (containers), W1, W2, W3 | The business scene |
 | 3 | N4 (staleness), N6 (audit log) | Trust; needed by scenes 5 and 8 |
-| 4 | R6 (replay), C4 (`make demo`) | Judges must be able to run it |
+| 4 | R6 (replay), C4 (`make start`) | Judges must be able to run it |
 | 5 | N10 (restart), R3 (trace), R1 (policy), R4 (boot image) | QNX-specific technology prize |
 | 6 | C2 (`wfs` helper), C6 (dashboard) | The video needs them |
 | 7 | N8 (modes), A4 (dry run), N9 (queue), N11 (driver limits) | Completeness |
@@ -110,13 +110,13 @@ Build from the top as time allows. This is also the reverse of the cut order.
 
 Cut from the top when a day's exit test fails. Recorded in `features.md` section 12; repeated here because this is where it is used.
 
-| # | Cut | Keep instead | Cost to the demo |
+| # | Cut | Keep instead | Cost to the walkthrough |
 | --- | --- | --- | --- |
 | 1 | M1 graphical drag (cut, D-136) | Terminal file manager or a Python script | Scene 6 is less visual |
 | 2 | M4 agent | Nothing | Scene 7 becomes a second user and an inventory query |
 | 3 | N10 automatic restart | Manual restart on camera; staleness | Scene 8 slightly weaker |
 | 4 | B13 live naming | Replay recordings | None visible |
-| 5 | A12 path search | Straight moves at safe height | None in the demo scene |
+| 5 | A12 path search | Straight moves at safe height | None in the warehouse scene |
 | 6 | A1, A2 | `cat` before and after | Scene 2 slightly weaker |
 | 7 | R1 policy, R4 boot image | Start by script; describe the policy | Weaker bonus-prize case |
 | 8 | C6 dashboard | The simulator's own viewer and a terminal | Plainer video |
@@ -207,10 +207,10 @@ Times are India Standard Time. Each day has a goal, tasks with a model and a rou
 | 5 | Waypoint pick and place in `wfs-plan`; executed by `wfs-ctrl` | O plan, S, O review | 20% | Moves a block between two given poses |
 | 6 | `wfs-scene --truth`: scene from plant ground truth | S | 8% | Scene block filled |
 | 7 | B2, B4: property files and `stat` from the scene | S | 12% | AT-B2, AT-B4 (against truth) |
-| 8 | Demo scene file with our own parts and totes | S | 4% | Loads |
+| 8 | Warehouse scene file with our own parts and totes | S | 4% | Loads |
 | 9 | Bookkeeping | H | 2% | |
 
-**Exit test (MS-2):** a scripted pick and place succeeds 5 of 5.
+**Exit test (MS-2):** a fixed-sequence pick and place succeeds 5 of 5.
 **If behind:** drop task 8 to tomorrow; use blocks.
 
 ## 4.4 Friday 2026-12-11 — the system can see
@@ -225,7 +225,7 @@ Times are India Standard Time. Each day has a goal, tasks with a model and a rou
 | 4 | `tracker.c`, `names.c`, `relations.c` | O plan, S, O review | 22% | Identities persist; parents correct |
 | 5 | Coprocessor server with `replay`; one live mode | S | 14% | A new object is named |
 | 6 | `sanitize.c` with hostile tests | S, O review | 5% | Contract test passes |
-| 7 | Record answers for the demo scene | S | 5% | Replay works offline |
+| 7 | Record answers for the warehouse scene | S | 5% | Replay works offline |
 | 8 | Switch the tree from truth to perception | S | 8% | `ls` matches the scene |
 | 9 | Bookkeeping | H | 4% | |
 
@@ -284,12 +284,12 @@ Times are India Standard Time. Each day has a goal, tasks with a model and a rou
 | 6 | Security policy and boot image, if time | O plan, S, O review | 12% | AT-R1, AT-R4 |
 | 7 | Scene 6: file manager, or fallback | S | 8% | Rehearsed |
 | 8 | Scene 7: `wfs ask`, or fallback | S | 10% | Rehearsed |
-| 9 | `make demo`; replay mode from a clean clone | H, S | 8% | AT-C4, AT-R6 |
+| 9 | `make start`; replay mode from a clean clone | H, S | 8% | AT-C4, AT-R6 |
 | 10 | README, `qnx-evidence.md`, licence ledger | H, user | 10% | AT-R5 |
 | 11 | Final Opus review of protected modules | O | 6% | Approved |
 | 12 | Security pass on host services | S + security skills | 3% | Findings logged |
 
-**Exit test (MS-6):** every demo scene rehearsed with a chosen primary or fallback; timing numbers written down; a clean clone runs.
+**Exit test (MS-6):** every warehouse scene rehearsed with a chosen primary or fallback; timing numbers written down; a clean clone runs.
 **If behind:** cut 6, then 8, then 7 to fallbacks.
 
 ## 4.8 Tuesday 2026-12-15 — record and submit
@@ -299,7 +299,7 @@ Times are India Standard Time. Each day has a goal, tasks with a model and a rou
 | 09:00 | Code freeze; tag the commit | User |
 | 09:00 to 12:00 | Record all scenes; record narration | User |
 | 12:00 to 16:00 | Edit; captions; speed labels | User |
-| 16:00 to 17:00 | Checks in `demo.md` 7.4; someone else watches it | User |
+| 16:00 to 17:00 | Checks in `walkthrough.md` 7.4; someone else watches it | User |
 | 17:00 to 18:00 | Upload; write the Devpost fields from `submission.md` | User + H |
 | 18:00 to 20:00 | `checklist.md` section F; `competition-rules.md` compliance list | User + O |
 | 20:00 to 21:00 | Submit. Confirm the submission page shows everything | User |
@@ -333,11 +333,11 @@ Shares of the total remaining token budget, to be corrected with real Ccusage fi
 | ID | Risk | Probability | Impact | Early signal | Response |
 | --- | --- | --- | --- | --- | --- |
 | R-01 | Toolchain set-up takes most of 12-09 | Medium | High | No QNX prompt by 12:00 | Ask the QNX community channel; meanwhile build host-side pieces |
-| R-02 | `mv` does not send a plain rename | Low to medium | Very high | Experiment A | `wfs mv`; re-script the demo |
+| R-02 | `mv` does not send a plain rename | Low to medium | Very high | Experiment A | `wfs mv`; re-script the walkthrough |
 | R-03 | QEMU timing poor | Medium | Medium | Experiment B | Native Ubuntu; honest numbers |
 | R-04 | Inverse kinematics unreliable | Medium | High | Under 95% on random poses | Top-down only; restrict workspace; Opus session |
 | R-05 | Perception fails on touching objects | High | Medium | Merged clusters | Space the scene; say so in limits |
-| R-06 | Identity swaps | Medium | Medium | Wrong name after a move | Distinct objects in the demo; tighter gate |
+| R-06 | Identity swaps | Medium | Medium | Wrong name after a move | Distinct objects in the walkthrough; tighter gate |
 | R-07 | The first move is flaky | Medium | Very high | Under 5 of 5 | Bigger object, slower approach, shorter path |
 | R-08 | Token budget runs out | Medium | High | Opus share high; long sessions | Enforce routing; one feature per session |
 | R-09 | Scope creep | High | High | A feature not in the list is being built | Stop; move to "later" |
@@ -352,11 +352,11 @@ Shares of the total remaining token budget, to be corrected with real Ccusage fi
 | Milestone | Tests that must pass |
 | --- | --- |
 | MS-1 | AT-B8, AT-B9 (60 s), `ls /world` on the static tree |
-| MS-2 | Scripted pick and place 5 of 5; AT-B2, AT-B4 against truth |
+| MS-2 | Fixed-sequence pick and place 5 of 5; AT-B2, AT-B4 against truth |
 | MS-3 | AT-B11, AT-B12 (manual), AT-B13 |
 | MS-4 | AT-B3 (4 of 5), AT-B7 (implemented checks) |
 | MS-5 | AT-B3 (5 of 5), AT-N1, AT-N5, AT-N4 |
-| MS-6 | AT-R2, AT-R5, AT-W2, AT-C4, AT-R6; every demo scene rehearsed |
+| MS-6 | AT-R2, AT-R5, AT-W2, AT-C4, AT-R6; every warehouse scene rehearsed |
 | MS-7 | `checklist.md` section F complete |
 
 ## 7.1 If ahead of schedule
@@ -504,7 +504,7 @@ A submission made at MS-4 would score on two criteria. At MS-5, three. MS-6 is t
 | `features.md` | What each ID means and its acceptance test |
 | `handover.md` | Actual progress against this plan |
 | `models.md` | Routing and the real budget figures |
-| `demo.md` | What must be ready to record |
+| `walkthrough.md` | What must be ready to record |
 | `checklist.md` | Sign-off lists for each milestone |
 | `competition-rules.md` | The dates this plan serves |
 | `decisions.md` | Why the plan changed, when it does |

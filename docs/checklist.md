@@ -103,7 +103,7 @@ For any change to `ipc.h`, `shm.h`, a record sent to the plant, the coprocessor 
 | C4 | Layout is the same on x86_64 and aarch64le | Explicit padding or packing; a `static_assert` on size |
 | C5 | Readers reject a wrong version gracefully | A test feeds a wrong version |
 | C6 | The name table and audit log remain plain text and backward readable | Read an old file with the new code |
-| C7 | The coprocessor contract still carries `"v"` and old recordings still load | `make demo` in replay mode |
+| C7 | The coprocessor contract still carries `"v"` and old recordings still load | `make start` in replay mode |
 | C8 | `filesystem-spec.md` and `technical-doc.md` were updated | Open them |
 | C9 | A decision record exists if meaning changed | `decisions.md` |
 
@@ -137,7 +137,7 @@ For `why` messages, the manual page, README, docs, Devpost text, narration and o
 | E2 | Every number is measured, or labelled a target | Trace each number to `results/` |
 | E3 | No "guaranteed", "certified", "proven", "first ever" | `grep -rniE 'guarantee|certif|proven|first ever|world.s first' README.md docs/ ` and judge each hit |
 | E4 | Simulation is stated wherever the arm is mentioned | Read |
-| E5 | No brand, product or company name in anything destined for the video | Read the script and on-screen text list in `demo.md` |
+| E5 | No brand, product or company name in anything destined for the video | Read the script and on-screen text list in `walkthrough.md` |
 | E6 | `why` sentences follow the patterns in the spec and include numbers | Trigger each refusal |
 | E7 | Terms match `glossary.md` | Spot-check five terms |
 | E8 | Dates as `YYYY-MM-DD`; deadlines with a time zone | `grep` |
@@ -151,14 +151,14 @@ For `why` messages, the manual page, README, docs, Devpost text, narration and o
 | # | Check | How to verify |
 | --- | --- | --- |
 | F1 | A fresh clone on a clean directory builds and runs with one command | Do it, on the tagged commit |
-| F2 | It runs with the network off (replay mode) | Disable the network; `make demo` |
+| F2 | It runs with the network off (replay mode) | Disable the network; `make start` |
 | F3 | The README's first ten lines state QNX SDP 8.0, the target and the toolchain | Read |
 | F4 | `LICENSE` is unmodified MIT and the host detects it | Look at the repository page |
 | F5 | `qnx-evidence.md`: every file and line exists | Open ten rows at random; then all |
 | F6 | The licence ledger covers every third-party file in the repo | Walk `host/plant/models/` |
 | F7 | No key, weight file or large binary in git history | `git log --stat`; a secret scan |
 | F8 | Timing numbers in the README match `results/timing.csv` | Compare |
-| F9 | Every demo scene was recorded from the tagged commit | Check the commit in the terminal prompt or boot banner |
+| F9 | Every warehouse scene was recorded from the tagged commit | Check the commit in the terminal prompt or boot banner |
 | F10 | Video under 3:00, public, on an allowed platform, plays in a private window | Do it |
 | F11 | No trademark or unlicensed music in the video | Watch every frame once for this alone |
 | F12 | The caption "QNX 8.0 in QEMU. Simulated arm and scene." is present throughout | Watch |
@@ -192,7 +192,7 @@ Each milestone in `roadmap.md` is reached only when its row is fully ticked by t
 | Milestone | Sign-off items |
 | --- | --- |
 | MS-1 | QNX boots; U-01, U-04, U-05, U-14 written in handover; `ls /world` on the static tree; AT-B8; AT-B9 for 60 s; first commit pushed |
-| MS-2 | Scripted pick and place 5 of 5; kinematics test; IK test; trajectory limits test |
+| MS-2 | Fixed-sequence pick and place 5 of 5; kinematics test; IK test; trajectory limits test |
 | MS-3 | AT-B11; AT-B13; names survive a pick and place; `sanitize` contract test |
 | MS-4 | AT-B3 at 4 of 5; three refusals with zero motion; reply-once contract test |
 | MS-5 | AT-B3 at 5 of 5; AT-N1; AT-N5; AT-N4; Opus review of `safety/` and `perm.c`; the user's yes |
@@ -303,7 +303,7 @@ Model: ____
 | `tests/` | A, especially A5 |
 | `data/` | A; B7 if it changes behaviour |
 | `docs/`, README | A9, E |
-| Demo script, narration, on-screen text | E |
+| Walkthrough script, narration, on-screen text | E |
 | The submission | F, G |
 
 ## L1. Doc-change checklist
@@ -428,8 +428,8 @@ For 2026-12-15. Tick in order.
 
 - [ ] The submitted commit is tagged; `git status` is clean.
 - [ ] `make test` ran last night on this commit; results committed.
-- [ ] `make demo` from a clean clone works.
-- [ ] The plant is reset to the starting state in `demo.md` 1.4.
+- [ ] `make start` from a clean clone works.
+- [ ] The plant is reset to the starting state in `walkthrough.md` 1.4.
 - [ ] Coprocessor in replay mode.
 - [ ] Timing numbers for the narration are written on paper, copied from `results/timing.csv`.
 - [ ] Every object, the arm and the desktop checked for logos.
@@ -448,7 +448,7 @@ For 2026-12-15. Tick in order.
 
 ## After recording
 
-- [ ] `demo.md` section 7.4 checks, all ticked.
+- [ ] `walkthrough.md` section 7.4 checks, all ticked.
 - [ ] Section F of this file, items F9 to F12.
 - [ ] The raw takes are backed up somewhere other than the laptop.
 
