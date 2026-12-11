@@ -36,7 +36,10 @@ def fmt_mass(text):
 
 
 def _stop_word(v):
-    return {"stopped": "STOPPED", "clear": "clear"}.get(v.lower(), clean(v, 12))
+    # The guest prints "stop: set" when the emergency stop is latched and "stop: clear" when it is not
+    # (qnx/tree/control.c); "stopped" is what the recorded sequence and older fixtures say. A real guest with the
+    # stop set was read as "unknown" until the first live read showed it.
+    return {"stopped": "STOPPED", "set": "STOPPED", "clear": "clear"}.get(v.lower(), clean(v, 12))
 
 
 def parse_status(text):

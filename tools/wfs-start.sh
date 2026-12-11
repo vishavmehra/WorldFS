@@ -88,6 +88,9 @@ w_up eyes
 w_up referee /dev/name/local/wfs/referee
 w_up plan /dev/name/local/wfs/plan
 w_up tree /world
+# The read-only window on /world that the host dashboard reads. It only reads; it is not one of the
+# nine processes and nothing waits for it.
+w_up export
 if [ "$WFS_START_ASK" = yes ]; then w_up ask; fi
 
 echo "wfs-start: started:${started:- none} skipped:${skipped:- none} failed:${failed:- none}"

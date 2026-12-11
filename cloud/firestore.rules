@@ -1,27 +1,30 @@
 rules_version = '2';
 
-// Database `worldfs` only. A one-way, read-only mirror of the WorldFS dashboard (decision D-101):
-// the /world files stay the source of truth, nothing here is written by a client, and the
-// mirror writes with a service account, which bypasses these rules.
+// Database `worldfs` only. A public, read-only view of the WorldFS dashboard (decision D-101, public since 2026-12-11):
+// the /world files stay the source of truth, nothing here is written by a client, and the mirror writes with a
+// service account, which bypasses these rules.
+//
+// Anyone may read exactly three things, all of them already scrubbed of this machine's names and paths by the mirror:
+//   worlds/warehouse/state/latest   the dashboard state
+//   worlds/warehouse/frame/latest   one camera frame, sent only while the camera is the simulated one
+//   worlds/warehouse/events/<slot>  a ring of event lines
+// Everything else is refused, for everybody, and no client can write anywhere.
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // A signed-in user may read the mirror only if the owner listed their uid in viewers/.
-    // Nobody can write from a client, including to viewers/ itself.
-    function isViewer() {
-      return request.auth != null
-          && exists(/databases/$(database)/documents/viewers/$(request.auth.uid));
+    match /worlds/warehouse/state/latest {
+      allow get: if true;
     }
 
-    match /worlds/{world}/{document=**} {
-      allow read: if isViewer();
-      allow write: if false;
+    match /worlds/warehouse/frame/latest {
+      allow get: if true;
     }
 
-    // The viewer list is edited only by the owner, with the service account (viewers.mjs).
-    // The isViewer() lookup above reads it directly, so clients need no access to it.
-    match /viewers/{uid} {
-      allow read, write: if false;
+    // The page does not list the events; a list is allowed only for a small page so that a stranger cannot
+    // pull all 500 documents with one query.
+    match /worlds/warehouse/events/{slot} {
+      allow get: if true;
+      allow list: if request.query.limit <= 50;
     }
 
     match /{other=**} {

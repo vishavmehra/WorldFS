@@ -1,0 +1,97 @@
+/* WorldFS public page. The same identity as the dashboard: warm graphite ground, bone-paper text, hairline rules
+   instead of cards, the literal command in monospace, headings in a condensed grotesque. The same nine colour
+   tokens and nothing else. No script, no image and no external reference: fonts are the vendored ones in fonts/
+   (SIL OFL 1.1). Colour never carries a meaning alone. Nothing moves. */
+@font-face { font-family: "Archivo"; src: url("fonts/archivo-var.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
+:root {
+  --bg: #121310; --panel: #1A1B17; --line: #383A31; --text: #EDE9DC; --muted: #A8A596;
+  --accent: #5CCBE0; --ok: #8AD17A; --warn: #E9B23B; --stop: #FF7F6E;
+  --sans: "Archivo", "Arial Narrow", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --gutter: clamp(1rem, 4vw, 2.5rem);
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); color: var(--text); scroll-behavior: auto; }
+body { margin: 0; font: 500 1rem/1.65 var(--mono); -webkit-font-smoothing: antialiased;
+       scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
+h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
+ul { list-style: none; }
+code { font: inherit; color: var(--text); }
+::selection { background: var(--accent); color: var(--bg); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wrap { max-width: 76rem; margin: 0 auto; padding: 0 var(--gutter); }
+
+a { color: var(--text); text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px;
+    text-underline-offset: 0.22em; }
+a:hover { color: var(--accent); }
+.skip { position: absolute; left: var(--gutter); top: -4rem; padding: 0.5rem 0.75rem; background: var(--text); color: var(--bg); z-index: 3; }
+.skip:focus { top: 0.5rem; }
+
+/* header: the name, and two links */
+.top { border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; align-items: baseline; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; padding-top: 1rem; padding-bottom: 1rem; }
+.mark { display: flex; align-items: baseline; gap: 0.75rem; }
+.mark b { font: 800 2rem/1 var(--sans); font-stretch: 88%; letter-spacing: -0.01em; }
+.mark span { color: var(--muted); }
+.top nav { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+
+/* the one sentence the whole project is for, and the command that shows it */
+.hero .wrap { padding-top: clamp(2.5rem, 8vw, 6rem); padding-bottom: clamp(2.5rem, 7vw, 5rem); }
+.kicker { color: var(--muted); text-transform: uppercase; letter-spacing: 0.14em; font-size: 0.875rem; margin-bottom: 1.25rem; }
+h1 { font: 800 clamp(2.5rem, 7.2vw, 5.75rem)/0.98 var(--sans); font-stretch: 76%; letter-spacing: -0.012em; max-width: 21ch; text-wrap: balance; }
+.lede { margin-top: 1.75rem; max-width: 62ch; font-size: 1.125rem; line-height: 1.6; }
+.cmd { display: flex; align-items: baseline; gap: 0.875rem; margin-top: 2.25rem; padding: 0.875rem 0; border-top: 1px solid var(--line);
+       border-bottom: 1px solid var(--line); font-size: clamp(0.95rem, 2.6vw, 1.375rem); font-weight: 700; overflow-wrap: anywhere; }
+.cmd span { color: var(--accent); }
+
+/* ruled sections: a hairline and a small caps heading, never a card */
+section + section .wrap { position: relative; }
+section + section .wrap::before { content: ""; position: absolute; top: 0; left: var(--gutter); right: var(--gutter); border-top: 1px solid var(--line); }
+.film-row .wrap, .live .wrap, .uses .wrap { padding-top: 1.5rem; padding-bottom: clamp(2rem, 5vw, 3.5rem); }
+.hero + .film-row .wrap::before { content: none; }
+h2 { font: 500 0.875rem/1.25 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-bottom: 1rem; }
+.note { max-width: 70ch; color: var(--muted); }
+.note a { color: var(--text); }
+.note code { color: var(--text); }
+
+.split { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: clamp(1.5rem, 5vw, 4rem); }
+.film { display: grid; place-items: center; aspect-ratio: 16 / 9; border: 1px dashed var(--muted); }
+.film p { font: 800 clamp(1.5rem, 4vw, 2.75rem)/1 var(--sans); font-stretch: 72%; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); }
+
+.scope > div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--line); }
+.scope > div:last-child { border-bottom: 1px solid var(--line); }
+.scope dt { font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.875rem; padding-top: 0.15rem; }
+
+/* the live view is the dashboard itself, in a frame the full width of the window (it is a page of its own and
+   brings its own layout, drawn for 1280 and 1920 wide) */
+.live .wrap { padding-bottom: 1.25rem; }
+.live .frame { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--bg); aspect-ratio: 16 / 9;
+               min-height: 42rem; max-height: 64rem; }
+.live iframe { display: block; width: 100%; height: 100%; border: 0; }
+.live + .uses .wrap::before { content: none; }
+
+.mech { margin-top: 1.5rem; border-bottom: 1px solid var(--line); }
+.mech li { display: grid; grid-template-columns: minmax(11rem, 1fr) minmax(0, 2.6fr) minmax(0, 1.5fr); gap: 0.5rem 2rem; align-items: baseline;
+           padding: 0.875rem 0; border-top: 1px solid var(--line); }
+.mech h3 { font: 700 1rem/1.4 var(--mono); }
+.mech p { color: var(--text); }
+.mech a { font-size: 0.875rem; overflow-wrap: anywhere; }
+
+footer { border-top: 1px solid var(--line); }
+footer .wrap { padding-top: 1.5rem; padding-bottom: 2.5rem; }
+footer p { max-width: 80ch; color: var(--muted); font-size: 0.875rem; }
+footer a { color: var(--text); }
+
+@media (max-width: 56rem) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .live .frame { aspect-ratio: auto; height: 62rem; min-height: 0; max-height: none; }
+  .mech li { grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+}
+@media (max-width: 30rem) {
+  .scope > div { grid-template-columns: minmax(0, 1fr); gap: 0.125rem; }
+  .live .frame { height: 70rem; }
+}

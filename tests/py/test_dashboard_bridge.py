@@ -201,6 +201,8 @@ def test_status_from_content_md():
     assert (s["last"]["time"], s["last"]["result"]) == ("10:41:07", "ok")
     assert s["last"]["text"].startswith("mv shelf/gear -> orders/1042")
     assert P.parse_status(STATUS.replace("stop: clear", "stop: STOPPED"))["stop"] == "STOPPED"
+    # what a real guest prints for a latched stop (qnx/tree/control.c): "set"
+    assert P.parse_status(STATUS.replace("stop: clear", "stop: set"))["stop"] == "STOPPED"
     r = P.parse_status("last    10:42:19 refused mv bench/motor -> shelf/top EFBIG\n")["last"]
     assert r["result"] == "refused" and r["text"].endswith("EFBIG")
 

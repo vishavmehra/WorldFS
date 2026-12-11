@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """WorldFS dashboard bridge: serves the page and a JSON view of /world. Display only.
 
+    python host/dashboard/bridge.py --qnx HOST:PORT [--frames HOST:PORT] [--camera simulated|camera]
     python host/dashboard/bridge.py --world /world [--frames HOST:PORT] [--camera simulated|camera]
-    python host/dashboard/bridge.py --offline              # offline stream, no QNX needed
+    python host/dashboard/bridge.py --offline              # developers only: an offline stream, not live data
+
+--qnx reads the live /world of a QNX guest through wfs-export (qnx/tools/wfs_export.c, forwarded by QEMU
+to a loopback port); --world reads a /world directory on this machine. The page says which it is.
 
 Pages: / is the full dashboard; /strip.html is the control-loop timing strip, exactly the bottom
 tenth of the 1920x1080 recording (walkthrough.md section 2).
@@ -26,6 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import dash_offline                                              # noqa: E402
 from dash_parse import PROCS, clean, parse_events, parse_status, parse_timing, parse_where  # noqa: E402
+from dash_qnx import QnxSource, label_of                      # noqa: E402
 from dash_sources import FrameLink, WorldSource               # noqa: E402
 
 HOLD_S = 4.0                    # ui-design 4.4: how long the refusal banner stays up
@@ -105,9 +110,9 @@ class RefusalBanner:
 class Dashboard:
     """Turns whatever the source returns into the one JSON object the page polls."""
 
-    def __init__(self, world=None, offline=False, frames=None, stale_s=None, camera="simulated"):
+    def __init__(self, world=None, offline=False, frames=None, stale_s=None, camera="simulated", qnx=None):
         self.offline = offline
-        self.source = WorldSource(world) if world else None
+        self.source = QnxSource(qnx) if qnx else WorldSource(world) if world else None
         self.frames = frames
         self.stale_s = stale_s if stale_s is not None else stale_limit_s()
         self.banner = RefusalBanner()
@@ -154,9 +159,29 @@ class Dashboard:
             out["note"] = "parse error: " + type(e).__name__
         return out
 
+    def _source_info(self, connected):
+        """What this data is, in words the page prints as they are (kind: recorded, qnx, directory, none).
+        The page never decides this from the data: only the bridge knows where the data came from."""
+        src = self.source
+        info = {"kind": "none", "label": "QNX side not connected", "detail": "no /world to read",
+                "system": None, "peer": None, "problem": None}
+        if self.offline:
+            info.update(kind="recorded", label="Recorded sequence (not live)", detail="")
+        elif isinstance(src, QnxSource):
+            sysd = src.system if connected else {}
+            info.update(kind="qnx", peer="%s:%d" % src.addr, problem=src.problem,
+                        label=label_of(sysd) if connected else "QNX guest at %s:%d: not connected" % src.addr,
+                        detail="read through wfs-export" if connected else "no snapshot from the guest",
+                        system=sysd.get("line"))
+        elif src is not None:
+            info.update(kind="directory", label="a /world directory on this machine",
+                        detail="not a QNX guest" if connected else "nothing readable there")
+        return {k: clean(v, 160) if isinstance(v, str) else v for k, v in info.items()}
+
     def _blank(self, t, connected, cam=False):
         clock = dash_offline.clock(t % dash_offline.PERIOD) if self.offline else time.strftime("%H:%M:%S")
-        return {"offline": self.offline, "connected": connected, "clock": clock,
+        return {"offline": self.offline, "source": self._source_info(connected), "status_text": [],
+                "connected": connected, "clock": clock,
                 "mode": None, "stop": None, "scene_age_s": None, "stale": False,
                 "stale_limit_s": self.stale_s, "scene_objects": None, "arm": None, "loop": None,
                 "queue": None, "tree": [], "last_event": None, "event": None, "banner": None,
@@ -180,6 +205,7 @@ class Dashboard:
             return out
         self.last_ok = time.monotonic()
         st = parse_status(raw["status"])
+        out["status_text"] = [clean(ln, 120) for ln in raw["status"].split("\n") if ln.strip()][:8]
         events = parse_events(raw.get("events") or [])
         timing = parse_timing(raw.get("timing"))
         loop = st["loop"] or {}
@@ -409,10 +435,10 @@ class Server(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-def make_server(world=None, offline=False, frames=None, port=0, stale_s=None, camera="simulated"):
+def make_server(world=None, offline=False, frames=None, port=0, stale_s=None, camera="simulated", qnx=None):
     srv = Server(("127.0.0.1", port), Handler)
     srv.daemon_threads = True
-    srv.dashboard = Dashboard(world, offline, frames, stale_s, camera)
+    srv.dashboard = Dashboard(world, offline, frames, stale_s, camera, qnx)
     return srv
 
 
@@ -420,7 +446,10 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="WorldFS dashboard bridge (read-only, loopback only)")
     src = ap.add_mutually_exclusive_group()
     src.add_argument("--world", metavar="DIR", help="the /world tree (reads DIR/.wfs/*)")
-    src.add_argument("--offline", action="store_true", help="offline stream, labelled OFFLINE")
+    src.add_argument("--qnx", metavar="HOST:PORT",
+                     help="the live /world of a QNX guest, through wfs-export (QEMU forwards its port to this one)")
+    src.add_argument("--offline", action="store_true",
+                     help="developers only: play a recorded sequence instead of reading /world; the page says it is not live")
     ap.add_argument("--frames", metavar="HOST:PORT", help="plant frame link, for the camera image")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--stale-s", type=float, help="scene age shown as stale (default: config.h)")
@@ -435,11 +464,18 @@ def main(argv=None):
         host, _, port = a.frames.rpartition(":")
         link = FrameLink(host or "127.0.0.1", int(port))
         link.start()
-    if not (a.world or a.offline):
-        print("no --world and no --offline: the page will say 'no connection'", file=sys.stderr)
-    srv = make_server(a.world, a.offline, link, a.port, a.stale_s, a.camera or "simulated")
+    qnx = None
+    if a.qnx:
+        host, _, port = a.qnx.rpartition(":")
+        if not host or not port.isdigit() or not 0 < int(port) < 65536:
+            ap.error("--qnx needs HOST:PORT, for example 127.0.0.1:18766")
+        qnx = (host, int(port))
+    if not (a.world or a.offline or qnx):
+        print("no --qnx, no --world and no --offline: the page will say the QNX side is not connected",
+              file=sys.stderr)
+    srv = make_server(a.world, a.offline, link, a.port, a.stale_s, a.camera or "simulated", qnx=qnx)
     print("dashboard on http://127.0.0.1:%d/%s"
-          % (srv.server_port, "  (OFFLINE)" if a.offline else ""))
+          % (srv.server_port, "  (offline stream, not live)" if a.offline else ""))
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

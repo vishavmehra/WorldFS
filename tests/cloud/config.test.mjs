@@ -19,29 +19,27 @@ test('firebase.json names the WorldFS database and site explicitly, has no Stora
   assert.deepEqual(JSON.parse(read('cloud/.firebaserc')), { projects: { default: 'omnicult-app' } });
 });
 
-test('hosting headers: a CSP naming only self and the Google hosts the sign-in needs, nosniff, no-referrer', () => {
+test('hosting headers: a CSP naming only self, the SDK host and Firestore; nothing about sign-in; nosniff, no-referrer; framed by itself only', () => {
   const h = Object.fromEntries(fb.hosting[0].headers[0].headers.map((x) => [x.key, x.value]));
   assert.equal(h['X-Content-Type-Options'], 'nosniff');
   assert.equal(h['Referrer-Policy'], 'no-referrer');
+  assert.equal(h['X-Frame-Options'], 'SAMEORIGIN');
+  assert.match(h['Permissions-Policy'], /camera=\(\)/);
   const csp = Object.fromEntries(h['Content-Security-Policy'].split(';').map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
   assert.deepEqual(csp['default-src'], ["'none'"]);
-  assert.deepEqual(csp['script-src'], ["'self'", 'https://www.gstatic.com', 'https://apis.google.com']);
-  assert.deepEqual(csp['connect-src'], ["'self'", 'https://firestore.googleapis.com', 'https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com']);
+  assert.deepEqual(csp['script-src'], ["'self'", 'https://www.gstatic.com']);
+  assert.deepEqual(csp['style-src'], ["'self'"]);
+  assert.deepEqual(csp['connect-src'], ["'self'", 'https://firestore.googleapis.com']);
   assert.deepEqual(csp['font-src'], ["'self'"]);
-  assert.deepEqual(csp['frame-src'], ['https://omnicult-app.firebaseapp.com']);
-  assert.deepEqual(csp['frame-ancestors'], ["'none'"]);
-  assert.ok(!/unsafe-inline|unsafe-eval|\*/.test(h['Content-Security-Policy']));
+  assert.deepEqual(csp['img-src'], ["'self'", 'blob:']);
+  assert.deepEqual(csp['frame-src'], ["'self'"], 'only the own live view is framed');
+  assert.deepEqual(csp['frame-ancestors'], ["'self'"], 'only the page itself may frame it');
+  assert.deepEqual(csp['base-uri'], ["'none'"]);
+  assert.deepEqual(csp['form-action'], ["'none'"]);
+  assert.ok(!/unsafe-inline|unsafe-eval|\*|apis\.google|identitytoolkit|securetoken|firebaseapp/.test(h['Content-Security-Policy']), 'no sign-in hosts, no wildcard');
 });
 
-test('rules: reads need a viewer entry; no client writes anywhere; no Storage rules exist', () => {
-  const fs = read('cloud/firestore.rules');
-  assert.match(fs, /exists\(\/databases\/\$\(database\)\/documents\/viewers\/\$\(request\.auth\.uid\)\)/);
-  assert.match(fs, /request\.auth != null/);
-  assert.match(fs, /match \/worlds\/\{world\}\/\{document=\*\*\} \{\s*allow read: if isViewer\(\);\s*allow write: if false;/);
-  assert.match(fs, /match \/viewers\/\{uid\} \{\s*allow read, write: if false;/);
-  assert.match(fs, /match \/\{other=\*\*\} \{\s*allow read, write: if false;/);
-  assert.ok(!/if\s+true/.test(fs));
-  assert.ok(!/allow\s+[a-z, ]*write\s*:\s*if\s+(?!false)/.test(fs));
+test('no Storage rules exist', () => {
   for (const gone of ['cloud/storage.rules', 'cloud/storage-cors.json']) assert.throws(() => read(gone), /ENOENT/, gone);
 });
 

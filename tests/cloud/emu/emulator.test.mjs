@@ -1,19 +1,19 @@
-// Rehearsal against the LOCAL Firestore emulator only. Run with `make cloud-emu-test`.
-//   1. the real cloud/firestore.rules, driven over the emulator's REST API with unsigned tokens
-//   2. the real mirror and viewers.mjs, end to end, against a stub local bridge
+// Rehearsal against the LOCAL Firestore emulator only. Run with `make cloud-emu-test` (needs Java 21).
+//   1. the real cloud/firestore.rules, driven over the emulator's REST API: anyone reads three things, nobody writes, the rest is closed
+//   2. the real mirror, end to end, against a local stand-in for the bridge, read back with no sign-in at all
 // Every request goes to 127.0.0.1. Nothing here can reach the cloud, and no key file is read.
+// tests/cloud/rules.test.mjs checks the same rules text with a small evaluator and needs no Java; this file is the
+// check against the emulator's own rules engine, so the two agree or one of them is wrong.
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
 import { createRedactor } from '../../../host/cloud/redact.mjs';
 import { createMirror, TUNABLES } from '../../../host/cloud/mirror.mjs';
 import { encodeFields } from '../../../host/cloud/rest.mjs';
-import { runViewers } from '../../../host/cloud/viewers.mjs';
 import { bridgeState, JPEG } from '../_helpers.mjs';
 import { ADMIN, PROJECT, clientToken, startEmulator } from './harness.mjs';
 
 let emu, bridge, env, urls = [];
-const V = 'viewer-uid-1', N = 'plain-user-2', ANON = 'anon-user-3';
 const doc = (rel, host = emu.host) => `http://${host}/v1/projects/${PROJECT}/databases/worldfs/documents/${rel}`;
 const spy = async (url, init) => { urls.push(String(url)); return fetch(url, init); };   // proves every call stayed on loopback
 
@@ -41,74 +41,56 @@ before(async () => {
 });
 after(async () => { bridge?.server.close(); await emu?.stop(); });
 
-test('rules: only a listed viewer can read; nobody can write; viewers/ is invisible to clients', async () => {
+test('rules: anyone reads state, frame and events; nobody writes; everything else is closed', async () => {
   await seed('worlds/warehouse/state/latest', { mode: 'act' });
   await seed('worlds/warehouse/frame/latest', { b64: 'AAAA', bytes: 3 });
   await seed('worlds/warehouse/events/001', { line: 'e1' });
-  const added = [];
-  assert.equal(await runViewers(['add', V], { env, fetch: spy, out: (l) => added.push(l) }), 0, added.join('\n'));
+  await seed('other/x', { a: 1 });
+  await seed('worlds/warehouse/secret/s', { a: 1 });
+  await seed('worlds/other/state/latest', { mode: 'elsewhere' });
 
-  const viewer = clientToken(V), plain = clientToken(N), anonUser = clientToken(ANON, 'anonymous');
-  // a viewer can read the state, the frame and the events
-  for (const rel of ['worlds/warehouse/state/latest', 'worlds/warehouse/frame/latest', 'worlds/warehouse/events/001']) {
-    const r = await rest('GET', rel, viewer);
-    assert.equal(r.status, 200, `viewer reads ${rel}: ${r.text.slice(0, 200)}`);
-  }
-  const list = await rest('GET', 'worlds/warehouse/events', viewer);
-  assert.equal(list.status, 200); assert.equal(list.json.documents.length, 1);
+  const signedIn = clientToken('some-user');                              // a signed-in user gets nothing more than a stranger
+  for (const [who, tok] of [['a stranger with no token', null], ['a signed-in user', signedIn]]) {
+    for (const rel of ['worlds/warehouse/state/latest', 'worlds/warehouse/frame/latest', 'worlds/warehouse/events/001']) {
+      const r = await rest('GET', rel, tok);
+      assert.equal(r.status, 200, `${who} reads ${rel}: ${r.text.slice(0, 200)}`);
+    }
+    // a list of the events is allowed only as a small page
+    const small = await rest('GET', 'worlds/warehouse/events?pageSize=10', tok);
+    assert.equal(small.status, 200, `${who} lists ten events: ${small.text.slice(0, 200)}`);
+    assert.equal(small.json.documents.length, 1);
+    denied(await rest('GET', 'worlds/warehouse/events?pageSize=500', tok), `${who} lists 500 events`);
+    denied(await rest('GET', 'worlds/warehouse/events', tok), `${who} lists events with no limit`);
 
-  // a signed-in non-viewer is refused, whatever sign-in method they used; so is a user with no token at all
-  for (const rel of ['worlds/warehouse/state/latest', 'worlds/warehouse/frame/latest', 'worlds/warehouse/events/001', 'worlds/warehouse/events']) {
-    denied(await rest('GET', rel, plain), `non-viewer reads ${rel}`);
-    denied(await rest('GET', rel, anonUser), `anonymous-sign-in user reads ${rel}`);
-    denied(await rest('GET', rel, null), `no token reads ${rel}`);
-  }
+    // nothing else can be read, not even a sibling of what is public
+    for (const rel of ['other/x', 'worlds/warehouse/secret/s', 'worlds/other/state/latest', 'worlds/warehouse', 'viewers/x']) {
+      denied(await rest('GET', rel, tok), `${who} reads ${rel}`);
+    }
+    denied(await rest('GET', 'worlds', tok), `${who} lists worlds`);
+    denied(await rest('GET', 'worlds/warehouse/state', tok), `${who} lists the state collection`);
+    denied(await rest('GET', 'worlds/warehouse/frame', tok), `${who} lists the frame collection`);
 
-  // nobody, viewer or not, can read viewers/
-  for (const [who, tok] of [['viewer', viewer], ['non-viewer', plain], ['anonymous-sign-in', anonUser], ['no token', null]]) {
-    denied(await rest('GET', `viewers/${V}`, tok), `${who} reads viewers/${V}`);
-    denied(await rest('GET', `viewers/${N}`, tok), `${who} reads viewers/${N}`);
-    denied(await rest('GET', 'viewers', tok), `${who} lists viewers`);
-  }
-
-  // nobody can write anything: not the state, not the frame, not an event, not the viewer list, not elsewhere
-  for (const [who, tok] of [['viewer', viewer], ['non-viewer', plain], ['no token', null]]) {
+    // nobody can write: not the public documents, not a new one, not elsewhere
     denied(await rest('PATCH', 'worlds/warehouse/state/latest', tok, { fields: encodeFields({ mode: 'hacked' }) }), `${who} overwrites state`);
     denied(await rest('PATCH', 'worlds/warehouse/frame/latest', tok, { fields: encodeFields({ b64: 'ZZZZ' }) }), `${who} overwrites frame`);
-    denied(await rest('POST', 'worlds/warehouse/events?documentId=099', tok, { fields: encodeFields({ line: 'stub' }) }), `${who} creates an event`);
+    denied(await rest('POST', 'worlds/warehouse/events?documentId=099', tok, { fields: encodeFields({ line: 'forged' }) }), `${who} creates an event`);
+    denied(await rest('PATCH', 'worlds/warehouse/events/001', tok, { fields: encodeFields({ line: 'forged' }) }), `${who} edits an event`);
     denied(await rest('DELETE', 'worlds/warehouse/state/latest', tok), `${who} deletes state`);
-    denied(await rest('PATCH', `viewers/${N}`, tok, { fields: encodeFields({ added_at: 'now' }) }), `${who} adds itself as a viewer`);
-    denied(await rest('PATCH', `viewers/${V}`, tok, { fields: encodeFields({ added_at: 'x' }) }), `${who} edits a viewer`);
-    denied(await rest('DELETE', `viewers/${V}`, tok), `${who} removes a viewer`);
-    denied(await rest('PATCH', 'other/x', tok, { fields: encodeFields({ a: 1 }) }), `${who} writes an unrelated collection`);
+    denied(await rest('PATCH', 'other/y', tok, { fields: encodeFields({ a: 1 }) }), `${who} writes an unrelated collection`);
+    denied(await rest('PATCH', 'worlds/warehouse/secret/t', tok, { fields: encodeFields({ a: 1 }) }), `${who} writes a new collection under worlds/warehouse`);
     const batch = await fetch(`http://${emu.host}/v1/projects/${PROJECT}/databases/worldfs/documents:commit`, {
       method: 'POST', headers: { 'content-type': 'application/json', ...(tok ? { authorization: `Bearer ${tok}` } : {}) },
       body: JSON.stringify({ writes: [{ update: { name: `projects/${PROJECT}/databases/worldfs/documents/worlds/warehouse/state/latest`, fields: encodeFields({ mode: 'batch' }) } }] }) });
     assert.equal(batch.status, 403, `${who} batch write`);
   }
-  // even a viewer reads nothing outside worlds/
-  denied(await rest('GET', 'other/x', viewer), 'viewer reads an unrelated collection');
 
   // and none of those attempts changed anything
-  const after = await rest('GET', 'worlds/warehouse/state/latest', ADMIN);
-  assert.equal(after.json.fields.mode.stringValue, 'act');
-  assert.equal((await rest('GET', `viewers/${N}`, ADMIN)).status, 404, 'nobody added themselves');
+  assert.equal((await rest('GET', 'worlds/warehouse/state/latest', ADMIN)).json.fields.mode.stringValue, 'act');
   assert.equal((await rest('GET', 'worlds/warehouse/events/099', ADMIN)).status, 404);
-  assert.equal((await rest('GET', `viewers/${V}`, ADMIN)).status, 200);
+  assert.equal((await rest('GET', 'other/y', ADMIN)).status, 404);
 });
 
-test('viewers.mjs: add, list and remove take effect on the next read', async () => {
-  const out = [];
-  const run = (argv) => runViewers(argv, { env, fetch: spy, out: (l) => out.push(l) });
-  assert.equal(await run(['add', 'late-viewer']), 0);
-  assert.equal((await rest('GET', 'worlds/warehouse/state/latest', clientToken('late-viewer'))).status, 200);
-  assert.equal(await run(['list']), 0);
-  assert.match(out.join('\n'), /late-viewer/);
-  assert.equal(await run(['remove', 'late-viewer']), 0);
-  denied(await rest('GET', 'worlds/warehouse/state/latest', clientToken('late-viewer')), 'a removed viewer');
-});
-
-test('mirror end to end: state, frame and events land in the emulator, scrubbed, and a viewer can read them', async () => {
+test('mirror end to end: state, frame and events land in the emulator, scrubbed, and a stranger with no sign-in can read them', async () => {
   const clock = { t: Date.now() };
   const lines = [];
   const redactor = createRedactor(env, (l) => lines.push(l));
@@ -117,27 +99,26 @@ test('mirror end to end: state, frame and events land in the emulator, scrubbed,
   const tick = async (ms = 1000) => { clock.t += ms; return m.tick(); };
 
   await tick();                                                          // baseline: state and frame
-  const viewer = clientToken(V);
-  const st = await rest('GET', 'worlds/warehouse/state/latest', viewer);
+  const st = await rest('GET', 'worlds/warehouse/state/latest', null);
   assert.equal(st.status, 200, st.text.slice(0, 300));
   assert.equal(st.json.fields.mode.stringValue, 'act');
   assert.equal(st.json.fields.mirror.mapValue.fields.v.integerValue, '1');
   assert.ok(!/MYBOX|meuser/.test(st.text), 'host and user names are scrubbed out of the state doc');
-  const fr = await rest('GET', 'worlds/warehouse/frame/latest', viewer);
+  const fr = await rest('GET', 'worlds/warehouse/frame/latest', null);
   assert.equal(fr.status, 200);
   assert.ok(Buffer.from(fr.json.fields.b64.stringValue, 'base64').equals(bridge.frame), 'the frame doc holds the camera JPEG, byte for byte');
   assert.equal(fr.json.fields.bytes.integerValue, String(bridge.frame.length));
 
   bridge.state = bridgeState({ event: '10:00:05 appear shelf/gear2', last_event: '10:00:04 ok   mv gear -> tote   by meuser' });
   await tick();
-  const ev = await rest('GET', 'worlds/warehouse/events', viewer);
+  const ev = await rest('GET', 'worlds/warehouse/events?pageSize=50', null);
   assert.equal(ev.status, 200);
   assert.ok(ev.json.documents.some((d) => d.fields.line.stringValue === '10:00:05 appear shelf/gear2'), 'the new event is a doc');
   assert.ok(!/meuser/.test(ev.text));
 
-  const before = (await rest('GET', 'worlds/warehouse/state/latest', viewer)).json.fields.mirror.mapValue.fields.at_ms.integerValue;
+  const before = (await rest('GET', 'worlds/warehouse/state/latest', null)).json.fields.mirror.mapValue.fields.at_ms.integerValue;
   await tick(11_000);                                                    // quiet bridge: the heartbeat still rewrites the state
-  const after = (await rest('GET', 'worlds/warehouse/state/latest', viewer)).json.fields.mirror.mapValue.fields.at_ms.integerValue;
+  const after = (await rest('GET', 'worlds/warehouse/state/latest', null)).json.fields.mirror.mapValue.fields.at_ms.integerValue;
   assert.ok(Number(after) > Number(before), 'heartbeat advanced mirror.at_ms');
 
   const off = urls.find((u) => !u.startsWith('http://127.0.0.1:'));

@@ -20,6 +20,8 @@
 #   /system/bin/wfs  from build/wfs, /system/bin/pack.sh from qnx/tools/pack.sh
 #   /system/bin/wfs-start  from tools/wfs-start.sh      /system/bin/qnx_smoke  from tools/qnx_smoke.c
 #   /system/bin/plant_probe  from tools/plant_probe.c (UDP/TCP client of the plant)
+#   /system/bin/wfs-export  from qnx/tools/wfs_export.c: the read-only window on /world that the host
+#              dashboard reads (wfs-start runs it on port 8766; run_all.sh forwards it, see WFS_HOSTFWD)
 #   /data/wfs/class_properties.csv site.rules orders.csv  from data/, wfs.conf from tools/wfs.conf
 #   /data/wfs/tests/<name>  host unit tests built for the target (WFS_GUEST_TESTS lists them)
 # and the image calls wfs-start at the end of its boot.
@@ -120,6 +122,8 @@ qcc -V$QTARGET -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O2 \
     -o "$STAGE/bin/qnx_smoke" "$here/qnx_smoke.c" -lsocket || die "qnx_smoke did not build"
 qcc -V$QTARGET -std=gnu11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O2 -I"$root/qnx/common" \
     -o "$STAGE/bin/plant_probe" "$here/plant_probe.c" -lsocket || die "plant_probe did not build"
+qcc -V$QTARGET -std=gnu11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O2 \
+    -o "$STAGE/bin/wfs-export" "$root/qnx/tools/wfs_export.c" -lsocket || die "wfs-export did not build"
 # Carriage returns are stripped from the text files copied in: a Windows checkout with autocrlf on
 # turns these files into CRLF, and the guest shell would read "vtnet0<CR>" as a value.
 for f in class_properties.csv site.rules orders.csv; do
@@ -184,7 +188,7 @@ grep -q "^OPT_ARCH='$ARCH'" local/options || die "$DIR was made for another arch
     for p in $PROCS; do
         [ -f "$STAGE/bin/wfs-$p" ] && echo "[uid=0 gid=0 perms=0555] bin/wfs-$p=$STAGE/bin/wfs-$p"
     done
-    for f in wfs pack.sh wfs-start qnx_smoke plant_probe; do
+    for f in wfs pack.sh wfs-start qnx_smoke plant_probe wfs-export; do
         echo "[uid=0 gid=0 perms=0555] bin/$f=$STAGE/bin/$f"
     done
 } > local/snippets/system_files.custom
